@@ -35,6 +35,7 @@ export class CameraRig {
         this.glide = null;
         this.shake = 0;
         this.bounds = null;
+        this.topDownActive = false;
         this._tmp = new THREE.Vector3();
     }
     get camera() { return this.mode === 'ortho' ? this.ortho : this.persp; }
@@ -59,8 +60,37 @@ export class CameraRig {
     resetTactical() {
         this.mode='perspective';this.yaw=this.yawTarget=BASE;
         this.distance=this.distanceTarget=DEFAULT_DIST;this.pitchOffset=this.pitchOffsetTarget=0;
-        this.targetYTarget=null;
+        this.targetYTarget=null;this.topDownActive=false;
         this.panIntent.set(0,0);this.panVel.set(0,0,0);this.glide=null;this.shake=0;this.apply();
+    }
+    /** Capture current target/zoom/pitch/yaw so enemy top-down focus can smoothly restore later. */
+    saveView() {
+        return {
+            yawTarget: this.yawTarget,
+            pitchOffsetTarget: this.pitchOffsetTarget,
+            distanceTarget: this.distanceTarget,
+            target: this.target.clone()
+        };
+    }
+    /** Smoothly zoom & tilt to a top-down tactical location with optional turntable yaw motion. */
+    focusTopDown(pos, { distance = 18, pitchDeg = 68, yawDelta = 0, speed = 6.5 } = {}) {
+        if (pos) this.glideTo(pos, speed);
+        this.distanceTarget = clampN(distance, MIN_DIST, MAX_DIST);
+        const base = this.isOrtho ? ORTHO_PITCH : TACTICAL_PITCH;
+        this.pitchOffsetTarget = clampN(pitchDeg * DEG - base, PITCH_MIN - base, PITCH_MAX - base);
+        if (yawDelta) this.yawTarget += yawDelta;
+        this.topDownActive = true;
+    }
+    /** Smoothly glide back to a previously saved tactical framing. */
+    restoreView(saved, { speed = 5.5, target = null } = {}) {
+        if (saved) {
+            this.yawTarget = saved.yawTarget;
+            this.pitchOffsetTarget = saved.pitchOffsetTarget;
+            this.distanceTarget = clampN(saved.distanceTarget, MIN_DIST, MAX_DIST);
+        }
+        const dest = target || saved?.target;
+        if (dest) this.glideTo(dest, speed);
+        this.topDownActive = false;
     }
     /** Q/E: 90° steps on the 45° grid. After a free orbit the next press eases to the next step that way. */
     rotate(steps) {
@@ -139,10 +169,10 @@ export class CameraRig {
             return this.apply();
         }
         const dyaw = wrapAngle(this.yawTarget - this.yaw);
-        this.yaw += Math.abs(dyaw) > 1e-4 ? dyaw * ease(9 * (this.rotationSpeed || 1), dt) : dyaw;
+        this.yaw += Math.abs(dyaw) > 1e-4 ? dyaw * ease(8.5 * (this.rotationSpeed || 1), dt) : dyaw;
         const dpitch = this.pitchOffsetTarget - this.pitchOffset;
-        this.pitchOffset += Math.abs(dpitch) > 1e-4 ? dpitch * ease(14, dt) : dpitch;
-        this.distance += Math.abs(this.distanceTarget - this.distance) > 1e-3 ? (this.distanceTarget - this.distance) * ease(10, dt) : this.distanceTarget - this.distance;
+        this.pitchOffset += Math.abs(dpitch) > 1e-4 ? dpitch * ease(this.topDownActive ? 7.5 : 11, dt) : dpitch;
+        this.distance += Math.abs(this.distanceTarget - this.distance) > 1e-3 ? (this.distanceTarget - this.distance) * ease(this.topDownActive ? 7 : 9.5, dt) : this.distanceTarget - this.distance;
         // Key / edge pan with a little momentum; speed scales with the zoom distance.
         const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), speed = this.distance * 0.65;
         const ix = this.panIntent.x, iz = this.panIntent.y, n = Math.hypot(ix, iz) > 1 ? Math.hypot(ix, iz) : 1;

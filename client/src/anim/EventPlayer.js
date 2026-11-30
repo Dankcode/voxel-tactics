@@ -61,6 +61,32 @@ export class EventPlayer {
         if (g.scene?.glideTo) g.scene.glideTo(pos, speed);
         else g.focusUnit?.({ x: pos.x - 0.5, y: pos.z - 0.5, z: pos.y - 1 }, true);
     }
+    /** Zoom and tilt toward a spotted enemy's top-down position with gentle dynamic turntable rotation. */
+    focusEnemyOverview(u, pos, opts = {}) {
+        const g = this.game;
+        if (!pos || g?.options?.followCamera === false) return;
+        if (typeof g?.focusEnemyAction === 'function') {
+            g.focusEnemyAction(u, pos, opts);
+            return;
+        }
+        const rig = g?.scene?.rig;
+        if (rig?.focusTopDown) {
+            let yawDelta = opts.yawDelta ?? 0;
+            if (!yawDelta && u?.id && u.id !== this._lastEnemyFocusId) {
+                this._enemyTurnSwing = -(this._enemyTurnSwing || -1);
+                yawDelta = this._enemyTurnSwing * 0.2;
+                this._lastEnemyFocusId = u.id;
+            }
+            rig.focusTopDown(pos, {
+                distance: opts.distance ?? 18,
+                pitchDeg: opts.pitchDeg ?? 68,
+                yawDelta,
+                speed: opts.speed ?? 6.5
+            });
+            return;
+        }
+        this.focusOverview(pos, opts.speed ?? 6.5);
+    }
     /** Highlight the active visible enemy on the overview and update HUD activity caption. */
     setActiveEnemy(unitId, label = null, kind = null) {
         const g = this.game;
@@ -120,7 +146,7 @@ export class EventPlayer {
                         if (Math.hypot(target.x - u.x, target.y - u.y) <= 15) focusPos = sp.clone().lerp(tp, 0.35);
                     }
                     const panDist = g.options?.followCamera && g.scene?.target ? g.scene.target.distanceTo(focusPos) : 0;
-                    this.focusOverview(focusPos, 7);
+                    this.focusEnemyOverview(u, focusPos, { distance: 18, pitchDeg: 68, speed: 6.5 });
                     if (g.options?.followCamera) g.focusFloor?.(target?.side === 'player' ? target : u);
                     if (panDist > 2.5 && this.speed < 50) await this.d(Math.min(0.24, 0.06 + panDist * 0.012));
                     break;
@@ -240,7 +266,7 @@ export class EventPlayer {
                         }
                         if (e.t === 'move' && v.unit.side === 'enemy' && curVisible) {
                             if (this.activeEnemyId !== v.id) this.setActiveEnemy(v.id, `${v.unit.name || 'HOSTILE'} · MOVING`.toUpperCase(), 'move');
-                            this.focusOverview(new THREE.Vector3(px + 0.5, pz + 1, py + 0.5), 7.5);
+                            this.focusEnemyOverview(v.unit, new THREE.Vector3(px + 0.5, pz + 1, py + 0.5), { distance: 19, pitchDeg: 66, speed: 7.5 });
                         }
                     });
                 } finally { stopFootsteps?.(); v.group.scale.y = 1; }
@@ -261,6 +287,7 @@ export class EventPlayer {
                     if (e.aim) v?.face(e.aim.x - (shooter.x + 0.5), e.aim.y - (shooter.y + 0.5));
                     v?.animator?.play('aim');
                     const ringPos = v.worldPosition?.() || new THREE.Vector3(shooter.x + 0.5, shooter.z + 1, shooter.y + 0.5);
+                    this.focusEnemyOverview(shooter, ringPos, { distance: 18, pitchDeg: 68, speed: 6.8 });
                     fx.calloutRing?.(ringPos, e.reaction ? 0xffb347 : 0xff5a4a);
                     if (this.speed < 50) await this.d(0.13);
                 } else if (isEnemyShooter && hiddenEnemy(v)) {
@@ -333,7 +360,7 @@ export class EventPlayer {
                 if (v?.unit?.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
                     this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · MELEE`.toUpperCase(), 'attack');
                     const pos = v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5);
-                    this.focusOverview(pos, 7);
+                    this.focusEnemyOverview(v.unit, pos, { distance: 18, pitchDeg: 68, speed: 6.8 });
                     fx.calloutRing?.(pos, 0xff5a4a, 0.36);
                     v.pulseAction?.('fire');
                 }
@@ -362,7 +389,9 @@ export class EventPlayer {
                     const name = THROWABLES[e.itemId]?.name || 'THROWING';
                     this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · ${name}`.toUpperCase(), 'attack');
                     if (pts.length) v.face?.(pts.at(-1).x - (v.unit.x + 0.5), pts.at(-1).y - (v.unit.y + 0.5));
-                    fx.calloutRing?.(v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), 0xffb347, 0.36);
+                    const pos = v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5);
+                    this.focusEnemyOverview(v.unit, pos, { distance: 18, pitchDeg: 68, speed: 6.8 });
+                    fx.calloutRing?.(pos, 0xffb347, 0.36);
                     v.pulseAction?.('throw');
                 }
                 v?.animator?.play('throw', { restart: true });
@@ -453,7 +482,7 @@ export class EventPlayer {
                     if (v.unit.side === 'enemy' && (g.isVisible ? g.isVisible(v.unit) : true)) {
                         this.setActiveEnemy(e.watcherId, `${v.unit.name || 'HOSTILE'} · OVERWATCH!`.toUpperCase(), 'shoot');
                         const pos = v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5);
-                        this.focusOverview(pos, 7.5);
+                        this.focusEnemyOverview(v.unit, pos, { distance: 18, pitchDeg: 68, speed: 7.2 });
                         fx.calloutRing?.(pos, 0xffb347, 0.38);
                     }
                     fx.float(v.worldPosition(), 'OVERWATCH!', '#ff9f6b', 18);
@@ -477,7 +506,7 @@ export class EventPlayer {
                 const v = this.view(e.unitId);
                 if (v?.unit?.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
                     this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · OVERWATCH`.toUpperCase(), 'move');
-                    this.focusOverview(v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), 6.5);
+                    this.focusEnemyOverview(v.unit, v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), { distance: 18, pitchDeg: 68, speed: 6.5 });
                 }
                 v?.animator?.play('hunker');
                 if (v && (v.unit.side === 'player' || g.isVisible(v.unit))) g.audio.play('overwatch', { volume: 0.35 });
@@ -490,7 +519,7 @@ export class EventPlayer {
                 if (v) {
                     if (v.unit.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
                         this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · ${(ABILITIES[e.abilityId]?.name || e.abilityId || 'ABILITY')}`.toUpperCase(), 'attack');
-                        this.focusOverview(v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), 6.5);
+                        this.focusEnemyOverview(v.unit, v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), { distance: 18, pitchDeg: 68, speed: 6.5 });
                         v.pulseAction?.('throw');
                     }
                     fx.float(v.worldPosition(), String(ABILITIES[e.abilityId]?.name || e.abilityId || '').toUpperCase(), '#7fdbff', 16);
@@ -521,7 +550,7 @@ export class EventPlayer {
                 if (v) {
                     if (v.unit.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
                         this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · RELOADING`.toUpperCase(), 'move');
-                        this.focusOverview(v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), 6.5);
+                        this.focusEnemyOverview(v.unit, v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), { distance: 18, pitchDeg: 68, speed: 6.5 });
                     }
                     fx.float(v.worldPosition(), 'RELOAD', '#b0bec5', 14);
                     if (v.unit.side === 'player' || g.isVisible(v.unit)) g.audio.play(weaponHandlingSound(e.weaponId), { volume: 0.6 });

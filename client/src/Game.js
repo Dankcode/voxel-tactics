@@ -115,6 +115,9 @@ export class Game {
         this.loop = this.loop.bind(this);
         this.running = false;
         this._rafId = null;
+        this._savedTurnCamera = null;
+        this._lastEnemyFocusId = null;
+        this._enemyTurnSwing = 1;
     }
 
     pause() {
@@ -133,6 +136,9 @@ export class Game {
         this.pause();
         this.actionPending = false;
         this.aiRunning = false;
+        this._savedTurnCamera = null;
+        this._lastEnemyFocusId = null;
+        this._enemyTurnSwing = 1;
         this.cancelAutoEnd();
         if (this.player) { this.player.queue = []; this.player.busy = false; }
         this.aimTelemetryCache = null;
@@ -315,10 +321,10 @@ export class Game {
             const ground = this.battle?.store.surfaces(Math.floor(v.pos.x), Math.floor(v.pos.z))[0];
             v.updateDrop(cine ? Infinity : ground ? ground.z + 1 : 0);
         }
-        // Pulse the destination marker.
+        // Pulse the destination marker and smoothly glide hover tile.
         const mk = this.overlays.marker;
         if (mk.visible) { const s = 1 + Math.sin(this.time * 5) * 0.08; mk.userData.ring.scale.set(s, 1, s); }
-        this.overlays.pulse?.(this.time);
+        this.overlays.pulse?.(this.time, dt);
         this.fx.update(dt);
         this.voxelView?.tick?.(6);
         this.library.update(dt);
@@ -425,6 +431,37 @@ export class Game {
         if (!u) return;
         const t = new THREE.Vector3(u.x + 0.5, u.z + 1, u.y + 0.5);
         if (glide && this.options.followCamera) this.scene.glideTo(t, 5); else { this.scene.glide = null; this.scene.target.copy(t); }
+    }
+    /** Smoothly zoom and tilt to a spotted enemy's top-down location with gentle dynamic turntable motion. */
+    focusEnemyAction(u, focusPos = null, opts = {}) {
+        if (this.options?.followCamera === false || !this.scene?.rig) return;
+        const rig = this.scene.rig;
+        if (!this._savedTurnCamera) this._savedTurnCamera = rig.saveView?.() || null;
+        const pos = focusPos || (u ? new THREE.Vector3(u.x + 0.5, u.z + 1, u.y + 0.5) : null);
+        let yawDelta = opts.yawDelta ?? 0;
+        if (!yawDelta && u?.id && u.id !== this._lastEnemyFocusId) {
+            this._enemyTurnSwing = -(this._enemyTurnSwing || -1);
+            const savedYaw = this._savedTurnCamera?.yawTarget ?? rig.yawTarget;
+            const desiredYaw = Math.max(savedYaw - 0.42, Math.min(savedYaw + 0.42, rig.yawTarget + this._enemyTurnSwing * 0.22));
+            yawDelta = desiredYaw - rig.yawTarget;
+            this._lastEnemyFocusId = u.id;
+        }
+        rig.focusTopDown?.(pos, {
+            distance: opts.distance ?? 18,
+            pitchDeg: opts.pitchDeg ?? 68,
+            yawDelta,
+            speed: opts.speed ?? 6.5
+        });
+        if (u && !(this.levelLocked && this.levelSource === 'manual')) this.focusFloor?.(u);
+    }
+    /** Smoothly restore the player's tactical angle and zoom when enemy activity finishes. */
+    restoreTurnCamera(unit = null) {
+        const saved = this._savedTurnCamera;
+        this._savedTurnCamera = null;
+        this._lastEnemyFocusId = null;
+        if (!saved || !this.scene?.rig?.restoreView) return;
+        const target = unit ? new THREE.Vector3(unit.x + 0.5, unit.z + 1, unit.y + 0.5) : saved.target;
+        this.scene.rig.restoreView(saved, { speed: 5.5, target });
     }
     setMode(m) {
         if(m.kind!=='move'&&(this.mode?.kind!==m.kind||this.mode?.weaponId!==m.weaponId||this.mode?.itemId!==m.itemId))this.audio.play('uiConfirm',{volume:.2});
@@ -947,10 +984,11 @@ export class Game {
                         if (!looked && this.options.followCamera && visibleAct) {
                             const unitPos = new THREE.Vector3(u.x + 0.5, u.z + 1, u.y + 0.5);
                             const panDist = this.scene?.target ? this.scene.target.distanceTo(unitPos) : 0;
-                            this.focusUnit(u);
+                            if (u.side === 'enemy') this.focusEnemyAction(u, unitPos);
+                            else this.focusUnit(u);
                             if (!(this.levelLocked && this.levelSource === 'manual')) this.focusFloor(u);
                             looked = true;
-                            if (panDist > 3) await wait(Math.min(180, Math.round(panDist * 14)) / this.player.speed);
+                            if (panDist > 3 || u.side === 'enemy') await wait(Math.min(220, Math.round(panDist * 14) + (u.side === 'enemy' ? 90 : 0)) / this.player.speed);
                         }
                         this.debug.aiLog?.(u, intent, u.side === 'enemy' ? podRole(this.battle, u) : null);   // PLAN-15 why log
                         const r = await this.session.submit(intent);
@@ -970,6 +1008,7 @@ export class Game {
             }
         } finally { if (this.player) this.player.deferSettle = false; this.aiRunning = false; if (this.battle) this.settleViews(); }
         const u = this.readyUnits()[0] || this.battle.unitsOf('player')[0];
+        this.restoreTurnCamera(u || null);
         if (u) this.select(u.id);
         this.hud.refresh();
     }
@@ -991,6 +1030,11 @@ export class Game {
     onTurn(e) {
         this.player?.setActiveEnemy?.(null);
         if (e.side === 'enemy' && this.cameraDirector?.active) this.cameraDirector.end();
+        if (e.side === 'player') {
+            this.restoreTurnCamera(this.readyUnits?.()?.[0] || this.battle?.unitsOf?.('player')?.[0] || null);
+        } else {
+            this._lastEnemyFocusId = null;
+        }
         this.cutins.newTurn();
         this.hud.squadSpent(false);
         this.overlays.clearAim(); this.overlays.clearPath();
@@ -1282,7 +1326,9 @@ export class Game {
         if (ab && (ab.support || ab.commander)) this.hoverCell = this.strikeCell(e.clientX, e.clientY) || this.hoverCell;
         this.hoverPick = p;
         this.hoverUnit = unit;
-        this.overlays.setHover(this.hoverCell);
+        const hoverZone = this.mode.kind === 'move' && this.hoverCell && this.zones?.get?.(nodeKey(this.hoverCell));
+        const hoverCol = hoverZone === 'blue' ? 0x7ee2ff : hoverZone === 'yellow' ? 0xffdc78 : 0xffffff;
+        this.overlays.setHover(this.hoverCell, hoverCol);
         this.debug.onHover(p, unit);
         if (this.debug.tool) { this.hud.cursorTip(null); return; }
         const u = this.selectedUnit();

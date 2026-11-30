@@ -154,24 +154,23 @@ async function showMenu(opts = {}) {
           <div class="theater-bar">
             <div class="theater-stats">
               <span class="stat-pill">Day <b>${theaterState.day}</b></span>
-              <span class="stat-pill">Materials <b>${theaterState.materials}</b></span>
+              <span class="stat-pill">Mat <b>${theaterState.materials}</b></span>
               <span class="stat-pill">Intel <b>${theaterState.intel}</b></span>
-              <span class="stat-pill">Supplies <b>${theaterState.supplies}</b></span>
-              <span class="stat-pill">Roster <b>${theaterState.roster.filter(r => r.status === 'ready').length}/${theaterState.roster.length}</b> Ready</span>
-              <span class="stat-pill">Test Env · <b>All Ops Unlocked</b></span>
+              <span class="stat-pill">Sup <b>${theaterState.supplies}</b></span>
+              <span class="stat-pill">Roster <b>${theaterState.roster.filter(r => r.status === 'ready').length}/${theaterState.roster.length}</b></span>
+              <span class="stat-pill">Ops <b>All Unlocked</b></span>
             </div>
-            <button id="m-theater-reset" title="Reset campaign progress">↺ Reset Campaign</button>
+            <button id="m-theater-reset" title="Reset campaign progress">↺ Reset</button>
           </div>
 
           <div class="theater-grid">
-            <div>
+            <div class="theater-list">
               <h4 class="op-section-title">Designated Campaign Operations</h4>
               <div class="op-track" id="m-op-track">
                 ${catalog.map(c => `
-                  <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}" ${c.unlocked ? '' : 'disabled'}>
-                    <span class="op-code">${esc(c.code)} · ${esc(PLOT_FAMILIES[c.plot]?.name || c.plot)} · ${esc(c.threat || 'Standard')}</span>
-                    <span class="op-name">${esc(c.name)}</span>
-                    <span class="op-meta">${esc(c.objective.toUpperCase())} · ${esc(FLOW_LABELS[c.verticalFlow] || c.verticalFlow)}</span>
+                  <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}" ${c.unlocked ? '' : 'disabled'} title="${esc(`${c.code} · ${c.name} · ${PLOT_FAMILIES[c.plot]?.name || c.plot} · ${c.objective.toUpperCase()} · ${FLOW_LABELS[c.verticalFlow] || c.verticalFlow}`)}">
+                    <span class="op-name">${esc(c.code)} · ${esc(c.name)}</span>
+                    <span class="op-meta">${esc(PLOT_FAMILIES[c.plot]?.name || c.plot)} · ${esc(c.objective.toUpperCase())}</span>
                     <span class="op-state ${esc(c.status)}">${c.status === 'completed' ? 'Secured' : c.status === 'available' ? 'Ready' : 'Locked'}</span>
                   </button>`).join('')}
               </div>
@@ -179,10 +178,9 @@ async function showMenu(opts = {}) {
               <h4 class="op-section-title">Regional Contracts · Day ${theaterState.day}</h4>
               <div class="contracts-row" id="m-contracts-track">
                 ${contracts.map(c => `
-                  <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}">
-                    <span class="op-code">${esc(c.code)} · ${esc(PLOT_FAMILIES[c.plot]?.name || c.plot)}</span>
-                    <span class="op-name">${esc(c.name)}</span>
-                    <span class="op-meta">${esc(c.objective.toUpperCase())} · ${esc(FLOW_LABELS[c.verticalFlow] || c.verticalFlow)}</span>
+                  <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}" title="${esc(`${c.code} · ${c.name} · ${PLOT_FAMILIES[c.plot]?.name || c.plot} · ${c.objective.toUpperCase()} · ${FLOW_LABELS[c.verticalFlow] || c.verticalFlow}`)}">
+                    <span class="op-name">${esc(c.code)} · ${esc(c.name)}</span>
+                    <span class="op-meta">${esc(PLOT_FAMILIES[c.plot]?.name || c.plot)} · ${esc(c.objective.toUpperCase())}</span>
                     <span class="op-state available">Contract</span>
                   </button>`).join('')}
               </div>
@@ -190,11 +188,11 @@ async function showMenu(opts = {}) {
 
             <div class="theater-detail" id="m-theater-detail">
               <div id="m-th-head"></div>
-              <div class="row" style="margin-bottom:8px;align-items:flex-end">
-                <label>Map Seed <input id="m-th-seed" type="number" value="${activeOp.seed}" min="0" max="4294967295"></label>
+              <div class="row seed-row">
+                <label>Seed <input id="m-th-seed" type="number" value="${activeOp.seed}" min="0" max="4294967295"></label>
                 <button id="m-th-dice" title="Roll new seed for this operation" aria-label="Roll seed">🎲</button>
               </div>
-              <canvas id="m-th-canvas" class="preview-canvas" width="320" height="266" aria-label="Selected operation map preview"></canvas>
+              <canvas id="m-th-canvas" class="preview-canvas" width="288" height="172" aria-label="Selected operation map preview"></canvas>
               <div class="op-info" id="m-th-meta"></div>
               <div class="theater-deploy-row">
                 <button id="m-deploy-op" class="primary">▶ Deploy Operation</button>
@@ -206,19 +204,19 @@ async function showMenu(opts = {}) {
 
         <div data-tab-panel="play" role="tabpanel" hidden>
           <section class="operation on" id="m-op" data-map="${OPERATION_ID}">
-            <div class="op-head"><b>Choose an Operational Environment &amp; Elevation Flow</b><span>${PLOT_IDS.length} procedural biomes with canals, sloped avenues, hillside stairways, sunken basins, district/room WFC, and ballistics combat.</span></div>
-            <div class="plots">${PLOT_IDS.map(id => `<button class="plot ${id === op.plot ? 'on' : ''}" data-plot="${id}"><em class="ptag">${esc(PLOT_TAGS[id] || PLOT_FAMILIES[id].theme)}</em><b>${esc(PLOT_FAMILIES[id].name)}</b><span>${esc(PLOT_FAMILIES[id].text)}</span></button>`).join('')}</div>
+            <div class="op-head"><b>Operational Environment &amp; Elevation Flow</b><span>${PLOT_IDS.length} procedural biomes with canals, hillside stairs, sunken basins, and ballistics combat.</span></div>
+            <div class="plots">${PLOT_IDS.map(id => `<button class="plot ${id === op.plot ? 'on' : ''}" data-plot="${id}" title="${esc(PLOT_FAMILIES[id].text)}"><em class="ptag">${esc(PLOT_TAGS[id] || PLOT_FAMILIES[id].theme)}</em><b>${esc(PLOT_FAMILIES[id].name)}</b><span>${esc(PLOT_FAMILIES[id].text)}</span></button>`).join('')}</div>
             <div class="row">
               <label>Seed <input id="m-seed" type="number" value="${seedInit}" min="0" max="4294967295"></label>
               <button id="m-dice" title="Random seed" aria-label="Random seed">🎲</button>
               <label>Objective <select id="m-objective"><option value="">Auto</option>${OPERATION_OBJECTIVES.map(o => `<option value="${o}" ${o === op.objective ? 'selected' : ''}>${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
-              <label>Vertical Flow <select id="m-flow">${OPERATION_FLOWS.map(f => `<option value="${f}" ${f === op.verticalFlow ? 'selected' : ''}>${esc(FLOW_LABELS[f] || f)}</option>`).join('')}</select></label>
-              <label>Threat / Force <select id="m-threat"><option value="0" ${!op.forceLevel ? 'selected' : ''}>Auto</option><option value="1" ${op.forceLevel === 1 ? 'selected' : ''}>1 · Standard</option><option value="2" ${op.forceLevel === 2 ? 'selected' : ''}>2 · High</option><option value="3" ${op.forceLevel === 3 ? 'selected' : ''}>3 · Severe</option><option value="4" ${op.forceLevel === 4 ? 'selected' : ''}>4 · Critical</option></select></label>
+              <label>Flow <select id="m-flow">${OPERATION_FLOWS.map(f => `<option value="${f}" ${f === op.verticalFlow ? 'selected' : ''}>${esc(FLOW_LABELS[f] || f)}</option>`).join('')}</select></label>
+              <label>Threat <select id="m-threat"><option value="0" ${!op.forceLevel ? 'selected' : ''}>Auto</option><option value="1" ${op.forceLevel === 1 ? 'selected' : ''}>1 · Standard</option><option value="2" ${op.forceLevel === 2 ? 'selected' : ''}>2 · High</option><option value="3" ${op.forceLevel === 3 ? 'selected' : ''}>3 · Severe</option><option value="4" ${op.forceLevel === 4 ? 'selected' : ''}>4 · Critical</option></select></label>
               <label>Time <select id="m-time"><option value="">Auto</option>${OPERATION_TIMES.map(t => `<option value="${t}" ${t === op.timeOfDay ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-              <button id="m-preview">Preview Map</button>
+              <button id="m-preview">Preview</button>
             </div>
-            <div class="row" style="gap:6px;margin-top:6px"><span class="small">Quick seeds:</span>${[1, 7, 19, 42, 104, 209, 317, 777].map(s => `<button type="button" class="seed-preset" data-seed-preset="${s}">${s}</button>`).join('')}</div>
-            <div class="preview" id="m-preview-box"><canvas id="m-canvas" class="preview-canvas" width="320" height="266" aria-label="Operation map preview"></canvas><div class="op-info" id="m-op-info"></div></div>
+            <div class="row seed-row"><span class="small">Quick seeds:</span>${[1, 7, 19, 42, 104, 209, 317, 777].map(s => `<button type="button" class="seed-preset" data-seed-preset="${s}">${s}</button>`).join('')}</div>
+            <div class="preview" id="m-preview-box"><canvas id="m-canvas" class="preview-canvas" width="288" height="172" aria-label="Operation map preview"></canvas><div class="op-info" id="m-op-info"></div></div>
           </section>
           <details class="toggles-details" ${advancedOpen ? 'open' : ''}>
             <summary>Advanced options &amp; rules</summary>

@@ -36,14 +36,14 @@ export class LoadingScreen {
                         <progress class="ld-progress" value="0.05" max="1"></progress>
                         <p class="ld-stage" role="status"></p>
                         <ol class="ld-steps">
-                            <li data-step="generate">Generating terrain &amp; district WFC</li>
-                            <li data-step="art">Loading unit sprites &amp; VFX</li>
-                            <li data-step="world">Compiling voxel geometry &amp; elevation</li>
-                            <li data-step="squad">Deploying squad &amp; tactical HUD</li>
+                            <li data-step="generate">Terrain &amp; Layout</li>
+                            <li data-step="art">Units &amp; VFX</li>
+                            <li data-step="world">Voxel Geometry</li>
+                            <li data-step="squad">Deploy Squad</li>
                         </ol>
                         <p class="ld-brief"></p>
                     </div>
-                    <div class="ld-preview-wrap" hidden><canvas class="ld-preview" width="240" height="200" aria-label="Operation tactical map preview"></canvas></div>
+                    <div class="ld-preview-wrap" hidden><canvas class="ld-preview" width="200" height="145" aria-label="Operation tactical map preview"></canvas></div>
                 </div>
                 <p class="ld-tip"></p>
             </div>`;

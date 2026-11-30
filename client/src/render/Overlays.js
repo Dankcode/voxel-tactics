@@ -14,10 +14,85 @@ function glowMaterial(color, opacity = 0.95, clipping = null) {
     if (clipping) m.clippingPlanes = clipping;
     return m;
 }
+function borderMaterial(color, opacity = 0.9, clipping = null) {
+    const m = new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+        polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
+    });
+    if (clipping) m.clippingPlanes = clipping;
+    return m;
+}
+function tileFillTexture() {
+    if (typeof document === 'undefined') {
+        const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 220]), 1, 1, THREE.RGBAFormat);
+        t.needsUpdate = true; return t;
+    }
+    const S = 64, c = document.createElement('canvas'); c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(255,255,255,0.62)';
+    g.fillRect(0, 0, S, S);
+    g.strokeStyle = 'rgba(255,255,255,0.38)';
+    g.lineWidth = 2;
+    g.strokeRect(1, 1, S - 2, S - 2);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.minFilter = THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    return t;
+}
+function hoverTileTexture() {
+    if (typeof document === 'undefined') {
+        const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 240, 255, 255, 255, 120]), 2, 1, THREE.RGBAFormat);
+        t.needsUpdate = true; return t;
+    }
+    const S = 128, c = document.createElement('canvas'); c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    // Soft translucent center wash
+    g.fillStyle = 'rgba(255,255,255,0.08)';
+    g.fillRect(6, 6, S - 12, S - 12);
+    // Clean continuous outer rounded rectangle frame (complete square with soft glow)
+    const r = 10, p = 5, w = S - p * 2;
+    const rrect = (x, y, sz, rad) => {
+        g.beginPath();
+        g.moveTo(x + rad, y); g.lineTo(x + sz - rad, y); g.quadraticCurveTo(x + sz, y, x + sz, y + rad);
+        g.lineTo(x + sz, y + sz - rad); g.quadraticCurveTo(x + sz, y + sz, x + sz - rad, y + sz);
+        g.lineTo(x + rad, y + sz); g.quadraticCurveTo(x, y + sz, x, y + sz - rad);
+        g.lineTo(x, y + rad); g.quadraticCurveTo(x, y, x + rad, y);
+        g.closePath();
+    };
+    g.strokeStyle = 'rgba(255,255,255,0.34)';
+    g.lineWidth = 7;
+    rrect(p, p, w, r);
+    g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.95)';
+    g.lineWidth = 4;
+    rrect(p, p, w, r);
+    g.stroke();
+    // Crisp bright corner brackets for XCOM-style tactical readability
+    const b = 22, cp = 4;
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 6;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (const [cx, cy, sx, sy] of [[cp, cp, 1, 1], [S - cp, cp, -1, 1], [S - cp, S - cp, -1, -1], [cp, S - cp, 1, -1]]) {
+        g.beginPath();
+        g.moveTo(cx + sx * b, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + sy * b);
+        g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.minFilter = THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    return t;
+}
 
 /** Canvas-drawn XCOM-style shield icon: full (solid) or half (lower half filled). */
 /** XCOM 2-style alert diamond with a "!" (PLAN-07): red for overwatch fire, white for objectives. */
 export function alertTexture(color = '#ff4a3d') {
+    if (typeof document === 'undefined') {
+        const t = new THREE.DataTexture(new Uint8Array([255, 74, 61, 220]), 1, 1, THREE.RGBAFormat);
+        t.needsUpdate = true; return t;
+    }
     const c = document.createElement('canvas'); c.width = 64; c.height = 64;
     const g = c.getContext('2d');
     g.beginPath(); g.moveTo(32, 3); g.lineTo(61, 32); g.lineTo(32, 61); g.lineTo(3, 32); g.closePath();
@@ -26,6 +101,10 @@ export function alertTexture(color = '#ff4a3d') {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function shieldTexture(kind, soft = false) {
+    if (typeof document === 'undefined') {
+        const t = new THREE.DataTexture(new Uint8Array([70, 200, 255, 220]), 1, 1, THREE.RGBAFormat);
+        t.needsUpdate = true; return t;
+    }
     const c = document.createElement('canvas'); c.width = 64; c.height = 72;
     const g = c.getContext('2d');
     if(kind==='dark'){g.fillStyle='#b9ceff';g.font='56px sans-serif';g.fillText('☾',5,57);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
@@ -59,19 +138,25 @@ export class Overlays {
         this.debugLayer = new THREE.Group(); this.group.add(this.debugLayer);
         this.intelGroup=new THREE.Group();this.group.add(this.intelGroup);
         this.objectiveGroup = new THREE.Group(); this.group.add(this.objectiveGroup);
+        const fillTex = tileFillTexture();
+        const hoverTex = hoverTileTexture();
         this.mats = {
-            blueLine: glowMaterial(ZONE.blue, 0.95, clip), yellowLine: glowMaterial(ZONE.yellow, 0.95, clip),
-            blueFill: new THREE.MeshBasicMaterial({ color: ZONE.blue, transparent: true, opacity: 0.1, depthWrite: false, clippingPlanes: clip, toneMapped: false }),
-            yellowFill: new THREE.MeshBasicMaterial({ color: ZONE.yellow, transparent: true, opacity: 0.08, depthWrite: false, clippingPlanes: clip, toneMapped: false }),
+            blueLine: borderMaterial(ZONE.blue, 0.92, clip), yellowLine: borderMaterial(ZONE.yellow, 0.9, clip),
+            blueFill: new THREE.MeshBasicMaterial({ map: fillTex, color: ZONE.blue, transparent: true, opacity: 0.22, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+            yellowFill: new THREE.MeshBasicMaterial({ map: fillTex, color: ZONE.yellow, transparent: true, opacity: 0.18, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
             path: glowMaterial(ZONE.blue, 0.9, clip), pathDash: glowMaterial(ZONE.yellow, 0.9, clip),
-            hover: glowMaterial(0xffffff, 0.55, clip),
-            objLine: glowMaterial(ZONE.teal, 0.85, clip),
-            objFill: new THREE.MeshBasicMaterial({ color: ZONE.teal, transparent: true, opacity: 0.12, depthWrite: false, clippingPlanes: clip, toneMapped: false }),
+            hover: new THREE.MeshBasicMaterial({ map: hoverTex, color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
+            objLine: borderMaterial(ZONE.teal, 0.88, clip),
+            objFill: new THREE.MeshBasicMaterial({ map: fillTex, color: ZONE.teal, transparent: true, opacity: 0.16, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
             objBeam: glowMaterial(ZONE.teal, 0.5, clip),
             objCase: new THREE.MeshStandardMaterial({ color: 0xd08a2c, roughness: 0.5, metalness: 0.2 })
         };
-        this.hover = new THREE.Mesh(frameGeometry(0.06), this.mats.hover);
-        this.hover.visible = false; this.group.add(this.hover);
+        this.hover = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 1.02).rotateX(-Math.PI / 2), this.mats.hover);
+        this.hover.renderOrder = 8;
+        this.hover.userData.hoverTile = true;
+        this.hover.visible = false;
+        this._hoverTarget = null;
+        this.group.add(this.hover);
         this.shieldTex = { half: shieldTexture('half'), full: shieldTexture('full'), flank: shieldTexture('flank'),dark:shieldTexture('dark'), softHalf: shieldTexture('half', true), softFull: shieldTexture('full', true) };
         this.marker = this.makeMarker(); this.marker.visible = false; this.group.add(this.marker);
     }
@@ -95,32 +180,46 @@ export class Overlays {
             this.alerts.add(s);
         }
     }
-    clearRange() { for (const c of [...this.rangeGroup.children]) { this.rangeGroup.remove(c); c.geometry.dispose(); c.material.dispose(); } }
+    clearRange() {
+        for (const c of [...this.rangeGroup.children]) {
+            this.rangeGroup.remove(c);
+            c.geometry?.dispose?.();
+            if (c.userData?.ownedMaterial) c.material?.dispose?.();
+        }
+    }
     /** Mark every overlay mesh so the AO pass skips it (they are added and removed all the time). */
     static flag(o) { o.traverse?.(c => { c.userData.noAO = true; }); return o; }
     /**
      * zones: Map nodeKey → 'blue' | 'yellow'; nodes: Map nodeKey → {x,y,z}.
-     * Outlines are drawn where a zone meets a cell outside it (different zone, unreachable or a level change).
+     * Draws seamless grid-textured movement fills and fluid, non-overlapping perimeter contours.
      */
     showZones(nodes, zones) {
         this.clearRange();
-        const lines = { blue: [], yellow: [] }, fills = { blue: [], yellow: [] };
-        const key = (x, y, z) => `${x},${y},${z}`;
-        const zoneAt = (x, y, z) => zones.get(key(x, y, z));
+        const fills = { blue: [], yellow: [] };
         for (const [k, zone] of zones) {
             const n = nodes.get(k); if (!n) continue;
-            fills[zone].push(n);
-            for (const [dx, dy] of DIRS) {
-                // Same-height neighbour in the same zone (or a stair step within one level) → interior edge.
-                const nb = [0, 1, -1].map(dz => zoneAt(n.x + dx, n.y + dy, n.z + dz)).find(Boolean);
-                if (nb === zone || (zone === 'yellow' && nb === 'blue')) continue;
-                lines[zone].push([n, dx, dy]);
-            }
+            fills[zone]?.push(n);
         }
-        for (const zone of ['blue', 'yellow']) {
-            if (fills[zone].length) this.rangeGroup.add(tileMesh(fills[zone], zone === 'blue' ? this.mats.blueFill : this.mats.yellowFill));
-            if (lines[zone].length) this.rangeGroup.add(edgeMesh(lines[zone], zone === 'blue' ? this.mats.blueLine : this.mats.yellowLine));
+        if (fills.yellow.length) {
+            const yf = tileMesh(fills.yellow, this.mats.yellowFill, 1.024);
+            yf.renderOrder = 3;
+            this.rangeGroup.add(yf);
         }
+        if (fills.blue.length) {
+            const bf = tileMesh(fills.blue, this.mats.blueFill, 1.028);
+            bf.renderOrder = 4;
+            this.rangeGroup.add(bf);
+        }
+        // Yellow perimeter wraps the full reachable union (blue ∪ yellow) seamlessly; blue wraps blue AP tiles.
+        if (fills.yellow.length) {
+            const yb = zoneBorderMesh(nodes, zones, 'yellow', this.mats.yellowLine);
+            if (yb) { yb.renderOrder = 5; this.rangeGroup.add(yb); }
+        }
+        if (fills.blue.length) {
+            const bb = zoneBorderMesh(nodes, zones, 'blue', this.mats.blueLine);
+            if (bb) { bb.renderOrder = 6; this.rangeGroup.add(bb); }
+        }
+        Overlays.flag(this.rangeGroup);
     }
     clearPath() { this.showAlerts([]); for (const c of [...this.pathGroup.children]) { this.pathGroup.remove(c); c.geometry?.dispose(); } this.marker.visible = false; }
     /** Path ribbon + destination marker; dash = destination is in the yellow zone. */
@@ -135,9 +234,16 @@ export class Overlays {
         const col = dash ? ZONE.yellow : ZONE.blue;
         for (const m of Object.values(this.marker.userData)) m.material.color.setHex(col);
     }
-    setHover(cell) {
-        if (!cell) { this.hover.visible = false; return; }
-        this.hover.visible = true; this.hover.position.set(cell.x + 0.5, cell.z + 1.03 - dropAt(cell.x, cell.y, cell.z), cell.y + 0.5);
+    setHover(cell, color = 0xffffff) {
+        if (!cell) { this.hover.visible = false; this._hoverTarget = null; return; }
+        const target = new THREE.Vector3(cell.x + 0.5, cell.z + 1.055 - dropAt(cell.x, cell.y, cell.z), cell.y + 0.5);
+        const wasHidden = !this.hover.visible;
+        this.hover.visible = true;
+        this.hover.material.color.setHex(color);
+        if (wasHidden || !this._hoverTarget || this.hover.position.distanceTo(target) > 3.5) {
+            this.hover.position.copy(target);
+        }
+        this._hoverTarget = target;
     }
     /** XCOM shield icons on the four faces of a standing position; flankedBy: list of {dx, dy} threats. */
     showCover(store, cell, { flanked = false, dark=false } = {}) {
@@ -263,8 +369,19 @@ export class Overlays {
             spr.scale.set(0.9, 0.45, 1); spr.position.copy(p).add(new THREE.Vector3(0, 2.75, 0)); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
         }
     }
-    /** Pulse the detonation ring of a grenade preview (called every frame). */
-    pulse(time) { for (const c of this.aim.children) if (c.userData.pulse) { const k = 1 + Math.sin(time * 6) * 0.05; c.scale.set(k, 1, k); } }
+    /** Pulse grenade previews, breathe range border intensity, and glide the hover square smoothly. */
+    pulse(time, dt = 0.016) {
+        for (const c of this.aim.children) if (c.userData.pulse) { const k = 1 + Math.sin(time * 6) * 0.05; c.scale.set(k, 1, k); }
+        if (this.hover.visible) {
+            if (this._hoverTarget) {
+                const alpha = 1 - Math.exp(-26 * Math.max(0.001, dt));
+                this.hover.position.lerp(this._hoverTarget, alpha);
+            }
+            this.mats.hover.opacity = 0.86 + 0.14 * Math.sin(time * 5.2);
+        }
+        this.mats.blueLine.opacity = 0.84 + 0.12 * Math.sin(time * 2.6);
+        this.mats.yellowLine.opacity = 0.82 + 0.12 * Math.sin(time * 2.6);
+    }
     showIntel(battle) {
         for(const child of [...this.intelGroup.children]){this.intelGroup.remove(child);child.geometry?.dispose();child.material?.dispose();}
         const add=(c,drone)=>{
@@ -465,30 +582,74 @@ export class Overlays {
 
 /** PLAN-15: a small canvas tag ("~10", "KILL") for the grenade preview. */
 function damageTag(text, color) {
+    if (typeof document === 'undefined') {
+        const t = new THREE.DataTexture(new Uint8Array([255, 90, 74, 220]), 1, 1, THREE.RGBAFormat);
+        t.needsUpdate = true; return t;
+    }
     const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
     g.fillStyle = 'rgba(8,10,14,0.82)'; g.fillRect(8, 10, 112, 44); g.strokeStyle = color; g.lineWidth = 4; g.strokeRect(8, 10, 112, 44);
     g.fillStyle = color; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 33);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function frameGeometry(w) {
-    // Square outline on a tile top (four thin quads).
-    const pos = [], idx = [];
-    const quad = (x0, z0, x1, z1) => { const b = pos.length / 3; pos.push(x0, 0, z0, x1, 0, z0, x1, 0, z1, x0, 0, z1); idx.push(b, b + 2, b + 1, b, b + 3, b + 2); };
-    const h = 0.48;
-    quad(-h, -h, h, -h + w); quad(-h, h - w, h, h); quad(-h, -h, -h + w, h); quad(h - w, -h, h, h);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    return g;
-}
-
-function tileMesh(cells, material) {
-    const pos = [], idx = [];
+function tileMesh(cells, material, yOffset = 1.024) {
+    const pos = [], uv = [], idx = [];
     for (const n of cells) {
-        const b = pos.length / 3, y = n.z + 1.02 - dropAt(n.x, n.y, n.z);
+        const b = pos.length / 3, y = n.z + yOffset - dropAt(n.x, n.y, n.z);
         pos.push(n.x, y, n.y, n.x + 1, y, n.y, n.x + 1, y, n.y + 1, n.x, y, n.y + 1);
+        uv.push(0, 0, 1, 0, 1, 1, 0, 1);
         idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
     const m = new THREE.Mesh(g, material); m.renderOrder = 5;
+    return m;
+}
+
+/**
+ * Seamless, non-overlapping perimeter contour around a zone ('blue' or union of 'blue'|'yellow').
+ * Emits trimmed edge strips plus single outer convex, straight continuation, and inner reflex corner caps
+ * so adjacent movement tiles connect into a single clean silhouette without broken squares or hot corners.
+ */
+export function zoneBorderMesh(nodes, zones, zone, material) {
+    const pos = [], idx = [], w = 0.075, yOff = zone === 'blue' ? 1.044 : 1.04;
+    const key = (x, y, z) => `${x},${y},${z}`;
+    const inSetAt = (x, y, z) => [0, 1, -1].some(dz => {
+        const zv = zones.get(key(x, y, z + dz));
+        return zone === 'blue' ? zv === 'blue' : !!zv;
+    });
+    const rect = (x0, z0, x1, z1, y) => {
+        const b = pos.length / 3;
+        pos.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1);
+        idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    };
+    for (const [k, zVal] of zones) {
+        if (zone === 'blue' && zVal !== 'blue') continue;
+        const n = nodes.get(k); if (!n) continue;
+        const x0 = n.x, z0 = n.y, x1 = x0 + 1, z1 = z0 + 1;
+        const y = n.z + yOff - dropAt(n.x, n.y, n.z);
+        const hasN = inSetAt(n.x, n.y - 1, n.z);
+        const hasS = inSetAt(n.x, n.y + 1, n.z);
+        const hasW = inSetAt(n.x - 1, n.y, n.z);
+        const hasE = inSetAt(n.x + 1, n.y, n.z);
+        if (!hasN) rect(x0 + w, z0, x1 - w, z0 + w, y);
+        if (!hasS) rect(x0 + w, z1 - w, x1 - w, z1, y);
+        if (!hasW) rect(x0, z0 + w, x0 + w, z1 - w, y);
+        if (!hasE) rect(x1 - w, z0 + w, x1, z1 - w, y);
+        // Corners: NW, NE, SW, SE (emit once for outer convex, straight edge extension, or inner reflex corner).
+        if (!hasN || !hasW || !inSetAt(n.x - 1, n.y - 1, n.z)) rect(x0, z0, x0 + w, z0 + w, y);
+        if (!hasN || !hasE || !inSetAt(n.x + 1, n.y - 1, n.z)) rect(x1 - w, z0, x1, z0 + w, y);
+        if (!hasS || !hasW || !inSetAt(n.x - 1, n.y + 1, n.z)) rect(x0, z1 - w, x0 + w, z1, y);
+        if (!hasS || !hasE || !inSetAt(n.x + 1, n.y + 1, n.z)) rect(x1 - w, z1 - w, x1, z1, y);
+    }
+    if (!pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, material);
+    m.renderOrder = zone === 'blue' ? 6 : 5;
+    m.userData.connectedZoneBorder = zone;
     return m;
 }
 

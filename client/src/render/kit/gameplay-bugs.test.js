@@ -21,6 +21,7 @@ import { BuildingView } from '../BuildingView.js';
 import { VoxelView } from '../VoxelView.js';
 import { Fx } from '../Fx.js';
 import { SightingMarks } from '../SightingMarks.js';
+import { Overlays, ZONE } from '../Overlays.js';
 import { LightField } from '../../../../shared/lighting/LightField.js';
 import { unitCutLevel } from '../FloorCutaway.js';
 
@@ -573,15 +574,16 @@ test('unitCutLevel returns null on open-sky canal/sunken basin terrain and trigg
     assert.equal(unitCutLevel(mission, { x: 10, y: 12, z: 1 }), 4, 'z <= 1 subsurface triggers street datum cutaway');
 });
 
-test('enemy cutins stay on overview camera without angle switches or 2D overlays and highlight the shooter', async () => {
+test('spotted enemy actions zoom and tilt to top-down turntable framing without 2D overlays, and hidden enemies stay ignored', async () => {
     const { CameraRig } = await import('../CameraRig.js');
     const enemy = { id: 'e0', side: 'enemy', name: 'Gunman', x: 6, y: 6, z: 1, facing: 's', weapons: ['musket'], weapon: 'musket' };
     const squad = { id: 'p0', side: 'player', name: 'Ranger', x: 14, y: 10, z: 1 };
     const rig = new CameraRig(16 / 9);
     rig.target.set(2, 2, 2);
+    const saved = rig.saveView();
     const yaw0 = rig.yaw, pitch0 = rig.pitch(), dist0 = rig.distance;
     const actorCalls = [], animatorPlays = [], floorFocus = [];
-    let cameraBegins = 0, cameraEnds = 0, cutinPlays = 0;
+    let cameraBegins = 0, cameraEnds = 0, cutinPlays = 0, visibleFlag = false;
     const enemySpan = { textContent: 'ENEMY ACTIVITY' };
     const eView = {
         id: 'e0', unit: enemy, pos: new THREE.Vector3(6.5, 2, 6.5), group: { scale: { y: 1 } },
@@ -616,12 +618,21 @@ test('enemy cutins stay on overview camera without angle switches or 2D overlays
             log() {}, banner() {}, refresh() {},
             setEnemyActivity(text) { Hud.prototype.setEnemyActivity.call(this, text); }
         },
-        isVisible: () => true,
+        isVisible: () => visibleFlag,
         focusFloor: u => floorFocus.push(u.id),
         settleViews() {}
     };
     const player = new EventPlayer(g);
     player.speed = 100;
+    // Hidden enemy must not zoom to top-down.
+    await player.play({ t: 'cutin', unitId: 'e0', weaponId: 'musket', kind: 'shot', targetIds: [] });
+    rig.update(0.2);
+    assert.equal(rig.topDownActive, false, 'hidden enemy does not activate top-down zoom');
+    assert.equal(rig.distance, dist0);
+    assert.equal(rig.pitch(), pitch0);
+
+    // Spotted enemy smoothly glides to zoomed top-down view + turntable rotation.
+    visibleFlag = true;
     for (const kind of ['shot', 'burst', 'heavy', 'melee', 'throw', 'skill', 'breach']) {
         g.cameraDirector.active = true;
         await player.play({ t: 'cutin', unitId: 'e0', weaponId: 'musket', itemId: 'powder_bomb', abilityId: 'rally', kind, targetIds: ['p0'] });
@@ -629,15 +640,24 @@ test('enemy cutins stay on overview camera without angle switches or 2D overlays
     rig.update(0.2);
     assert.equal(cutinPlays, 0, 'no 2D cut-in overlays for any enemy action kind');
     assert.equal(cameraBegins, 0, 'no cameraDirector angle switch on enemy cutins');
-    assert.equal(cameraEnds, 7, 'active 3D cameraDirector is closed for enemy actions');
+    assert.equal(cameraEnds, 8, 'active 3D cameraDirector is closed for enemy actions');
     assert.ok(animatorPlays.includes('aim'), 'ballistic enemy cutin poses shooter to aim');
     assert.ok(actorCalls.some(([m, l]) => m === 'shoot' && /GUNMAN/.test(l)), 'highlights shooting enemy');
     assert.match(enemySpan.textContent, /GUNMAN/);
     assert.ok(rig.target.x > 2 && rig.target.z > 2, 'overview camera glides smoothly toward enemy action');
-    assert.equal(rig.yaw, yaw0);
-    assert.equal(rig.pitch(), pitch0);
-    assert.equal(rig.distance, dist0);
+    assert.equal(rig.topDownActive, true, 'spotted enemy activates top-down focus');
+    assert.ok(rig.distance < dist0, 'spotted enemy zooms camera closer');
+    assert.ok(rig.pitch() > pitch0, 'spotted enemy tilts camera steeper toward top-down');
+    assert.ok(Math.abs(rig.yaw - yaw0) > 0.01, 'applies fluid dynamic turntable yaw motion');
     assert.ok(floorFocus.includes('p0'));
+
+    // Returning to player turn smoothly restores original yaw, pitch, and zoom distance.
+    rig.restoreView(saved);
+    for (let i = 0; i < 6; i++) rig.update(0.25);
+    assert.equal(rig.topDownActive, false);
+    assert.ok(Math.abs(rig.yaw - yaw0) < 0.02);
+    assert.ok(Math.abs(rig.pitch() - pitch0) < 0.02);
+    assert.ok(Math.abs(rig.distance - dist0) < 0.25);
 });
 
 test('visible enemy shot highlights shooter with callout ring and shotLine, then clears after queue drains; enemy moves track smoothly on overview', async () => {
@@ -879,14 +899,45 @@ test('THROWABLES use simple names, Fx.float staggers overlapping labels, and Sig
     }
 
     const sm = new SightingMarks({ scene: new THREE.Scene() });
-    sm.showScan({ until: 5, contacts: [{ x: 8, y: 8, z: 1, r: 4, drone: false }] });
+    sm.showScan({ until: 5, contacts: [{ x: 8, y: 8, z: 1, r: 4, drone: false }, { x: 10, y: 10, z: 1, r: 4, drone: true }] });
     sm.flash({ x: 4, y: 4, z: 1 });
     sm.ghost('e1', { x: 6, y: 6, z: 1, round: 1 }, 1);
-    const meshes = [];
-    sm.group.traverse(o => { if (o.isMesh) meshes.push(o); });
-    assert.ok(meshes.length >= 3, 'creates outline meshes for scan, flash, and ghost markers');
-    for (const m of meshes) {
-        assert.equal(m.geometry.type, 'PlaneGeometry', 'replaces CircleGeometry/RingGeometry circles with textured outline planes');
-        assert.equal(m.userData.noisyOutline, true);
+    const meshes = [], silhouettes = [];
+    sm.group.traverse(o => {
+        if (o.isMesh) meshes.push(o);
+        if (o.isSprite && o.userData.characterOutline) silhouettes.push(o);
+    });
+    assert.equal(meshes.length, 0, 'removes floor circle/plane meshes from SightingMarks');
+    assert.equal(silhouettes.length, 4, 'uses compact upright character/drone noise silhouette sprites');
+    for (const s of silhouettes) {
+        assert.equal(s.userData.noisyOutline, true);
+        assert.ok(s.scale.x <= 1.2 && s.scale.y <= 2.0, 'keeps character outline compact (never scaled by huge scan radius)');
     }
+
+    // Overlays: connected zone borders, safe clearRange (preserves shared materials), and complete hover tile.
+    const ov = new Overlays({ scene: new THREE.Scene(), clipping: [] });
+    const nodes = new Map([
+        ['2,2,1', { x: 2, y: 2, z: 1 }],
+        ['3,2,1', { x: 3, y: 2, z: 1 }],
+        ['2,3,1', { x: 2, y: 3, z: 1 }],
+        ['4,2,1', { x: 4, y: 2, z: 1 }]
+    ]);
+    const zones = new Map([
+        ['2,2,1', 'blue'],
+        ['3,2,1', 'blue'],
+        ['2,3,1', 'blue'],
+        ['4,2,1', 'yellow']
+    ]);
+    ov.showZones(nodes, zones);
+    const borders = [];
+    ov.rangeGroup.traverse(c => { if (c.userData.connectedZoneBorder) borders.push(c.userData.connectedZoneBorder); });
+    assert.deepEqual(borders.sort(), ['blue', 'yellow']);
+    ov.clearRange();
+    ov.showZones(nodes, zones);
+    assert.ok(ov.rangeGroup.children.length >= 4, 're-shows movement zones cleanly after clearRange');
+    assert.equal(ov.hover.userData.hoverTile, true);
+    ov.setHover({ x: 3, y: 2, z: 1 }, ZONE.blue);
+    assert.equal(ov.hover.visible, true);
+    assert.equal(ov.hover.material.color.getHex(), ZONE.blue);
+    ov.pulse(1.0, 0.016);
 });
