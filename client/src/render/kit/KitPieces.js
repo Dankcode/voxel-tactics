@@ -72,7 +72,7 @@ export const PIECES = {
     ] },
 
     // --- stairs (rising toward +X)
-    stair_block: { meta: { group: 'stairs', text: 'Solid stringer under a stair tread' }, build: () => [{ slot: 'self', geometry: box(1, 1, 1) }] },
+    stair_block: { meta: { group: 'stairs', text: 'Slim structural stringer under a stair tread' }, build: () => [{ slot: 'self', geometry: merge([box(1, 0.24, 0.14, 0, 0.76, -0.4), box(1, 0.24, 0.14, 0, 0.76, 0.4), box(0.24, 1, 0.24, 0, 0, 0)]) }] },
     stair_step: { meta: { group: 'stairs', text: 'Six compact treads in one tile, rising toward +X' }, build: () => [{ slot: 'self', geometry: merge(Array.from({length:6},(_,i)=>box(1/6,(i+1)/6,.96,-.5+(i+.5)/6))) }] },
     road_ramp: { meta: { group: 'stairs', text: 'Smooth sloped road wedge rising toward +X' }, build: () => [{ slot: 'self', geometry: merge([profileX([[-0.5, 0], [0.5, 0], [0.5, 0.87], [-0.5, 0.04]], 1)]) }] },
     sf_stair_step: { meta: { group: 'stairs', text: 'San Francisco stepped street sidewalk with flanking cheek curbs rising toward +X' }, build: () => [

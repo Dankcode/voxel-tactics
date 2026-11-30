@@ -26,6 +26,8 @@ import { buildRoofGeometry } from './RoofBuilder.js';
 export const MODERN_WALLS = new Set(['stucco', 'brick', 'concrete_wall', 'siding']);
 const WALLS = new Set(['stone', 'plaster', 'timber', 'city_wall', ...MODERN_WALLS]);
 const WALL_LIKE = new Set([...WALLS, 'glass', 'door', 'door_locked', 'door_open', 'lantern']);
+export const SLAB_KEYS = new Set(['concrete', 'oak_floor', 'ceramic', 'carpet', 'tile_dark', 'plank', 'stone_floor', 'deck', 'roof_metal']);
+const UNDER_SLAB_INTERIOR = new Set(['furniture', 'desk', 'sofa', 'bed', 'cabinet', 'appliance', 'shelving', 'door', 'door_open', 'door_locked', 'glass', 'stairs_stone', 'stairs_wood', 'steel_stair', 'grate']);
 const FURNITURE = new Set(['sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelving', 'pallet']);
 const PROPS = new Set(['planter', 'privacy_fence', 'chainlink', 'railing', 'jersey', 'bench', 'bin', 'pump']);
 const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
@@ -36,6 +38,36 @@ const keyOf = id => MATERIALS[id]?.key;
 const yawToward = (dx, dy) => Math.atan2(-dx, -dy);          // rotation that points a piece's −Z (its back) at (dx, dy)
 function hash(x, y, z) { let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 export const chunkKeyOf = (x, y, z) => `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)},${Math.floor(z / CHUNK)}`;
+
+/** True for upper-storey floor decks and roof slabs (never street/terrain ground). */
+export function isBuildingSlab(store, x, y, z, id = store.get(x, y, z)) {
+    const k = keyOf(id);
+    if (!SLAB_KEYS.has(k)) return false;
+    if (k === 'roof_metal') return true;
+    if (z < 2) return false;
+    const belowId = store.get(x, y, z - 1);
+    if (belowId === AIR) return true;
+    const bk = keyOf(belowId);
+    return WALL_LIKE.has(bk) || UNDER_SLAB_INTERIOR.has(bk);
+}
+
+/**
+ * When a floor/roof slab sits directly along a wall column (between storeys or parapet cap), return
+ * the wall material & connected mask so the slim XCOM wall continues seamlessly across the slab band.
+ */
+export function slabWallInfo(store, x, y, z) {
+    const pickWall = zz => {
+        const k = keyOf(store.get(x, y, zz));
+        if (WALLS.has(k)) return k;
+        if (WALL_LIKE.has(k)) return neighbourWall(store, x, y, zz) || 'concrete_wall';
+        return null;
+    };
+    const belowKey = pickWall(z - 1), aboveKey = pickWall(z + 1);
+    const wallKey = aboveKey || belowKey;
+    if (!wallKey) return null;
+    const mask = (belowKey ? wallMask(store, x, y, z - 1) : 0) | (aboveKey ? wallMask(store, x, y, z + 1) : 0);
+    return { wallKey, mask, square: !!store.squareCorners?.has(`${x},${y}`) };
+}
 
 /** Which kit handler draws this voxel (null → the cube mesher draws it). Shared with ChunkMesher. */
 export function kitHandler(store, x, y, z, id = store.get(x, y, z)) {
@@ -164,8 +196,18 @@ export class KitView {
                     const id = store.get(x, y, z);
                     if (id === AIR) continue;
                     const h = kitHandler(store, x, y, z, id);
-                    if (!h) continue;
-                    this.emit(h, keyOf(id), x, y, z, ctx);
+                    if (h) { this.emit(h, keyOf(id), x, y, z, ctx); continue; }
+                    if (isBuildingSlab(store, x, y, z, id)) {
+                        const sw = slabWallInfo(store, x, y, z);
+                        if (sw) {
+                            const family = sw.square ? 'square_wall' : ({ concrete_wall: 'facade_concrete', siding: 'facade_metal', stucco: 'facade_stucco' }[sw.wallKey] || 'joined_wall');
+                            add(`${family}_${sw.mask}`, x, y, z, 0, sw.wallKey);
+                            const above = get(x, y, z + 1);
+                            if (above === AIR || z + 1 >= cut || opts.hidden?.(x, y, z + 1)) {
+                                add(`${sw.square ? 'square_cap' : 'joined_cap'}_${sw.mask}`, x, y, z, 0, sw.wallKey);
+                            }
+                        }
+                    }
                 }
         // Decor: drawn while its cell is empty and what it stands on (or hangs on) still exists.
         for (const d of this.decorByChunk.get(`${cx},${cy},${cz}`) || []) {

@@ -17,8 +17,23 @@ export class Fx {
         this.fireGeo = new THREE.ConeGeometry(0.3, 0.8, 6);
         this.tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
         this.sparkGeo = new THREE.BoxGeometry(0.03, 0.03, 0.12);
-        this.debrisGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
-        this.dustGeo = new THREE.SphereGeometry(0.32, 8, 6);
+        const makeShard = pts => {
+            const sh = new THREE.Shape();
+            sh.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
+            sh.closePath();
+            const g = new THREE.ShapeGeometry(sh);
+            g.center();
+            return g;
+        };
+        this.shardGeos = [
+            makeShard([[-0.13, -0.06], [0.1, -0.09], [0.15, 0.04], [-0.04, 0.1]]),
+            makeShard([[-0.11, -0.1], [0.12, -0.03], [0.02, 0.11]]),
+            makeShard([[-0.15, -0.045], [0.14, -0.055], [0.11, 0.055], [-0.12, 0.045]]),
+            makeShard([[-0.08, -0.09], [0.09, -0.07], [0.11, 0.07], [-0.03, 0.11], [-0.11, 0.01]])
+        ];
+        this.debrisGeo = this.shardGeos[0];
+        this.dustGeo = new THREE.CircleGeometry(0.34, 8);
         this.smokeGeo = new THREE.SphereGeometry(0.55, 8, 6);
         this.explosionCoreGeo = new THREE.SphereGeometry(1, 10, 8);
         this.explosionRingGeo = new THREE.RingGeometry(0.78, 1, 28);
@@ -29,7 +44,7 @@ export class Fx {
         this.bombNoseGeo = new THREE.ConeGeometry(0.16, 0.3, 8);
         this.bombFinGeo = new THREE.BoxGeometry(0.5, 0.18, 0.04);
         this.sharedGeos = new Set([
-            this.fireGeo, this.tracerGeo, this.sparkGeo, this.debrisGeo, this.dustGeo, this.smokeGeo,
+            this.fireGeo, this.tracerGeo, this.sparkGeo, ...this.shardGeos, this.dustGeo, this.smokeGeo,
             this.explosionCoreGeo, this.explosionRingGeo, this.flashGeo, this.calloutRingGeo, this.defeatRingGeo,
             this.bombBodyGeo, this.bombNoseGeo, this.bombFinGeo
         ]);
@@ -97,27 +112,63 @@ export class Fx {
             this.items.push({ obj: s, life: 0.22, max: 0.22, kind: 'spark', v });
         }
     }
-    debris(at, material) {
+    /**
+     * Shatter a broken wall/prop voxel into lightweight 2D polygonal shapes flying outward from `blastOrigin`.
+     * Reduces geometry/draw cost while throwing flat rubble clutter realistically away from side blasts.
+     */
+    debris(at, material, blastOrigin = null) {
         let activeDebris = 0, activeDust = 0;
         for (const it of this.items) {
             if (it.kind === 'debris') activeDebris++;
             else if (it.kind === 'dust') activeDust++;
         }
-        const p = w2t(at), color = new THREE.Color(material.color);
-        if (activeDebris < 48) {
-            for (let i = 0; i < 5; i++) {
-                const a = i * 2.4 + (at.x + at.y) * 0.37;
-                const v = new THREE.Vector3(Math.cos(a) * (1.4 + i * 0.12), 1.8 + (i % 3) * 0.45, Math.sin(a) * (1.4 + i * 0.12));
-                const chip = new THREE.Mesh(this.debrisGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, clippingPlanes: this.scene.clipping }));
-                chip.scale.setScalar(0.65 + (i % 3) * 0.22); chip.position.copy(p); this.group.add(chip);
-                this.items.push({ obj: chip, life: 0.65 + i * 0.025, max: 0.65 + i * 0.025, kind: 'debris', v });
+        const p = at?.isVector3 ? at.clone() : w2t(at);
+        const color = new THREE.Color(material?.color ?? 0xb8b0a4);
+        const o = blastOrigin ? (blastOrigin.isVector3 ? blastOrigin : w2t(blastOrigin)) : null;
+        const radial = o ? p.clone().sub(o) : null;
+        const dist = radial ? radial.length() : 0;
+        const hasDir = radial && Math.hypot(radial.x, radial.z) > 0.05;
+        const baseAng = hasDir ? Math.atan2(radial.z, radial.x) : ((p.x * 0.73 + p.z * 1.19) % (Math.PI * 2));
+        const floorY = Math.max(1.03, Math.floor(o ? Math.min(p.y, o.y) : p.y) + 0.035);
+        if (activeDebris < 72) {
+            const count = o ? 4 : 3;
+            for (let i = 0; i < count; i++) {
+                const spread = o ? (i - (count - 1) / 2) * 0.32 + (((Math.floor(p.x * 7 + p.z * 13 + i * 5) % 9) - 4) * 0.04) : i * 2.1;
+                const ang = baseAng + spread;
+                const spd = o ? (3.8 + 5.0 / (1 + dist * 0.45) + (i % 2) * 1.15) : (1.5 + i * 0.35);
+                const vy = o ? (1.25 + (i % 3) * 0.55 + Math.max(0, radial.y) * 0.5) : (1.6 + (i % 2) * 0.45);
+                const v = new THREE.Vector3(Math.cos(ang) * spd, vy, Math.sin(ang) * spd);
+                const shardColor = color.clone().offsetHSL(0, 0, ((i % 3) - 1) * 0.06);
+                const geo = this.shardGeos[(Math.abs(Math.floor(p.x + p.z + i)) + i) % this.shardGeos.length];
+                const chip = new THREE.Mesh(
+                    geo,
+                    new THREE.MeshBasicMaterial({ color: shardColor, transparent: true, opacity: 0.96, side: THREE.DoubleSide, clippingPlanes: this.scene.clipping })
+                );
+                chip.scale.set(0.85 + (i % 3) * 0.28, 0.8 + ((i + 1) % 2) * 0.35, 1);
+                chip.position.copy(p);
+                chip.rotation.set((i % 2) * 0.8 - 0.4, ang + Math.PI / 2, i * 0.9);
+                chip.userData.is2DShard = true;
+                this.group.add(chip);
+                this.items.push({
+                    obj: chip,
+                    life: 1.05 + i * 0.08,
+                    max: 1.05 + i * 0.08,
+                    kind: 'debris',
+                    v,
+                    yaw: ang,
+                    floorY,
+                    settled: false,
+                    rotVel: new THREE.Vector3((i % 2 ? 1 : -1) * 9, (i === 1 ? -7 : 8), (i % 3 - 1) * 10)
+                });
             }
         }
         if (activeDust < 14) {
             const dustColor = color.clone().lerp(new THREE.Color(0xd8d2c4), 0.45);
-            const dust = new THREE.Mesh(this.dustGeo, new THREE.MeshBasicMaterial({ color: dustColor, transparent: true, opacity: 0.38, depthWrite: false, clippingPlanes: this.scene.clipping }));
-            dust.position.copy(p); dust.scale.setScalar(0.3); this.group.add(dust);
-            this.items.push({ obj: dust, life: 0.75, max: 0.75, kind: 'dust', grow: 1.8 });
+            const dust = new THREE.Mesh(this.dustGeo, new THREE.MeshBasicMaterial({ color: dustColor, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false, clippingPlanes: this.scene.clipping }));
+            dust.position.copy(p); dust.scale.setScalar(0.35);
+            if (this.scene?.camera) dust.quaternion.copy(this.scene.camera.quaternion);
+            this.group.add(dust);
+            this.items.push({ obj: dust, life: 0.75, max: 0.75, kind: 'dust', grow: 1.7 });
         }
     }
     defeat(at, drone = false) {
@@ -172,10 +223,10 @@ export class Fx {
         this.items.push({ obj, core, shockwave, light: lightSlot.light, lightSlot, life: 0.55, max: 0.55, kind: 'explosion', radius, intensity });
         this.scene.shake = Math.max(this.scene.shake, 0.25 + radius * 0.08);
     }
-    float(pos, text, color = '#fff', size = 18) {
+    float(pos, text, color = '#fff', size = 14) {
         const label = String(text ?? '').trim();
         if (!label || !this.floatRoot) return;
-        const pxSize = Math.max(12, Math.min(22, Number(size) || 16));
+        const pxSize = Math.max(10, Math.min(16, Math.round((Number(size) || 14) * 0.78)));
         const spawnPos = pos.clone().add(new THREE.Vector3(0, 2.2, 0));
         const nearby = this.floats.filter(f => f.t < 0.55 && f.pos.distanceTo(spawnPos) < 1.5).length;
         spawnPos.y += nearby * 0.46;
@@ -280,12 +331,35 @@ export class Fx {
                 if (it.life <= 0) { this.group.remove(it.obj); this.releaseLight(it.lightSlot); it.obj.traverse(o => { if (o.geometry && !this.sharedGeos.has(o.geometry)) o.geometry.dispose(); o.material?.dispose(); }); return false; }
                 return true;
             }
-            if (it.kind === 'spark' || it.kind === 'debris') {
-                it.v.y -= (it.kind === 'debris' ? 12 : 9) * dt; it.obj.position.addScaledVector(it.v, dt);
-                if (it.kind === 'spark') it.obj.lookAt(it.obj.position.clone().add(it.v));
-                else { it.obj.rotation.x += dt * 8; it.obj.rotation.z += dt * 6; }
+            if (it.kind === 'spark') {
+                it.v.y -= 9 * dt; it.obj.position.addScaledVector(it.v, dt);
+                it.obj.lookAt(it.obj.position.clone().add(it.v));
             }
-            if (it.kind === 'dust') it.obj.position.y += dt * 0.3;
+            if (it.kind === 'debris') {
+                if (!it.settled) {
+                    it.v.y -= 13.5 * dt;
+                    it.obj.position.addScaledVector(it.v, dt);
+                    it.obj.rotation.x += (it.rotVel?.x ?? 8) * dt;
+                    it.obj.rotation.y += (it.rotVel?.y ?? 6) * dt;
+                    it.obj.rotation.z += (it.rotVel?.z ?? 9) * dt;
+                    if (it.floorY != null && it.obj.position.y <= it.floorY) {
+                        it.obj.position.y = it.floorY;
+                        it.obj.rotation.set(-Math.PI / 2, 0, it.yaw ?? 0);
+                        it.v.set(it.v.x * 0.24, 0, it.v.z * 0.24);
+                        it.settled = true;
+                    }
+                } else {
+                    it.obj.position.x += it.v.x * dt;
+                    it.obj.position.z += it.v.z * dt;
+                    const damp = Math.exp(-9 * dt);
+                    it.v.x *= damp;
+                    it.v.z *= damp;
+                }
+            }
+            if (it.kind === 'dust') {
+                it.obj.position.y += dt * 0.3;
+                if (this.scene?.camera) it.obj.quaternion.copy(this.scene.camera.quaternion);
+            }
             it.life -= dt;
             const k = Math.max(0, it.life / it.max);
             if (it.grow) it.obj.scale.setScalar(Math.max(0.2, it.grow * (1 - k)));

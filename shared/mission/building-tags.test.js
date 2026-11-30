@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tagMissionBuildings, describeLocation, buildingDirectory } from './BuildingTags.js';
+import { tagMissionBuildings, describeLocation, buildingDirectory, compassDirection, describeIncomingDirection } from './BuildingTags.js';
 import { mapById } from './Maps.js';
 
 test('tagMissionBuildings assigns deterministic unique generation-based tags and describeLocation resolves floors & estimated centers', () => {
@@ -40,6 +40,21 @@ test('tagMissionBuildings assigns deterministic unique generation-based tags and
     const roof = describeLocation(mockMission, { x: 20, y: 12, z: 10 });
     assert.equal(roof.floorName, 'roof');
     assert.equal(roof.phrase, 'roof of Office [OBJ]');
+
+    // Compass direction & incoming unknown attack estimation
+    assert.equal(compassDirection({ x: 10, y: 10 }, { x: 10, y: 4 }), 'north');
+    assert.equal(compassDirection({ x: 10, y: 10 }, { x: 16, y: 10 }), 'east');
+    assert.equal(compassDirection({ x: 10, y: 10 }, { x: 10, y: 18 }), 'south');
+    assert.equal(compassDirection({ x: 10, y: 10 }, { x: 4, y: 16 }), 'southwest');
+    const incIndoors = describeIncomingDirection(mockMission, { x: 10, y: 20, z: 1 }, { x: 19, y: 11, z: 4 });
+    assert.equal(incIndoors.direction, 'northeast');
+    assert.equal(incIndoors.tag, 'Office [OBJ]');
+    assert.equal(incIndoors.estimated, true);
+    assert.deepEqual({ x: incIndoors.focus.x, y: incIndoors.focus.y, z: incIndoors.focus.z }, { x: 23, y: 15, z: 4 });
+    const incOutdoor = describeIncomingDirection(mockMission, { x: 10, y: 25, z: 1 }, { x: 10, y: 5, z: 1 });
+    assert.equal(incOutdoor.direction, 'north');
+    assert.equal(incOutdoor.estimated, true);
+    assert.ok(incOutdoor.focus.y < 25 && incOutdoor.focus.y > 5, 'outdoor incoming estimate points partway north without leaking exact stealth tile');
 
     // Generated / finalized mission buildings get unique non-empty building tags automatically
     const gen = mapById('main-street').build({ seed: 7 });

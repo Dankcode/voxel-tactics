@@ -891,8 +891,8 @@ test('THROWABLES use simple names, Fx.float staggers overlapping labels, and Sig
         fx.float(at, '-4 TORSO', '#ff8a8a', 40);
         fx.float(at, 'BURNING', '#ffe08a', 8);
         assert.equal(fx.floats.length, 2);
-        assert.equal(fx.floats[0].el.style.fontSize, '22px', 'clamps large float font size');
-        assert.equal(fx.floats[1].el.style.fontSize, '12px', 'clamps small float font size');
+        assert.equal(fx.floats[0].el.style.fontSize, '16px', 'clamps large float font size');
+        assert.equal(fx.floats[1].el.style.fontSize, '10px', 'clamps small float font size');
         assert.ok(fx.floats[1].pos.y > fx.floats[0].pos.y + 0.3, 'staggers overlapping floating labels vertically');
     } finally {
         globalThis.document = prevDoc;
@@ -1039,4 +1039,98 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     assert.equal(log.toggleCollapse(), true);
     assert.match(rootEl.innerHTML, /chatlog-ticker/);
     assert.match(log.toText(), /\[R2 · INTEL\] Movement spotted on the 2nd floor of Office A/);
+});
+
+test('unknown-direction friendly hits log incoming compass origin, side blasts emit directional 2D shards, and upper building slabs render slim flush XCOM walls', async () => {
+    const { TacticalLog } = await import('../../ui/TacticalLog.js');
+    const { isBuildingSlab, slabWallInfo, KitView } = await import('./KitView.js');
+    const { meshChunk } = await import('../ChunkMesher.js');
+
+    // 1. Unknown-origin hit on a friendly unit logs compass bearing + estimated zoom location
+    const prevDoc = globalThis.document;
+    let unknownFloatText = null;
+    try {
+        globalThis.document = { createElement: () => ({ className: '', textContent: '', style: {}, remove() {} }) };
+        const mission = {
+            store: { width: 32, depth: 32, height: 10 },
+            meta: { streetDatum: 1 },
+            buildings: [{ id: 'b0', program: 'office', x0: 12, y0: 4, w: 6, d: 6, baseZ: 1, storeys: 2, top: 7, rooms: [] }]
+        };
+        const shooter = { id: 'e0', side: 'enemy', name: 'Sniper', x: 13, y: 5, z: 4, dead: false };
+        const victim = { id: 'p0', side: 'player', name: 'Ranger', x: 15, y: 18, z: 1, dead: false };
+        const log = new TacticalLog(null);
+        const fx = new Fx({ scene: new THREE.Scene(), clipping: [], project: v => ({ x: v.x, y: v.y }) }, { appendChild() {} });
+        const origFloat = fx.float.bind(fx);
+        fx.float = (p, t, c, s) => { if (String(t).startsWith('HIT FROM')) unknownFloatText = t; return origFloat(p, t, c, s); };
+        const pView = { id: 'p0', unit: victim, pos: new THREE.Vector3(15.5, 2, 18.5), animator: { play() {} }, drawBar() {}, worldPosition: () => new THREE.Vector3(15.5, 2, 18.5), pulseAction() {} };
+        const eView = { id: 'e0', unit: shooter, pos: new THREE.Vector3(13.5, 5, 5.5), animator: { play() {} }, drawBar() {}, face() {}, worldPosition: () => new THREE.Vector3(13.5, 5, 5.5) };
+        const g = {
+            fog: true,
+            discoveryVisible: new Set(),
+            options: { followCamera: false },
+            battle: { round: 1, mission, unit: id => (id === 'e0' ? shooter : victim), unitsOf: s => (s === 'player' ? [victim] : [shooter]) },
+            views: new Map([['p0', pView], ['e0', eView]]),
+            scene: { scene: new THREE.Scene(), clipping: [], target: new THREE.Vector3(15, 2, 18), glideTo() {} },
+            fx,
+            audio: new Proxy({}, { get: () => () => {} }),
+            hud: { chatlog: log, log() {}, observe: o => log.push({ round: 1, ...o }), refresh() {}, setEnemyActivity() {} },
+            isVisible: u => u.side === 'player',
+            voxelView: { flush() {} },
+            cutins: {}
+        };
+        const player = new EventPlayer(g);
+        player.speed = 100;
+        await player.play({ t: 'damage', unitId: 'p0', source: 'e0', amount: 4, part: 'torso' });
+        assert.equal(unknownFloatText, 'HIT FROM NORTH');
+        assert.equal(log.entries.length, 1);
+        assert.match(log.entries[0].text, /Ranger hit from the north — est\. on the 2nd floor of Office A \(~est\)/);
+        assert.equal(log.entries[0].location.estimated, true);
+        assert.deepEqual({ x: log.entries[0].location.x, y: log.entries[0].location.y, z: log.entries[0].location.z }, { x: 15, y: 7, z: 4 });
+
+        // 2. Side explosion breaks wall into lightweight 2D ShapeGeometry shards flying outward away from blast origin
+        fx.debris({ x: 8.5, y: 6.5, h: 2.5 }, { color: 0xe5e3da }, { x: 6.5, y: 6.5, h: 2.5 });
+        const shards = fx.items.filter(it => it.kind === 'debris');
+        assert.ok(shards.length >= 3);
+        for (const sh of shards) {
+            assert.equal(sh.obj.geometry.type, 'ShapeGeometry', 'uses flat 2D polygonal shard geometry');
+            assert.equal(sh.obj.userData.is2DShard, true);
+            assert.ok(sh.v.x > 0, 'shards fly outward away from west side blast');
+        }
+        for (let i = 0; i < 18; i++) fx.update(0.05);
+        const landed = fx.items.filter(it => it.kind === 'debris' && it.settled);
+        assert.ok(landed.length >= 1, '2D shards settle flat onto the floor');
+        assert.ok(Math.abs(landed[0].obj.rotation.x + Math.PI / 2) < 1e-5);
+    } finally {
+        globalThis.document = prevDoc;
+    }
+
+    // 3. Slim XCOM walls & inset 0.2-thick architectural slabs (no blocky 1x1x1 building tiles)
+    const s = new VoxelStore(16, 16, 10);
+    for (let y = 4; y <= 7; y++) for (let x = 4; x <= 7; x++) {
+        s.set(x, y, 1, MAT.oak_floor);
+        if (x === 4 || y === 4 || x === 7 || y === 7) {
+            s.set(x, y, 2, MAT.stucco);
+            s.set(x, y, 3, MAT.stucco);
+        }
+        s.set(x, y, 4, MAT.concrete);
+    }
+    assert.equal(isBuildingSlab(s, 4, 4, 1), false, 'street floor stays grounded');
+    assert.equal(isBuildingSlab(s, 4, 4, 4), true, 'roof slab above wall column is classified as slim slab');
+    assert.equal(isBuildingSlab(s, 5, 5, 4), true, 'roof slab over air interior is classified as slim slab');
+    assert.equal(slabWallInfo(s, 4, 4, 4)?.wallKey, 'stucco');
+
+    const parts = meshChunk(s, 0, 0, 0, { kit: (st, x, y, z) => (MAT.stucco === st.get(x, y, z) ? 'wall' : null) });
+    const conc = parts.find(p => p.key === 'concrete');
+    assert.ok(conc && conc.positions.length > 0);
+    for (let i = 0; i < conc.positions.length; i += 3) {
+        const px = conc.positions[i], py = conc.positions[i + 1], pz = conc.positions[i + 2];
+        assert.ok(py >= 4.79 && py <= 5.01, `upper slab at z=4 has slim 0.2 height, got y=${py}`);
+        assert.ok(px >= 4.29 && px <= 7.71 && pz >= 4.29 && pz <= 7.71, `exterior roof deck is flush-inset inside XCOM wall instead of poking out (${px}, ${pz})`);
+    }
+    const { buildAllPieces } = await import('./KitPieces.js');
+    const pieces = buildAllPieces();
+    const mat = new THREE.MeshBasicMaterial();
+    const kv = new KitView({ piece: id => pieces.get(id) || [], material: () => mat }, []);
+    const kvMeshes = kv.buildChunk(s, 0, 0, 0, {});
+    assert.ok(kvMeshes.length > 0 && kvMeshes.some(m => m.userData.kit), 'KitView emits slim facade wall spandrels across slab band');
 });

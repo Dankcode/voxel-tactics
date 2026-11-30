@@ -11,7 +11,7 @@ import { CHUNK } from '../../../shared/voxel/VoxelStore.js';
 import { aimedUnit } from '../../../shared/battle/Ballistics.js';
 import { TRACER_SPEED, BURST_GAP } from '../render/Fx.js';
 import { explosionSound, impactSound, weaponHandlingSound, weaponSound } from '../audio/SoundPlayer.js';
-import { describeLocation } from '../../../shared/mission/BuildingTags.js';
+import { describeLocation, describeIncomingDirection } from '../../../shared/mission/BuildingTags.js';
 
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
 const animateFrame = () => typeof requestAnimationFrame === 'function' ? new Promise(r => requestAnimationFrame(r)) : new Promise(r => setTimeout(r, 8));
@@ -110,7 +110,38 @@ export class EventPlayer {
                 phrase: loc.phrase,
                 estimated: loc.estimated
             },
-            dedupeKey
+                dedupeKey
+        });
+    }
+    /** Log an incoming direction & estimated origin alert when a friendly is hit from an unseen enemy position. */
+    observeUnknownHit(victim, attacker) {
+        const g = this.game;
+        if (!victim || !attacker) return null;
+        const inc = describeIncomingDirection(g.battle?.mission, victim, attacker);
+        const vv = this.view(victim.id);
+        if (vv?.worldPosition) {
+            g.fx?.float?.(vv.worldPosition().add(new THREE.Vector3(0, 0.35, 0)), `HIT FROM ${inc.direction.toUpperCase()}`, '#ff9a6b', 13);
+        }
+        if (!g.hud?.observe) return null;
+        const prefix = `${victim.name || 'Soldier'} hit from the ${inc.direction} — est. ${inc.locationPreposition} `;
+        return g.hud.observe({
+            kind: 'contact',
+            cls: 'warn',
+            prefix,
+            tag: inc.tag,
+            suffix: ' (~est)',
+            text: `${prefix}${inc.tag} (~est)`,
+            location: {
+                ...inc.focus,
+                buildingId: inc.buildingId,
+                tag: inc.tag,
+                tagCode: inc.tagCode,
+                floorName: inc.floorName,
+                direction: inc.direction,
+                phrase: inc.phrase,
+                estimated: true
+            },
+            dedupeKey: `unk-hit:${victim.id}:${attacker.id}`
         });
     }
     /** Highlight the active visible enemy on the overview and update HUD activity caption. */
@@ -335,7 +366,16 @@ export class EventPlayer {
                     fx.calloutRing?.(ringPos, e.reaction ? 0xffb347 : 0xff5a4a);
                     if (this.speed < 50) await this.d(0.13);
                 } else if (isEnemyShooter && hiddenEnemy(v)) {
-                    const audibleShot = shooter && g.battle?.unitsOf?.('player')?.some(u => !u.dead && Math.hypot(u.x - shooter.x, u.y - shooter.y) <= 24);
+                    const hitUnits = new Set();
+                    for (const p of e.projectiles || []) {
+                        if (!p.unitId || hitUnits.has(p.unitId)) continue;
+                        const victim = g.battle?.unit?.(p.unitId);
+                        if (victim && victim.side === 'player') {
+                            hitUnits.add(p.unitId);
+                            this.observeUnknownHit(victim, shooter);
+                        }
+                    }
+                    const audibleShot = !hitUnits.size && shooter && g.battle?.unitsOf?.('player')?.some(u => !u.dead && Math.hypot(u.x - shooter.x, u.y - shooter.y) <= 24);
                     if (audibleShot) {
                         this.observeAt('noise', 'Gunfire heard', shooter, {
                             estimated: true,
@@ -479,6 +519,7 @@ export class EventPlayer {
             case 'explosion': {
                 g.audio?.play(explosionSound(e, g.scene.target), { volume: e.of > 1 ? 0.7 / Math.sqrt(e.of) : 0.7 });
                 fx.explosion(e, e.radius, e.element);
+                this._lastBlast = { x: e.x, y: e.y, h: e.h ?? e.z ?? 1.5, at: performance.now() };
                 if (e.salvo === 0 || !(e.of > 1)) {
                     this.observeAt('alert', e.element ? `${e.element} blast` : 'Explosion', e, {
                         dedupeKey: `exp:${Math.floor(e.x)},${Math.floor(e.y)},${Math.floor(e.z)}`
@@ -502,10 +543,11 @@ export class EventPlayer {
                     if (before !== 0 && after === 0 && materialById(before).render !== 'none') destroyed.push({ x, y, z, before });
                     if (z <= roadZMax && (before === MAT.asphalt || before === MAT.road_mark || after === MAT.asphalt || after === MAT.road_mark)) roadTouched = true;
                 }
-                const stride = Math.max(1, Math.ceil(destroyed.length / 12));
+                const blastOrigin = this._lastBlast && (performance.now() - this._lastBlast.at) < 1500 ? this._lastBlast : null;
+                const stride = Math.max(1, Math.ceil(destroyed.length / 16));
                 for (let i = 0; i < destroyed.length; i += stride) {
                     const c = destroyed[i];
-                    fx.debris({ x: c.x + 0.5, y: c.y + 0.5, h: c.z + 0.5 }, materialById(c.before));
+                    fx.debris({ x: c.x + 0.5, y: c.y + 0.5, h: c.z + 0.5 }, materialById(c.before), blastOrigin);
                 }
                 g.voxelView?.flush?.({ maxMs: 16, priority });
                 if (roadTouched && g.roadMarks && g.battle) g.roadMarks.build(g.battle.store, g.battle.mission?.visual?.roadPaint);
@@ -541,6 +583,10 @@ export class EventPlayer {
             case 'damage': {
                 const v = this.view(e.unitId); if (!v) break;
                 if (!g.isVisible(v.unit) && v.unit.side === 'enemy') break;
+                if (v.unit.side === 'player' && e.source && g.isVisible) {
+                    const src = g.battle?.unit?.(e.source);
+                    if (src && src.side === 'enemy' && !g.isVisible(src)) this.observeUnknownHit(v.unit, src);
+                }
                 const dmgLabel = e.amount ? (PART_LABEL[e.part] ? `-${e.amount} ${PART_LABEL[e.part]}` : `-${e.amount}`) : 'ARMOR';
                 fx.float(v.worldPosition(), dmgLabel, e.element ? ELEMENT_COLORS[e.element] : (e.amount ? '#ff8a8a' : '#cfd8dc'), e.amount ? 18 : 14);
                 v.drawBar();

@@ -8,6 +8,11 @@ import { MATERIALS, AIR } from '../../../shared/voxel/Materials.js';
 import { CHUNK } from '../../../shared/voxel/VoxelStore.js';
 import { renderFor, KIND_GROUP } from './RenderTable.js';
 import { straightCells } from '../../../shared/mission/BuildingEra.js';
+import { isBuildingSlab, slabWallInfo } from './kit/KitView.js';
+import { WALL_THICKNESS } from '../../../shared/voxel/ConnectedShapes.js';
+
+const SLAB_THICK = 0.2;
+const WALL_INSET = (1 - WALL_THICKNESS) / 2;
 
 // faces: normal, 4 corners (offsets in voxel space x,y,z), uv axes (indices into [x, y, z])
 const FACES = [
@@ -53,7 +58,8 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
     const cut = options.cutZ ?? Infinity;          // storey cutaway: voxels at z >= cut are not drawn
     const kit = options.kit || (() => null);      // voxels the tile set draws (thin walls, props …) are skipped
     const opaque = (x, y, z) => z < cut && !options.hidden?.(x,y,z) && opaqueAt(store, x, y, z);
-    const hides = (x, y, z) => opaque(x, y, z) && (!kit(store, x, y, z) || curveCell(store,x,y,z)?.underlay!=null);   // only full cubes hide a neighbour's face
+    const isSlab = (x, y, z) => z < cut && !options.hidden?.(x, y, z) && isBuildingSlab(store, x, y, z);
+    const hides = (x, y, z) => opaque(x, y, z) && (!kit(store, x, y, z) || curveCell(store,x,y,z)?.underlay!=null) && !isSlab(x, y, z);   // only full cubes hide a neighbour's face
     const apron = !!options.apron;
     const straight = straightCells(store);       // old buildings: straight edges (BuildingEra.js)               // the map edge continues as an apron: no boundary side faces
     // PLAN-14: a slab broken by damage keeps a straight section with the building's finish (and its damage decals)
@@ -295,6 +301,58 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
             quad(buf, pts, [0, 0, -1], pts.map(p => [p[0] / scale, p[1] / scale]), pts.map(() => var0 * 0.7), t);
         }
     }
+    /**
+     * Render building floor/roof slabs as slim 0.20-voxel architectural decks flush-inset inside exterior
+     * XCOM walls (removing chunky 1×1×1 blocky ledges around perimeter and storey lines).
+     */
+    function emitThinSlab(x, y, z, m, base, var0, t) {
+        const sw = slabWallInfo(store, x, y, z);
+        const T = z + 1 - dropOf(m.key);
+        const B = Math.max(z, T - SLAB_THICK);
+        const insetW = sw && !opaque(x - 1, y, z) ? WALL_INSET : 0;
+        const insetE = sw && !opaque(x + 1, y, z) ? WALL_INSET : 0;
+        const insetN = sw && !opaque(x, y - 1, z) ? WALL_INSET : 0;
+        const insetS = sw && !opaque(x, y + 1, z) ? WALL_INSET : 0;
+        const x0p = x + insetW, x1p = x + 1 - insetE, y0p = y + insetN, y1p = y + 1 - insetS;
+        const key = m.key, r0 = base, scale = r0.scale || 1, faceUv = r0.uv === 'face';
+        const buf = bufFor(key, r0);
+        const uvTop = p => (faceUv ? [p[0] - x, p[1] - y] : [p[0] / scale, p[1] / scale]);
+
+        if (!hides(x, y, z + 1)) {
+            const elev = 1 + Math.min(0.2, 0.025 * Math.max(0, z - 1));
+            const grid = m.walkable && !(z + 1 < cut && store.isSolid(x, y, z + 1)) ? 1 : 0;
+            const rim = grid ? [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => {
+                if (store.isSolid(x + dx, y + dy, z) || !inMap(x + dx, y + dy)) return 0;
+                let dd = 1; while (dd < 4 && z - dd >= 0 && !store.isSolid(x + dx, y + dy, z - dd)) dd++;
+                return dd;
+            }) : [0, 0, 0, 0];
+            const pts = [[x0p, y0p, T], [x1p, y0p, T], [x1p, y1p, T], [x0p, y1p, T]];
+            const ks = pts.map(p => var0 * elev * aoCorner(0, x, y, z, p[0] > x + 0.5 ? 1 : 0, p[1] > y + 0.5 ? 1 : 0, 1));
+            quad(buf, pts, [0, 0, 1], pts.map(uvTop), ks, t, rim, grid);
+        }
+        const sideFaces = [
+            { dx: 0, dy: -1, f: 5, pts: [[x0p, y0p, B], [x1p, y0p, B], [x1p, y0p, T], [x0p, y0p, T]] },
+            { dx: 1, dy: 0, f: 2, pts: [[x1p, y0p, B], [x1p, y1p, B], [x1p, y1p, T], [x1p, y0p, T]] },
+            { dx: 0, dy: 1, f: 4, pts: [[x1p, y1p, B], [x0p, y1p, B], [x0p, y1p, T], [x1p, y1p, T]] },
+            { dx: -1, dy: 0, f: 3, pts: [[x0p, y1p, B], [x0p, y0p, B], [x0p, y0p, T], [x0p, y1p, T]] }
+        ];
+        for (const sf of sideFaces) {
+            const nx = x + sf.dx, ny = y + sf.dy;
+            if (isSlab(nx, ny, z) || hides(nx, ny, z)) continue;
+            const face = FACES[sf.f];
+            const uvOf = p => {
+                const l = [p[0] - x, p[1] - y, p[2] - z];
+                let u = faceUv ? l[face.u] : p[face.u] / scale, v = faceUv ? l[face.v] : p[face.v] / scale;
+                if (face.flipU) u = faceUv ? 1 - u : -u;
+                return [u, v];
+            };
+            quad(buf, sf.pts, [face.n[0], face.n[1], 0], sf.pts.map(uvOf), sf.pts.map((_, li) => var0 * (li < 2 ? 0.88 : 0.96)), t);
+        }
+        if (z > 0 && !hides(x, y, z - 1)) {
+            const pts = [[x0p, y0p, B], [x1p, y0p, B], [x1p, y1p, B], [x0p, y1p, B]];
+            quad(buf, pts, [0, 0, -1], pts.map(uvTop), pts.map(() => var0 * 0.72), t);
+        }
+    }
     for (let z = z0; z < Math.min(z0 + CHUNK, store.height, cut); z++)
         for (let y = y0; y < Math.min(y0 + CHUNK, store.depth); y++)
             for (let x = x0; x < Math.min(x0 + CHUNK, store.width); x++) {
@@ -313,6 +371,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
                     emitConnectedWater(store,x,y,z,m.key,bufFor(key,renderFor(key)),quad,t,cut);
                     continue;
                 }
+                if (g === 0 && isBuildingSlab(store, x, y, z, id)) { emitThinSlab(x, y, z, m, base, jitter * macro, t); continue; }
                 if (g === 0 && options.rounded !== false && !straight(x, y) && !brokenNear(x, y, z)) { emitRounded(x, y, z, m, base, jitter * macro, t); continue; }
                 for (let f = 0; f < 6; f++) {
                     const face = FACES[f];

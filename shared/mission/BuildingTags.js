@@ -259,3 +259,46 @@ export function describeLocation(mission, pos, { estimated = false } = {}) {
         estimated: !!estimated
     };
 }
+
+const COMPASS_8 = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'];
+
+/** Compute 8-way compass direction from `from` toward `to` (-y = north, +x = east). */
+export function compassDirection(from, to) {
+    const dx = (to?.x ?? 0) - (from?.x ?? 0);
+    const dy = (to?.y ?? 0) - (from?.y ?? 0);
+    if (Math.hypot(dx, dy) < 1e-4) return 'nearby';
+    const ang = Math.atan2(dy, dx);
+    const idx = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;
+    return COMPASS_8[idx];
+}
+
+/**
+ * Resolve incoming attack direction + estimated origin for hits from an unknown/hidden source.
+ * Never reveals the exact unseen outdoor tile: indoors focuses the building floor center; outdoors
+ * projects an estimated point partway along the incoming compass bearing from the victim.
+ */
+export function describeIncomingDirection(mission, victim, attacker) {
+    const direction = compassDirection(victim, attacker);
+    const loc = describeLocation(mission, attacker, { estimated: true });
+    let focus = loc.focus;
+    if (!loc.buildingId && direction !== 'nearby') {
+        const dx = (attacker?.x ?? 0) - (victim?.x ?? 0);
+        const dy = (attacker?.y ?? 0) - (victim?.y ?? 0);
+        const d = Math.hypot(dx, dy) || 1;
+        const estDist = Math.min(Math.max(4, d * 0.72), Math.max(4, d - 1.5));
+        const W = mission?.store?.width ?? 64, D = mission?.store?.depth ?? 64;
+        focus = {
+            x: Math.max(1, Math.min(W - 2, Math.round((victim?.x ?? 0) + (dx / d) * estDist))),
+            y: Math.max(1, Math.min(D - 2, Math.round((victim?.y ?? 0) + (dy / d) * estDist))),
+            z: Math.floor(attacker?.z ?? victim?.z ?? (mission?.meta?.streetDatum ?? 1)),
+            estimated: true
+        };
+    }
+    return {
+        ...loc,
+        direction,
+        focus,
+        estimated: true,
+        phrase: `${direction} (${loc.phrase})`
+    };
+}
