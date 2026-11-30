@@ -88,19 +88,27 @@ export class EventPlayer {
         }
         this.focusOverview(pos, opts.speed ?? 6.5);
     }
+    lastSeenFor(unitId) {
+        return unitId ? (this.game?.sightings?.seen?.get?.(unitId) || null) : null;
+    }
     /** Record a clickable location-tagged observation in the HUD tactical chatlog. */
-    observeAt(kind, actionPrefix, pos, { suffix = '', estimated = false, cls = '', dedupeKey = null } = {}) {
+    observeAt(kind, actionPrefix, pos, { suffix = '', estimated = false, cls = '', dedupeKey = null, unitId = null } = {}) {
         const g = this.game;
         if (!pos || !g?.hud?.observe) return null;
-        const loc = describeLocation(g.battle?.mission, pos, { estimated });
-        const prefix = `${actionPrefix} ${loc.locationPreposition} `;
+        const lastSeen = estimated && unitId ? this.lastSeenFor(unitId) : null;
+        const loc = describeLocation(g.battle?.mission, pos, { estimated, lastSeen });
+        const finalPrefix = loc.lastSeen && actionPrefix.endsWith(' heard')
+            ? actionPrefix.replace(/ heard$/, ' near last seen')
+            : actionPrefix;
+        const prefix = `${finalPrefix} ${loc.locationPreposition} `;
+        const finalSuffix = loc.lastSeen && suffix === ' (~est)' ? ' (last seen)' : suffix;
         return g.hud.observe({
             kind,
             cls,
             prefix,
             tag: loc.tag,
-            suffix,
-            text: `${prefix}${loc.tag}${suffix}`,
+            suffix: finalSuffix,
+            text: `${prefix}${loc.tag}${finalSuffix}`,
             location: {
                 ...loc.focus,
                 buildingId: loc.buildingId,
@@ -108,29 +116,34 @@ export class EventPlayer {
                 tagCode: loc.tagCode,
                 floorName: loc.floorName,
                 phrase: loc.phrase,
-                estimated: loc.estimated
+                estimated: loc.estimated,
+                lastSeen: !!loc.lastSeen,
+                radius: loc.focus?.radius
             },
-                dedupeKey
+            dedupeKey
         });
     }
-    /** Log an incoming direction & estimated origin alert when a friendly is hit from an unseen enemy position. */
+    /** Log an incoming direction & estimated/last-seen origin alert when a friendly is hit from an unseen enemy position. */
     observeUnknownHit(victim, attacker) {
         const g = this.game;
         if (!victim || !attacker) return null;
-        const inc = describeIncomingDirection(g.battle?.mission, victim, attacker);
+        const lastSeen = this.lastSeenFor(attacker.id);
+        const inc = describeIncomingDirection(g.battle?.mission, victim, attacker, { lastSeen });
         const vv = this.view(victim.id);
         if (vv?.worldPosition) {
             g.fx?.float?.(vv.worldPosition().add(new THREE.Vector3(0, 0.35, 0)), `HIT FROM ${inc.direction.toUpperCase()}`, '#ff9a6b', 13);
         }
         if (!g.hud?.observe) return null;
-        const prefix = `${victim.name || 'Soldier'} hit from the ${inc.direction} — est. ${inc.locationPreposition} `;
+        const modeLabel = inc.lastSeen ? 'last seen' : 'est.';
+        const suffix = inc.lastSeen ? ' (last seen)' : ' (~est)';
+        const prefix = `${victim.name || 'Soldier'} hit from the ${inc.direction} — ${modeLabel} ${inc.locationPreposition} `;
         return g.hud.observe({
             kind: 'contact',
             cls: 'warn',
             prefix,
             tag: inc.tag,
-            suffix: ' (~est)',
-            text: `${prefix}${inc.tag} (~est)`,
+            suffix,
+            text: `${prefix}${inc.tag}${suffix}`,
             location: {
                 ...inc.focus,
                 buildingId: inc.buildingId,
@@ -139,7 +152,9 @@ export class EventPlayer {
                 floorName: inc.floorName,
                 direction: inc.direction,
                 phrase: inc.phrase,
-                estimated: true
+                estimated: true,
+                lastSeen: !!inc.lastSeen,
+                radius: inc.focus?.radius
             },
             dedupeKey: `unk-hit:${victim.id}:${attacker.id}`
         });
@@ -249,6 +264,7 @@ export class EventPlayer {
                         if (nearHeard) {
                             this.observeAt('noise', 'Movement heard', last, {
                                 estimated: true,
+                                unitId: v.id,
                                 suffix: ' (~est)',
                                 dedupeKey: `noise-move:${v.id}`
                             });
@@ -379,6 +395,7 @@ export class EventPlayer {
                     if (audibleShot) {
                         this.observeAt('noise', 'Gunfire heard', shooter, {
                             estimated: true,
+                            unitId: shooter.id,
                             suffix: ' (~est)',
                             dedupeKey: `noise-shot:${shooter.id}`
                         });
@@ -573,7 +590,7 @@ export class EventPlayer {
                 if(v?.unit?.side==='enemy') {
                     if (!hiddenEnemy(v)) this.observeAt('intel', e.kicked ? 'Door breached' : 'Door opened', v.unit, { dedupeKey: `door:${e.unitId}` });
                     else if (g.battle?.unitsOf?.('player')?.some(u => !u.dead && Math.hypot(u.x - v.unit.x, u.y - v.unit.y) <= 14)) {
-                        this.observeAt('noise', e.kicked ? 'Breach heard' : 'Door heard', v.unit, { estimated: true, suffix: ' (~est)', dedupeKey: `door:${e.unitId}` });
+                        this.observeAt('noise', e.kicked ? 'Breach heard' : 'Door heard', v.unit, { estimated: true, unitId: e.unitId, suffix: ' (~est)', dedupeKey: `door:${e.unitId}` });
                     }
                 }
                 if(e.kicked){v?.animator?.play('vault',{restart:true});fx.float(v?.worldPosition()||new THREE.Vector3(),'KICK!','#ffd54f',22);g.scene.shake=.18;await this.d(.3);}

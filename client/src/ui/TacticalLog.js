@@ -127,6 +127,7 @@ export class TacticalLog {
             suffix: suffix || '',
             location: location ? { ...location } : null,
             estimated: !!location?.estimated,
+            lastSeen: !!location?.lastSeen,
             dedupeKey
         };
         this.entries.push(entry);
@@ -168,7 +169,12 @@ export class TacticalLog {
             ? `<span class="log-ping" aria-hidden="true">${e.estimated ? '⌖~' : '⌖'}</span>`
             : '';
         if (e.location) {
-            const tip = `Zoom to ${e.location.phrase || e.location.tag}${e.estimated ? ' (estimated)' : ''}`;
+            const label = e.location.phrase || e.location.tag;
+            const tip = e.location.lastSeen
+                ? `Zoom to last spotted location (${label})`
+                : e.estimated
+                    ? `Zoom to rough area (${label})`
+                    : `Zoom to ${label}`;
             return `<button type="button" class="log-item clickable ${esc(e.kind)} ${esc(e.cls)}${compact ? ' latest' : ''}" data-act="focusLog" data-arg="${e.id}" title="${esc(tip)}">${rd}<span class="log-msg">${body}</span>${badge}</button>`;
         }
         return `<div class="log-item ${esc(e.kind)} ${esc(e.cls)}${compact ? ' latest' : ''}">${rd}<span class="log-msg">${body}</span></div>`;

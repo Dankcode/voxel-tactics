@@ -1134,3 +1134,74 @@ test('unknown-direction friendly hits log incoming compass origin, side blasts e
     const kvMeshes = kv.buildChunk(s, 0, 0, 0, {});
     assert.ok(kvMeshes.length > 0 && kvMeshes.some(m => m.userData.kit), 'KitView emits slim facade wall spandrels across slab band');
 });
+
+test('clicking estimated outdoor/noise chatlog entries focuses rough search zone or lastSeen spot, never exact hidden tile', async () => {
+    const { TacticalLog } = await import('../../ui/TacticalLog.js');
+    const { CameraRig } = await import('../CameraRig.js');
+
+    const mission = {
+        store: { width: 40, depth: 40, surfaces: () => [{ z: 1 }] },
+        meta: { streetDatum: 1, cutLevels: [Infinity] },
+        buildings: [{ id: 'b0', program: 'shop', x0: 18, y0: 4, w: 6, d: 6, baseZ: 1, storeys: 1, top: 4, rooms: [] }]
+    };
+    const hiddenEnemy = { id: 'e1', side: 'enemy', name: 'Raider', x: 16, y: 7, z: 1, dead: false };
+    const squad = { id: 'p0', side: 'player', name: 'Scout', x: 16, y: 16, z: 1, dead: false };
+    const seen = new Map();
+    const log = new TacticalLog(null);
+    const rig = new CameraRig(16 / 9);
+    const ringCalls = [];
+    const topDownCalls = [];
+    const origFocusTopDown = rig.focusTopDown.bind(rig);
+    rig.focusTopDown = (pos, opts) => { topDownCalls.push({ pos, opts }); return origFocusTopDown(pos, opts); };
+
+    const g = {
+        fog: true,
+        discoveryVisible: new Set(),
+        options: { followCamera: false, buildingView: 'auto' },
+        battle: { round: 2, mission, unit: id => (id === 'e1' ? hiddenEnemy : squad), unitsOf: s => (s === 'player' ? [squad] : [hiddenEnemy]), sees: () => false },
+        views: new Map([
+            ['e1', { id: 'e1', unit: hiddenEnemy, pos: new THREE.Vector3(16.5, 2, 7.5), animator: { play() {} }, drawBar() {}, setCell() {}, setVisible() {}, worldPosition: () => new THREE.Vector3(16.5, 2, 7.5), setActiveActor() {} }],
+            ['p0', { id: 'p0', unit: squad, pos: new THREE.Vector3(16.5, 2, 16.5), animator: { play() {} }, drawBar() {}, worldPosition: () => new THREE.Vector3(16.5, 2, 16.5), pulseAction() {} }]
+        ]),
+        sightings: { seen },
+        scene: { rig, target: rig.target, glideTo: (v, s) => rig.glideTo(v, s) },
+        fx: new Proxy({ calloutRing: (...args) => ringCalls.push(args) }, { get: (o, k) => (k in o ? o[k] : () => Promise.resolve()) }),
+        audio: new Proxy({}, { get: () => () => {} }),
+        hud: { chatlog: log, log() {}, observe: o => log.push({ round: 2, ...o }), refresh() {}, setEnemyActivity() {} },
+        isVisible: u => u.side === 'player',
+        voxelView: { flush() {} },
+        cutins: {}
+    };
+    g.focusLocation = Game.prototype.focusLocation;
+
+    const player = new EventPlayer(g);
+    player.speed = 100;
+
+    // 1. Unseen enemy fires from street outside Shop A: focus must be rough offset area (>= 3 tiles away), not exact (16, 7)
+    await player.play({
+        t: 'shot', unitId: 'e1', weaponId: 'rifle',
+        muzzle: { x: 16.5, y: 7.5, h: 2 },
+        projectiles: [{ to: { x: 16.5, y: 16.5, h: 2 }, unitId: 'p0' }]
+    });
+    assert.equal(log.entries.length, 1);
+    const roughLoc = log.entries[0].location;
+    assert.equal(roughLoc.estimated, true);
+    assert.equal(roughLoc.lastSeen, false);
+    assert.ok(Math.hypot(roughLoc.x - hiddenEnemy.x, roughLoc.y - hiddenEnemy.y) >= 3, `rough focus (${roughLoc.x},${roughLoc.y}) does not pinpoint exact hidden cell`);
+    g.focusLocation(roughLoc, { ping: true });
+    assert.equal(topDownCalls.at(-1).opts.distance, 27, 'zooms wider for rough area estimate');
+    assert.ok((ringCalls.at(-1)[3] || 0) >= 3, 'uses wide search-zone ring for rough area');
+
+    // 2. When previously spotted, subsequent hidden gunshot/move focuses the last spotted cell instead of exact current tile
+    seen.set('e1', { x: 15, y: 9, z: 1, round: 1, drone: false });
+    hiddenEnemy.x = 17;
+    hiddenEnemy.y = 5;
+    await player.play({ t: 'move', unitId: 'e1', path: [{ x: 16, y: 7, z: 1 }, { x: 17, y: 5, z: 1 }] });
+    assert.equal(log.entries.length, 2);
+    const seenLoc = log.entries[1].location;
+    assert.equal(seenLoc.lastSeen, true);
+    assert.deepEqual({ x: seenLoc.x, y: seenLoc.y, z: seenLoc.z }, { x: 15, y: 9, z: 1 }, 'focuses previously spotted tile rather than hidden destination');
+    g.focusLocation(seenLoc, { ping: true });
+    assert.equal(topDownCalls.at(-1).opts.distance, 18);
+    assert.equal(ringCalls.at(-1)[3], 1);
+});

@@ -54,7 +54,50 @@ test('tagMissionBuildings assigns deterministic unique generation-based tags and
     const incOutdoor = describeIncomingDirection(mockMission, { x: 10, y: 25, z: 1 }, { x: 10, y: 5, z: 1 });
     assert.equal(incOutdoor.direction, 'north');
     assert.equal(incOutdoor.estimated, true);
-    assert.ok(incOutdoor.focus.y < 25 && incOutdoor.focus.y > 5, 'outdoor incoming estimate points partway north without leaking exact stealth tile');
+    assert.equal(incOutdoor.lastSeen, false);
+    assert.ok(incOutdoor.focus.y < 25 && Math.hypot(incOutdoor.focus.x - 10, incOutdoor.focus.y - 5) >= 3, 'outdoor incoming estimate points partway north without leaking exact stealth tile');
+
+    // Outdoor street near building, open sector, and underground never leak exact hidden tile on estimated: true
+    const nearStreetPos = { x: 16, y: 12, z: 1 };
+    const estNear = describeLocation(mockMission, nearStreetPos, { estimated: true });
+    assert.equal(estNear.insideBuilding, false);
+    assert.ok(Math.hypot(estNear.focus.x - nearStreetPos.x, estNear.focus.y - nearStreetPos.y) >= 3, 'street estimate stays >= 3 tiles from hidden tile');
+    assert.ok((estNear.focus.radius || 0) >= 3, 'rough estimate supplies wide search radius');
+
+    const sectorPos = { x: 35, y: 34, z: 1 };
+    const estSector = describeLocation(mockMission, sectorPos, { estimated: true });
+    assert.ok(Math.hypot(estSector.focus.x - sectorPos.x, estSector.focus.y - sectorPos.y) >= 3, 'sector estimate stays >= 3 tiles from hidden tile');
+
+    const ugPos = { x: 30, y: 30, z: 0 };
+    const estUg = describeLocation(mockMission, ugPos, { estimated: true });
+    assert.ok(Math.hypot(estUg.focus.x - ugPos.x, estUg.focus.y - ugPos.y) >= 3, 'underground estimate stays >= 3 tiles from hidden tile');
+
+    // Incoming fire from hidden attacker on street near a building or close outdoors never lands on exact tile
+    const incNear = describeIncomingDirection(mockMission, { x: 16, y: 20, z: 1 }, nearStreetPos);
+    assert.equal(incNear.direction, 'north');
+    assert.ok(Math.hypot(incNear.focus.x - nearStreetPos.x, incNear.focus.y - nearStreetPos.y) >= 3, 'street-near-building incoming estimate does not pinpoint attacker');
+
+    const closeAttacker = { x: 10, y: 20, z: 1 };
+    const incClose = describeIncomingDirection(mockMission, { x: 10, y: 25, z: 1 }, closeAttacker);
+    assert.equal(incClose.direction, 'north');
+    assert.ok(Math.hypot(incClose.focus.x - closeAttacker.x, incClose.focus.y - closeAttacker.y) >= 3, 'close outdoor incoming estimate stays >= 3 tiles away');
+
+    // Plausible previously spotted position overrides rough guess without revealing current hidden tile
+    const prevSpot = { x: 33, y: 30, z: 1 };
+    const withLastSeen = describeLocation(mockMission, sectorPos, { estimated: true, lastSeen: prevSpot });
+    assert.equal(withLastSeen.lastSeen, true);
+    assert.deepEqual({ x: withLastSeen.focus.x, y: withLastSeen.focus.y, z: withLastSeen.focus.z }, prevSpot);
+
+    const prevNorthSpot = { x: 11, y: 8, z: 1 };
+    const incSeen = describeIncomingDirection(mockMission, { x: 10, y: 25, z: 1 }, { x: 10, y: 5, z: 1 }, { lastSeen: prevNorthSpot });
+    assert.equal(incSeen.lastSeen, true);
+    assert.deepEqual({ x: incSeen.focus.x, y: incSeen.focus.y, z: incSeen.focus.z }, prevNorthSpot);
+
+    // Contradictory/stale lastSeen (south when hit comes from north) falls back to rough north estimate
+    const staleSouthSpot = { x: 10, y: 33, z: 1 };
+    const incStale = describeIncomingDirection(mockMission, { x: 10, y: 25, z: 1 }, { x: 10, y: 5, z: 1 }, { lastSeen: staleSouthSpot });
+    assert.equal(incStale.lastSeen, false);
+    assert.ok(incStale.focus.y < 25 && Math.hypot(incStale.focus.x - 10, incStale.focus.y - 5) >= 3);
 
     // Generated / finalized mission buildings get unique non-empty building tags automatically
     const gen = mapById('main-street').build({ seed: 7 });

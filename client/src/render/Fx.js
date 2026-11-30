@@ -184,16 +184,22 @@ export class Fx {
             this.items.push({ obj: spark, life: 0.5, max: 0.5, kind: 'spark', v });
         }
     }
-    calloutRing(at, color = 0xff5a4a, life = 0.42) {
+    calloutRing(at, color = 0xff5a4a, life = 0.42, radius = 1) {
+        const r = Math.max(1, Number(radius) || 1);
+        const wide = r > 1.5;
+        const baseOpacity = wide ? 0.55 : 0.9;
+        const baseScale = wide ? r * 0.78 : 0;
+        const grow = wide ? r * 0.55 : 1.9;
         const ring = new THREE.Mesh(
             this.calloutRingGeo,
-            new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+            new THREE.MeshBasicMaterial({ color, transparent: true, opacity: baseOpacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
         );
         ring.rotation.x = -Math.PI / 2;
         ring.renderOrder = 25;
         ring.position.copy(at?.isVector3 ? at : w2t(at)).add(new THREE.Vector3(0, 0.08, 0));
+        if (baseScale) ring.scale.setScalar(baseScale);
         this.group.add(ring);
-        this.items.push({ obj: ring, life, max: life, kind: 'fade', grow: 1.9, baseOpacity: 0.9 });
+        this.items.push({ obj: ring, life, max: life, kind: 'fade', grow, baseScale, baseOpacity });
         return ring;
     }
     shotLine(from, to, color = 0xff6a4a, life = 0.28) {
@@ -362,7 +368,7 @@ export class Fx {
             }
             it.life -= dt;
             const k = Math.max(0, it.life / it.max);
-            if (it.grow) it.obj.scale.setScalar(Math.max(0.2, it.grow * (1 - k)));
+            if (it.grow) it.obj.scale.setScalar(Math.max(0.2, (it.baseScale ?? 0) + it.grow * (1 - k)));
             if (it.obj.material) {
                 it.obj.material.transparent = true;
                 const baseOp = it.baseOpacity ?? (it.kind === 'dust' ? 0.38 : 1);

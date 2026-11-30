@@ -494,15 +494,19 @@ export class Game {
                 this.focusFloor?.(cell);
             }
         }
+        const isRough = !!loc.estimated && !loc.lastSeen;
         const pos = new THREE.Vector3(cell.x + 0.5, cell.z + 1, cell.y + 0.5);
         this.scene.rig.focusTopDown?.(pos, {
-            distance: loc.estimated ? 22 : 18,
-            pitchDeg: 62,
+            distance: isRough ? 27 : 18,
+            pitchDeg: isRough ? 58 : 62,
             yawDelta: 0,
             speed: 7
         });
         if (ping && this.fx?.calloutRing) {
-            this.fx.calloutRing(new THREE.Vector3(cell.x + 0.5, cell.z + 1.05, cell.y + 0.5), loc.estimated ? 0xffc845 : 0x5fe0ff, 0.9);
+            const color = loc.lastSeen ? 0xffa857 : isRough ? 0xffc845 : 0x5fe0ff;
+            const life = isRough ? 1.15 : 0.9;
+            const radius = isRough ? Math.max(3, loc.radius || 4) : 1;
+            this.fx.calloutRing(new THREE.Vector3(cell.x + 0.5, cell.z + 1.05, cell.y + 0.5), color, life, radius);
         }
     }
     /** Focus the camera on a tagged building by id. */
