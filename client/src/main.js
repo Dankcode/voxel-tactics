@@ -132,9 +132,10 @@ async function showMenu(opts = {}) {
         <header class="menu-header">
           <div>
             <h1>FIRETEAM</h1>
-            <p class="tag">XCOM + Phoenix Point Ballistics · ${SOLO_ONLY ? 'Solo Tactical' : 'Solo & Co-op'}${SOLO_ONLY ? '' : ' · <a href="/staging.html">Co-op Lobby</a>'} · <a href="/campaign.html">HQ</a></p>
+            <p class="tag">Turn-Based Squad Tactics &amp; Destructible Ballistics · ${SOLO_ONLY ? 'Solo Tactical' : 'Solo & Co-op'}${SOLO_ONLY ? '' : ' · <a href="/staging.html">Co-op Lobby</a>'} · <a href="/campaign.html">HQ</a></p>
           </div>
           <div class="menu-actions">
+            <button id="m-tutorial" class="tut-launch" title="Interactive Field Training: learn recon, movement, destruction, and every mechanic">🎓 Field Training</button>
             <button id="m-quick" class="quick" title="Boot into tactical play in one click">⚡ Quick Deploy</button>
             <button id="m-local" class="primary">▶ Deploy Mission</button>
             <button id="m-brief" title="Inspect squad & map topography before deploying">Briefing</button>
@@ -402,6 +403,23 @@ async function showMenu(opts = {}) {
     const launch = (make, { generating = scenario === OPERATION_ID, debug = desc().debug, autopilot = false, skipReview = true, loadingInfo = null } = {}) =>
         startBattle(make, { generating, debug, autopilot, skipReview, status, loadingInfo });
 
+    $('#m-tutorial').onclick = () => launch(() => LocalSession.create({
+        scenario: 'tutorial-grounds',
+        seed: 1,
+        squad: 'standard',
+        tutorial: true,
+        debug: $('#m-debug').checked
+    }), {
+        generating: false,
+        debug: $('#m-debug').checked,
+        skipReview: true,
+        loadingInfo: {
+            title: 'Field Training Compound',
+            badges: ['Interactive Guide', 'Recon & Destruction', 'Squad Tactics'],
+            briefing: 'Learn camera slicing, cover, Recon Scan, deducing hidden enemies, glass & wall destruction, breaching, and all squad skills.'
+        }
+    });
+
     $('#m-quick').onclick = () => {
         if (tab === 'campaign' && activeOp) return launchTheaterOp(activeOp, { skipReview: true, debug: $('#m-debug').checked, seed: theaterSeed() });
         return launch(() => LocalSession.create({
@@ -494,16 +512,36 @@ async function startBattle(make, { generating = false, debug = false, autopilot 
     } catch (err) { console.error(err); loading.hide(); status(`Failed: ${err.message}`); if (menu.classList.contains('hidden')) showMenu(); }
 }
 
-// PLAN-10: ?play=operation&plot=downtown is the generated game; &fixture=1 loads curated/fixed test maps directly.
-const playId = params.get('play'), fixture = params.has('fixture') && playId !== OPERATION_ID;
-const playOperation = () => fixture ? undefined : {
+// PLAN-10: ?play=operation&plot=downtown is the generated game; &fixture=1 loads curated/fixed test maps directly; ?play=tutorial launches Field Training.
+const playId = params.get('play'), isTutorialLink = playId === 'tutorial' || params.get('tutorial') === '1', fixture = !isTutorialLink && params.has('fixture') && playId !== OPERATION_ID;
+const playOperation = () => (fixture || isTutorialLink) ? undefined : {
     plot: playId === OPERATION_ID ? params.get('plot') : plotForMap(playId),
     objective: params.get('objective'),
     verticalFlow: OPERATION_FLOWS.includes(params.get('flow')) ? params.get('flow') : undefined,
     timeOfDay: params.get('time'),
     ...(params.get('force') ? { forceLevel: Number(params.get('force')) } : {})
 };
-if (params.get('staged') && !SOLO_ONLY) {
+if (isTutorialLink) {
+    loading.show('world', {
+        title: 'Field Training Compound',
+        badges: ['Interactive Guide', 'Recon & Destruction'],
+        briefing: 'Learn recon, enemy deduction, movement, cover, destruction, breaching, and squad skills.'
+    }).then(() => LocalSession.create({
+        scenario: 'tutorial-grounds',
+        seed: Number(params.get('seed')) || 1,
+        squad: params.get('squad') || 'standard',
+        tutorial: true,
+        debug: !!params.get('debug')
+    }).then(async session => {
+        activePrep?.dispose?.(); activePrep = null;
+        menu.classList.add('hidden');
+        ensureGame();
+        await loading.show('art', { title: session.battle?.mission?.name || 'Field Training', briefing: session.battle?.mission?.meta?.briefing || '' });
+        await game.start(session, { progress: stage => loading.show(stage) });
+        loading.hide();
+        window.__game = game;
+    })).catch(err => { console.error(err); showMenu(); });
+} else if (params.get('staged') && !SOLO_ONLY) {
     const launch = JSON.parse(sessionStorage.getItem('fireteam.launch') || 'null');
     showMenu().then(() => launch ? startBattle(() => OnlineSession.connect(launch), { skipReview: false, status: text => { $('#m-status').textContent = text; } }) : $('#m-status').textContent = 'No staging seat found. Open the co-op briefing lobby.');
 } else if (params.get('test')) {

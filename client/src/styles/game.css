@@ -776,3 +776,54 @@ body.cutin-active #hud{visibility:hidden}
 .log-tag.est{color:#ffd875;background:rgba(255,204,70,.14);border-color:rgba(255,204,70,.52);border-style:dashed}
 .log-ping{flex:0 0 auto;font-size:10px;color:#7ee2ff;opacity:.85}
 @media(max-width:680px){.chatlog{width:244px;font-size:9.5px}.chatlog-body{max-height:102px}}
+
+/* Field Training button, compact HUD coach card & Tactical Field Manual overlay */
+#menu .tut-launch{background:linear-gradient(135deg,rgba(26,74,104,.95),rgba(14,42,64,.95));border-color:#5fe0ff;color:#e6f9ff;font-weight:700}
+#menu .tut-launch:hover{background:linear-gradient(135deg,rgba(36,96,134,.98),rgba(20,56,84,.98));color:#fff}
+.tutorial-coach{position:absolute;left:244px;top:64px;width:316px;max-width:calc(100vw - 260px);z-index:42;background:rgba(7,15,24,.92);border:1px solid rgba(95,224,255,.46);border-radius:8px;box-shadow:0 12px 30px rgba(0,0,0,.68);backdrop-filter:blur(6px);pointer-events:auto;font-size:11px;color:#dcecf6;overflow:hidden}
+.tutorial-coach.collapsed .tut-body{display:none}
+.tut-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 9px;background:rgba(12,28,44,.95);border-bottom:1px solid rgba(95,224,255,.24)}
+.tut-badge{font-size:9px;font-weight:700;letter-spacing:.12em;color:#7ee6ff;text-transform:uppercase}
+.tut-head-tools{display:inline-flex;align-items:center;gap:4px}
+.tut-progress{font-size:9.5px;font-weight:700;color:#8ee8ff;padding:1px 6px;border-radius:99px;background:rgba(95,224,255,.16);border:1px solid rgba(95,224,255,.32)}
+.tut-head-tools button{padding:1px 6px;min-height:19px;font-size:10px;border-radius:4px;background:rgba(18,36,52,.9);border:1px solid rgba(95,224,255,.28);color:#c2dce8;text-transform:none}
+.tut-head-tools button:hover{border-color:#5fe0ff;color:#fff}
+.tut-stepper{display:flex;gap:4px;padding:6px 9px 4px;background:rgba(9,19,30,.75)}
+.tut-step{flex:1;padding:2px 0;font-size:10px;font-weight:700;border-radius:4px;background:rgba(16,30,44,.88);border:1px solid rgba(95,224,255,.22);color:#92b0c2;text-transform:none}
+.tut-step.on{background:rgba(28,82,112,.96);border-color:#5fe0ff;color:#fff}
+.tut-step.done{border-color:rgba(95,242,160,.62);color:#9effca}
+.tut-step.done.on{background:rgba(24,84,64,.96);border-color:#5ff2a0;color:#fff}
+.tut-body{padding:7px 10px 9px}
+.tut-title{margin:0 0 4px;font-size:13px;font-weight:700;color:#f4fbff;letter-spacing:.02em}
+.tut-summary{margin:0 0 5px;font-size:11px;line-height:1.35;color:#c3d8e6}
+.tut-tip{margin:0 0 7px;padding:5px 7px;border-radius:5px;background:rgba(18,40,58,.75);border-left:2px solid #ffc845;font-size:10.5px;line-height:1.32;color:#f4e6b8}
+.tut-tip b{color:#ffc845}
+.tut-tasks{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:4px}
+.tut-tasks li{display:flex;align-items:flex-start;gap:6px;padding:4px 6px;border-radius:5px;background:rgba(12,24,36,.82);border:1px solid rgba(95,224,255,.16);line-height:1.25}
+.tut-tasks li.done{background:rgba(16,46,36,.78);border-color:rgba(95,242,160,.42);color:#caffdf}
+.tut-check{flex:0 0 auto;font-weight:700;font-size:11px;color:#5fe0ff;margin-top:1px}
+.tut-tasks li.done .tut-check{color:#5ff2a0}
+.tut-tasks li b{display:block;font-size:10.5px;font-weight:600;color:inherit}
+.tut-tasks li small{display:block;font-size:9.5px;color:#8ba7b8;margin-top:1px}
+.tut-tasks li.done small{color:#8dd8b2}
+.tut-actions{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.tut-actions button{padding:4px 8px;font-size:10px;font-weight:600;border-radius:4px;background:rgba(18,38,54,.92);border:1px solid rgba(95,224,255,.32);color:#d6eef8;text-transform:none}
+.tut-actions button:hover:not(:disabled){border-color:#5fe0ff;background:rgba(30,68,94,.96);color:#fff}
+.tut-nav{display:inline-flex;gap:4px;margin-left:auto}
+.tut-nav button.ready{background:linear-gradient(135deg,#287256,#1a4f3b);border-color:#5ff2a0;color:#fff}
+.tutorial-manual{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:18px;background:rgba(4,8,14,.74);backdrop-filter:blur(4px);pointer-events:auto}
+.manual-card{width:min(880px,96vw);max-height:88vh;display:flex;flex-direction:column;background:rgba(8,16,26,.97);border:1px solid rgba(95,224,255,.5);border-radius:10px;box-shadow:0 24px 64px rgba(0,0,0,.85);padding:16px 18px;overflow:hidden}
+.manual-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.manual-head h3{margin:3px 0 0;font-size:18px;color:#f2faff}
+.manual-close{padding:4px 10px;border-radius:5px;font-size:13px}
+.manual-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.manual-tabs button{padding:6px 12px;font-size:11.5px;font-weight:700;border-radius:6px;text-transform:none;background:rgba(16,32,48,.9);border:1px solid rgba(95,224,255,.28);color:#a8c8da}
+.manual-tabs button.on{background:rgba(28,82,114,.96);border-color:#5fe0ff;color:#fff}
+.manual-intro{margin:0 0 12px;font-size:12.5px;line-height:1.45;color:#bfd5e4}
+.manual-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:10px;overflow-y:auto;padding-right:4px}
+.manual-item{padding:11px 12px;border-radius:7px;background:rgba(12,24,38,.88);border:1px solid rgba(95,224,255,.24)}
+.manual-item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.manual-item-head b{font-size:12.5px;color:#9eeaff}
+.manual-keys{display:inline-flex;flex-wrap:wrap;gap:3px}
+.manual-item p{margin:0;font-size:11.5px;line-height:1.42;color:#cce0ec}
+@media(max-width:780px){.tutorial-coach{left:12px;top:auto;bottom:148px;width:280px}}

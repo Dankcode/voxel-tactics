@@ -32,7 +32,7 @@ export function scenarioId(id) { return id === OPERATION_ID || mapById(id) ? id 
 export function sanitizeDesc(d = {}) {
     const scenario = scenarioId(d.scenario);
     const seed = Number.isInteger(Number(d.seed)) && Number(d.seed) >= 0 && Number(d.seed) <= 0xffffffff ? Number(d.seed) : 1;
-    const out = { scenario, seed: seed || 1, squad: d.squad || 'standard', debug: d.debug === true, intel: d.intel === true, asyncCoop: d.asyncCoop === true, support: d.support === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' };
+    const out = { scenario, seed: seed || 1, squad: d.squad || 'standard', debug: d.debug === true, intel: d.intel === true, tutorial: d.tutorial === true, asyncCoop: d.asyncCoop === true, support: d.support === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' };
     if (DISTRICT_MAP_IDS.includes(scenario)&&d.district) out.district=districtParameters(scenario==='terrace-district'?{...d.district,shape:'rectangle'}:d.district);
     if (scenario === OPERATION_ID) out.operation = operationOptions(d.operation);
     if (typeof d.campaignOpId === 'string' && /^[a-z0-9-]+$/.test(d.campaignOpId) && d.campaignOpId.length <= 40) out.campaignOpId = d.campaignOpId;
@@ -110,5 +110,5 @@ export function createBattle(desc, mission = null) {
     mission.spawns.player=spreadInsertion(mission.store,mission.spawns.player);
     // The test ground applies to the compiled mission on every peer (and the server) alike.
     const enemies = desc.test ? applyTestGround(mission, sanitizeTest(desc.test), desc.seed ?? 1) : null;
-    return new Battle({ mission, squad, seed: desc.seed ?? 1, debug: !!desc.debug, enemies, intel: !!desc.intel, asyncCoop: !!desc.asyncCoop, support: desc.support, testArsenal:!!desc.test, aiProfile: desc.aiProfile || null, biomeMemory: desc.aiProfile?.biomeMemory || null });
+    return new Battle({ mission, squad, seed: desc.seed ?? 1, debug: !!desc.debug, enemies, intel: !!desc.intel, tutorial: !!desc.tutorial, asyncCoop: !!desc.asyncCoop, support: desc.support, testArsenal:!!desc.test, aiProfile: desc.aiProfile || null, biomeMemory: desc.aiProfile?.biomeMemory || null });
 }

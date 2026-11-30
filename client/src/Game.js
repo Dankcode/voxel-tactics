@@ -205,6 +205,8 @@ export class Game {
         session.onError = message => this.hud.log(`Co-op recovery failed: ${message}`);
         session.onRecovered = async () => { await this.player.whenIdle(); await this.start(session); };
         this.hud.reset();
+        if (session.desc?.tutorial || this.battle?.tutorial) this.hud.tutorial?.activate(this);
+        else this.hud.tutorial?.deactivate();
         this.hud.log(`${this.battle.mission.name}: ${this.battle.mission.objective?.text || ''}`);
         const taggedDirs = buildingDirectory(this.battle.mission);
         if (taggedDirs.length) {
@@ -586,6 +588,7 @@ export class Game {
         }
         this.refreshRange();
         this.hud.refresh();
+        this.hud?.tutorial?.onUiAction?.('mode', m);
     }
     refreshRange() {
         const u = this.selectedUnit();
@@ -679,6 +682,7 @@ export class Game {
         if(this.options.buildingView==='exterior')this.options.buildingView='auto';
         if(Number.isFinite(top)){const rig=this.scene.rig;rig.glide=null;if(rig.glideYTo)rig.glideYTo(top-2);else rig.target.y=top-2;}
         this.setLevel(top);this.hoverPick=null;this.hoverCell=null;
+        this.hud?.tutorial?.onUiAction?.('changeFloor', top);
     }
 
     // ------------------------------------------------------------------ targeting
@@ -855,6 +859,8 @@ export class Game {
             this.overlays.clearRange(); this.overlays.clearPath(); this.overlays.showCover(this.battle.store, null); this.hud.cursorTip(null);
             const r = await this.session.submit(intent);
             if (!r.ok) { this.hud.toast(`Can't: ${reasonText(r.reason)}`, 'warn'); this.refreshRange(); return r; }
+            this.hud?.tutorial?.onIntent?.(intent, r);
+            this.hud?.tutorial?.onBattleEvents?.(r.events || []);
             this.player.enqueue(r.events || []);
             await this.player.whenIdle();
             this.aimTelemetryCache = null; this.partChanceCache = null;
@@ -934,6 +940,7 @@ export class Game {
         this.mode.strikeDir = ((cur + step) % 4 + 4) % 4;
         this.audio?.play?.('uiSelect', { volume: 0.2 });
         this.refreshStrikePreview();
+        this.hud?.tutorial?.onUiAction?.('rotateStrike');
     }
     useAbility(id) {
         const a = ABILITIES[id];
@@ -1010,6 +1017,7 @@ export class Game {
         this.hud.squadSpent(false);
         const r = await this.session.submit({ type: 'endTurn', side, by: this.session.playerId || 'player' });
         if (!r.ok) { this.hud.toast(r.reason === 'waiting_for_team' ? reasonText(r.reason) : `Can't end turn: ${reasonText(r.reason)}`, r.reason === 'waiting_for_team' ? '' : 'warn'); return; }
+        this.hud?.tutorial?.onIntent?.({ type: 'endTurn' }, r);
         this.player.enqueue(r.events || []);
         await this.player.whenIdle();
         await this.maybeRunAi();
@@ -1219,7 +1227,7 @@ export class Game {
             this.scene.rig.setPanIntent(0,0);
             if(this.canAct()&&!this.hud.equipment.open){
                 const rot=(k.has('d')?1:0)-(k.has('a')?1:0);
-                if(rot)this.turnAimCamera(rot*520*dt*(this.options.rotateSpeed??1),dt);
+                if(rot){this.turnAimCamera(rot*520*dt*(this.options.rotateSpeed??1),dt);this.hud?.tutorial?.onUiAction?.('rotateAim');}
                 const ax=(k.has('arrowright')?1:0)-(k.has('arrowleft')?1:0),ay=(k.has('arrowup')?1:0)-(k.has('arrowdown')?1:0);
                 if(ax||ay)this.moveAim(ax*400*dt,-ay*400*dt);
             }
@@ -1236,6 +1244,7 @@ export class Game {
     onKey(e) {
         if (!this.battle || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
         const key = e.key.toLowerCase();
+        if (this.hud.tutorial?.manualOpen && key === 'escape') { e.preventDefault(); this.hud.tutorial.closeManual(); return; }
         if(this.hud.equipment.open){
             if(['i','escape','tab','r'].includes(key))e.preventDefault();
             if(key==='i'||key==='escape')this.hud.equipment.toggle();
@@ -1253,7 +1262,7 @@ export class Game {
             if (key === 'a' || key === 'd') {
                 e.preventDefault();
                 this.keys?.add?.(key);
-                if (!e.repeat && this.canAct()) this.turnAimCamera(key === 'a' ? -45 : 45, 0.08);
+                if (!e.repeat && this.canAct()) { this.turnAimCamera(key === 'a' ? -45 : 45, 0.08); this.hud?.tutorial?.onUiAction?.('rotateAim'); }
                 return;
             }
             if (key === 'w' || key === 's') {
@@ -1270,20 +1279,20 @@ export class Game {
         if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { e.preventDefault(); this.keys.add(key); return; }
         const u = this.selectedUnit();
         switch (key) {
-            case 'q': this.scene.rotate(-1); break;
-            case 'e': this.scene.rotate(1); break;
+            case 'q': this.scene.rotate(-1); this.hud?.tutorial?.onUiAction?.('rotateCamera'); break;
+            case 'e': this.scene.rotate(1); this.hud?.tutorial?.onUiAction?.('rotateCamera'); break;
             case 'pageup': this.changeLevel(1); break;
             case 'pagedown': this.changeLevel(-1); break;
-            case 'tab': e.preventDefault(); this.cycleUnit(e.shiftKey ? -1 : 1); break;
+            case 'tab': e.preventDefault(); this.cycleUnit(e.shiftKey ? -1 : 1); this.hud?.tutorial?.onUiAction?.('nextReady'); break;
             case 'enter': case ' ': e.preventDefault(); if (this.mode.kind === 'shoot') this.confirmFire(); else if (key === 'enter') this.endTurn(); break;
             case 'backspace': case 'escape': this.cancel(); break;
             case 'h': case 'home': e.preventDefault(); this.focusUnit(u); this.focusFloor(u); break;
-            case 'i': this.aimPointer.release();this.hud.equipment.toggle(); break;
+            case 'i': this.aimPointer.release();this.hud.equipment.toggle(); if (this.hud.equipment.open) this.hud?.tutorial?.onUiAction?.('openInventory'); break;
             case 'v': this.scene.toggleProjection(); this.hud.toast(this.scene.projection === 'ortho' ? 'Camera: isometric' : 'Camera: perspective'); break;
             case 'o': this.setMode({ kind: 'overwatch' }); break;
             case 'r': if(this.hud.equipment.open&&this.hud.equipment.selected){this.hud.equipment.rotate();}else if(this.isStrikeMode()){e.preventDefault();this.rotateStrike(1);}else this.intent({ type: 'reload' }); break;
             case 't': if (u) { const id = Object.keys(u.items).find(k => u.items[k] > 0); if (id&& !THROWABLES[id].placed) this.setMode({ kind: THROWABLES[id].kind==='gadget'?'gadget':'throw', itemId: id }); } break;
-            case 'f': this.hud.showFormationPanel(); break;
+            case 'f': this.hud.showFormationPanel(); this.hud?.tutorial?.onUiAction?.('openFormation'); break;
             case 'b': if (u && this.battle.breachPoints(u).length) this.hud.showBreachPanel(); break;
             default:
                 if (/^[1-9]$/.test(key)) { if (!this.hud.pickPanelItem?.(+key)) this.hud.triggerSlot(+key); }

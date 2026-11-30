@@ -21,6 +21,7 @@ import { ICONS, weaponIcon } from './Icons.js';
 import { TERRAIN_CUES } from '../render/MaterialLibrary.js';
 import { QUALITY, setQuality } from '../render/Quality.js';
 import { TacticalLog } from './TacticalLog.js';
+import { TutorialCoach } from './TutorialCoach.js';
 import { buildingDirectory } from '../../../shared/mission/BuildingTags.js';
 
 const pct = v => `${Math.round(v * 100)}%`;
@@ -41,7 +42,7 @@ export class Hud {
             <div class="topbar">
                 <div class="map-marks" aria-label="Map markers">${['red','blue','green'].map(c=>`<button data-act="mark" data-arg="${c}" aria-label="Mark ${c} block" title="Mark ${c} block · click again on the same block to clear" style="--mark:${c==='red'?'#ff4949':c==='blue'?'#4c9cff':'#56ef93'}">!</button>`).join('')}</div>
                 <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="objstat hidden"></div><div class="ai-posture hidden"></div><button data-act="endTurn" class="endturn" title="End turn (Enter)">END TURN</button></div>
-                <div class="tools"><button class="tool-btn" data-act="inventory" title="Open soldier inventory & body status (I)" aria-label="Inventory">${ICONS.backpack}<span>Inventory</span><kbd>I</kbd></button><button class="tool-btn speed-toggle" data-act="cycleSpeed" title="Turn & animation speed (Space during enemy turn)">1×</button><button class="tool-btn" data-act="options" title="Settings & controls" aria-label="Settings">${ICONS.gear}<span>Settings</span></button><button class="tool-btn" data-act="menu" title="Return to main menu" aria-label="Main Menu"><span>Menu</span></button></div>
+                <div class="tools"><button class="tool-btn" data-act="tutManual" title="Field Manual: recon, destruction, ballistics, and squad skills" aria-label="Field Manual"><span>Guide</span></button><button class="tool-btn" data-act="inventory" title="Open soldier inventory & body status (I)" aria-label="Inventory">${ICONS.backpack}<span>Inventory</span><kbd>I</kbd></button><button class="tool-btn speed-toggle" data-act="cycleSpeed" title="Turn & animation speed (Space during enemy turn)">1×</button><button class="tool-btn" data-act="options" title="Settings & controls" aria-label="Settings">${ICONS.gear}<span>Settings</span></button><button class="tool-btn" data-act="menu" title="Return to main menu" aria-label="Main Menu"><span>Menu</span></button></div>
             </div>
             <div class="camera-nav" aria-label="Camera controls">
                 <button data-act="lvlUp" class="nav-up" title="Upper floor · Z / Page Up" aria-label="Upper floor">${ICONS.up}</button>
@@ -62,6 +63,8 @@ export class Hud {
             <div class="panel hidden"></div>
             <div class="options hidden"></div>
             <aside class="chatlog corner-br" aria-label="Tactical observation log"></aside>
+            <aside class="tutorial-coach hidden" aria-label="Field training guide"></aside>
+            <div class="tutorial-manual hidden" role="dialog" aria-label="Tactical field manual"></div>
             <div class="banner"><div class="b1"></div><div class="b2"></div></div>
             <div class="toast"></div>
             <div class="cursortip hidden"></div>
@@ -94,6 +97,7 @@ export class Hud {
         this.openPanelKind = null;
         this._hoveredSlotIdx = null;
         this.chatlog = new TacticalLog(this.el('.chatlog'));
+        this.tutorial = new TutorialCoach(this.el('.tutorial-coach'), this.el('.tutorial-manual'), game);
         this.equipment=new EquipmentPanel(this.el('.equipment-overlay'),game);
         // PLAN-15: one thing at a time — the soldier card steps aside while an action panel (gear, formation, breach) is open.
         const panel=this.el('.panel'),sync=()=>root.classList.toggle('panel-open',!panel.classList.contains('hidden'));
@@ -132,10 +136,10 @@ export class Hud {
         switch (act) {
             case 'floorFollow': g.applyZoomCut();return;
             case 'chooseFloor': g.chooseFloor(arg==='roof'?Infinity:Number(arg));return;
-            case 'inventory': this.equipment.toggle();return;
+            case 'inventory': this.equipment.toggle(); if (this.equipment.open) this.tutorial?.onUiAction('openInventory'); return;
             case 'mark': g.setMode({kind:'mark',color:arg});return;
             case 'aimTarget': g.aimAtTarget?.(arg); return;
-            case 'aimPart': g.aimAtPart?.(arg); return;
+            case 'aimPart': g.aimAtPart?.(arg); this.tutorial?.onUiAction('aimPart', arg); return;
             case 'aimMode': g.setAimFireMode?.(arg); return;
             case 'fireMode': {const u=g.selectedUnit(),w=WEAPONS[u.weapon],modes=fireModes(w);g.intent({type:'setFireMode',mode:modes[(modes.indexOf(fireMode(u,w))+1)%modes.length]});return;}
             case 'equipmentTab': this.equipmentTab=arg;return;
@@ -147,7 +151,7 @@ export class Hud {
             case 'reloadWeapon': g.intent({type:'reload',weaponId:arg});return;
             case 'item': this.hidePanel();g.setMode({kind:THROWABLES[arg].kind==='gadget'?'gadget':THROWABLES[arg].placed?'breach':'throw',itemId:arg});if(THROWABLES[arg].placed)this.showBreachPanel();return;
             case 'equip': g.intent({type:'switchWeapon',weaponId:arg}); return;
-            case 'rotL': g.cameraDirector.end();g.scene.rotate(-1); return; case 'rotR': g.cameraDirector.end();g.scene.rotate(1); return;
+            case 'rotL': g.cameraDirector.end();g.scene.rotate(-1); this.tutorial?.onUiAction('rotateCamera'); return; case 'rotR': g.cameraDirector.end();g.scene.rotate(1); this.tutorial?.onUiAction('rotateCamera'); return;
             case 'lvlUp': g.changeLevel(1); return; case 'lvlDown': g.changeLevel(-1); return;
             case 'debug': g.debug.toggle(); return;
             case 'options': this.toggleOptions(); return;
@@ -159,8 +163,8 @@ export class Hud {
             case 'quality': if (arg !== QUALITY.name) setQuality(arg); return;
             case 'cue': TERRAIN_CUES[arg].value = TERRAIN_CUES[arg].value ? 0 : 1; this.renderOptions(); return;
             case 'menu': g.exitToMenu(); return;
-            case 'select': g.select(arg); return;
-            case 'nextReady': g.cycleUnit(1); return;
+            case 'select': g.select(arg); this.tutorial?.onUiAction('selectUnit', arg); return;
+            case 'nextReady': g.cycleUnit(1); this.tutorial?.onUiAction('nextReady'); return;
             case 'cancelAutoEnd': g.cancelAutoEnd(); return;
             case 'peekHome': g.setPeek(null); break;
             case 'slot': this.runSlot(+arg); return;
@@ -182,14 +186,26 @@ export class Hud {
             case 'reportEdit': g.exitToMenu({ tab: 'test', desc: g.session?.desc, client: { autopilot: g.autoPlayer } }); return;
             case 'focusLog': {
                 const entry = this.chatlog?.getEntry(Number(arg));
-                if (entry?.location) g.focusLocation?.(entry.location, { ping: true });
+                if (entry?.location) {
+                    g.focusLocation?.(entry.location, { ping: true });
+                    this.tutorial?.onUiAction('focusLog', entry);
+                }
                 return;
             }
-            case 'focusBuilding': g.focusBuilding?.(arg); return;
+            case 'focusBuilding': g.focusBuilding?.(arg); this.tutorial?.onUiAction('focusBuilding', arg); return;
             case 'logCorner': this.chatlog?.cycleCorner(); return;
             case 'logToggle': this.chatlog?.toggleCollapse(); return;
             case 'logFilter': this.chatlog?.toggleFilter(); return;
-            case 'logBuildings': this.chatlog?.toggleBuildings(); return;
+            case 'logBuildings': this.chatlog?.toggleBuildings(); if (this.chatlog?.showBuildings) this.tutorial?.onUiAction('openSites'); return;
+            case 'tutPrev': this.tutorial?.prev(); return;
+            case 'tutNext': this.tutorial?.next(); return;
+            case 'tutLesson': this.tutorial?.goTo(Number(arg)); return;
+            case 'tutToggle': this.tutorial?.toggleCollapse(); return;
+            case 'tutDismiss': this.tutorial?.deactivate(); return;
+            case 'tutManual': this.tutorial?.openManual(); return;
+            case 'tutManualTab': this.tutorial?.setManualTab(arg); return;
+            case 'tutCloseManual': this.tutorial?.closeManual(); return;
+            case 'tutFocus': this.tutorial?.focusLessonArea(); return;
             case 'logCopy': {
                 const txt = this.chatlog?.toText?.() || '';
                 if (txt) navigator?.clipboard?.writeText?.(txt).then(() => this.toast('Observation log copied')).catch(() => this.toast('Copy failed', 'warn'));
@@ -337,7 +353,7 @@ export class Hud {
             case 'wait': g.intent({type:'wait'}); break;
             case 'reload': g.intent({ type: 'reload' }); break;
             case 'ability': g.useAbility(s.arg); break;
-            case 'formation': this.showFormationPanel(); break;
+            case 'formation': this.showFormationPanel(); this.tutorial?.onUiAction?.('openFormation'); break;
             case 'formBreak': g.intent({ type: 'formation_break', formationId: s.arg }); break;
             case 'breach': this.showBreachPanel(); break;
             case 'door': g.toggleNearestDoor(); break;
