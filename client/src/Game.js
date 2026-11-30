@@ -902,7 +902,7 @@ export class Game {
         if (side === 'player') {
             this.hud.squadSpent(true);
             // PLAN-15: when the squad's AP is spent the turn ends by itself after a short, cancellable countdown.
-            if (this.options.autoEndTurn && autoEndReady(this.battle, u => this.controllable(u))) this.startAutoEnd();
+            if (this.options.autoEndTurn && !this.hud?.tutorial?.isRestricted?.() && autoEndReady(this.battle, u => this.controllable(u))) this.startAutoEnd();
         }
     }
     isStrikeMode() {
@@ -1253,6 +1253,7 @@ export class Game {
             return;
         }
         if (this.debug.onKey(e, key)) return;
+        if (this.hud?.tutorial?.isRestricted?.() && !this.hud.tutorial.allowsKey(key, this.mode.kind)) return;
         if (key === ' ' && this.battle.activeSide !== 'player' && !this.debug.manualEnemy) {
             e.preventDefault();
             if (!e.repeat) this.cycleTurnSpeed();
@@ -1701,6 +1702,10 @@ export class Game {
         if (this._suppressClickUntil && performance.now() < this._suppressClickUntil) { this._suppressClickUntil = 0; return; }
         this._suppressClickUntil = 0;
         if (!this.battle || this.dragging?.moved || this.hud.equipment.open) return;
+        if (this.hud?.tutorial?.isRestricted?.() && !this.hud.tutorial.allowsCanvas(this.mode.kind)) {
+            this.hud.toast?.('Follow the highlighted step (or click Skip)', 'warn');
+            return;
+        }
         if(this.mode.kind==='shoot'&&!this.debug.tool){
             if(!this.canAct()||!this.controllable(this.selectedUnit()))return;
             if(!this.aimPointer.locked){if(!this.aimPointer.unavailable)this.captureAim();return;}

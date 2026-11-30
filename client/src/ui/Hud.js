@@ -97,7 +97,7 @@ export class Hud {
         this.openPanelKind = null;
         this._hoveredSlotIdx = null;
         this.chatlog = new TacticalLog(this.el('.chatlog'));
-        this.tutorial = new TutorialCoach(this.el('.tutorial-coach'), this.el('.tutorial-manual'), game);
+        this.tutorial = new TutorialCoach(this.el('.tutorial-coach'), this.el('.tutorial-manual'), game, root);
         this.equipment=new EquipmentPanel(this.el('.equipment-overlay'),game);
         // PLAN-15: one thing at a time — the soldier card steps aside while an action panel (gear, formation, breach) is open.
         const panel=this.el('.panel'),sync=()=>root.classList.toggle('panel-open',!panel.classList.contains('hidden'));
@@ -131,6 +131,11 @@ export class Hud {
         const b = e.target.closest('[data-act]');
         if (!b || b.disabled) return;
         const g = this.game, act = b.dataset.act, arg = b.dataset.arg;
+        const slot = act === 'slot' ? this.slots?.[+arg] : null;
+        if (this.tutorial?.isRestricted?.() && !this.tutorial.allowsHudAction(act, arg, slot)) {
+            this.toast('Follow the highlighted step (or click Skip)', 'warn');
+            return;
+        }
         if(b.closest('.camera-nav'))b.blur();
         e.stopPropagation();
         switch (act) {
@@ -197,10 +202,12 @@ export class Hud {
             case 'logToggle': this.chatlog?.toggleCollapse(); return;
             case 'logFilter': this.chatlog?.toggleFilter(); return;
             case 'logBuildings': this.chatlog?.toggleBuildings(); if (this.chatlog?.showBuildings) this.tutorial?.onUiAction('openSites'); return;
-            case 'tutPrev': this.tutorial?.prev(); return;
-            case 'tutNext': this.tutorial?.next(); return;
-            case 'tutLesson': this.tutorial?.goTo(Number(arg)); return;
-            case 'tutToggle': this.tutorial?.toggleCollapse(); return;
+            case 'tutPrev': this.tutorial?.prev?.(); return;
+            case 'tutNext': this.tutorial?.next?.(); return;
+            case 'tutSkip': this.tutorial?.skip(); return;
+            case 'tutFreePlay': this.tutorial?.enterFreePlay(); return;
+            case 'tutLesson': this.tutorial?.goTo?.(Number(arg)); return;
+            case 'tutToggle': this.tutorial?.toggleCollapse?.(); return;
             case 'tutDismiss': this.tutorial?.deactivate(); return;
             case 'tutManual': this.tutorial?.openManual(); return;
             case 'tutManualTab': this.tutorial?.setManualTab(arg); return;
@@ -219,7 +226,7 @@ export class Hud {
         if(u.weapon!==id){const result=await g.intent({type:'switchWeapon',weaponId:id});if(!result.ok)return;}
         if(g.selected===u.id&&g.canAct())g.setMode({kind:WEAPONS[id].kind==='melee'?'melee':'shoot',weaponId:id});
     }
-    hidePanel() { this.openPanelKind = null; this.el('.panel').classList.add('hidden'); }
+    hidePanel() { this.openPanelKind = null; this.el('.panel').classList.add('hidden'); this.tutorial?.onUiAction?.('closePanel'); }
     toggleOptions() {
         const el = this.el('.options');
         el.classList.toggle('hidden');
@@ -457,11 +464,12 @@ export class Hud {
         this.el('.actionbar').classList.toggle('hidden', !(b.activeSide === 'player' || g.debug.manualEnemy) || !!b.outcome);
         this.renderTargets();
         this.renderTarget();
+        this.tutorial?.applyRestrictions?.();
     }
     renderSlots(container, slots) {
         if (!container) return;
         if (typeof document === 'undefined' || !container.appendChild) {
-            const html = slots.map((s, i) => `<button class="slot ${s.on ? 'on' : ''} ${i > 0 && s.group !== slots[i - 1].group ? 'group-start' : ''}" aria-label="${esc(s.name)}" data-act="slot" data-arg="${i}" ${s.disabled ? 'disabled' : ''} data-tip="${esc(s.tip || s.name)}">
+            const html = slots.map((s, i) => `<button class="slot ${s.on ? 'on' : ''} ${i > 0 && s.group !== slots[i - 1].group ? 'group-start' : ''}" aria-label="${esc(s.name)}" data-act="slot" data-arg="${i}" data-slot-key="${esc(s.key)}" ${s.disabled ? 'disabled' : ''} data-tip="${esc(s.tip || s.name)}">
                 <kbd>${i < 9 ? i + 1 : ''}</kbd><span class="slot-icon">${s.icon}</span><span class="slot-label">${esc(s.name)}</span><span class="cost">${s.cost}</span>${s.sub ? `<span class="sub">${s.sub}</span>` : ''}</button>`).join('');
             setHtml(container, html);
             return;
@@ -492,6 +500,7 @@ export class Hud {
             if (st.cls !== cls) { btn.className = cls; st.cls = cls; }
             if (st.dis !== dis) { btn.disabled = dis; st.dis = dis; }
             if (st.arg !== argStr) { btn.dataset.arg = argStr; st.arg = argStr; }
+            if (st.slotKey !== s.key) { btn.dataset.slotKey = s.key; st.slotKey = s.key; }
             if (st.name !== s.name) { btn.setAttribute?.('aria-label', s.name); p.label.textContent = s.name; st.name = s.name; }
             if (st.tip !== tip) { btn.dataset.tip = tip; st.tip = tip; }
             if (st.kbd !== kbdStr) { p.kbd.textContent = kbdStr; st.kbd = kbdStr; }
@@ -633,6 +642,7 @@ export class Hud {
         const u=this.game.selectedUnit();p.classList.remove('hidden');
         const tag=t=>t.heal?`Heal ${t.heal} HP`:t.smoke?'Smoke cover':t.element?`${t.damage||0} ${t.element}`:t.damage?`${t.damage} dmg`:'';
         setHtml(p,`<h3>Equipment <button data-act="closePanel">✕</button></h3><div class="gear-quick">${Object.entries(u.items).filter(([id,n])=>n>0&&THROWABLES[id]).map(([id,n],i)=>{const t=THROWABLES[id],sub=tag(t);return `<button data-act="item" data-arg="${id}" ${u.ap<t.ap?'disabled':''}><kbd>${i+1}</kbd>${ICONS.grenade}<b>${esc(t.name)}</b><small>${n} carried · ${t.ap} AP${sub?` · ${esc(sub)}`:''}</small></button>`;}).join('')}</div>`,{preserveScroll:true});
+        this.tutorial?.onUiAction?.('openGear');
     }
     showFormationPanel() {
         const p=this.el('.panel');
@@ -642,6 +652,7 @@ export class Hud {
         const cur=this.game.battle?.formations.of(this.game.selectedUnit());
         const breakBtn = cur ? `<button data-act="formBreak" data-arg="${cur.id}" class="wide"><b>Break ${esc(FORMATIONS[cur.template].name)}</b><small>Dissolve the formation (free)</small></button>` : '';
         setHtml(p,`<h3>Formation <button data-act="closePanel">✕</button></h3><p>${cur?`Switch the ${esc(FORMATIONS[cur.template].name)} to another shape (no AP, same members). Wide shapes cannot enter narrow spaces; switch to a file or break the formation there. Select a member and click a highlighted spot to trade places for free.`:'Choose a formation, then move at least one teammate onto a highlighted slot. Group movement uses the lowest remaining movement budget. Select a member and click a highlighted spot to trade places for free.'}</p>${breakBtn}${Object.values(FORMATIONS).filter(f=>f.slots&&f.id!==cur?.template).map(f=>`<button data-act="formTpl" data-arg="${f.id}" class="wide"><b>${f.name}</b><small>${esc(f.text)}</small></button>`).join('')}`,{preserveScroll:true});
+        this.tutorial?.onUiAction?.('openFormation');
     }
     showBreachPanel() {
         const g = this.game, u = g.selectedUnit(); if (!u) return;
@@ -655,6 +666,7 @@ export class Hud {
         setHtml(p,`<h3>Breach <button data-act="closePanel">✕</button></h3><p>Stack: ${stack.map(id => esc(g.battle.unit(id).name)).join(', ')} (1 AP each, one free shot each on entry; unalerted defenders are surprised).</p>` +
             pts.map((pt, i) => `<div class="bp">${pt.entry==='floor'?'Floor slab':'Door'} at ${pt.x},${pt.y}${pt.roomId!=null?' → room '+pt.roomId:''}
                 ${pt.entry==='floor'?`<button data-act="doBreach" data-arg="${i}:floor">Floor charge · 2×2 hole</button>`:`<button data-act="doBreach" data-arg="${i}:door">Door entry</button>`}${pt.entry!=='floor'&&charge ? `<button data-act="doBreach" data-arg="${i}:charge">Breach charge</button>` : ''}</div>`).join(''),{preserveScroll:true});
+        this.tutorial?.applyRestrictions?.();
     }
     /** After-action report (every battle). The old outcome card is folded into its header. */
     showReport(report, { saved = true, canEdit = true, campaign = null } = {}) {
