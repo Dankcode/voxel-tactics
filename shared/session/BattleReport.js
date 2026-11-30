@@ -5,6 +5,7 @@ import { ABILITIES, displayName } from '../content/units.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { objectiveStatus } from '../battle/Objectives.js';
 import { playstyleFromBattle, mergeProfile, TRAITS } from './Playstyle.js';
+import { buildingDirectory } from '../mission/BuildingTags.js';
 
 export const REPORT_VERSION = 1;
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
@@ -165,6 +166,7 @@ export function battleReport(battle, desc = {}, extra = {}) {
             aiAdaptation: b.aiAdaptation || null,
             biomeMemory: biome ? (next.biomeMemory?.[biome] || null) : null,
             ballistics: { shots: shotEvs.length, projectiles: projs.length, hits: projHits, hitRate: pct(projHits, projs.length), headshots, pierced, avgSpread, fireModes } },
+        buildings: buildingDirectory(m),
         timeline
     };
 }

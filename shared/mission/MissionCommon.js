@@ -7,6 +7,7 @@ import { castRay, blocksSight } from '../voxel/Raycast.js';
 import { coverAgainst } from '../voxel/Cover.js';
 import { facingToward } from '../battle/Units.js';
 import { WALKERS, occupiedCells } from '../battle/Walker.js';
+import { tagMissionBuildings } from './BuildingTags.js';
 
 export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng, objective, meta = {}, visual = null, secure = true }) {
     // PLAN-12: planters, benches and hedges stay what the map placed (they used to be converted into crates and
@@ -106,6 +107,7 @@ export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng
     }
     if (secure) secureSpawns(store, player, enemy, search, occupied, key);
     const mission = { id, name, store, rooms, buildings, spawns: { player, enemy }, objective, meta, visual: visual || { hints: {}, decor: [] } };
+    tagMissionBuildings(mission);
     mission.metrics = measureMission(mission, { search });
     return mission;
 }

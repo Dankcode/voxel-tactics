@@ -941,3 +941,102 @@ test('THROWABLES use simple names, Fx.float staggers overlapping labels, and Sig
     assert.equal(ov.hover.material.color.getHex(), ZONE.blue);
     ov.pulse(1.0, 0.016);
 });
+
+test('corner TacticalLog logs floor-tagged observations from events, supports corner switching, and zooms to estimated location', async () => {
+    const { TacticalLog } = await import('../../ui/TacticalLog.js');
+    const { CameraRig } = await import('../CameraRig.js');
+
+    const rootEl = {
+        classes: new Set(),
+        innerHTML: '',
+        classList: {
+            toggle(c, on) { if (on === undefined) { if (this.contains(c)) rootEl.classes.delete(c); else rootEl.classes.add(c); } else if (on) rootEl.classes.add(c); else rootEl.classes.delete(c); },
+            contains: c => rootEl.classes.has(c)
+        },
+        querySelector: () => null
+    };
+    const log = new TacticalLog(rootEl);
+    assert.equal(log.corner, 'br');
+    assert.equal(log.cycleCorner(), 'bl');
+    assert.equal(log.cycleCorner(), 'tr');
+    assert.equal(log.cycleCorner(), 'br');
+
+    const mission = {
+        store: { width: 32, depth: 32, surfaces: () => [{ z: 1 }, { z: 4 }] },
+        meta: { streetDatum: 1, cutLevels: [4, 7, Infinity] },
+        buildings: [
+            { id: 'b0', program: 'office', x0: 8, y0: 8, w: 8, d: 8, baseZ: 1, storeys: 2, top: 7, rooms: [] }
+        ]
+    };
+    const enemy = { id: 'e0', side: 'enemy', name: 'Scout', x: 9, y: 9, z: 4, facing: 's', dead: false };
+    const squad = { id: 'p0', side: 'player', name: 'Ranger', x: 9, y: 14, z: 4, dead: false };
+    const rig = new CameraRig(16 / 9);
+    rig.target.set(2, 2, 2);
+    const levels = [], rings = [];
+    const eView = {
+        id: 'e0', unit: enemy, pos: new THREE.Vector3(9.5, 5, 9.5), group: { scale: { y: 1 } },
+        animator: { play() {} }, face() {}, drawBar() {}, setCell() {}, setVisible() {},
+        worldPosition: () => new THREE.Vector3(9.5, 5, 9.5), setActiveActor() {}
+    };
+    let canSee = true;
+    const g = {
+        fog: true,
+        discoveryVisible: new Set(),
+        options: { followCamera: false, buildingView: 'auto' },
+        battle: {
+            round: 2,
+            mission,
+            unit: id => (id === 'e0' ? enemy : squad),
+            unitsOf: s => (s === 'player' ? [squad] : [enemy]),
+            sees: () => canSee
+        },
+        views: new Map([['e0', eView]]),
+        scene: { rig, target: rig.target, glideTo: (v, s) => rig.glideTo(v, s) },
+        fx: { calloutRing: (...args) => rings.push(args) },
+        audio: new Proxy({}, { get: () => () => {} }),
+        hud: {
+            chatlog: log,
+            log(text, cls, meta) { return log.push({ text, cls, round: g.battle.round, ...(meta || {}) }); },
+            observe(obs) { return log.push({ round: g.battle.round, ...obs }); },
+            refresh() {}, setEnemyActivity() {}
+        },
+        setLevel(lvl) { levels.push(lvl); this.cutLevel = lvl; },
+        isVisible: () => canSee,
+        settleViews() {}
+    };
+
+    const player = new EventPlayer(g);
+    player.speed = 100;
+    // 1. Spotted movement on 2nd floor logs tagged building phrase + renders clickable prompt in HTML
+    await player.play({ t: 'move', unitId: 'e0', path: [{ x: 9, y: 9, z: 4 }, { x: 10, y: 10, z: 4 }] });
+    assert.equal(log.entries.length, 1);
+    assert.match(log.entries[0].text, /Movement spotted on the 2nd floor of Office A/);
+    assert.equal(log.entries[0].location.estimated, false);
+    assert.match(rootEl.innerHTML, /data-act="focusLog" data-arg="1"/);
+    assert.match(rootEl.innerHTML, /class="log-tag[^"]*">Office A</);
+
+    // 2. Hidden nearby movement logs estimated location pointing to building floor center
+    canSee = false;
+    await player.play({ t: 'move', unitId: 'e0', path: [{ x: 9, y: 9, z: 4 }, { x: 9, y: 10, z: 4 }] });
+    assert.equal(log.entries.length, 2);
+    assert.match(log.entries[1].text, /Movement heard on the 2nd floor of Office A \(~est\)/);
+    assert.equal(log.entries[1].location.estimated, true);
+    assert.equal(log.entries[1].location.x, 12);
+    assert.equal(log.entries[1].location.y, 12);
+    assert.equal(log.entries[1].location.z, 4);
+
+    // 3. Clicking the observation zooms the camera and slices open the building floor
+    g.focusLocation = Game.prototype.focusLocation;
+    g.focusLocation(log.entries[1].location, { ping: true });
+    rig.update(0.4);
+    assert.ok(rig.target.x > 8 && rig.target.z > 8, 'camera glides toward estimated building location');
+    assert.equal(rig.topDownActive, true);
+    assert.equal(levels.at(-1), 7, 'cuts building cleanly to reveal 2nd floor');
+    assert.equal(rings.length, 1, 'pings the focused estimated location');
+
+    // Filter + collapse + text export
+    assert.equal(log.toggleFilter(), 'intel');
+    assert.equal(log.toggleCollapse(), true);
+    assert.match(rootEl.innerHTML, /chatlog-ticker/);
+    assert.match(log.toText(), /\[R2 · INTEL\] Movement spotted on the 2nd floor of Office A/);
+});

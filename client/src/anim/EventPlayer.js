@@ -11,6 +11,7 @@ import { CHUNK } from '../../../shared/voxel/VoxelStore.js';
 import { aimedUnit } from '../../../shared/battle/Ballistics.js';
 import { TRACER_SPEED, BURST_GAP } from '../render/Fx.js';
 import { explosionSound, impactSound, weaponHandlingSound, weaponSound } from '../audio/SoundPlayer.js';
+import { describeLocation } from '../../../shared/mission/BuildingTags.js';
 
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
 const animateFrame = () => typeof requestAnimationFrame === 'function' ? new Promise(r => requestAnimationFrame(r)) : new Promise(r => setTimeout(r, 8));
@@ -86,6 +87,31 @@ export class EventPlayer {
             return;
         }
         this.focusOverview(pos, opts.speed ?? 6.5);
+    }
+    /** Record a clickable location-tagged observation in the HUD tactical chatlog. */
+    observeAt(kind, actionPrefix, pos, { suffix = '', estimated = false, cls = '', dedupeKey = null } = {}) {
+        const g = this.game;
+        if (!pos || !g?.hud?.observe) return null;
+        const loc = describeLocation(g.battle?.mission, pos, { estimated });
+        const prefix = `${actionPrefix} ${loc.locationPreposition} `;
+        return g.hud.observe({
+            kind,
+            cls,
+            prefix,
+            tag: loc.tag,
+            suffix,
+            text: `${prefix}${loc.tag}${suffix}`,
+            location: {
+                ...loc.focus,
+                buildingId: loc.buildingId,
+                tag: loc.tag,
+                tagCode: loc.tagCode,
+                floorName: loc.floorName,
+                phrase: loc.phrase,
+                estimated: loc.estimated
+            },
+            dedupeKey
+        });
     }
     /** Highlight the active visible enemy on the overview and update HUD activity caption. */
     setActiveEnemy(unitId, label = null, kind = null) {
@@ -180,16 +206,30 @@ export class EventPlayer {
             case 'move': case 'knockback': {
                 const v = this.view(e.unitId); if (!v) break;
                 const path = e.path || [];
-                if (e.t === 'move' && v.unit.side === 'enemy' && g.fog && path.length >= 2) {
-                    const anyVisible = g.discoveryVisible?.has(v.id) || path.some(cell =>
-                        g.battle?.unitsOf('player').some(u => g.battle.sees(u, { ...v.unit, ...cell }))
-                        && !g.voxelView?.interiorVisibility?.hiddenAt(cell.x, cell.y, cell.z + 1));
-                    if (!anyVisible) {
-                        const last = path[path.length - 1];
+                if (e.t === 'move' && v.unit.side === 'enemy' && path.length >= 2) {
+                    const last = path[path.length - 1];
+                    const visibleCells = g.fog
+                        ? path.filter(cell =>
+                            (g.discoveryVisible?.has(v.id) || g.battle?.unitsOf('player').some(u => g.battle.sees(u, { ...v.unit, ...cell })))
+                            && !g.voxelView?.interiorVisibility?.hiddenAt(cell.x, cell.y, cell.z + 1))
+                        : path;
+                    if (g.fog && !visibleCells.length) {
+                        const nearHeard = g.battle?.unitsOf?.('player')?.some(u => !u.dead && Math.hypot(u.x - last.x, u.y - last.y) <= 12);
+                        if (nearHeard) {
+                            this.observeAt('noise', 'Movement heard', last, {
+                                estimated: true,
+                                suffix: ' (~est)',
+                                dedupeKey: `noise-move:${v.id}`
+                            });
+                        }
                         v.setCell(last.x, last.y, last.z);
                         v.setVisible(false);
                         break;
                     }
+                    const spottedCell = visibleCells.at(-1) || last;
+                    this.observeAt('intel', 'Movement spotted', spottedCell, {
+                        dedupeKey: `spot-move:${v.id}`
+                    });
                 }
                 if (path.length < 2) break;
                 const segs = [];
@@ -284,6 +324,10 @@ export class EventPlayer {
                 if (enemyVisible) {
                     const label = `${shooter.name || 'HOSTILE'} · ${w?.name || 'FIRING'}`.toUpperCase();
                     this.setActiveEnemy(e.unitId, label, 'shoot');
+                    this.observeAt('contact', 'Gunfire spotted', shooter, {
+                        suffix: ` · ${shooter.name || 'Hostile'}`,
+                        dedupeKey: `shot:${shooter.id}`
+                    });
                     if (e.aim) v?.face(e.aim.x - (shooter.x + 0.5), e.aim.y - (shooter.y + 0.5));
                     v?.animator?.play('aim');
                     const ringPos = v.worldPosition?.() || new THREE.Vector3(shooter.x + 0.5, shooter.z + 1, shooter.y + 0.5);
@@ -291,6 +335,14 @@ export class EventPlayer {
                     fx.calloutRing?.(ringPos, e.reaction ? 0xffb347 : 0xff5a4a);
                     if (this.speed < 50) await this.d(0.13);
                 } else if (isEnemyShooter && hiddenEnemy(v)) {
+                    const audibleShot = shooter && g.battle?.unitsOf?.('player')?.some(u => !u.dead && Math.hypot(u.x - shooter.x, u.y - shooter.y) <= 24);
+                    if (audibleShot) {
+                        this.observeAt('noise', 'Gunfire heard', shooter, {
+                            estimated: true,
+                            suffix: ' (~est)',
+                            dedupeKey: `noise-shot:${shooter.id}`
+                        });
+                    }
                     const hitId = e.projectiles?.find(p => p.unitId && anyVisible([p.unitId]))?.unitId;
                     const tv = hitId && this.view(hitId);
                     if (tv?.worldPosition) this.focusOverview(tv.worldPosition(), 7);
@@ -427,6 +479,11 @@ export class EventPlayer {
             case 'explosion': {
                 g.audio?.play(explosionSound(e, g.scene.target), { volume: e.of > 1 ? 0.7 / Math.sqrt(e.of) : 0.7 });
                 fx.explosion(e, e.radius, e.element);
+                if (e.salvo === 0 || !(e.of > 1)) {
+                    this.observeAt('alert', e.element ? `${e.element} blast` : 'Explosion', e, {
+                        dedupeKey: `exp:${Math.floor(e.x)},${Math.floor(e.y)},${Math.floor(e.z)}`
+                    });
+                }
                 const nextT = this.queue[0]?.t;
                 const deferFlush = (e.of > 1 && e.salvo < e.of - 1) || nextT === 'explosion' || nextT === 'voxels' || nextT === 'collapse';
                 if (!deferFlush) g.voxelView?.flush?.({ maxMs: 16 });
@@ -454,9 +511,33 @@ export class EventPlayer {
                 if (roadTouched && g.roadMarks && g.battle) g.roadMarks.build(g.battle.store, g.battle.mission?.visual?.roadPaint);
                 break;
             }
-            case 'collapse': g.audio.play('collapse',{volume:.65}); if (this.queue[0]?.t !== 'voxels') g.voxelView?.flush?.({ maxMs: 16 }); fx.float(new THREE.Vector3(e.fallen?.[0]?.x ?? 0, e.fallen?.[0]?.to ?? 1, e.fallen?.[0]?.y ?? 0), 'COLLAPSE', '#ffcc66', 22); g.scene.shake = 0.6; await this.d(0.25); break;
+            case 'collapse':
+                g.audio.play('collapse',{volume:.65});
+                if (this.queue[0]?.t !== 'voxels') g.voxelView?.flush?.({ maxMs: 16 });
+                if (e.fallen?.[0]) {
+                    const f0 = e.fallen[0];
+                    fx.float(new THREE.Vector3(f0.x ?? 0, f0.to ?? 1, f0.y ?? 0), 'COLLAPSE', '#ffcc66', 22);
+                    this.observeAt('alert', 'Structural collapse', { x: f0.x, y: f0.y, z: f0.to ?? 1 }, { dedupeKey: 'collapse' });
+                } else {
+                    fx.float(new THREE.Vector3(0, 1, 0), 'COLLAPSE', '#ffcc66', 22);
+                }
+                g.scene.shake = 0.6;
+                await this.d(0.25);
+                break;
             case 'elements': g.voxelView.flush(); fx.syncField(g.battle.field); if(e.element)g.audio.play(explosionSound({...e,x:e.changes?.[0]?.x||0,y:e.changes?.[0]?.y||0},g.scene.target),{volume:.35}); break;
-            case 'door': { const v=this.view(e.unitId);if(v&&(v.unit.side==='player'||g.isVisible(v.unit)))g.audio.play(e.kicked?'doorKick':'doorOpen',{volume:.5}); if(e.kicked){v?.animator?.play('vault',{restart:true});fx.float(v?.worldPosition()||new THREE.Vector3(),'KICK!','#ffd54f',22);g.scene.shake=.18;await this.d(.3);} g.voxelView.flush(); break; }
+            case 'door': {
+                const v=this.view(e.unitId);
+                if(v&&(v.unit.side==='player'||g.isVisible(v.unit)))g.audio.play(e.kicked?'doorKick':'doorOpen',{volume:.5});
+                if(v?.unit?.side==='enemy') {
+                    if (!hiddenEnemy(v)) this.observeAt('intel', e.kicked ? 'Door breached' : 'Door opened', v.unit, { dedupeKey: `door:${e.unitId}` });
+                    else if (g.battle?.unitsOf?.('player')?.some(u => !u.dead && Math.hypot(u.x - v.unit.x, u.y - v.unit.y) <= 14)) {
+                        this.observeAt('noise', e.kicked ? 'Breach heard' : 'Door heard', v.unit, { estimated: true, suffix: ' (~est)', dedupeKey: `door:${e.unitId}` });
+                    }
+                }
+                if(e.kicked){v?.animator?.play('vault',{restart:true});fx.float(v?.worldPosition()||new THREE.Vector3(),'KICK!','#ffd54f',22);g.scene.shake=.18;await this.d(.3);}
+                g.voxelView.flush();
+                break;
+            }
             case 'damage': {
                 const v = this.view(e.unitId); if (!v) break;
                 if (!g.isVisible(v.unit) && v.unit.side === 'enemy') break;
@@ -471,7 +552,16 @@ export class EventPlayer {
             case 'death': { const v = this.view(e.unitId); if(hiddenEnemy(v)){v.animator?.play('down');v.drawBar();break;} if (v) { const p=v.worldPosition();v.animator?.play('down'); v.drawBar(); fx.defeat(p,v.unit.drone);fx.float(p, v.unit.side === 'player' ? 'KIA' : v.unit.drone ? 'DRONE DOWN' : 'KILLED', '#ff5252', 20); } await this.d(CLIP_HOLD.down); break; }
             case 'extract': { const v = this.view(e.unitId); if (v) { fx.float(v.worldPosition(), e.item ? 'PACKAGE EXTRACTED' : 'EXTRACTED', '#5ff2d6', 18);g.audio.play('extract',{volume:.45}); await this.d(0.35); v.setVisible(false); } g.overlays.showObjective(g.battle); break; }
             case 'recover': { const v = this.view(e.unitId); if (v) {fx.float(v.worldPosition(), `${(e.label || 'ITEM').toUpperCase()} RECOVERED`, '#5ff2d6', 18);g.audio.play('recover',{volume:.45});} g.overlays.showObjective(g.battle); await this.d(0.3); break; }
-            case 'drop': { const v = this.view(e.unitId); if (v) fx.float(v.worldPosition(), `${(e.label || 'ITEM').toUpperCase()} DROPPED`, '#ffc845', 16); if (e.collapse) g.hud.log(`${e.label || 'The package'} fell with the floor.`); g.overlays.showObjective(g.battle); break; }
+            case 'drop': {
+                const v = this.view(e.unitId);
+                if (v) fx.float(v.worldPosition(), `${(e.label || 'ITEM').toUpperCase()} DROPPED`, '#ffc845', 16);
+                if (e.collapse) {
+                    if (v?.unit) this.observeAt('alert', `${e.label || 'Package'} fell`, v.unit, { dedupeKey: `drop:${e.unitId}` });
+                    else g.hud.log(`${e.label || 'The package'} fell with the floor.`);
+                }
+                g.overlays.showObjective(g.battle);
+                break;
+            }
             case 'zone': g.overlays.showObjective(g.battle); g.hud.log('The objective zone collapsed to the floor below.'); break;
             case 'objective': if (e.kind === 'hold') g.hud.log(e.contested ? `Zone contested — held ${e.held}/${e.rounds}` : `Zone held ${e.held}/${e.rounds}`); break;
             case 'status': { const v = this.view(e.unitId); if (v && (v.unit.side === 'player' || g.isVisible(v.unit))) fx.float(v.worldPosition().add(new THREE.Vector3(0, 0.3, 0)), (STATUS_DEFS[e.statusId]?.name || String(e.statusId || '').replace(/_/g, ' ')).toUpperCase(), '#ffe08a', 14); break; }
@@ -492,12 +582,43 @@ export class EventPlayer {
                 await this.d(0.12);
                 break;
             }
-            case 'discovery': { e.unitIds.forEach(id=>g.discoveryVisible.add(id));g.updateEnemyVisibility();g.hud.banner('ENEMY CONTACT','SCATTERING TO COVER','enemy');g.hud.log('Enemy group spotted — scattering to cover.');g.audio.play('contactAlert',{volume:.4});await this.d(.32);break; }
+            case 'discovery': {
+                e.unitIds.forEach(id => g.discoveryVisible.add(id));
+                g.updateEnemyVisibility();
+                g.hud.banner('ENEMY CONTACT', 'SCATTERING TO COVER', 'enemy');
+                const firstU = e.unitIds.map(id => g.battle?.unit?.(id)).find(Boolean);
+                if (firstU && g.hud?.observe) {
+                    this.observeAt('contact', e.unitIds.length > 1 ? `${e.unitIds.length} hostiles spotted` : 'Enemy group spotted', firstU, {
+                        suffix: ' — scattering',
+                        dedupeKey: `disc:${e.unitIds[0]}`
+                    });
+                } else {
+                    g.hud.log('Enemy group spotted — scattering to cover.');
+                }
+                g.audio.play('contactAlert', { volume: .4 });
+                await this.d(.32);
+                break;
+            }
             case 'wait': this.view(e.unitId)?.animator?.play('idle');break;
             case 'alert': for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit)) fx.float(v.worldPosition(), '!', '#ff5252', 30); } break;
             // PLAN-14: enemies that heard a loud sound and go to search it (only the ones you can see show it).
             case 'heard': { let shown = 0; for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit) && !v.unit.alerted) { fx.float(v.worldPosition(), '?', '#ffd54f', 28); shown++; } } if (shown) g.hud.log(`${shown} hostile${shown > 1 ? 's' : ''} heard that and ${shown > 1 ? 'are' : 'is'} coming to look.`); break; }
-            case 'scan': { g.sightings.showScan(e); g.hud.log(e.contacts.length ? `Recon Scan: ${e.contacts.length} contact${e.contacts.length > 1 ? 's' : ''} within ${e.range} tiles (approximate positions).` : `Recon Scan: no contacts within ${e.range} tiles.`); await this.d(0.3); break; }
+            case 'scan': {
+                g.sightings.showScan(e);
+                if (e.contacts.length && g.hud?.observe) {
+                    for (const c of e.contacts) {
+                        this.observeAt('intel', c.drone ? 'Recon scan: drone' : 'Recon scan: contact', c, {
+                            estimated: true,
+                            suffix: ' (~est)',
+                            dedupeKey: `scan:${c.x},${c.y},${c.z}`
+                        });
+                    }
+                } else {
+                    g.hud.log(e.contacts.length ? `Recon Scan: ${e.contacts.length} contact${e.contacts.length > 1 ? 's' : ''} within ${e.range} tiles (approximate positions).` : `Recon Scan: no contacts within ${e.range} tiles.`);
+                }
+                await this.d(0.3);
+                break;
+            }
             case 'vision': g.onVision(e.cells);break;
             case 'reveal': g.onReveal(e.roomId); break;
             case 'fall': { const v = this.view(e.unitId); if (hiddenEnemy(v)) { if (e.to >= 0) v.setCell(v.unit.x, v.unit.y, e.to); break; } if (v) { v.animator?.play('hit', { restart: true }); if (e.to >= 0) v.setCell(v.unit.x, v.unit.y, e.to); } await this.d(0.2); break; }
@@ -506,6 +627,7 @@ export class EventPlayer {
                 const v = this.view(e.unitId);
                 if (v?.unit?.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
                     this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · OVERWATCH`.toUpperCase(), 'move');
+                    this.observeAt('intel', 'Overwatch set', v.unit, { dedupeKey: `ow:${v.id}` });
                     this.focusEnemyOverview(v.unit, v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), { distance: 18, pitchDeg: 68, speed: 6.5 });
                 }
                 v?.animator?.play('hunker');

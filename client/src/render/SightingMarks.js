@@ -5,6 +5,7 @@
 //    many rounds ago, until it is seen again, dies, or the lead is three rounds old.
 // Markers above the current storey cut are hidden, like units.
 import * as THREE from 'three';
+import { describeLocation } from '../../../shared/mission/BuildingTags.js';
 
 const RED = 0xff5a4a, FLASH = 2.4, MAX_AGE = 3;
 const UI_FONT = '"Inter", "Segoe UI", system-ui, sans-serif';
@@ -223,7 +224,7 @@ export class SightingMarks {
             if (e.dead || e.hp <= 0) { this.drop(e.id); this.seen.delete(e.id); continue; }
             if (!game.isVisible(e)) continue;
             now.add(e.id);
-            if (!this.visible.has(e.id)) this.flash(e);               // just spotted
+            if (!this.visible.has(e.id)) this.flash(e, game);         // just spotted
             this.seen.set(e.id, { x: e.x, y: e.y, z: e.z, round: b.round, drone: !!e.drone });
             this.drop(e.id);
         }
@@ -234,12 +235,26 @@ export class SightingMarks {
         }
         this.visible = now;
     }
-    flash(e) {
+    flash(e, game = null) {
         const kind = e.drone ? 'drone' : 'humanoid';
         const group = new THREE.Group(), outline = this.silhouette(kind, 0.95, 0), sign = this.sign(this.textures.bang, 0.56);
         sign.position.y = kind === 'drone' ? 1.78 : 2.1;
         group.add(outline, sign); group.position.set(e.x + 0.5, e.z + 1, e.y + 0.5);
         this.group.add(group); this.flashes.push({ group, outline, sign, kind, t: 0, z: e.z });
+        if (game?.hud?.observe && game.battle?.mission) {
+            const loc = describeLocation(game.battle.mission, e, { estimated: false });
+            const label = e.drone ? 'Drone spotted' : `${e.name || 'Hostile'} spotted`;
+            const prefix = `${label} ${loc.locationPreposition} `;
+            game.hud.observe({
+                kind: 'contact',
+                prefix,
+                tag: loc.tag,
+                suffix: '',
+                text: `${prefix}${loc.tag}`,
+                location: { ...loc.focus, buildingId: loc.buildingId, tag: loc.tag, tagCode: loc.tagCode, floorName: loc.floorName, phrase: loc.phrase, estimated: false },
+                dedupeKey: `spot:${e.id}:${loc.buildingId || loc.tag}:${loc.floorName}`
+            });
+        }
     }
     ghost(id, s, age) {
         const key = `${s.x},${s.y},${s.z}:${age}:${s.drone ? 1 : 0}`, old = this.ghosts.get(id);

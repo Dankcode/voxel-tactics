@@ -20,6 +20,8 @@ import { inZone, extractionOpen, objectiveStatus } from '../../../shared/battle/
 import { ICONS, weaponIcon } from './Icons.js';
 import { TERRAIN_CUES } from '../render/MaterialLibrary.js';
 import { QUALITY, setQuality } from '../render/Quality.js';
+import { TacticalLog } from './TacticalLog.js';
+import { buildingDirectory } from '../../../shared/mission/BuildingTags.js';
 
 const pct = v => `${Math.round(v * 100)}%`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -59,7 +61,7 @@ export class Hud {
             <div class="target hidden"></div>
             <div class="panel hidden"></div>
             <div class="options hidden"></div>
-            <div class="log"></div>
+            <aside class="chatlog corner-br" aria-label="Tactical observation log"></aside>
             <div class="banner"><div class="b1"></div><div class="b2"></div></div>
             <div class="toast"></div>
             <div class="cursortip hidden"></div>
@@ -91,6 +93,7 @@ export class Hud {
         this.slots = [];
         this.openPanelKind = null;
         this._hoveredSlotIdx = null;
+        this.chatlog = new TacticalLog(this.el('.chatlog'));
         this.equipment=new EquipmentPanel(this.el('.equipment-overlay'),game);
         // PLAN-15: one thing at a time — the soldier card steps aside while an action panel (gear, formation, breach) is open.
         const panel=this.el('.panel'),sync=()=>root.classList.toggle('panel-open',!panel.classList.contains('hidden'));
@@ -112,7 +115,14 @@ export class Hud {
             sb.classList.toggle('fast', spd > 1);
         }
     }
-    reset() { this.report = null; this.equipment.open=false;this.equipment.nested=null;this.equipment.selected=null;this.openPanelKind=null;this._hoveredSlotIdx=null;this.el('.outcome').classList.add('hidden'); this.hidePanel(); this.squadSpent(false); }
+    reset() {
+        this.report = null; this.equipment.open=false;this.equipment.nested=null;this.equipment.selected=null;
+        this.openPanelKind=null;this._hoveredSlotIdx=null;
+        this.el('.outcome').classList.add('hidden'); this.hidePanel(); this.squadSpent(false);
+        this.lines = [];
+        const buildings = this.game?.battle?.mission ? buildingDirectory(this.game.battle.mission) : [];
+        this.chatlog?.reset(buildings);
+    }
     onClick(e) {
         const b = e.target.closest('[data-act]');
         if (!b || b.disabled) return;
@@ -170,6 +180,21 @@ export class Hud {
             case 'reportCopy': this.copyReport(); return;
             case 'reportJson': if (this.report) downloadJson(`report-${this.report.scenario.id}-${this.report.scenario.seed}-${(this.report.run.at || '').replace(/[:.]/g, '-')}.json`, this.report); return;
             case 'reportEdit': g.exitToMenu({ tab: 'test', desc: g.session?.desc, client: { autopilot: g.autoPlayer } }); return;
+            case 'focusLog': {
+                const entry = this.chatlog?.getEntry(Number(arg));
+                if (entry?.location) g.focusLocation?.(entry.location, { ping: true });
+                return;
+            }
+            case 'focusBuilding': g.focusBuilding?.(arg); return;
+            case 'logCorner': this.chatlog?.cycleCorner(); return;
+            case 'logToggle': this.chatlog?.toggleCollapse(); return;
+            case 'logFilter': this.chatlog?.toggleFilter(); return;
+            case 'logBuildings': this.chatlog?.toggleBuildings(); return;
+            case 'logCopy': {
+                const txt = this.chatlog?.toText?.() || '';
+                if (txt) navigator?.clipboard?.writeText?.(txt).then(() => this.toast('Observation log copied')).catch(() => this.toast('Copy failed', 'warn'));
+                return;
+            }
         }
         this.refresh();
     }
@@ -199,10 +224,16 @@ export class Hud {
             <h4>Lighting</h4><div class="row">${['day', 'dawn', 'overcast', 'dusk', 'night', 'night-ops'].map(l => `<button data-act="lighting" data-arg="${l}" class="${g.scene.lightingName === l ? 'on' : ''}">${l}</button>`).join('')}</div>`;
         setHtml(el, html, { preserveScroll: true });
     }
-    log(text, cls = '') {
+    log(text, cls = '', meta = null) {
         this.lines.push(`<div class="${cls}">${esc(text)}</div>`);
         if (this.lines.length > 7) this.lines.shift();
-        this.el('.log').innerHTML = this.lines.join('');
+        const round = this.game?.battle?.round || 1;
+        this.chatlog?.push({ text, cls, round, kind: meta?.kind || (cls === 'warn' ? 'alert' : 'system'), ...(meta || {}) });
+    }
+    observe(obs) {
+        if (!obs) return null;
+        const round = obs.round ?? this.game?.battle?.round ?? 1;
+        return this.chatlog?.push({ round, kind: 'intel', ...obs }) || null;
     }
     toast(text, cls = '') {
         const t = this.el('.toast');

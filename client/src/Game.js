@@ -10,6 +10,7 @@ import { BuildingView, BUILDING_VIEWS } from './render/BuildingView.js';
 import { pickVisibleTile, pickReachableAlongRay } from './render/TilePicking.js';
 import { footprint } from '../../shared/battle/IntelOps.js';
 import { strikeAxis, strikeDirFromAxis, STRIKES } from '../../shared/battle/Strikes.js';
+import { tagMissionBuildings, buildingDirectory, buildingCenter } from '../../shared/mission/BuildingTags.js';
 import { InteriorVisibility } from './render/InteriorVisibility.js';
 import { battleReport } from '../../shared/session/BattleReport.js';
 import { saveReport } from './ui/TestGroundStore.js';
@@ -150,6 +151,7 @@ export class Game {
         this.session = session;
         this.startedAt = performance.now();
         this.battle = session.battle;
+        tagMissionBuildings(this.battle?.mission);
         this.voxelView?.dispose();this.tacticalMarks.clear();this.sightings.clear();this.roadMarks.clear();
         for (const v of this.views.values()) v.dispose();
         this.views.clear();
@@ -204,6 +206,19 @@ export class Game {
         session.onRecovered = async () => { await this.player.whenIdle(); await this.start(session); };
         this.hud.reset();
         this.hud.log(`${this.battle.mission.name}: ${this.battle.mission.objective?.text || ''}`);
+        const taggedDirs = buildingDirectory(this.battle.mission);
+        if (taggedDirs.length) {
+            const objSite = taggedDirs.find(b => b.objective) || taggedDirs[0];
+            this.hud.observe?.({
+                kind: 'intel',
+                prefix: `Sector mapped (${taggedDirs.length} buildings) · Priority: `,
+                tag: objSite.tag,
+                suffix: ` (${objSite.storeys}F)`,
+                text: `Sector mapped (${taggedDirs.length} buildings) · Priority: ${objSite.tag} (${objSite.storeys}F)`,
+                location: { ...objSite.focus, buildingId: objSite.id, tag: objSite.tag, phrase: objSite.tag, estimated: true },
+                dedupeKey: 'sector-init'
+            });
+        }
         this.hud.banner(`ROUND ${this.battle.round}`, 'SQUAD PHASE', 'player');
         this.debug.onStart();
         this.levelLocked = false; this.levelSource = null; this.preAimFloor = null;
@@ -463,6 +478,41 @@ export class Game {
         const target = unit ? new THREE.Vector3(unit.x + 0.5, unit.z + 1, unit.y + 0.5) : saved.target;
         this.scene.rig.restoreView(saved, { speed: 5.5, target });
     }
+    /** Zoom camera smoothly to a chatlog observation or building location and reveal its storey. */
+    focusLocation(loc, { ping = true } = {}) {
+        if (!loc || !Number.isFinite(loc.x) || !Number.isFinite(loc.y) || !this.scene?.rig) return;
+        if (this.cameraDirector?.active && this.mode?.kind !== 'shoot') this.cameraDirector.end();
+        const datum = this.battle?.mission?.meta?.streetDatum ?? 1;
+        const cell = { x: Math.floor(loc.x), y: Math.floor(loc.y), z: Math.floor(loc.z ?? datum) };
+        if (this.battle?.mission && this.options?.buildingView !== 'exterior') {
+            const cut = unitCutLevel(this.battle.mission, cell);
+            if (Number.isFinite(cut) && this.setLevel) {
+                this.levelLocked = true;
+                this.levelSource = 'unit';
+                if (cut !== this.cutLevel) this.setLevel(cut);
+            } else {
+                this.focusFloor?.(cell);
+            }
+        }
+        const pos = new THREE.Vector3(cell.x + 0.5, cell.z + 1, cell.y + 0.5);
+        this.scene.rig.focusTopDown?.(pos, {
+            distance: loc.estimated ? 22 : 18,
+            pitchDeg: 62,
+            yawDelta: 0,
+            speed: 7
+        });
+        if (ping && this.fx?.calloutRing) {
+            this.fx.calloutRing(new THREE.Vector3(cell.x + 0.5, cell.z + 1.05, cell.y + 0.5), loc.estimated ? 0xffc845 : 0x5fe0ff, 0.9);
+        }
+    }
+    /** Focus the camera on a tagged building by id. */
+    focusBuilding(buildingId) {
+        const b = this.battle?.mission?.buildings?.find(x => x.id === buildingId);
+        if (!b) return;
+        const center = buildingCenter(this.battle.mission, b, b.objective ? Math.max(0, (b.storeys || 1) - 1) : 0);
+        this.focusLocation({ ...center, buildingId: b.id, tag: b.tag, phrase: b.tag, estimated: true }, { ping: true });
+    }
+    get logEntries() { return this.hud?.chatlog?.entries || []; }
     setMode(m) {
         if(m.kind!=='move'&&(this.mode?.kind!==m.kind||this.mode?.weaponId!==m.weaponId||this.mode?.itemId!==m.itemId))this.audio.play('uiConfirm',{volume:.2});
         if (m.kind === 'shoot' && m.weaponId === 'handcannon' && (this.mode.kind !== 'shoot' || this.mode.weaponId !== m.weaponId)) this.audio.play('handgunClick', { volume: 0.5 });
