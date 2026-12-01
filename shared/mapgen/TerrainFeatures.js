@@ -4,6 +4,7 @@
 import { MAT, AIR } from '../voxel/Materials.js';
 import { hashString } from '../util/Rng.js';
 import { planHighwayOverpass } from './HighwayOverpass.js';
+import { planMetroTrack } from './MetroTrack.js';
 
 export const OPERATION_FLOWS = Object.freeze(['auto', 'high_to_low', 'low_to_high_to_low', 'bottom_to_top', 'top_to_bottom']);
 export const FLOW_LABELS = Object.freeze({
@@ -44,6 +45,7 @@ export function resolveVerticalFlow(flow, family, seed = 1) {
         highrise_plaza: ['auto'],
         highway_overpass: ['auto'],
         highway_viaduct: ['auto'],
+        metro_line: ['auto'],
         arid_compound: ['bottom_to_top', 'auto'],
         winter_outpost: ['high_to_low', 'auto'],
         harbor: ['low_to_high_to_low', 'auto']
@@ -69,7 +71,7 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
     const { LW, LD, W, D, family, insertion, objective, lots, underground } = plot;
     const lotDz = new Int8Array(LW * LD);
     const effectiveFlow = resolveVerticalFlow(flow, family, seed);
-    if (['canal_district', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct'].includes(family) || plot.picture) return lotDz;
+    if (['canal_district', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'metro_line'].includes(family) || plot.picture) return lotDz;
 
     const wantElevation = family === 'hillside_avenue'
         || (flow && flow !== 'auto' && OPERATION_FLOWS.includes(flow));
@@ -183,6 +185,10 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
     const overpass = planHighwayOverpass(plot);
     if (overpass) {
         for (const [ox, oy] of overpass.protectedCoords || []) markSlope(ox, oy);
+    }
+    const metro = planMetroTrack(plot);
+    if (metro) {
+        for (const [mx, my] of metro.protectedCoords || []) markSlope(mx, my);
     }
 
     // 1. Detect adjacent lot height transitions -> SF sloped roads & pedestrian terrace stairs.
@@ -450,6 +456,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
         slopeMask,
         features,
         overpass,
+        metro,
         highPad,
         lowerPad,
         protectedCoords

@@ -17,6 +17,7 @@ export const BIOME_DOCTRINE_NOTES = Object.freeze({
     highrise_plaza: 'Skyline Concourse: hostiles cross high skywalks above plaza cover and guard tower entrances.',
     highway_overpass: 'Highway Overpass: hostiles hold elevated highway guardrails and rain plunging fire past abandoned cars.',
     highway_viaduct: 'Interstate Viaduct: hostiles hold upper highway decks above industrial blocks and sheer drainage drops.',
+    metro_line: 'Elevated Metro Line: hostiles contest station platforms and elevated rail viaducts over busy avenues.',
     arid_compound: 'Arid compound: hostiles contest ridges, guard open desert flanks, and chip hard cover.',
     canal_district: 'Drainage Canal: hostiles hold bridge crossings and watch sheer railed drainage drops.',
     hillside_avenue: 'Hillside Terraces: hostiles seize elevated terraces and watch parallel street stairways.'
@@ -50,6 +51,7 @@ export const BIOME_PRIORS = Object.freeze({
     highrise_plaza: Object.freeze({ highGroundBias: 1.25, overwatchCaution: 1.15, indoorBias: 1.12, recoilDiscipline: 1.12 }),
     highway_overpass: Object.freeze({ highGroundBias: 1.3, coverBreakPriority: 1.2, overwatchCaution: 1.18, recoilDiscipline: 1.15 }),
     highway_viaduct: Object.freeze({ highGroundBias: 1.28, flankGuard: 1.2, coverBreakPriority: 1.18, recoilDiscipline: 1.15 }),
+    metro_line: Object.freeze({ highGroundBias: 1.26, flankGuard: 1.18, overwatchCaution: 1.16, recoilDiscipline: 1.15 }),
     arid_compound: Object.freeze({ highGroundBias: 1.2, closeIn: 1.2, recoilDiscipline: 1.15, flankGuard: 1.15, coverBreakPriority: 1.1 }),
     canal_district: Object.freeze({ flankGuard: 1.2, overwatchCaution: 1.15, recoilDiscipline: 1.15, ambush: 1.1 }),
     hillside_avenue: Object.freeze({ highGroundBias: 1.28, flankGuard: 1.18, recoilDiscipline: 1.15, overwatchCaution: 1.12, closeIn: 1.08 })

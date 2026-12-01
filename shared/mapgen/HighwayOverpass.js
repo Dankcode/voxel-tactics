@@ -1,21 +1,22 @@
 // XCOM-style high full-span Highway Overpass generator & compiler for `highway_overpass` and `highway_viaduct`.
 // Builds a towering multi-lane concrete highway deck (z = G + 6) stretching cleanly across the entire map (x = 0 .. W - 1)
 // with 5 full voxels of open underpass clearance underneath, zero stairways dropping down, heavy concrete piers with
-// capital corbels between cross streets, steel cover guardrails, vertical pier access ladders, overhead gantry lights,
-// abandoned vehicles & jersey barriers.
+// capital corbels between cross streets, steel cover guardrails, vertical climbable pier pipes & ladders, overhead
+// gantry lights, simplified highway signs (boards + circular badges), abandoned vehicles & jersey barriers.
 import { MAT, AIR } from '../voxel/Materials.js';
 
 /**
  * Plan deterministic full-map elevated overpass footprint during layout generation so piece placement
- * avoids piers and ladder landings while cross streets and canals stay open underneath.
+ * avoids piers and pipe/ladder landings while cross streets and canals stay open underneath.
  */
 export function planHighwayOverpass(plot) {
     if (!plot?.overpass) return null;
     const { W, mainRow, crossCols = [], datum = 4, insertion = null } = plot;
     if (mainRow == null) return null;
 
-    const y0 = mainRow * 8 + 1;
-    const y1 = mainRow * 8 + 6;
+    const wide = plot.overpass === 'urban';
+    const y0 = wide ? mainRow * 8 : mainRow * 8 + 1;
+    const y1 = wide ? mainRow * 8 + 7 : mainRow * 8 + 6;
     const x0 = 0;
     const x1 = W - 1;
     const deckZ = datum + 6;
@@ -37,14 +38,15 @@ export function planHighwayOverpass(plot) {
         piers.push(px);
     }
 
-    // Reserve pier & vertical ladder apron cells along both highway edges so bay pieces never collide with them.
+    // Reserve pier & vertical pipe/ladder apron cells along both highway edges so bay pieces never collide with them.
     const protectedCoords = [];
     for (const px of piers) {
-        for (let y = y0 - 2; y <= y1 + 2; y++) protectedCoords.push([px, y]);
+        for (let y = Math.max(0, y0 - 2); y <= Math.min((plot.D || 40) - 1, y1 + 2); y++) protectedCoords.push([px, y]);
     }
 
     return {
         kind: plot.overpass,
+        wide,
         x0, x1, y0, y1,
         deckZ,
         piers,
@@ -55,15 +57,17 @@ export function planHighwayOverpass(plot) {
 
 /**
  * Compile the towering end-to-end XCOM highway overpass onto `m.store` after terrain base and bay pieces.
- * No stairways are used; soldiers ascend from the street via vertical maintenance ladders bolted to support piers.
+ * `highway_overpass` spans a full 8-wide divided interstate with vertical climbing pipes (`climb_pipe`);
+ * `highway_viaduct` spans 6-wide above industrial blocks and the N-S canal with alternating pipes & ladders.
  */
 export function compileHighwayOverpass(m, overpass, layout) {
     if (!overpass) return null;
     const s = m.store;
     const G = m.G;
-    const { x0, x1, y0, y1, deckZ, piers = [] } = overpass;
-    const W = layout.width;
+    const { x0, x1, y0, y1, deckZ, piers = [], wide = false } = overpass;
+    const W = layout.width, D = layout.depth;
     const inCrossCarriageway = (x) => (overpass.inCrossStreetCols || []).some(c => x >= c * 8 && x <= c * 8 + 7);
+    const isBuildingAt = (x, y) => (layout.buildings || []).some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d);
 
     // 1. Structural Piers along outer deck edges (grounded on bedrock, with corbel capitals supporting the high deck).
     const pierSet = new Set();
@@ -75,12 +79,10 @@ export function compileHighwayOverpass(m, overpass, layout) {
             s.set(px, py, 0, MAT.bedrock);
             for (let z = 1; z < deckZ; z++) s.set(px, py, z, MAT.concrete_wall);
         }
-        // Inner capital corbels right under deck underside (z = deckZ - 1), keeping center lanes completely clear.
         for (const cy of [y0 + 1, y1 - 1]) {
             if (s.inBounds(px, cy, deckZ - 1)) s.set(px, cy, deckZ - 1, MAT.concrete);
         }
     }
-    // Full end abutment piers at x = 0 and x = W - 1 outer corners.
     for (const ex of [x0, x1]) {
         for (const py of [y0, y1]) {
             s.set(ex, py, 0, MAT.bedrock);
@@ -90,6 +92,7 @@ export function compileHighwayOverpass(m, overpass, layout) {
     }
 
     // 2. Elevated End-to-End Highway Deck at z = deckZ (5 voxels of open headroom underneath!).
+    const midMedianA = y0 + 3, midMedianB = y0 + 4;
     for (let x = x0; x <= x1; x++) {
         for (let y = y0; y <= y1; y++) {
             if (!s.inBounds(x, y, deckZ + 3)) continue;
@@ -100,15 +103,15 @@ export function compileHighwayOverpass(m, overpass, layout) {
                 if (y === y0 || y === y1) {
                     for (let z = G + 1; z < clearTop; z++) s.set(x, y, z, AIR);
                 } else {
-                    // Leave ground-level street cover/vehicles at G + 1 intact while clearing z = G + 2 .. clearTop - 1.
                     for (let z = G + 2; z < clearTop; z++) s.set(x, y, z, AIR);
                 }
             }
             const isOuter = y === y0 || y === y1;
-            const isStripe = (y === y0 + 2 || y === y0 + 3) && (x % 4 === 1 || x % 4 === 2);
-            s.set(x, y, deckZ, isOuter ? MAT.concrete : isStripe && y === y0 + 2 ? MAT.road_mark : MAT.asphalt);
+            const isMedian = wide && (y === midMedianA || y === midMedianB);
+            const dash = x % 4 === 1 || x % 4 === 2;
+            const isStripe = dash && (wide ? (y === y0 + 2 || y === y0 + 5) : y === y0 + 2);
+            s.set(x, y, deckZ, isOuter || isMedian ? MAT.concrete : isStripe ? MAT.road_mark : MAT.asphalt);
             for (let z = deckZ + 1; z <= deckZ + 4 && z < s.height; z++) s.set(x, y, z, AIR);
-            m.reserve(x, y, x, y);
         }
 
         // Edge guardrails: steel cover railings + concrete jersey dividers every 6 cells along north & south rims.
@@ -116,21 +119,63 @@ export function compileHighwayOverpass(m, overpass, layout) {
             const mat = x === x0 || x === x1 ? MAT.concrete_wall : (x - x0) % 6 === 3 ? MAT.jersey : MAT.railing;
             s.set(x, ey, deckZ + 1, mat);
         }
+
+        // Divided interstate concrete jersey median down center of wide `highway_overpass` (with crossover gaps).
+        if (wide && x > x0 + 2 && x < x1 - 2 && x % 8 < 5) {
+            s.set(x, midMedianA, deckZ + 1, MAT.jersey);
+        }
     }
 
-    // Map-edge highway cordons at x = 0 and x = W - 1 across deck lanes (leaving ground roads unobstructed below).
+    // 3. Staggered Highway Vehicles & Concrete Barriers BEFORE reserving deck cells (`m.keep`).
+    const carSlots = wide
+        ? [
+            [Math.floor(W * 0.14), y0 + 1, 1],
+            [Math.floor(W * 0.36), y0 + 5, -1],
+            [Math.floor(W * 0.58), y0 + 1, 1],
+            [Math.floor(W * 0.78), y0 + 5, -1]
+        ]
+        : [
+            [Math.floor(W * 0.14), y0 + 1, 1],
+            [Math.floor(W * 0.36), y0 + 3, -1],
+            [Math.floor(W * 0.60), y0 + 1, 1],
+            [Math.floor(W * 0.80), y0 + 3, -1]
+        ];
+    for (let i = 0; i < carSlots.length; i++) {
+        const [cx, cy, dir] = carSlots[i];
+        if (cx < 3 || cx + 3 >= W - 2) continue;
+        if (i % 2 === 1) m.vehicle('abandoned_car', cx, cy, 'x', dir, null, deckZ);
+        else m.car(cx, cy, 'x', dir, null, deckZ);
+    }
+    const barrierSlots = wide
+        ? [[Math.floor(W * 0.25), y0 + 6], [Math.floor(W * 0.48), y0 + 2], [Math.floor(W * 0.70), y0 + 6], [Math.floor(W * 0.89), y0 + 2]]
+        : [[Math.floor(W * 0.25), y0 + 3], [Math.floor(W * 0.48), y0 + 1], [Math.floor(W * 0.70), y0 + 3], [Math.floor(W * 0.90), y0 + 1]];
+    for (const [jx, jy] of barrierSlots) {
+        if (jx >= 3 && jx + 1 <= W - 4 && !s.isSolid(jx, jy, deckZ + 1) && !s.isSolid(jx + 1, jy, deckZ + 1)) {
+            s.set(jx, jy, deckZ + 1, MAT.jersey);
+            s.set(jx + 1, jy, deckZ + 1, MAT.jersey);
+        }
+    }
+
+    // Reserve deck surface now that deck vehicles are placed.
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) m.reserve(x, y, x, y);
+
+    // Map-edge highway cordons + circular no-entry signs at x = 0 and x = W - 1 across deck lanes.
     for (const ex of [x0, x1]) {
         for (let y = y0 + 1; y <= y1 - 1; y++) {
             s.set(ex, y, deckZ + 1, MAT.jersey);
             if ((y - y0) % 2 === 1) m.decorAt('cordon', ex, y, { z: deckZ + 2, yaw: Math.PI / 2, free: true });
         }
     }
+    if (W >= 8) {
+        m.decorAt('no_entry_sign', 1, y0 + 2, { z: deckZ + 1, yaw: Math.PI / 2, free: true });
+        m.decorAt('no_entry_sign', W - 2, wide ? y0 + 5 : y0 + 2, { z: deckZ + 1, yaw: -Math.PI / 2, free: true });
+    }
 
-    // 3. Vertical Pier Maintenance Ladders (3–4 well-spaced shafts ascending from street G up to deckZ).
+    // 4. Vertical Pier Access Pipes & Ladders (3–4 shafts ascending from ground G up to deckZ).
     const candidatePiers = piers.filter(px => px >= 5 && px <= W - 6 && !inCrossCarriageway(px));
     const ladderSpots = [];
     for (const px of candidatePiers) {
-        if (!ladderSpots.length || px - ladderSpots.at(-1) >= 9) ladderSpots.push(px);
+        if (!ladderSpots.length || px - ladderSpots.at(-1) >= 8) ladderSpots.push(px);
         if (ladderSpots.length >= 4) break;
     }
     if (ladderSpots.length < 3) {
@@ -143,7 +188,10 @@ export function compileHighwayOverpass(m, overpass, layout) {
     const ladders = [];
     for (let i = 0; i < ladderSpots.length; i++) {
         const lx = ladderSpots[i];
-        const useNorth = i % 2 === 0;
+        const canNorth = y0 - 1 >= 1 && !isBuildingAt(lx, y0 - 1);
+        const canSouth = y1 + 1 <= D - 2 && !isBuildingAt(lx, y1 + 1);
+        if (!canNorth && !canSouth) continue;
+        const useNorth = (i % 2 === 0 && canNorth) || !canSouth;
         const backY = useNorth ? y0 : y1;
         const ladY = useNorth ? y0 - 1 : y1 + 1;
         if (!s.inBounds(lx, ladY, deckZ + 2)) continue;
@@ -152,9 +200,11 @@ export function compileHighwayOverpass(m, overpass, layout) {
             for (let z = 1; z <= G; z++) s.set(lx, ladY, z, MAT.concrete);
         }
         for (let z = G + 1; z <= deckZ + 2 && z < s.height; z++) s.set(lx, ladY, z, AIR);
+        const usePipe = wide || i % 2 === 0;
         for (let z = G + 1; z <= deckZ; z++) {
             s.set(lx, ladY, z, MAT.ladder);
-            ladders.push({ x: lx, y: ladY, z });
+            if (usePipe) m.ctx.hints[`${lx},${ladY},${z}`] = { piece: 'climb_pipe' };
+            ladders.push({ x: lx, y: ladY, z, pipe: usePipe });
         }
         // Clear guardrail off top exit cell `(lx, backY, deckZ + 1)` so units step cleanly onto the deck.
         s.set(lx, backY, deckZ + 1, AIR);
@@ -162,7 +212,7 @@ export function compileHighwayOverpass(m, overpass, layout) {
         ladderExitSet.add(`${lx},${backY}`);
     }
 
-    // 4. Overhead Highway Gantry Lights along both parapets lighting the high deck.
+    // 5. Overhead Highway Gantry Lights, Simplified Highway Signs, and Circular Speed Signs.
     for (let x = 6; x <= W - 7; x += 10) {
         if (!ladderExitSet.has(`${x},${y0}`)) {
             m.decorAt('highway_gantry_light', x, y0, { z: deckZ + 1, yaw: 0, free: true });
@@ -172,31 +222,22 @@ export function compileHighwayOverpass(m, overpass, layout) {
             m.decorAt('highway_gantry_light', sx, y1, { z: deckZ + 1, yaw: Math.PI, free: true });
         }
     }
-
-    // 5. XCOM-Style Staggered Highway Vehicles & Jersey Barricades along the full span.
-    const carSlots = [
-        [Math.floor(W * 0.14), y0 + 1],
-        [Math.floor(W * 0.36), y0 + 3],
-        [Math.floor(W * 0.60), y0 + 1],
-        [Math.floor(W * 0.80), y0 + 3]
-    ];
-    for (let i = 0; i < carSlots.length; i++) {
-        const [cx, cy] = carSlots[i];
-        if (cx < 3 || cx + 3 >= W - 2) continue;
-        if (i % 2 === 1) m.vehicle('abandoned_car', cx, cy, 'x', 1, null, deckZ);
-        else m.car(cx, cy, 'x', i === 0 ? 1 : -1, null, deckZ);
-    }
-    for (const [jx, jy] of [
-        [Math.floor(W * 0.25), y0 + 3],
-        [Math.floor(W * 0.48), y0 + 1],
-        [Math.floor(W * 0.70), y0 + 3],
-        [Math.floor(W * 0.90), y0 + 1]
-    ]) {
-        if (jx >= 3 && jx + 1 <= W - 4) {
-            s.set(jx, jy, deckZ + 1, MAT.jersey);
-            s.set(jx + 1, jy, deckZ + 1, MAT.jersey);
+    const pickRimX = (tx, y) => {
+        for (let d = 0; d <= 3; d++) {
+            for (const cx of [tx + d, tx - d]) {
+                if (cx >= 4 && cx <= W - 5 && !ladderExitSet.has(`${cx},${y}`)) return cx;
+            }
         }
-    }
+        return tx;
+    };
+    const g1x = pickRimX(Math.floor(W * 0.28), y0);
+    const g2x = pickRimX(Math.floor(W * 0.72), y1);
+    const exX = pickRimX(Math.floor(W * 0.5), y0);
+    m.decorAt('highway_gantry_sign', g1x, y0, { z: deckZ + 1, yaw: 0, free: true });
+    m.decorAt('highway_gantry_sign', g2x, y1, { z: deckZ + 1, yaw: Math.PI, free: true });
+    m.decorAt('highway_exit_sign', exX, y0, { z: deckZ + 1, yaw: -Math.PI / 2, free: true });
+    m.decorAt('speed_sign', pickRimX(8, y0), y0, { z: deckZ + 1, yaw: -Math.PI / 2, free: true });
+    m.decorAt('speed_sign', pickRimX(W - 9, y1), y1, { z: deckZ + 1, yaw: Math.PI / 2, free: true });
 
     if (m.terrainMeta?.dz) {
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
@@ -206,5 +247,5 @@ export function compileHighwayOverpass(m, overpass, layout) {
     }
     if (m.terrainMeta?.ladders) m.terrainMeta.ladders.push(...ladders);
 
-    return { x0, x1, y0, y1, deckZ, ramps: 0, ladders: ladders.length };
+    return { x0, x1, y0, y1, wide, deckZ, ramps: 0, ladders: ladders.length };
 }

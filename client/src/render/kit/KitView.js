@@ -367,7 +367,9 @@ export class KitView {
                 let yaw = 0;
                 const attachment=ladderAttachment(store,x,y,z);
                 if(attachment)yaw=yawToward(...attachment);
-                add(keyOf(get(x, y, z + 1)) === 'ladder' ? 'ladder' : 'ladder_top', x, y, z, yaw, k);
+                const top = keyOf(get(x, y, z + 1)) !== 'ladder';
+                const id = hint?.piece === 'climb_pipe' ? (top ? 'climb_pipe_top' : 'climb_pipe') : (top ? 'ladder_top' : 'ladder');
+                add(id, x, y, z, yaw, k);
                 const mount=(store.supportGroups||[]).find(g=>g.ladder?.x===x&&g.ladder.y===y&&g.ladder.hi===z)?.ladder;
                 if(mount&&attachment)add('escape_rail',x,y,z+1,Math.atan2(-mount.backing[0],-mount.backing[1]),'railing');
                 break;

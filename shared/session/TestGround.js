@@ -19,7 +19,7 @@ import { MAT } from '../voxel/Materials.js';
 import { createRng, hashString } from '../util/Rng.js';
 import { facingToward } from '../battle/Units.js';
 
-export const TEST_TIMES = Object.freeze(['day', 'dawn', 'dusk', 'overcast', 'night', 'night-ops']);
+export const TEST_TIMES = Object.freeze(['day', 'dawn', 'dusk', 'overcast', 'night', 'night-ops', 'noir']);
 export const TEST_LIMITS = Object.freeze({ perType: 12, total: 24, podSize: [1, 4], rounds: [3, 60], minSpawnDistance: 10 });
 export const ENEMY_TYPES = Object.freeze(Object.keys(ENEMIES));
 

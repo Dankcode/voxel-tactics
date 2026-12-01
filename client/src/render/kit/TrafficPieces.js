@@ -25,4 +25,18 @@ TRAFFIC_PIECES.utility_cabinet=P({group:'street-cover',footprint:[2,1]},()=>[{sl
 TRAFFIC_PIECES.parcel_locker=P({group:'street-cover',footprint:[2,1]},()=>[{slot:'carpaint',geometry:box(1.85,.92,.75)},{slot:'frame',geometry:merge([box(.04,.9,.04,0,0,.39),... [.3,.6].map(h=>box(1.85,.03,.04,0,h,.39))])}]);
 TRAFFIC_PIECES.transit_shelter=P({group:'street-cover',footprint:[3,1]},()=>[{slot:'frame',geometry:merge([box(2.9,.12,.9,0,1.85),...[-1.3,1.3].map(x=>box(.06,1.9,.06,x,0,.35))])},{slot:'glass',geometry:box(2.8,1.6,.04,0,.18,.35)},{slot:'lamp',geometry:box(.65,.35,.06,1.1,1.1,-.3)}]);
 
+TRAFFIC_PIECES.metro_car=P({group:'vehicle',footprint:[10,2],text:'Elevated rapid-transit metro railcar (10 × 2): sleek aluminum shell, blue stripe, panoramic glazing, roof HVAC'},()=>{
+ const L=10,W=1.84;
+ const bogieX=[-3.7,-2.5,2.5,3.7];
+ return [
+  {slot:'canvas_white',geometry:merge([softBox(L-.1,1.38,W,.14,2).translate(0,1.06,0),box(L-.2,.14,W-.06,0,1.76,0)])},
+  {slot:'sign_blue',geometry:box(L-.12,.22,W+.02,0,.92,0)},
+  {slot:'glass_dark',geometry:merge([box(L-.95,.46,W+.03,0,1.28,0),box(.06,.5,1.3,L/2-.04,1.25,0),box(.06,.5,1.3,-L/2+.04,1.25,0)])},
+  {slot:'frame',geometry:merge([box(L-.4,.22,W-.2,0,.28,0),box(1.4,.18,1.1,-2.2,1.86,0),box(1.4,.18,1.1,2.2,1.86,0)])},
+  {slot:'chrome',geometry:merge([...bogieX.flatMap(x=>[disc(.24,.14,10,x,.24,-.78),disc(.24,.14,10,x,.24,.78)])])},
+  {slot:'lamp_cool',geometry:merge([box(.05,.12,.24,L/2-.03,.66,-.55),box(.05,.12,.24,L/2-.03,.66,.55)])},
+  {slot:'lamp_red',geometry:merge([box(.05,.12,.24,-L/2+.03,.66,-.55),box(.05,.12,.24,-L/2+.03,.66,.55)])}
+ ];
+});
+
 TRAFFIC_PIECES.rooftop_ac=P({group:'street-cover',footprint:[2,2]},()=>[{slot:'frame',geometry:box(1.85,1.75,1.85)},{slot:'iron',geometry:merge([box(1.8,.08,1.8,0,1.8),...[-.5,0,.5].map(x=>box(.03,1.3,1.87,x,.3))])}]);

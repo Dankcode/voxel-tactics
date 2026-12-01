@@ -12,7 +12,7 @@ export class LightField {
   this._dirtyGrid=new Uint8Array(this._cw*this._cd*this._ch);
   this._stamp=new Int32Array(store.mat.length);this._stampId=0;
   this._qx=new Int16Array(10000);this._qy=new Int16Array(10000);this._qz=new Int16Array(10000);this._qn=new Int8Array(10000);this._qr=new Int8Array(10000);
-  this._skyAmbient=['night','night-ops'].includes(this.timeOfDay)?2:['dawn','dusk'].includes(this.timeOfDay)?4:7;
+  this._skyAmbient=['night','night-ops','noir'].includes(this.timeOfDay)?2:['dawn','dusk'].includes(this.timeOfDay)?4:7;
   for(let z=0;z<store.height;z++)for(let y=0;y<store.depth;y++)for(let x=0;x<store.width;x++){const light=store.material(x,y,z).light;if(light)this.sources.set(`${x},${y},${z}`,light);this.dirty.add(chunk(x,y,z));}
   this.listener=(x,y,z,before,after)=>{const k=`${x},${y},${z}`,light=materialById(after).light;if(light)this.sources.set(k,light);else this.sources.delete(k);this.invalidate(x,y,z);};store.listeners.add(this.listener);this.flush();
  }

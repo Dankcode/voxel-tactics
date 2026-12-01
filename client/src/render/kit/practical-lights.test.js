@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { LanternLights } from '../LanternLights.js';
 import { LIGHTING } from '../Scene.js';
+import { missionBackdrop } from '../MissionBackdrop.js';
 import { PIECES } from './KitPieces.js';
 import { MODERN_PIECES, DECOR_LIGHTS } from './ModernPieces.js';
 import { SLOTS } from './KitLibrary.js';
 import { LightField } from '../../../../shared/lighting/LightField.js';
+import { OPERATION_TIMES } from '../../../../shared/mapgen/Generator.js';
 import { VoxelStore } from '../../../../shared/voxel/VoxelStore.js';
 
 const scene = time => ({ scene: new THREE.Scene(), lightingName: time });
@@ -60,4 +62,64 @@ test('expanded architectural light pieces build cleanly and cast distinct colors
     store.fill(0, 0, 0, 19, 13, 1, 'concrete');
     const lf = new LightField(store, { timeOfDay: 'night', decor });
     assert.ok(lf.at(6, 6, 6) > 4 && lf.at(10, 6, 6) > 4 && lf.at(14, 6, 3) > 4, 'LightField illuminates around all new fixture heights');
+});
+
+test('simplified circular road signs, highway signs, climb pipes, and metro pieces build cleanly', () => {
+    assert.ok(SLOTS.sign_green && SLOTS.sign_blue, 'sign green & blue slots defined');
+    for (const id of [
+        'traffic_signal', 'stop_sign', 'street_sign',
+        'speed_sign', 'no_entry_sign', 'roundabout_sign', 'metro_roundel',
+        'highway_gantry_sign', 'highway_exit_sign',
+        'climb_pipe', 'climb_pipe_top', 'metro_track_tie', 'metro_catenary', 'metro_car'
+    ]) {
+        assert.ok(MODERN_PIECES[id], `missing MODERN_PIECES.${id}`);
+        assert.ok(PIECES[id], `missing PIECES.${id}`);
+        const built = PIECES[id].build();
+        assert.ok(Array.isArray(built) && built.length >= 1, `${id} builds valid geometry`);
+    }
+});
+
+test('LanternLights remain strictly static across camera and mouse focus moves in dark maps', () => {
+    const lights = new LanternLights(scene('noir'), 6);
+    const decor = [];
+    for (let i = 0; i < 16; i++) {
+        decor.push({ kind: i % 2 === 0 ? 'streetlight' : 'sodium_mast', x: 3 + (i % 4) * 12, y: 4 + Math.floor(i / 4) * 9, z: 1, yaw: 0 });
+    }
+    lights.scan({ width: 48, depth: 40, height: 10, get: () => 0 }, decor);
+    lights.update(1, new THREE.Vector3(2, 1, 2));
+    const snap = lights.pool.map(l => ({ x: l.position.x, y: l.position.y, z: l.position.z, i: l.intensity, d: l.distance, c: l.color.getHex() }));
+    assert.ok(snap.every(s => s.i > 0), 'all static pool slots lit across map');
+
+    for (const focus of [new THREE.Vector3(46, 1, 38), new THREE.Vector3(24, 1, 20), new THREE.Vector3(0, 1, 40)]) {
+        lights.update(1, focus);
+        const cur = lights.pool.map(l => ({ x: l.position.x, y: l.position.y, z: l.position.z, i: l.intensity, d: l.distance, c: l.color.getHex() }));
+        assert.deepEqual(cur, snap, 'lights never pop or move when mouse/camera focus shifts');
+    }
+});
+
+test('missionBackdrop uses lightweight 2D plane geometry with no 3D house clutter', () => {
+    const bg = missionBackdrop(48, 40, 'test-noir', {
+        family: 'downtown',
+        roadExits: [{ side: 'w', from: [0, 10], to: [0, 15] }, { side: 'e', from: [47, 10], to: [47, 15] }]
+    });
+    assert.ok(bg.children.length <= 12, `expected <= 12 lightweight 2D backdrop meshes, got ${bg.children.length}`);
+    const skylineCards = bg.children.filter(c => c.userData.isSkylineCard);
+    assert.equal(skylineCards.length, 4, 'four 2D horizon skyline cards frame N/S/E/W');
+    for (const card of skylineCards) {
+        assert.equal(card.geometry.type, 'PlaneGeometry', 'skyline card uses 2D PlaneGeometry');
+        assert.equal(card.material.side, THREE.FrontSide, 'skyline card faces inward with FrontSide culling');
+    }
+    assert.ok(bg.children.every(c => c.geometry?.type === 'PlaneGeometry'), 'flat backdrop uses only PlaneGeometry without 3D house boxes');
+    bg.userData.dispose();
+});
+
+test('noir lighting preset and LightField wire cleanly across operations', () => {
+    assert.ok(OPERATION_TIMES.includes('noir'), 'noir included in OPERATION_TIMES');
+    assert.ok(LIGHTING.noir, 'LIGHTING.noir defined');
+    assert.ok(LIGHTING.noir.sunI < LIGHTING.day.sunI * 0.25, 'noir keeps low atmospheric moonlight/key light');
+    assert.ok(LIGHTING.noir.backI >= 0.5, 'noir uses strong rim silhouette backlight');
+    const store = new VoxelStore(12, 12, 6);
+    store.fill(0, 0, 0, 11, 11, 0, 'asphalt');
+    const lf = new LightField(store, { timeOfDay: 'noir', decor: [{ kind: 'sodium_mast', x: 5, y: 5, z: 1, yaw: 0 }] });
+    assert.equal(lf._skyAmbient, 2, 'noir uses low dark-sky ambient level 2');
 });

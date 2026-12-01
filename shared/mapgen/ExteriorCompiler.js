@@ -15,6 +15,7 @@ import { critiqueMission } from './Critic.js';
 import { compileTerrainBase, compileTerrainFeatures, surfaceZAt } from './TerrainFeatures.js';
 import { compileCorridorBridges } from './CorridorBridges.js';
 import { compileHighwayOverpass } from './HighwayOverpass.js';
+import { compileMetroTrack } from './MetroTrack.js';
 
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 
@@ -29,6 +30,7 @@ const TREE_BIOME = {
     highrise_plaza: ['ornamental', 'birch', 'maple'],
     highway_overpass: ['oak', 'maple', 'ornamental'],
     highway_viaduct: ['oak', 'birch', 'maple'],
+    metro_line: ['ornamental', 'maple', 'birch'],
     industrial: ['oak', 'birch', 'maple'],
     canal_district: ['cypress', 'birch', 'ornamental', 'oak'],
     hillside_avenue: ['cypress', 'ornamental', 'maple', 'oak']
@@ -136,6 +138,8 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     m.terrainMeta = terrainMeta;
     const overpassMeta = compileHighwayOverpass(m, layout.terrain?.overpass, layout);
     if (terrainMeta && overpassMeta) terrainMeta.overpassBuilt = overpassMeta;
+    const metroMeta = compileMetroTrack(m, layout.terrain?.metro, layout);
+    if (terrainMeta && metroMeta) terrainMeta.metroBuilt = metroMeta;
     dressBiomeFeatures(m, layout, mats, family);
     // Street dressing that never blocks: street lights along sidewalks every ~10 cells, drains on the carriageway.
     const ins = layout.insertion, [sx, sy] = [ins.x, ins.y];
@@ -237,7 +241,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
                 : { kind, text: 'Clear the Syndicate from the block.' };
     const flow = layout.flow;
     const storeysMax = Math.max(...layout.buildings.map(b => b.storeys));
-    const topCutMax = Math.max(overpassMeta ? overpassMeta.deckZ + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
+    const topCutMax = Math.max(overpassMeta ? overpassMeta.deckZ + 3 : 0, metroMeta ? metroMeta.trackZ + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
     const cutLevels = [G];
     for (let z = G + 3; z <= topCutMax; z += 3) cutLevels.push(z);
     cutLevels.push(Infinity);
@@ -250,14 +254,15 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             cutLevels, imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
             flow, briefing: design.mission.briefing, storyBeats: design.beats, congruence: layout.congruence, repairs: layout.repairs, packageId: manifest?.id, concepts: manifest?.concepts || [],
             objectiveBuilding: layout.objective?.building, plot: layout.plot ? { family: layout.plot.family, seed: layout.plot.seed, picture: layout.plot.picture } : null,
-            terrain: terrainMeta ? { flow: terrainMeta.flow, requestedFlow: terrainMeta.requestedFlow, highPad: terrainMeta.highPad, lowerPad: terrainMeta.lowerPad, featureCount: terrainMeta.features.length, overpass: overpassMeta } : null,
+            terrain: terrainMeta ? { flow: terrainMeta.flow, requestedFlow: terrainMeta.requestedFlow, highPad: terrainMeta.highPad, lowerPad: terrainMeta.lowerPad, featureCount: terrainMeta.features.length, overpass: overpassMeta, metro: metroMeta } : null,
             terrainLadders: terrainMeta?.ladders || [],
             corridorBridges: m.corridorBridges || [],
             parcelAssignments:layout.parcelAssignments||[],roads:layout.roads||[],pockets: layout.pockets || [], lineOfPlay: layout.lineOfPlay, dressing: layout.dressing,
             backdrop: {
                 family: layout.plot?.family,
                 roadExits: (layout.edges || []).filter(e => e.kind === 'barricade').map(e => ({ side: e.side, from: e.cells[0], to: e.cells.at(-1) })),
-                overpass: overpassMeta ? { y0: overpassMeta.y0, y1: overpassMeta.y1, deckZ: overpassMeta.deckZ } : null
+                overpass: overpassMeta ? { y0: overpassMeta.y0, y1: overpassMeta.y1, deckZ: overpassMeta.deckZ, wide: !!overpassMeta.wide } : null,
+                metro: metroMeta ? { y0: metroMeta.y0, y1: metroMeta.y1, trackZ: metroMeta.trackZ } : null
             }
         }
     });
@@ -299,38 +304,68 @@ function dressBiomeFeatures(m, layout, mats, family) {
         return true;
     };
     const isRoadMat = x => ['asphalt', 'cobble', 'road', 'road_mark'].includes(x);
-    // 1. Contextual street props (decor only): corner signals/signs at road junctions + awning strips over storefronts.
+    const isSidewalkSpot = (cx, cy) => {
+        if (!s.inBounds(cx, cy, G + 1) || !s.isSolid(cx, cy, G)) return false;
+        if (s.isSolid(cx, cy, G + 1) || s.get(cx, cy, G + 1) !== 0) return false;
+        if (isRoadMat(mats[cx + cy * W]) || m.terrainMeta?.dz?.[cx + cy * W]) return false;
+        if (m.connectorFootprint?.has(`${cx},${cy}`) || m.keep.has(`${cx},${cy}`)) return false;
+        if (layout.buildings.some(b => cx >= b.x0 && cx < b.x0 + b.w && cy >= b.y0 && cy < b.y0 + b.d)) return false;
+        if (layout.buildings.some(b => (b.exits || []).some(d => Math.hypot(b.x0 + d.x - cx, b.y0 + d.y - cy) < 2.2))) return false;
+        if (m.ctx.decor.some(d => Math.hypot(d.x - cx, d.y - cy) < 1.5)) return false;
+        return true;
+    };
+    const pickCorner = (coords, yaw) => {
+        for (const [cx, cy] of coords) if (isSidewalkSpot(cx, cy)) return [cx, cy, yaw];
+        return null;
+    };
+    // 1. Contextual street props (decor only): orthogonal corner signals/signs at road junctions + traffic-facing circular signs + awnings.
     for (const lot of layout.plot?.lots || []) {
         if (!lot.road) continue;
-        const r = lot.road;
+        const r = lot.road, lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
         if ((r.n || r.s) && (r.e || r.w)) {
-            const corners = [[lot.x0 + 1, lot.y0 + 1, Math.PI * 0.25], [lot.x0 + 6, lot.y0 + 6, -Math.PI * 0.75]];
-            for (const [cx, cy, yaw] of corners) if (isClear(cx, cy) && !isRoadMat(mats[cx + cy * W])) {
-                m.decorAt(['downtown', 'highrise_corridors', 'highrise_plaza', 'highway_overpass'].includes(family) ? 'traffic_signal' : 'street_sign', cx, cy, { z: G + 1, yaw, free: true });
-                break;
+            const urbanSig = ['downtown', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'metro_line'].includes(family);
+            const nw = pickCorner([[lx0 + 1, ly0 + 1], [lx0, ly0 + 1], [lx0 + 1, ly0]], 0);
+            const se = pickCorner([[lx0 + 6, ly0 + 6], [lx0 + 7, ly0 + 6], [lx0 + 6, ly0 + 7]], Math.PI);
+            const chosen = nw || se;
+            if (chosen) {
+                const [cx, cy, yaw] = chosen;
+                m.decorAt(urbanSig ? 'traffic_signal' : 'street_sign', cx, cy, { z: G + 1, yaw, free: true });
+                const ne = pickCorner([[lx0 + 6, ly0 + 1], [lx0 + 7, ly0 + 1], [lx0 + 6, ly0]], Math.PI);
+                const sw = pickCorner([[lx0 + 1, ly0 + 6], [lx0, ly0 + 6], [lx0 + 1, ly0 + 7]], 0);
+                const other = ne || sw;
+                if (other) {
+                    m.decorAt(urbanSig ? 'street_sign' : 'stop_sign', other[0], other[1], { z: G + 1, yaw: other[2], free: true });
+                }
             }
         } else if ((r.e && r.w && !r.n && !r.s && lot.lx % 2 === 1) || (r.n && r.s && !r.e && !r.w && lot.ly % 2 === 1)) {
-            const cx = lot.x0 + 1, cy = lot.y0 + 1;
-            if (isClear(cx, cy) && !isRoadMat(mats[cx + cy * W])) {
-                const kind = ['industrial', 'harbor', 'arid_compound'].includes(family) ? 'utility_pole'
-                    : family === 'winter_outpost' ? 'floodlight'
-                    : family === 'highway_viaduct' ? 'work_light' : 'stop_sign';
-                m.decorAt(kind, cx, cy, { z: G + 1, yaw: 0, free: true });
+            const ew = r.e && r.w && !r.n && !r.s;
+            const candidates = ew
+                ? [[lx0 + 2, ly0 + 1, -Math.PI / 2], [lx0 + 5, ly0 + 1, -Math.PI / 2], [lx0 + 3, ly0 + 6, Math.PI / 2]]
+                : [[lx0 + 1, ly0 + 2, Math.PI], [lx0 + 1, ly0 + 5, Math.PI], [lx0 + 6, ly0 + 3, 0]];
+            const industrial = ['industrial', 'harbor', 'arid_compound'].includes(family);
+            const kind = industrial ? 'utility_pole'
+                : family === 'winter_outpost' ? 'floodlight'
+                : family === 'highway_viaduct' ? 'work_light'
+                : ((lot.lx + lot.ly) % 3 === 0 ? 'speed_sign' : (lot.lx + lot.ly) % 3 === 1 ? 'roundabout_sign' : 'no_entry_sign');
+            for (const [cx, cy, yaw] of candidates) if (isSidewalkSpot(cx, cy)) {
+                m.decorAt(kind, cx, cy, { z: G + 1, yaw: industrial ? 0 : yaw, free: true });
+                break;
             }
         }
     }
     for (const lot of layout.plot?.lots || []) {
         if (lot.road) continue;
+        const lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
         if (['plaza', 'pocket_park', 'civic_green', 'canal_promenade', 'courtyard_park'].includes(lot.kind)) {
-            for (const [bx, by] of [[lot.x0 + 1, lot.y0 + 1], [lot.x0 + 6, lot.y0 + 6]]) {
+            for (const [bx, by] of [[lx0 + 1, ly0 + 1], [lx0 + 6, ly0 + 6]]) {
                 if (isClear(bx, by) && s.isSolid(bx, by, G)) m.decorAt('bollard_light', bx, by, { z: G + 1, free: true });
             }
-            if (['pocket_park', 'civic_green', 'courtyard_park'].includes(lot.kind) && isClear(lot.x0 + 3, lot.y0 + 3) && s.isSolid(lot.x0 + 3, lot.y0 + 3, G)) {
-                m.decorAt('park_lamp', lot.x0 + 3, lot.y0 + 3, { z: G + 1, free: true });
+            if (['pocket_park', 'civic_green', 'courtyard_park'].includes(lot.kind) && isClear(lx0 + 3, ly0 + 3) && s.isSolid(lx0 + 3, ly0 + 3, G)) {
+                m.decorAt('park_lamp', lx0 + 3, ly0 + 3, { z: G + 1, free: true });
             }
         } else if (['industrial', 'harbor', 'winter_outpost', 'arid_compound', 'highway_viaduct'].includes(family)
             && ['depot_yard', 'loading_yard', 'motor_pool', 'checkpoint_yard', 'container_yard', 'alpine_outpost'].includes(lot.kind)) {
-            const wx = lot.x0 + 2, wy = lot.y0 + 2;
+            const wx = lx0 + 2, wy = ly0 + 2;
             if (isClear(wx, wy) && s.isSolid(wx, wy, G)) m.decorAt('work_light', wx, wy, { z: G + 1, yaw: Math.PI / 4, free: true });
         }
     }
@@ -371,8 +406,9 @@ function dressBiomeFeatures(m, layout, mats, family) {
     if (family === 'harbor') {
         let canals = 0;
         for (const lot of layout.plot?.lots || []) if (!lot.road && lot.kind === 'canal_dock' && canals < 2) {
+            const lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
             const cells = [];
-            for (let dy = 2; dy <= 5; dy++) for (let dx = 2; dx <= 5; dx++) cells.push([lot.x0 + dx, lot.y0 + dy]);
+            for (let dy = 2; dy <= 5; dy++) for (let dx = 2; dx <= 5; dx++) cells.push([lx0 + dx, ly0 + dy]);
             if (!cells.every(([x, y]) => isClear(x, y, 0))) continue;
             for (const [x, y] of cells) {
                 for (let z = 1; z < G; z++) s.set(x, y, z, MAT.stone);
@@ -385,13 +421,14 @@ function dressBiomeFeatures(m, layout, mats, family) {
     if (family === 'winter_outpost') {
         let ponds = 0;
         for (const lot of layout.plot?.lots || []) if (!lot.road && lot.kind === 'frozen_pond' && ponds < 2) {
+            const lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
             const cells = [];
-            for (let dy = 3; dy <= 4; dy++) for (let dx = 2; dx <= 5; dx++) cells.push([lot.x0 + dx, lot.y0 + dy]);
+            for (let dy = 3; dy <= 4; dy++) for (let dx = 2; dx <= 5; dx++) cells.push([lx0 + dx, ly0 + dy]);
             if (!cells.every(([x, y]) => isClear(x, y, 0))) continue;
             // Solid stone collar around the pond guarantees 6-neighbor support for every `deep_ice` tile.
             for (let dy = 2; dy <= 5; dy++) for (let dx = 1; dx <= 6; dx++) {
                 if (dy >= 3 && dy <= 4 && dx >= 2 && dx <= 5) continue;
-                const rx = lot.x0 + dx, ry = lot.y0 + dy;
+                const rx = lx0 + dx, ry = ly0 + dy;
                 if (s.inBounds(rx, ry, G)) for (let z = 0; z < G; z++) s.set(rx, ry, z, MAT.stone);
             }
             for (const [x, y] of cells) {

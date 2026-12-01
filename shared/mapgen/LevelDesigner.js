@@ -15,7 +15,7 @@ export function designLevel(site,layout,proposal=null) {
     const landmark=layout.buildings.slice().sort((a,b)=>b.storeys-a.storeys)[0];
     for(const b of layout.buildings){b.heightRole=b===landmark?'landmark':'filler';if(!proposal&&b!==landmark&&b.storeys>2){layout.repairs.push({kind:'played-height',id:b.id,observed:b.observedStoreys,played:2});b.storeys=2;}}
     if(proposal) {
-        if(proposal.mission?.timeOfDay&&!['day','dawn','dusk','overcast','night','night-ops'].includes(proposal.mission.timeOfDay))throw Error('design.lighting: unsupported mission time');
+        if(proposal.mission?.timeOfDay&&!['day','dawn','dusk','overcast','night','night-ops','noir'].includes(proposal.mission.timeOfDay))throw Error('design.lighting: unsupported mission time');
         if(!['eliminate','recover','extract','hold'].includes(proposal.mission?.kind))throw Error('design.objective: unsupported mission kind');
         if(!Array.isArray(proposal.beats)||proposal.beats.length<3||proposal.beats.length>6)throw Error('design.story: requires 3–6 located beats');
         if(!Array.isArray(proposal.programs)||proposal.programs.some(p=>!layout.buildings.some(b=>b.id===p.building)))throw Error('design.program: unknown building');

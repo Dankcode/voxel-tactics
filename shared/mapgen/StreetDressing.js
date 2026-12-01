@@ -1,5 +1,5 @@
 import {MAT} from '../voxel/Materials.js';
-export const VEHICLE_SPECS=Object.freeze({car:{length:4,width:2,axles:2},abandoned_car:{length:4,width:2,axles:2},truck:{length:6,width:2,axles:2},bus:{length:8,width:2,axles:3},semitrailer:{length:10,width:2,axles:4},eighteen_wheeler:{length:12,width:2,axles:5}});
+export const VEHICLE_SPECS=Object.freeze({car:{length:4,width:2,axles:2},abandoned_car:{length:4,width:2,axles:2},truck:{length:6,width:2,axles:2},bus:{length:8,width:2,axles:3},semitrailer:{length:10,width:2,axles:4},eighteen_wheeler:{length:12,width:2,axles:5},metro_car:{length:10,width:2,axles:4}});
 /** A whole object and its exact tactical footprint share one descriptor. */
 export function placeStreetVehicle(m,type,x,y,{axis='x',z=m.G}={}) {
  const spec=VEHICLE_SPECS[type];if(!spec)throw Error(`Unknown street vehicle ${type}`);

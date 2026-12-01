@@ -17,7 +17,7 @@ export const OCCUPANCY = Object.freeze({
     queue: [0.5, 0.8], pump: [0.3, 0.6], retail: [0.25, 0.4], site: [1, 1], lane: [0.3, 0.6], 'bus-stop': [1, 1], service: [0.5, 0.8], display: [0.85, 1]
 });
 const TRAFFIC = Object.freeze({ none: 0, light: 0.6, normal: 1, heavy: 1.35 });
-const NIGHT = new Set(['night', 'night-ops', 'dusk']);
+const NIGHT = new Set(['night', 'night-ops', 'noir', 'dusk']);
 
 /** Line-of-play weighting: 1 off the line, up to 1.8 on it. */
 export function pocketWeight(a, b) {

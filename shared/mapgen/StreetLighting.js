@@ -10,7 +10,7 @@ export function streetLightKindFor(family) {
     if (!family) return 'streetlight';
     if (['industrial', 'harbor', 'canal_district', 'arid_compound'].includes(family)) return 'sodium_mast';
     if (['old_quarter', 'suburb', 'hillside_avenue'].includes(family)) return 'park_lamp';
-    if (['highrise_corridors', 'highrise_plaza'].includes(family)) return 'streetlight_double';
+    if (['highrise_corridors', 'highrise_plaza', 'metro_line'].includes(family)) return 'streetlight_double';
     return 'streetlight';
 }
 

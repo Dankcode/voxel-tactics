@@ -1,5 +1,5 @@
-// Warm point lights on the lanterns nearest the camera's focus (a small fixed pool, no shadows), so lit rooms and
-// lamp-lit streets read as lit — most visible at dusk and night and inside cut-away rooms.
+// Static non-shadowing point lights placed on map-wide street lamps, fixtures, and lanterns during mission load.
+// Assignments stay permanently fixed regardless of mouse hover or camera panning so dark/noir maps never pop lights.
 import * as THREE from 'three';
 import { MAT } from '../../../shared/voxel/Materials.js';
 
@@ -23,8 +23,43 @@ export const DECOR_LIGHT_SPEC = {
     canopy: { h: -0.1, arm: 0, range: 12, color: 0xfff3de, outdoor: true }
 };
 
+/** Deterministically pick up to `limit` well-spaced spots (outdoor lights prioritized, then indoor/accent lights). */
+function pickStaticSpots(spots, limit, cx, cz) {
+    if (spots.length <= limit) return spots.slice();
+    const chosen = [];
+    const pickTier = (candidates) => {
+        if (!candidates.length || chosen.length >= limit) return;
+        const remaining = candidates.slice();
+        if (chosen.length === 0) {
+            let bestIdx = 0, bestD = Infinity;
+            for (let i = 0; i < remaining.length; i++) {
+                const s = remaining[i];
+                const d = (s.x - cx) * (s.x - cx) + (s.z - cz) * (s.z - cz);
+                if (d < bestD) { bestD = d; bestIdx = i; }
+            }
+            chosen.push(remaining.splice(bestIdx, 1)[0]);
+        }
+        while (chosen.length < limit && remaining.length > 0) {
+            let bestIdx = 0, bestMinDist = -1;
+            for (let i = 0; i < remaining.length; i++) {
+                const s = remaining[i];
+                let minD = Infinity;
+                for (const c of chosen) {
+                    const d = (s.x - c.x) * (s.x - c.x) + (s.z - c.z) * (s.z - c.z);
+                    if (d < minD) minD = d;
+                }
+                if (minD > bestMinDist) { bestMinDist = minD; bestIdx = i; }
+            }
+            chosen.push(remaining.splice(bestIdx, 1)[0]);
+        }
+    };
+    pickTier(spots.filter(s => s.outdoor));
+    pickTier(spots.filter(s => !s.outdoor));
+    return chosen;
+}
+
 export class LanternLights {
-    constructor(scene, count = 10) {
+    constructor(scene, count = 24) {
         this.scene = scene;
         this.pool = Array.from({ length: count }, () => {
             const l = new THREE.PointLight(0xffb066, 0, 7.5, 1.4);
@@ -33,10 +68,13 @@ export class LanternLights {
             return l;
         });
         this.spots = [];
+        this.assigned = [];
         this.strength = 1;
-        this.t = 0;
+        this._version = 0;
+        this._lastKey = null;
     }
-    /** Light spots: lantern/emergency voxels, plus practical lamps among the mission's decor. */
+
+    /** Scan voxel lights and decor lamps once, statically binding each pool light to a fixed world fixture. */
     scan(store, decor = this.decor) {
         this.decor = decor || [];
         this.spots = [];
@@ -45,7 +83,8 @@ export class LanternLights {
             if (id === MAT.lantern || id === MAT.emergency_light) {
                 const p = new THREE.Vector3(x + 0.5, z + 0.5, y + 0.5);
                 p.color = id === MAT.emergency_light ? 0xff3b2f : 0xffc878;
-                p.range = 8.5;
+                p.range = id === MAT.emergency_light ? 10 : 8.5;
+                p.outdoor = id === MAT.emergency_light;
                 this.spots.push(p);
             }
         }
@@ -62,21 +101,39 @@ export class LanternLights {
             p.color = spec.color;
             this.spots.push(p);
         }
-        this.t = 99;
-    }
-    update(dt, focus, cut = Infinity) {
-        this.t += dt;
-        if (this.t < 0.4) return;
-        this.t = 0;
-        const night = { day: 0.8, dusk: 1.3, night: 2.2, 'night-ops':2.2 }[this.scene.lightingName] ?? 1;
-        const near = this.spots.filter(p => p.y < cut).map(p => [p, p.distanceToSquared(focus)]).filter(([, d]) => d < 26 * 26).sort((a, b) => a[1] - b[1]);
+
+        const cx = (store?.width || 48) / 2;
+        const cz = (store?.depth || 40) / 2;
+        this.assigned = pickStaticSpots(this.spots, this.pool.length, cx, cz);
         this.pool.forEach((l, i) => {
-            const s = near[i];
-            if (!s) { l.intensity = 0; return; }
-            l.position.copy(s[0]);
-            l.distance = s[0].range || 7.5;
-            l.color.setHex(s[0].color || 0xffb066);
-            l.intensity = (s[0].outdoor ? 10 * Math.max(0.15, night - 0.55) : 4.5 * night) * this.strength;
+            const s = this.assigned[i];
+            if (!s) {
+                l.intensity = 0;
+                return;
+            }
+            l.position.copy(s);
+            l.distance = s.range || 7.5;
+            l.color.setHex(s.color || 0xffb066);
+        });
+        this._version++;
+        this._lastKey = null;
+    }
+
+    /** Static update: never depends on camera or mouse `focus`; only refreshes intensity on lighting/cut changes. */
+    update(_dt, _focus, cut = Infinity) {
+        const name = this.scene.lightingName || 'day';
+        const key = `${name}|${this.strength}|${cut}|${this._version}`;
+        if (key === this._lastKey) return;
+        this._lastKey = key;
+
+        const night = { day: 0.7, dawn: 1.05, overcast: 1.25, dusk: 1.55, night: 2.25, 'night-ops': 2.35, noir: 2.55 }[name] ?? 1;
+        this.pool.forEach((l, i) => {
+            const s = this.assigned[i];
+            if (!s || (!s.outdoor && s.y >= cut)) {
+                l.intensity = 0;
+                return;
+            }
+            l.intensity = (s.outdoor ? 10 * Math.max(0.15, night - 0.55) : 4.5 * night) * this.strength;
         });
     }
 }

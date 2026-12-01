@@ -34,8 +34,9 @@ const PLOT_TAGS = {
     old_quarter: 'Historic · Cobblestone',
     highrise_corridors: 'Highrise · Connecting Corridors',
     highrise_plaza: 'Highrise · Skyline Skywalks',
-    highway_overpass: 'Bridge · Highway Overpass',
+    highway_overpass: 'Bridge · Divided Overpass',
     highway_viaduct: 'Bridge · Viaduct & Drainage',
+    metro_line: 'Transit · Elevated Metro Track',
     arid_compound: 'Desert · Compound',
     canal_district: 'Drainage · Steep Railed Drops',
     hillside_avenue: 'Hillside · Terraced Streets'

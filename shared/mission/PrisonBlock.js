@@ -218,7 +218,7 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         meta: {
             kind: 'prison-block',
             theme: 'Prison',
-            lighting: 'night-ops',
+            lighting: 'noir',
             streetDatum: 1,
             defaultCut: 4,
             cutLevels: [1, 4, 7, Infinity],

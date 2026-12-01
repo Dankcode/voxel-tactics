@@ -109,7 +109,8 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         highrise_corridors: 'highrise complex linked by skybridge corridors',
         highrise_plaza: 'skyline plaza towers and crossing skywalks',
         highway_overpass: 'elevated highway overpass over city blocks',
-        highway_viaduct: 'industrial highway viaduct above a steep drainage channel'
+        highway_viaduct: 'industrial highway viaduct above a steep drainage channel',
+        metro_line: 'elevated rapid-transit metro rail viaduct and station platforms'
     }[plot.family] || 'city block';
     const flowNote = {
         high_to_low: 'Insert on the high ridge, push downhill, and finish at the lower field.',

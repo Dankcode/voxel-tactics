@@ -13,14 +13,13 @@ import { CameraRig } from './CameraRig.js';
 /** Lighting presets (debug panel can switch them). */
 export const LIGHTING = {
     dawn: { sun: 0xffd4ad, sunI: 1.9, sky: 0x98b7ce, ground: 0x454b4f, hemiI: 0.4, env: 0.3, exposure: 1.05, bgTop: '#455a70', bgBottom: '#b6afb0', fog: 0x7a8c9a, sunDir: [0.85, 0.35, -0.4] },
-    overcast: { sun: 0xdce7ee, sunI: 1.3, sky: 0xb0c0cc, ground: 0x505b62, hemiI: 0.55, env: 0.3, exposure: 1, bgTop: '#596b79', bgBottom: '#96a5ae', fog: 0x798c98, sunDir: [-0.4, 1, -0.3] },
+    overcast: { sun: 0xd0deea, sunI: 1.25, sky: 0x92a4b4, ground: 0x39434d, hemiI: 0.48, env: 0.24, exposure: 1.02, bgTop: '#364452', bgBottom: '#788894', fog: 0x5c6d7a, sunDir: [-0.45, 0.95, -0.35], fogNear: 40, fogFar: 132 },
     day: { sun: 0xfff5e4, sunI: 2.35, sky: 0xd0e6fb, ground: 0x72787e, hemiI: 0.85, env: 0.5, exposure: 1.04, bgTop: '#4a78a8', bgBottom: '#c9dde8', fog: 0x9eb8cc, sunDir: [-0.55, 1, -0.35] },
-    dusk: { sun: 0xffb27a, sunI: 2.2, sky: 0x7f8fb8, ground: 0x3a2e2a, hemiI: 0.35, env: 0.25, exposure: 1.05, bgTop: '#2c3550', bgBottom: '#c98a63', fog: 0x6d6a78, sunDir: [-0.9, 0.45, -0.2] },
-    night: { sun: 0x9fb4ff, sunI: 0.55, sky: 0x31406b, ground: 0x15161c, hemiI: 0.24, env: 0.1, exposure: 1.18, bgTop: '#070b16', bgBottom: '#1b2438', fog: 0x111725, sunDir: [-0.4, 1, 0.5], backI: 0.45 },
-    'night-ops': { sun: 0x9eb8ff, sunI: 0.72, sky: 0x3d4d7c, ground: 0x1a1d24, hemiI: 0.3, env: 0.14, exposure: 1.2, bgTop: '#0b1020', bgBottom: '#222d46', fog: 0x151d30, sunDir: [-0.4, 1, 0.5], backI: 0.5 }
+    dusk: { sun: 0xffa670, sunI: 2.0, sky: 0x627099, ground: 0x262024, hemiI: 0.3, env: 0.18, exposure: 1.08, bgTop: '#1a2033', bgBottom: '#9a6852', fog: 0x4a495c, sunDir: [-0.9, 0.42, -0.22], backI: 0.52, fogNear: 40, fogFar: 130 },
+    night: { sun: 0xa0b6f0, sunI: 0.52, sky: 0x2a385c, ground: 0x101218, hemiI: 0.22, env: 0.09, exposure: 1.18, bgTop: '#050810', bgBottom: '#151d2e', fog: 0x0c111d, sunDir: [-0.55, 0.85, 0.45], backI: 0.5, fogNear: 38, fogFar: 124 },
+    'night-ops': { sun: 0x9ab4eb, sunI: 0.42, sky: 0x2a3759, ground: 0x101319, hemiI: 0.21, env: 0.09, exposure: 1.14, bgTop: '#050811', bgBottom: '#161f33', fog: 0x0d1322, sunDir: [-0.55, 0.85, 0.45], backI: 0.46, fogNear: 38, fogFar: 124 },
+    noir: { sun: 0xb6c8e0, sunI: 0.48, sky: 0x263246, ground: 0x0b0e14, hemiI: 0.21, env: 0.08, exposure: 1.16, bgTop: '#04060a', bgBottom: '#141c28', fog: 0x0a0f18, sunDir: [-0.72, 0.62, 0.35], backI: 0.58, fogNear: 36, fogFar: 118 }
 };
-
-LIGHTING['night-ops']={...LIGHTING.night,sunI:0.42,hemiI:0.22,exposure:1.12,backI:0.4};
 
 export class Scene {
     constructor(canvas) {
@@ -90,6 +89,8 @@ export class Scene {
     setLighting(name) {
         const L = LIGHTING[name] || LIGHTING.day;
         this.lightingName = name;
+        this.fogRange = { near: L.fogNear ?? 45, far: L.fogFar ?? 145 };
+        if (typeof document !== 'undefined') document.documentElement.dataset.lighting = name;
         this.sun.color.set(L.sun); this.sun.intensity = L.sunI;
         this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.ground); this.hemi.intensity = L.hemiI;
         this.scene.environmentIntensity = L.env;
@@ -98,7 +99,7 @@ export class Scene {
         const key = `${L.bgTop}|${L.bgBottom}`;
         if (!this.bgCache.has(key)) this.bgCache.set(key, gradientTexture(L.bgTop, L.bgBottom));
         this.scene.background = this.bgCache.get(key);
-        this.scene.fog = new THREE.Fog(L.fog, 45, 145);
+        this.scene.fog = new THREE.Fog(L.fog, this.fogRange.near, this.fogRange.far);
         this.sunDir = new THREE.Vector3(...L.sunDir).normalize();
         this.back.intensity = (L.backI ?? 0.55);
         this.placeSun();
@@ -188,8 +189,10 @@ export class Scene {
     updateCamera(dt = 0) {
         this.rig.update(dt);
         // Keep the battlefield clear at map-scale zoom and in the fixed-distance orthographic camera.
-        const distance=this.camera.position.distanceTo(this.rig.target);
-        if(this.scene.fog){this.scene.fog.near=Math.max(45,distance+15);this.scene.fog.far=Math.max(145,distance+115);}
+        const distance = this.camera.position.distanceTo(this.rig.target);
+        const nearBase = this.fogRange?.near ?? 45;
+        const farBase = this.fogRange?.far ?? 145;
+        if (this.scene.fog) { this.scene.fog.near = Math.max(nearBase, distance + 15); this.scene.fog.far = Math.max(farBase, distance + Math.max(76, farBase - nearBase)); }
     }
     render(dt) {
         this.shake = Math.max(0, this.shake - dt * 3);

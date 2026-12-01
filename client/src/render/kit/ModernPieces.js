@@ -86,7 +86,19 @@ const wallTrims = {
         box(0.05, 1, 0.05, -0.22, 0, -0.36), box(0.05, 1, 0.05, 0.22, 0, -0.36),
         ...[0.12, 0.37, 0.62, 0.87].map(y => box(0.44, 0.035, 0.035, 0, y, -0.36)),
         box(0.05, 0.9, 0.05, -0.22, 1, -0.36), box(0.05, 0.9, 0.05, 0.22, 1, -0.36),
-        box(0.05, 0.05, 0.42, -0.22, 1.85, -0.57), box(0.05, 0.05, 0.42, 0.22, 1.85, -0.57)]) }])
+        box(0.05, 0.05, 0.42, -0.22, 1.85, -0.57), box(0.05, 0.05, 0.42, 0.22, 1.85, -0.57)]) }]),
+    climb_pipe: P({ group: 'structure', text: 'Climbable steel pier utility pipe bolted to a wall (−Z)' }, () => [
+        { slot: 'chrome', geometry: merge([cyl(0.105, 0.105, 1.0, 12, 0, 0, -0.34), cyl(0.135, 0.135, 0.06, 12, 0, 0.22, -0.34), cyl(0.135, 0.135, 0.06, 12, 0, 0.78, -0.34)]) },
+        { slot: 'iron', geometry: merge([box(0.24, 0.05, 0.14, 0, 0.25, -0.42), box(0.24, 0.05, 0.14, 0, 0.81, -0.42)]) }
+    ]),
+    climb_pipe_top: P({ group: 'structure', overhang: true, text: 'Top climbing pipe elbow curving over the overpass/viaduct rim' }, () => [
+        { slot: 'chrome', geometry: merge([
+            cyl(0.105, 0.105, 1.0, 12, 0, 0, -0.34),
+            cyl(0.135, 0.135, 0.06, 12, 0, 0.72, -0.34),
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.96, -0.34), new THREE.Vector3(0, 1.38, -0.34), new THREE.Vector3(0, 1.38, -0.64)]), 10, 0.102, 10, false)
+        ]) },
+        { slot: 'iron', geometry: box(0.24, 0.05, 0.14, 0, 0.75, -0.42) }
+    ])
 };
 
 // ----------------------------------------------------------------------------------------- furniture

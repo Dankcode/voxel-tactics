@@ -4,7 +4,7 @@ import { validateSite, buildPackagedMap } from './PackageBuilder.js';
 import { solveLayout } from './LayoutSolver.js';
 
 export const DEBUG_PROGRAMS = ['office', 'house', 'shop', 'warehouse', 'diner', 'garage'];
-export const DEBUG_TIMES = ['day', 'dusk', 'night', 'dawn', 'overcast', 'night-ops'];
+export const DEBUG_TIMES = ['day', 'dusk', 'night', 'dawn', 'overcast', 'night-ops', 'noir'];
 export function debugSite({ seed = 1, program = 'office', storeys = 3, timeOfDay = 'day' } = {}) {
     if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw Error('Map builder seed must be an integer from 0 to 4294967295');
     if (!DEBUG_PROGRAMS.includes(program)) throw Error('Unknown map builder programme');

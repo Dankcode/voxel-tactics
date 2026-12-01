@@ -45,7 +45,8 @@ function groundFromPlot(plot, lotKind) {
         highrise_corridors: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving'),
         highrise_plaza: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving'),
         highway_overpass: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
-        highway_viaduct: c => (c.mat === 'asphalt' ? 'asphalt' : 'cobble')
+        highway_viaduct: c => (c.mat === 'asphalt' ? 'asphalt' : 'cobble'),
+        metro_line: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving')
     }[family];
     const lotGround = g => {
         if (family === 'winter_outpost') return (g === 'concrete' || g === 'asphalt') ? g : 'snow';
@@ -431,11 +432,10 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     // PLAN-13: designed parcels (ParcelTemplates) and street trees first; line-of-play pockets win where they meet.
     if (!plot.picture) {
         const treePins = planStreetTrees(bayGrid);
-        const ov = terrain?.overpass;
-        if (ov) {
+        for (const span of [terrain?.overpass, terrain?.metro].filter(Boolean)) {
             for (const [id] of [...treePins]) {
                 const [, by] = id.split(',').map(Number);
-                if (by * 2 + 1 >= ov.y0 - 1 && by * 2 <= ov.y1 + 1) treePins.delete(id);
+                if (by * 2 + 1 >= span.y0 - 1 && by * 2 <= span.y1 + 1) treePins.delete(id);
             }
         }
         const layoutPins = new Map([...treePins, ...planParcelPins(plot, bayGrid, lotKindAt, kind => LOT_KINDS[kind]?.pool, { parcels, seed })]);
@@ -652,10 +652,10 @@ function planDressing(plot, buildings, parcels, seed) {
 }
 
 export const OPERATION_OBJECTIVES = Object.freeze(['recover', 'extract', 'hold', 'eliminate']);
-export const OPERATION_TIMES = Object.freeze(['day', 'dawn', 'dusk', 'overcast', 'night', 'night-ops']);
+export const OPERATION_TIMES = Object.freeze(['day', 'dawn', 'dusk', 'overcast', 'night', 'night-ops', 'noir']);
 /** Validate and normalise an operation descriptor (menu, URL, server room): unknown values fall back to auto. */
 export function operationOptions(o = {}) {
-    const ALIAS = { metro_hub: 'highrise_corridors', hillside_ridge: 'hillside_avenue', sunken_basin: 'canal_district' };
+    const ALIAS = { metro_hub: 'metro_line', hillside_ridge: 'hillside_avenue', sunken_basin: 'canal_district' };
     const req = ALIAS[o.plot] || o.plot;
     const opt = { plot: PLOT_FAMILIES[req] ? req : 'downtown', objective: OPERATION_OBJECTIVES.includes(o.objective) ? o.objective : null, timeOfDay: OPERATION_TIMES.includes(o.timeOfDay) ? o.timeOfDay : null };
     if (OPERATION_FLOWS.includes(o.verticalFlow) && o.verticalFlow !== 'auto') opt.verticalFlow = o.verticalFlow;

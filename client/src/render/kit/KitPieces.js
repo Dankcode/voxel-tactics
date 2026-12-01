@@ -194,11 +194,11 @@ export const PIECES = {
         { slot: 'lamp_red', geometry: new THREE.SphereGeometry(0.085, 10, 8).translate(0, 0.46, -0.3) }
     ] },
     emergency_beacon: { meta: { group: 'light', overhang: true, text: 'Freestanding tactical tripod red strobe beacon' }, build: () => {
-        const legs = [0, 1, 2].map(i => cyl(0.02, 0.025, 0.6, 6).rotateX(-0.45).translate(0, 0, 0.25).rotateY(i * Math.PI * 2 / 3));
+        const legs = [0, 1, 2].map(i => cyl(0.02, 0.024, 0.56, 6).rotateX(-0.42).translate(0, 0.02, 0.22).rotateY(i * Math.PI * 2 / 3));
         return [
-            { slot: 'iron', geometry: merge([...legs, cyl(0.035, 0.045, 0.58, 8, 0, 0.46), cyl(0.09, 0.1, 0.06, 10, 0, 1.04)]) },
-            { slot: 'steel_yellow', geometry: cyl(0.055, 0.06, 0.14, 8, 0, 0.9) },
-            { slot: 'lamp_red', geometry: new THREE.SphereGeometry(0.09, 10, 8).translate(0, 1.13, 0) }
+            { slot: 'iron', geometry: merge([...legs, cyl(0.035, 0.045, 0.52, 8, 0, 0.44), cyl(0.085, 0.095, 0.05, 10, 0, 0.96)]) },
+            { slot: 'steel_yellow', geometry: cyl(0.052, 0.058, 0.12, 8, 0, 0.84) },
+            { slot: 'lamp_red', geometry: new THREE.SphereGeometry(0.075, 10, 8).translate(0, 1.01, 0) }
         ];
     } },
     ceiling_pendant: { meta: { group: 'light', text: 'Suspended overhead industrial ceiling pendant lamp' }, build: () => [

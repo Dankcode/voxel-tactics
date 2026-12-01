@@ -49,6 +49,8 @@ export const SLOTS = {
     post: { tex: 'deck', uv: 'world', scale: 1, color: 0x6e5440, rough: 0.85 },
     lid: { tex: null, color: 0x22282a, rough: 0.7 },
     red: { tex: null, color: 0xb3261e, rough: 0.45, metal: 0.2 },
+    sign_green: { tex: null, color: 0x1d6b45, rough: 0.4, metal: 0.1 },
+    sign_blue: { tex: null, color: 0x1e5696, rough: 0.4, metal: 0.1 },
     steel_yellow: { tex: null, color: 0xd9a21b, rough: 0.5, metal: 0.3 },
     canvas: { tex: null, color: 0xc77a52, rough: 0.9 },
     canvas_white: { tex: null, color: 0xe9e5dc, rough: 0.9, side: 'double' },
@@ -109,7 +111,15 @@ export class KitLibrary {
         this.pieces.set('road_ramp',PIECES.road_ramp.build());
         this.pieces.set('sf_stair_step',PIECES.sf_stair_step.build());
         this.pieces.set('bollard',PIECES.bollard.build());
-        for (const id of ['lantern', 'sconce', 'floodlight', 'emergency_beacon', 'emergency_wall', 'ceiling_pendant', 'wall_sconce', 'bollard_light', 'park_lamp', 'sodium_mast', 'work_light', 'streetlight_double', 'highway_gantry_light', 'pendant_lamp']) {
+        for (const id of [
+            'lantern', 'sconce', 'floodlight', 'emergency_beacon', 'emergency_wall', 'ceiling_pendant',
+            'wall_sconce', 'bollard_light', 'park_lamp', 'sodium_mast', 'work_light', 'streetlight_double',
+            'highway_gantry_light', 'pendant_lamp',
+            'traffic_signal', 'signal_post', 'stop_sign', 'street_sign',
+            'speed_sign', 'no_entry_sign', 'roundabout_sign', 'metro_roundel',
+            'highway_gantry_sign', 'highway_exit_sign',
+            'climb_pipe', 'climb_pipe_top', 'metro_track_tie', 'metro_catenary', 'metro_car'
+        ]) {
             if (PIECES[id]) this.pieces.set(id, PIECES[id].build());
         }
         for (const parts of this.pieces.values()) for (const p of parts) { p.geometry.computeBoundingSphere(); }

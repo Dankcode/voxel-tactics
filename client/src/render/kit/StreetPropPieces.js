@@ -25,35 +25,78 @@ const head = (x, y, z) => ({
 const octagon = (r, t) => { const s = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }); };
 
 export const STREET_PROP_PIECES = {
-    traffic_signal: P({ group: 'decor', overhang: true, text: 'Mast-arm traffic signal: corner pole, arm over the road toward +Z, three heads; visual only' }, () => {
-        const heads = [1.6, 3.0, 4.4].map(z => head(0, 5.4, z));
+    traffic_signal: P({ group: 'decor', overhang: true, text: 'Simplified mast-arm traffic signal: corner pole, clean arm over road (+Z), dual signal heads; visual only' }, () => {
+        const heads = [1.4, 2.3].map(z => head(0, 4.35, z));
         return [
-            { slot: 'post', geometry: merge([cyl(0.13, 0.17, 5.9, 12), cyl(0.3, 0.3, 0.12, 12), box(0.14, 0.14, 4.8, 0, 5.75, 2.35), box(0.05, 0.6, 0.05, 0, 5.2, 0.4).rotateX(-0.6)]) },
-            { slot: 'self_dark', geometry: merge([...heads.map(h => h.body), ...heads.map(h => h.visor), box(0.25, 0.35, 0.18, 0.18, 2.6, 0.1)]) },
+            { slot: 'iron', geometry: merge([cyl(0.085, 0.115, 4.6, 10), cyl(0.22, 0.24, 0.12, 10), cyl(0.055, 0.065, 2.55, 8).rotateX(Math.PI / 2).translate(0, 4.48, 0.05), box(0.04, 0.48, 0.04, 0, 4.12, 0.35).rotateX(-0.6)]) },
+            { slot: 'self_dark', geometry: merge([...heads.map(h => h.body), ...heads.map(h => h.visor), box(0.2, 0.28, 0.16, 0.14, 2.2, 0.08)]) },
             { slot: 'red', geometry: merge(heads.map(h => h.lamps[0])) },
             { slot: 'steel_yellow', geometry: merge(heads.map(h => h.lamps[1])) },
-            { slot: 'glow', geometry: merge(heads.map(h => h.lamps[2])) },
-            { slot: 'canvas_white', geometry: box(1.1, 0.28, 0.04, 0, 5.85, 3.7) }
+            { slot: 'lamp_cool', geometry: merge(heads.map(h => h.lamps[2])) }
         ];
     }),
     signal_post: P({ group: 'decor', overhang: true, text: 'Pedestal signal with a pedestrian head; visual only' }, () => {
-        const h = head(0, 3.1, 0.14);
+        const h = head(0, 3.0, 0.12);
         return [
-            { slot: 'post', geometry: merge([cyl(0.08, 0.1, 3.3, 10), cyl(0.2, 0.2, 0.1, 10)]) },
-            { slot: 'self_dark', geometry: merge([h.body, h.visor, sb(0.3, 0.32, 0.2, 0.03, 0, 1.6, 0.13), box(0.16, 0.2, 0.12, -0.12, 1.05, 0.08)]) },
-            { slot: 'red', geometry: h.lamps[0] }, { slot: 'steel_yellow', geometry: h.lamps[1] }, { slot: 'glow', geometry: h.lamps[2] },
-            { slot: 'lamp', geometry: box(0.22, 0.2, 0.02, 0, 1.66, 0.24) }
+            { slot: 'iron', geometry: merge([cyl(0.065, 0.085, 3.2, 10), cyl(0.18, 0.2, 0.1, 10)]) },
+            { slot: 'self_dark', geometry: merge([h.body, h.visor, sb(0.26, 0.28, 0.18, 0.03, 0, 1.55, 0.11)]) },
+            { slot: 'red', geometry: h.lamps[0] }, { slot: 'steel_yellow', geometry: h.lamps[1] }, { slot: 'lamp_cool', geometry: h.lamps[2] },
+            { slot: 'lamp', geometry: box(0.18, 0.18, 0.02, 0, 1.61, 0.21) }
         ];
     }),
-    stop_sign: P({ group: 'decor', overhang: true, text: 'Stop sign on a post (face toward +Z); visual only' }, () => [
-        { slot: 'post', geometry: box(0.06, 2.2, 0.06) },
-        { slot: 'red', geometry: octagon(0.33, 0.03).translate(0, 2.25, 0.05) },
-        { slot: 'canvas_white', geometry: octagon(0.37, 0.025).translate(0, 2.25, 0.03) }
+    stop_sign: P({ group: 'decor', overhang: true, text: 'Octagonal stop sign on slim post (faces ±Z); visual only' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.032, 0.036, 2.35, 10), cyl(0.1, 0.12, 0.06, 10)]) },
+        { slot: 'red', geometry: octagon(0.32, 0.035).translate(0, 2.25, -0.017) },
+        { slot: 'canvas_white', geometry: octagon(0.355, 0.026).translate(0, 2.25, -0.013) }
     ]),
-    street_sign: P({ group: 'decor', overhang: true, text: 'Corner post with two street-name blades (along X and along Z); visual only' }, () => [
-        { slot: 'post', geometry: merge([box(0.06, 2.9, 0.06), box(0.12, 0.08, 0.12, 0, 2.9)]) },
-        { slot: 'accent', geometry: merge([box(1.25, 0.2, 0.03, 0.55, 2.62), box(0.03, 0.2, 1.25, 0, 2.38, 0.55)]) },
-        { slot: 'canvas_white', geometry: merge([box(1.1, 0.05, 0.035, 0.55, 2.69), box(0.035, 0.05, 1.1, 0, 2.45, 0.55)]) }
+    street_sign: P({ group: 'decor', overhang: true, text: 'Slim intersection corner pole with two rounded green street-name blades; visual only' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.034, 0.04, 2.88, 10), cyl(0.11, 0.13, 0.07, 10), cyl(0.06, 0.06, 0.07, 8, 0, 2.86)]) },
+        { slot: 'sign_green', geometry: merge([sb(1.05, 0.2, 0.04, 0.015, 0.48, 2.6, 0), sb(0.04, 0.2, 1.05, 0.015, 0, 2.36, 0.48)]) },
+        { slot: 'canvas_white', geometry: merge([box(0.86, 0.055, 0.046, 0.48, 2.68, 0), box(0.046, 0.055, 0.86, 0, 2.44, 0.48)]) }
+    ]),
+    speed_sign: P({ group: 'decor', overhang: true, text: 'Circular regulatory speed limit sign on slim post; visual only' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.032, 0.036, 2.35, 10), cyl(0.1, 0.12, 0.06, 10)]) },
+        { slot: 'red', geometry: disc(0.31, 0.03, 20, 0, 2.25, 0) },
+        { slot: 'canvas_white', geometry: disc(0.23, 0.036, 20, 0, 2.25, 0) },
+        { slot: 'self_dark', geometry: merge([box(0.09, 0.18, 0.042, -0.07, 2.16, 0), box(0.09, 0.18, 0.042, 0.07, 2.16, 0)]) }
+    ]),
+    no_entry_sign: P({ group: 'decor', overhang: true, text: 'Circular Do Not Enter road sign on slim post; visual only' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.032, 0.036, 2.35, 10), cyl(0.1, 0.12, 0.06, 10)]) },
+        { slot: 'red', geometry: disc(0.31, 0.03, 20, 0, 2.25, 0) },
+        { slot: 'canvas_white', geometry: box(0.42, 0.09, 0.038, 0, 2.21, 0) }
+    ]),
+    roundabout_sign: P({ group: 'decor', overhang: true, text: 'Circular blue advisory traffic sign on slim post; visual only' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.032, 0.036, 2.35, 10), cyl(0.1, 0.12, 0.06, 10)]) },
+        { slot: 'sign_blue', geometry: merge([disc(0.31, 0.03, 20, 0, 2.25, 0), disc(0.11, 0.04, 16, 0, 2.25, 0)]) },
+        { slot: 'canvas_white', geometry: disc(0.19, 0.035, 18, 0, 2.25, 0) }
+    ]),
+    metro_roundel: P({ group: 'decor', overhang: true, text: 'Circular Metro rapid-transit station roundel emblem on post; visual only' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.042, 0.052, 3.05, 10), cyl(0.14, 0.16, 0.08, 10)]) },
+        { slot: 'red', geometry: disc(0.38, 0.035, 22, 0, 3.12, 0) },
+        { slot: 'canvas_white', geometry: merge([disc(0.22, 0.04, 18, 0, 3.12, 0), box(0.76, 0.045, 0.056, 0, 3.1, 0)]) },
+        { slot: 'sign_blue', geometry: sb(0.92, 0.2, 0.048, 0.02, 0, 3.02, 0) }
+    ]),
+    highway_gantry_sign: P({ group: 'decor', overhang: true, text: 'Overhead cantilevered green highway directional sign board with circular route badge; visual only' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.07, 0.095, 4.55, 10), cyl(0.2, 0.22, 0.14, 10), box(0.1, 0.1, 3.25, 0, 4.45, 1.55), box(0.06, 0.6, 0.06, 0, 4.1, 0.35).rotateX(-0.55)]) },
+        { slot: 'sign_green', geometry: sb(2.2, 0.88, 0.08, 0.025, 0, 3.68, 2.05) },
+        { slot: 'canvas_white', geometry: merge([box(2.05, 0.04, 0.09, 0, 4.5, 2.05), box(2.05, 0.04, 0.09, 0, 3.74, 2.05), box(1.15, 0.08, 0.095, 0.3, 4.22, 2.05), box(0.88, 0.06, 0.095, 0.3, 3.98, 2.05), disc(0.26, 0.095, 18, -0.7, 4.14, 2.05)]) },
+        { slot: 'red', geometry: disc(0.19, 0.102, 16, -0.7, 4.14, 2.05) }
+    ]),
+    highway_exit_sign: P({ group: 'decor', overhang: true, text: 'Simplified dual-post green highway sign board paired with circular exit badge; visual only' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.036, 0.042, 2.55, 8, -0.55, 0, 0), cyl(0.036, 0.042, 2.55, 8, 0.55, 0, 0)]) },
+        { slot: 'sign_green', geometry: sb(1.65, 0.68, 0.07, 0.02, 0, 1.85, 0) },
+        { slot: 'canvas_white', geometry: merge([box(1.5, 0.035, 0.08, 0, 2.46, 0), box(1.5, 0.035, 0.08, 0, 1.9, 0), box(0.95, 0.07, 0.082, -0.15, 2.22, 0), box(0.75, 0.055, 0.082, -0.2, 2.06, 0), disc(0.22, 0.084, 16, 0.58, 2.48, 0)]) },
+        { slot: 'sign_blue', geometry: disc(0.17, 0.09, 16, 0.58, 2.48, 0) }
+    ]),
+    metro_track_tie: P({ group: 'decor', overhang: true, text: 'Twin elevated metro steel running rails on concrete sleepers + insulated third rail (+X); visual only' }, () => [
+        { slot: 'plinth', geometry: merge([-0.75, -0.25, 0.25, 0.75].map(x => box(0.2, 0.06, 1.32, x, 0, 0))) },
+        { slot: 'chrome', geometry: merge([box(2.0, 0.09, 0.07, 0, 0.06, -0.38), box(2.0, 0.09, 0.07, 0, 0.06, 0.38)]) },
+        { slot: 'steel_yellow', geometry: box(2.0, 0.11, 0.06, 0, 0.05, 0.54) }
+    ]),
+    metro_catenary: P({ group: 'decor', overhang: true, text: 'Elevated metro overhead power portal arch spanning twin tracks; visual only' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.06, 0.075, 3.15, 8, 0, 0, -1.75), cyl(0.06, 0.075, 3.15, 8, 0, 0, 1.75), box(0.1, 0.12, 3.65, 0, 3.05, 0)]) },
+        { slot: 'chrome', geometry: merge([box(0.04, 0.04, 3.1, 0, 2.86, 0), box(2.2, 0.03, 0.03, 0, 2.75, -0.75), box(2.2, 0.03, 0.03, 0, 2.75, 0.75)]) },
+        { slot: 'lamp_cool', geometry: box(0.16, 0.12, 0.12, 0.08, 2.88, -1.35) }
     ]),
     utility_pole: P({ group: 'decor', overhang: true, text: 'Wooden utility pole: crossarm, insulators, transformer can; visual only' }, () => [
         { slot: 'wood', geometry: merge([cyl(0.13, 0.17, 9, 10), box(2.2, 0.12, 0.12, 0, 8.2), box(0.06, 0.06, 0.9, 0.55, 7.7, 0).rotateX(0.0)]) },
@@ -87,4 +130,7 @@ export const STREET_PROP_PIECES = {
         { slot: 'lamp', geometry: box(1.7, 0.12, 0.44, 0, 5.75) }
     ])
 };
-export const STREET_PROP_TALL = Object.freeze(['traffic_signal', 'signal_post', 'utility_pole', 'plaza_sign', 'street_sign', 'stop_sign', 'storefront_awning']);
+export const STREET_PROP_TALL = Object.freeze([
+    'traffic_signal', 'signal_post', 'utility_pole', 'plaza_sign', 'street_sign', 'stop_sign', 'storefront_awning',
+    'speed_sign', 'no_entry_sign', 'roundabout_sign', 'metro_roundel', 'highway_gantry_sign', 'highway_exit_sign', 'metro_catenary'
+]);

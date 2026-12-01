@@ -164,9 +164,25 @@ test('Pillar 3 & 4: Procedural maps mix closed roofs, 3+ block elevation deltas,
         assert.equal(ov.x0, 0, `${plot} spans from x=0`);
         assert.equal(ov.x1, m.store.width - 1, `${plot} spans to x=W-1`);
         assert.equal(ov.ramps, 0, `${plot} has zero downward stairways`);
-        assert.ok(ov.ladders >= 3, `${plot} provides vertical pier ladders (${ov.ladders})`);
+        assert.ok(ov.ladders >= 3, `${plot} provides vertical pier pipes/ladders (${ov.ladders})`);
         assert.ok(validateLadders(m.store), `${plot} overpass ladders valid`);
+        assert.ok(Object.values(m.visual?.hints || {}).some(h => h.piece === 'climb_pipe'), `${plot} configures climb_pipe hints on piers`);
+        assert.ok((m.visual?.decor || []).some(d => d.kind === 'highway_gantry_sign'), `${plot} places simplified highway gantry signs`);
+        assert.ok((m.visual?.decor || []).some(d => d.kind === 'speed_sign'), `${plot} places circular speed signs`);
+        if (plot === 'highway_overpass') {
+            assert.equal(ov.y1 - ov.y0 + 1, 8, 'highway_overpass uses wider 8-tile divided deck');
+        }
     }
+    const { mission: metro } = generateOperation({ plot: 'metro_line', seed: 1 });
+    assert.equal(metro.metrics.pass, true, `metro_line#1 gates: ${JSON.stringify(metro.metrics.gates)}`);
+    const mt = metro.meta.terrain?.metro;
+    assert.ok(mt, 'metro_line builds elevated metro viaduct metadata');
+    assert.ok(mt.trackZ >= metro.meta.streetDatum + 5, 'metro_line track stands at least datum + 5');
+    assert.equal(mt.x0, 0);
+    assert.equal(mt.x1, metro.store.width - 1);
+    assert.ok(validateLadders(metro.store), 'metro_line pier pipes/ladders valid');
+    assert.ok(Object.values(metro.visual?.hints || {}).some(h => h.piece === 'metro_car'), 'metro_line parks an elevated metro_car');
+    assert.ok((metro.visual?.decor || []).some(d => d.kind === 'metro_roundel'), 'metro_line places circular metro_roundel signs');
 });
 
 test('Pillar 5: Skyscraper Rooftop, Highrise Connector Bridge, and Black-Site Prison build deterministically with zero crystal/glass artifacts', () => {

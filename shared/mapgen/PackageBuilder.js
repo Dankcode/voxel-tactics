@@ -15,7 +15,7 @@ export function validateSite(site) {
     if (site.name != null && (typeof site.name !== 'string' || site.name.length > 80 || /[<>]/.test(site.name))) fail('plain-text mission name required');
     if (site.theme != null && !['Suburbs', 'Downtown', 'Industrial', 'Roadside', 'Waterfront', 'Alpine', 'Historic', 'Transit', 'Desert', 'Canal', 'Highland', 'Basin'].includes(site.theme)) fail('theme');
     if (![1,2].includes(site.version) || !/^[a-z0-9-]+$/.test(site.id || '')) fail('version/id');
-    if (!['day', 'dusk', 'night', 'dawn', 'overcast','night-ops'].includes(site.timeOfDay)) fail('timeOfDay');
+    if (!['day', 'dusk', 'night', 'dawn', 'overcast','night-ops','noir'].includes(site.timeOfDay)) fail('timeOfDay');
     if (!Array.isArray(site.buildings) || !site.buildings.length) fail('buildings required');
     const box = b => Array.isArray(b) && b.length === 4 && b.every(n => Number.isFinite(n) && n >= 0 && n <= 1) && b[2] > b[0] && b[3] > b[1];
     if(site.version===2&&(!site.frame||![site.frame.width,site.frame.height].every(n=>Number.isFinite(n)&&n>0)))fail('frame: source extents required');
