@@ -585,7 +585,7 @@ export class EventPlayer {
                     fx.debris({ x: c.x + 0.5, y: c.y + 0.5, h: c.z + 0.5 }, materialById(c.before), blastOrigin);
                 }
                 g.voxelView?.flush?.({ maxMs: 16, priority });
-                if (roadTouched && g.roadMarks && g.battle) g.roadMarks.build(g.battle.store, g.battle.mission?.visual?.roadPaint);
+                if (roadTouched && g.roadMarks && g.battle) g.roadMarks.build(g.battle.store, g.battle.mission?.visual?.roadPaint, { streetDatum: g.battle.mission?.meta?.streetDatum ?? 1, overpass: g.battle.mission?.meta?.terrain?.overpassBuilt || g.battle.mission?.meta?.terrain?.overpass || g.battle.mission?.meta?.backdrop?.overpass || null });
                 break;
             }
             case 'collapse':

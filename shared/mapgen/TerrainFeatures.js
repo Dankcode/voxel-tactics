@@ -313,8 +313,8 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
         || (!layers && ['industrial', 'harbor'].includes(family) && unit(`${family}:${seed}:ditch`) < 0.45);
     if (wantDitch) {
         const midY = Math.floor(D / 2);
-        const widthTry = [4, 3];
-        let bestRow = null, ditchW = 3;
+        const widthTry = [7, 6, 5];
+        let bestRow = null, ditchW = 6;
         const depth = Math.min(3, Math.max(1, (plot.datum ?? 4) - 1));
         const hitsProtectedRow = (cand, wCand) => {
             if (plot.overpass && cand + wCand >= plot.mainRow * 8 - 1 && cand <= plot.mainRow * 8 + 8) return true;
@@ -362,9 +362,9 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 for (let dy = -1; dy <= ditchW; dy++) markSlope(cx, bestRow + dy);
             }
         } else if (!plot.overpass && plot.mainRow != null && family === 'canal_district') {
-            // Priority 2 (canal_district): route sheer recessed channel down mainRow trimmed clear of insertion.
-            const y0 = plot.mainRow * 8 + 2;
-            const dW = 3;
+            // Priority 2 (canal_district): route wide recessed channel down mainRow trimmed clear of insertion.
+            const y0 = plot.mainRow * 8 + 1;
+            const dW = 6;
             const insX = plot.insertion?.x ?? 3;
             const x0 = insX < W / 2 ? Math.max(2, insX + 7) : 2;
             const x1 = insX < W / 2 ? W - 3 : Math.min(W - 3, insX - 7);
@@ -393,8 +393,8 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
             const insX = plot.insertion?.x ?? 3;
             const col = (plot.crossCols || []).find(c => Math.abs(c * 8 + 3 - insX) >= 7) ?? (plot.crossCols || [])[0];
             if (col != null) {
-                const cx0 = col * 8 + 3;
-                const dW = 2;
+                const cx0 = col * 8 + 2;
+                const dW = 4;
                 const y0 = 2, y1 = D - 3;
                 const bridges = [];
                 if (plot.mainRow != null) {
@@ -411,7 +411,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                     bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null
                 });
                 for (let cy = y0; cy <= y1; cy++) {
-                    for (let dx = -1; dx <= dW; dx++) markSlope(cx0 + dx, cy);
+                    for (let dx = 0; dx < dW; dx++) markSlope(cx0 + dx, cy);
                 }
             }
         }

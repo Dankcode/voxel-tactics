@@ -119,8 +119,6 @@ export function roadSets(m, roads, { spawn = null } = {}) {
             const i = c.from < r.lo ? r.lo - 10 : r.hi + 6;
             const [x, y] = along(c, i, c.lo);
             if (addStall(m, { x, y, axis: c.axis, length: 4, kind: 'salvage', types: ['abandoned_car'], priority: 1, z: c.z, origin: `roadset:${c.id}/crash` })) {
-                const [jx, jy] = along(c, i + 5, c.lo + 2);
-                if (!m.store.isSolid(jx, jy, c.z + 1) && !m.keep.has(k2(jx, jy))) put(m, jx, jy, c.z + 1, 'jersey', `roadset:${c.id}/crash`);
                 out.push({ type: 'crash', road: c.id, at: i });
             }
         }

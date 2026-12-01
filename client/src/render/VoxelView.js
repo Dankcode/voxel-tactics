@@ -29,12 +29,26 @@ export class VoxelView {
         this.kitView?.setVisual(visual);
         this.deps = this.kitView?.dependencies() || new Map();
     }
+    chunkHasContent(cx, cy, cz) {
+        const key = `${cx},${cy},${cz}`;
+        if (this.kitView?.decorByChunk?.get(key)?.length) return true;
+        const s = this.store;
+        const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
+        const x1 = Math.min(s.width, x0 + CHUNK), y1 = Math.min(s.depth, y0 + CHUNK), z1 = Math.min(s.height, z0 + CHUNK);
+        for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+            if (s.get(x, y, z) !== 0) return true;
+        }
+        return false;
+    }
     rebuildAll() {
         const s = this.store;
         if (!this.apron) this.buildApron();
         for (let cz = 0; cz < Math.ceil(s.height / CHUNK); cz++)
             for (let cy = 0; cy < Math.ceil(s.depth / CHUNK); cy++)
-                for (let cx = 0; cx < Math.ceil(s.width / CHUNK); cx++) this.rebuild(`${cx},${cy},${cz}`);
+                for (let cx = 0; cx < Math.ceil(s.width / CHUNK); cx++) {
+                    const key = `${cx},${cy},${cz}`;
+                    if (this.chunks.has(key) || this.chunkHasContent(cx, cy, cz)) this.rebuild(key);
+                }
         s.dirtyChunks.clear(); this.refreshConcealment();
     }
     /** Rebuild every chunk the store has marked dirty since the last call, optionally time-sliced. */

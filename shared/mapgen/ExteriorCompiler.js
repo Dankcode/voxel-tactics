@@ -80,10 +80,11 @@ export function compileEdges(m, edges, zAt = () => m.G, layout = null) {
         e.cells.forEach(([x, y], i) => {
             const G = zAt(x, y);
             if (s.isSolid(x, y, G + 1)) return;
-            // Yard fences stand on concrete blocks every fourth cell: real cover along an industrial edge (except inside clean parks).
-            const blockAt = e.kind === 'chainlink' && i % 4 === 2 && !isCleanPark(x, y);
-            for (let k = 1; k <= h; k++) s.set(x, y, G + k, MAT[blockAt && k === 1 ? 'jersey' : key]);
-            if (e.kind === 'barricade' && i % 3 === 1) m.decorAt('cordon', x, y, { z: G + 2, yaw: e.side === 'n' || e.side === 's' ? 0 : Math.PI / 2, free: true });
+            // Sidewalk edge cells of wide road exits get steel bollards instead of concrete jersey barriers, keeping border sealed & realistic.
+            const matKey = (e.kind === 'barricade' && e.cells.length >= 6 && (i === 0 || i === e.cells.length - 1)) ? 'steel_post' : key;
+            for (let k = 1; k <= h; k++) s.set(x, y, G + k, MAT[matKey]);
+            if (matKey === 'steel_post') m.ctx.hints[`${x},${y},${G + 1}`] = { piece: 'bollard', yaw: e.side === 'n' || e.side === 's' ? 0 : Math.PI / 2 };
+            if (e.kind === 'barricade' && matKey === 'jersey' && i % 3 === 1) m.decorAt('cordon', x, y, { z: G + 2, yaw: e.side === 'n' || e.side === 's' ? 0 : Math.PI / 2, free: true });
             if (e.kind === 'facade' && i % 4 === 2) {
                 const [ox, oy] = { w: [1, 0], e: [-1, 0], n: [0, 1], s: [0, -1] }[e.side];        // the face looks into the map
                 m.decorAt(i % 8 === 2 ? 'wall_sign' : 'wall_vent', x + ox * 0.55, y + oy * 0.55, { z: G + 2 + (i % 8 === 2 ? 1 : 0), yaw: Math.atan2(ox, oy), free: true });

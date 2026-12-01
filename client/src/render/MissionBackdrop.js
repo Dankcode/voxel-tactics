@@ -312,6 +312,8 @@ export function missionBackdrop(w, d, id, backdrop = null) {
     const textures = [];
     const fam = backdrop?.family || THEME_TO_FAMILY[backdrop?.theme] || 'downtown';
     const pal = BACKDROP_PALETTE[fam] || BACKDROP_PALETTE.downtown;
+    const datum = backdrop?.streetDatum ?? 1;
+    const groundY = datum + 0.88;
 
     const addMesh = (mesh) => {
         mesh.userData.noAO = true;
@@ -326,7 +328,7 @@ export function missionBackdrop(w, d, id, backdrop = null) {
         return materials.get(key);
     };
 
-    // 1. Flat low-memory 2D horizon ground plane with procedural theme texture
+    // 1. Flat low-memory 2D horizon ground plane anchored cleanly at street level
     const groundTex = paintGroundTexture(pal, rng);
     if (groundTex) textures.push(groundTex);
     const groundMat = material('ground', groundTex
@@ -334,7 +336,7 @@ export function missionBackdrop(w, d, id, backdrop = null) {
         : { color: pal.ground, roughness: 0.95 });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 160, d + 160), groundMat);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(w / 2, 0.68, d / 2);
+    ground.position.set(w / 2, groundY, d / 2);
     ground.userData.isHorizonGround = true;
     addMesh(ground);
 
@@ -370,13 +372,13 @@ export function missionBackdrop(w, d, id, backdrop = null) {
     ];
     for (const card of cards) {
         const mesh = new THREE.Mesh(card.geo, skyMat);
-        mesh.position.set(card.x, 0.65 + skyH / 2, card.z);
+        mesh.position.set(card.x, groundY - 0.1 + skyH / 2, card.z);
         mesh.rotation.y = card.ry;
         mesh.userData.isSkylineCard = true;
         addMesh(mesh);
     }
 
-    // 3. Flat 2D road-exit strips continuing roads cleanly into the horizon
+    // 3. Flat 2D road-exit strips continuing roads cleanly into the horizon at street level
     const asphaltMat = material('asphalt', { color: pal.road, roughness: 0.9 });
     const markMat = material('mark', { color: 0xbcb8a6, roughness: 0.85 });
     for (const exit of backdrop?.roadExits || []) {
@@ -391,20 +393,21 @@ export function missionBackdrop(w, d, id, backdrop = null) {
                     : [w + len / 2, cy, len, across];
         const strip = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd), asphaltMat);
         strip.rotation.x = -Math.PI / 2;
-        strip.position.set(ox, 0.72, oz);
+        strip.position.set(ox, groundY + 0.03, oz);
         addMesh(strip);
 
         const dash = new THREE.Mesh(new THREE.PlaneGeometry(along ? 0.22 : len - 4, along ? len - 4 : 0.22), markMat);
         dash.rotation.x = -Math.PI / 2;
-        dash.position.set(ox, 0.74, oz);
+        dash.position.set(ox, groundY + 0.05, oz);
         addMesh(dash);
     }
 
-    // 4. Minimal physical deck continuation for elevated highway overpasses & metro viaducts
+    // 4. Minimal physical deck continuation for elevated highway overpasses (large Y-pier grounded cleanly on groundY) & metro viaducts
     const deckMat = material('deck', { color: pal.skyFar, roughness: 0.92 });
-    const box = (x, z, width, depth, height, mat, y = 1) => {
+    const box = (x, z, width, depth, height, mat, y = 1, tag = null) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mat);
         mesh.position.set(x, y + height / 2, z);
+        if (tag) mesh.userData[tag] = true;
         return addMesh(mesh);
     };
     if (backdrop?.overpass) {
@@ -412,15 +415,15 @@ export function missionBackdrop(w, d, id, backdrop = null) {
         const cz = (y0 + y1 + 1) / 2, span = y1 - y0 + 1, len = 34;
         for (const side of [-1, 1]) {
             const cx = side < 0 ? -len / 2 : w + len / 2;
-            box(cx, cz, len, span, 0.85, asphaltMat, deckZ);
-            box(cx, y0 + 0.3, len, 0.5, 0.9, deckMat, deckZ + 0.5);
-            box(cx, y1 + 0.7, len, 0.5, 0.9, deckMat, deckZ + 0.5);
-            if (wide) box(cx, cz, len, 1.2, 0.9, deckMat, deckZ + 0.5);
-            for (const offset of [10, 24]) {
-                const px = side < 0 ? -offset : w + offset;
-                box(px, y0 + 0.4, 1.1, 1.1, deckZ - 0.6, deckMat, 0.8);
-                box(px, y1 + 0.6, 1.1, 1.1, deckZ - 0.6, deckMat, 0.8);
-            }
+            box(cx, cz, len, span, 0.85, asphaltMat, deckZ, 'isOverpassContinuation');
+            box(cx, y0 + 0.3, len, 0.5, 0.9, deckMat, deckZ + 0.5, 'isOverpassContinuation');
+            box(cx, y1 + 0.7, len, 0.5, 0.9, deckMat, deckZ + 0.5, 'isOverpassContinuation');
+            if (wide) box(cx, cz, len, 1.2, 0.9, deckMat, deckZ + 0.5, 'isOverpassContinuation');
+            // One wide central Y-pier per off-map side resting cleanly ON groundY (never plunging into earth).
+            const px = side < 0 ? -16 : w + 16;
+            const stemH = Math.max(1, deckZ - 1.4 - groundY);
+            box(px, cz, 2.0, 2.0, stemH, deckMat, groundY, 'isOverpassContinuation');
+            box(px, cz, 2.0, span - 1.0, 1.4, deckMat, deckZ - 1.4, 'isOverpassContinuation');
         }
     }
     if (backdrop?.metro) {
@@ -428,16 +431,15 @@ export function missionBackdrop(w, d, id, backdrop = null) {
         const cz = (y0 + y1 + 1) / 2, span = y1 - y0 + 1, len = 34;
         for (const side of [-1, 1]) {
             const cx = side < 0 ? -len / 2 : w + len / 2;
-            box(cx, cz, len, span, 0.75, deckMat, trackZ);
-            box(cx, y0 + 0.25, len, 0.4, 0.6, deckMat, trackZ + 0.4);
-            box(cx, y1 + 0.75, len, 0.4, 0.6, deckMat, trackZ + 0.4);
-            box(cx, y0 + 1.4, len, 0.14, 0.14, markMat, trackZ + 0.76);
-            box(cx, y0 + 2.6, len, 0.14, 0.14, markMat, trackZ + 0.76);
-            for (const offset of [10, 24]) {
-                const px = side < 0 ? -offset : w + offset;
-                box(px, y0 + 0.4, 1.0, 1.0, trackZ - 0.6, deckMat, 0.8);
-                box(px, y1 + 0.6, 1.0, 1.0, trackZ - 0.6, deckMat, 0.8);
-            }
+            box(cx, cz, len, span, 0.75, deckMat, trackZ, 'isMetroContinuation');
+            box(cx, y0 + 0.25, len, 0.4, 0.6, deckMat, trackZ + 0.4, 'isMetroContinuation');
+            box(cx, y1 + 0.75, len, 0.4, 0.6, deckMat, trackZ + 0.4, 'isMetroContinuation');
+            box(cx, y0 + 1.4, len, 0.14, 0.14, markMat, trackZ + 0.76, 'isMetroContinuation');
+            box(cx, y0 + 2.6, len, 0.14, 0.14, markMat, trackZ + 0.76, 'isMetroContinuation');
+            const px = side < 0 ? -16 : w + 16;
+            const stemH = Math.max(1, trackZ - 0.8 - groundY);
+            box(px, cz, 1.8, 1.8, stemH, deckMat, groundY, 'isMetroContinuation');
+            box(px, cz, 1.8, span, 0.8, deckMat, trackZ - 0.8, 'isMetroContinuation');
         }
     }
 

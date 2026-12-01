@@ -4,11 +4,14 @@ import * as THREE from 'three';
 import { LanternLights } from '../LanternLights.js';
 import { LIGHTING } from '../Scene.js';
 import { missionBackdrop } from '../MissionBackdrop.js';
+import { BuildingView } from '../BuildingView.js';
+import { planRoadPaint } from '../RoadMarkings.js';
 import { PIECES } from './KitPieces.js';
 import { MODERN_PIECES, DECOR_LIGHTS } from './ModernPieces.js';
 import { SLOTS } from './KitLibrary.js';
 import { LightField } from '../../../../shared/lighting/LightField.js';
-import { OPERATION_TIMES } from '../../../../shared/mapgen/Generator.js';
+import { OPERATION_TIMES, generateOperation } from '../../../../shared/mapgen/Generator.js';
+import { MAT } from '../../../../shared/voxel/Materials.js';
 import { VoxelStore } from '../../../../shared/voxel/VoxelStore.js';
 
 const scene = time => ({ scene: new THREE.Scene(), lightingName: time });
@@ -122,4 +125,30 @@ test('noir lighting preset and LightField wire cleanly across operations', () =>
     store.fill(0, 0, 0, 11, 11, 0, 'asphalt');
     const lf = new LightField(store, { timeOfDay: 'noir', decor: [{ kind: 'sodium_mast', x: 5, y: 5, z: 1, yaw: 0 }] });
     assert.equal(lf._skyAmbient, 2, 'noir uses low dark-sky ambient level 2');
+});
+
+test('highway overpass builds Y-struts, hides on zoom, and draws straight lines with zero crosswalks', () => {
+    assert.ok(MODERN_PIECES.highway_y_strut && PIECES.highway_y_strut, 'highway_y_strut registered');
+    assert.ok(PIECES.highway_y_strut.build().length >= 1, 'highway_y_strut geometry builds cleanly');
+
+    const { mission: m } = generateOperation({ plot: 'highway_overpass', seed: 1, timeOfDay: 'noir' });
+    const ov = m.meta.terrain.overpass;
+    assert.ok(ov && ov.piers <= 3, `expected <= 3 wide Y-piers, got ${ov?.piers}`);
+    assert.ok(m.store.mat.every(id => id !== MAT.road_mark), 'highway deck uses pure asphalt with no voxel road_mark squares');
+
+    const { bars, overpassQuads } = planRoadPaint(m.store, id => id === MAT.asphalt || id === MAT.road_mark, {
+        streetDatum: m.meta.streetDatum,
+        overpass: ov
+    });
+    assert.ok(overpassQuads.length >= 2, 'straight continuous highway lines emitted for divided overpass');
+    assert.ok(overpassQuads.every(q => Math.abs(q.c[0][0] - q.c[1][0]) > 4 && Math.abs(q.c[0][1] - q.c[2][1]) < 0.25), 'overpass lines are straight longitudinal strips');
+    const overpassBars = bars.filter(b => b.z >= ov.deckZ - 1 && b.y0 >= ov.y0 && b.y1 <= ov.y1);
+    assert.equal(overpassBars.length, 0, 'zero zebra crosswalk bars drawn on elevated overpass deck');
+
+    const bv = new BuildingView(m);
+    bv.update({ cutZ: Infinity, mode: 'auto', zoomFloor: 0 });
+    assert.equal(bv.isOverpassHidden(), false, 'overpass visible at roof/overview zoom');
+    bv.update({ cutZ: m.meta.streetDatum + 3, mode: 'auto', zoomFloor: 1 });
+    assert.equal(bv.isOverpassHidden(), true, 'overpass hides cleanly when zooming into floor level');
+    assert.equal(bv.hiddenAt(10, ov.y0 + 1, ov.deckZ), true, 'overpass deck cells hidden when zoomed in');
 });

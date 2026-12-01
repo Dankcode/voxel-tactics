@@ -37,6 +37,8 @@ test('dynamic elevation biomes produce real height variation, canals/hills/corri
             assert.ok(dz.length > 0, `${plot}:${seed} missing terrain dz map`);
             if (plot === 'canal_district' || plot === 'highway_viaduct') {
                 assert.ok(dz.some(v => v < 0), `${plot}:${seed} has sheer recessed drainage canal`);
+                const canals = (layout.terrain?.features || []).filter(f => f.kind === 'canal');
+                assert.ok(canals.length >= 1 && canals.every(c => c.width >= 4), `${plot}:${seed} drainage waterway is wide (>= 4 cells)`);
             } else if (plot === 'hillside_avenue') {
                 assert.ok(dz.some(v => v >= 2), `${plot}:${seed} has elevated terrace tiers`);
             }

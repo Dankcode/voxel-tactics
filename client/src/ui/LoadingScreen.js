@@ -92,11 +92,15 @@ export class LoadingScreen {
             li.classList.toggle('done', idx >= 0 && si < idx);
             li.classList.toggle('active', si === idx);
         });
-        await nextPaint();
+        if (!this._paintedOnce || previewData?.layout) {
+            this._paintedOnce = true;
+            await nextPaint();
+        }
     }
 
     hide() {
         this.lastStage = null;
+        this._paintedOnce = false;
         if (!this.shown) { this.root.classList.add('hidden'); return; }
         const prog = this.root.querySelector('.ld-progress');
         if (prog) prog.value = 1;
@@ -106,7 +110,7 @@ export class LoadingScreen {
         });
         this.root.classList.add('out');
         this.shown = false;
-        setTimeout(() => { if (!this.shown) this.root.classList.add('hidden'); }, 350);
+        setTimeout(() => { if (!this.shown) this.root.classList.add('hidden'); }, 140);
     }
 }
 

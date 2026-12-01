@@ -184,8 +184,10 @@ export class Game {
         this.voxelView.cutZ = rc; this.scene.setCut(rc);
         this.refreshBuildingView({ rebuild: false });
         this.lanterns.scan(store, this.battle.mission?.visual?.decor);
-        this.roadMarks.setCut(rc); this.roadMarks.build(store, this.battle.mission?.visual?.roadPaint);
+        const roadMarkOpts = { streetDatum: this.battle.mission.meta?.streetDatum ?? 1, overpass: this.battle.mission.meta?.terrain?.overpassBuilt || this.battle.mission.meta?.terrain?.overpass || this.battle.mission.meta?.backdrop?.overpass || null };
+        this.roadMarks.setCut(rc); this.roadMarks.build(store, this.battle.mission?.visual?.roadPaint, roadMarkOpts);
         this.cameraDirector.store = store;
+        if (!this.options.lighting) this.scene.setLighting(this.battle.mission.meta?.timeOfDay || this.battle.mission.meta?.lighting || 'day');
         await progress?.('squad');
         await Promise.all(this.battle.units.map(u => this.addView(u)));
         this.selected = null; this.mode = { kind: 'move' };
@@ -224,8 +226,6 @@ export class Game {
         this.hud.banner(`ROUND ${this.battle.round}`, 'SQUAD PHASE', 'player');
         this.debug.onStart();
         this.levelLocked = false; this.levelSource = null; this.preAimFloor = null;
-        // Each map has a time of day (Main Street at dusk, the docks at night) unless the player picked one.
-        if (!this.options.lighting) this.scene.setLighting(this.battle.mission.meta?.timeOfDay || this.battle.mission.meta?.lighting || 'day');
         this.applyZoomCut();
         this.refreshBuildingView({ rebuild: false });
         if (!this.voxelView.chunks.size) this.voxelView.rebuildAll();
@@ -668,7 +668,15 @@ export class Game {
         if(!this.battle||!this.buildingView||this.aiRunning)return;
         const u=this.selectedUnit(),units=this.battle.unitsOf('player'),key=`${u?.id}:${units.map(p=>`${p.id}:${p.x},${p.y},${p.z}`).join(';')}:${u?.x},${u?.y},${u?.z}:${this.cutLevel}:${this.options.buildingView}`;
         if(key===this.buildingViewKey)return;this.buildingViewKey=key;
-        if(this.buildingView.update({unit:u,units,cutZ:this.cutLevel,mode:this.options.buildingView,zoomFloor:Number.isFinite(this.cutLevel)?Math.max(1,Math.round((this.cutLevel-(this.battle.mission.meta.streetDatum??1))/3)):0})){if(rebuild){if(this.voxelView.rebuildBoxes&&this.buildingView.lastChanged?.length)this.voxelView.rebuildBoxes(this.buildingView.lastChanged);else this.voxelView.rebuildAll();}this.refreshRange();}
+        const changed=this.buildingView.update({unit:u,units,cutZ:this.cutLevel,mode:this.options.buildingView,zoomFloor:Number.isFinite(this.cutLevel)?Math.max(1,Math.round((this.cutLevel-(this.battle.mission.meta.streetDatum??1))/3)):0});
+        const ovHidden=!!this.buildingView.isOverpassHidden?.();
+        const mtHidden=!!this.buildingView.isMetroHidden?.();
+        this.roadMarks?.setOverpassVisible?.(!ovHidden);
+        this.scene?.backdrop?.traverse?.(o => {
+            if (o.userData?.isOverpassContinuation) o.visible = !ovHidden;
+            if (o.userData?.isMetroContinuation) o.visible = !mtHidden;
+        });
+        if(changed){if(rebuild){if(this.voxelView.rebuildBoxes&&this.buildingView.lastChanged?.length)this.voxelView.rebuildBoxes(this.buildingView.lastChanged);else this.voxelView.rebuildAll();}this.refreshRange();}
     }
     changeLevel(d) {
         this.levelLocked = true;

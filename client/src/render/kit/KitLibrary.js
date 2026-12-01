@@ -103,9 +103,14 @@ export class KitLibrary {
             }
             return out;
         };
-        try { this.pieces = await read('/assets/kit/tileset.glb'); this.source = 'tileset.glb'; }
-        catch (err) { console.warn('[kit] baked tile set missing, building pieces in the browser:', err.message); this.pieces = buildAllPieces(); this.source = 'procedural'; }
-        try { if(typeof __HAS_KIT_ART__==='undefined'||__HAS_KIT_ART__){const art = await read('/assets/kit/tileset-art.glb'); for (const [k, v] of art) this.pieces.set(k, v); this.source += ' + tileset-art.glb';} } catch { /* optional */ }
+        const hasArt = typeof __HAS_KIT_ART__ === 'undefined' || __HAS_KIT_ART__;
+        const [baseRes, artRes] = await Promise.allSettled([
+            read('/assets/kit/tileset.glb'),
+            hasArt ? read('/assets/kit/tileset-art.glb') : Promise.resolve(null)
+        ]);
+        if (baseRes.status === 'fulfilled') { this.pieces = baseRes.value; this.source = 'tileset.glb'; }
+        else { console.warn('[kit] baked tile set missing, building pieces in the browser:', baseRes.reason?.message || 'load failed'); this.pieces = buildAllPieces(); this.source = 'procedural'; }
+        if (artRes.status === 'fulfilled' && artRes.value) { for (const [k, v] of artRes.value) this.pieces.set(k, v); this.source += ' + tileset-art.glb'; }
         this.pieces.set('stair_block',PIECES.stair_block.build());
         this.pieces.set('stair_step',PIECES.stair_step.build());
         this.pieces.set('road_ramp',PIECES.road_ramp.build());
@@ -118,7 +123,7 @@ export class KitLibrary {
             'traffic_signal', 'signal_post', 'stop_sign', 'street_sign',
             'speed_sign', 'no_entry_sign', 'roundabout_sign', 'metro_roundel',
             'highway_gantry_sign', 'highway_exit_sign',
-            'climb_pipe', 'climb_pipe_top', 'metro_track_tie', 'metro_catenary', 'metro_car'
+            'climb_pipe', 'climb_pipe_top', 'highway_y_strut', 'metro_track_tie', 'metro_catenary', 'metro_car'
         ]) {
             if (PIECES[id]) this.pieces.set(id, PIECES[id].build());
         }

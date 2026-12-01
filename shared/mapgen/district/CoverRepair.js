@@ -19,7 +19,7 @@ import { registerCells } from './Core.js';
 
 export const REPAIR_GAP = 5;
 const PIECES = {
-    sidewalk: [['appliance', 1, 2], ['bin', 1, 2]], kerb: [['jersey', 1, 2]], road: [['jersey', 1, 2]], aisle: [['concrete_wall', 1, 2]], stall: [['concrete_wall', 1, 2]],
+    sidewalk: [['appliance', 1, 2], ['bin', 1, 2]], kerb: [['bin', 1, 2], ['appliance', 1, 2]], road: [['jersey', 1, 2]], aisle: [['concrete_wall', 1, 2]], stall: [['concrete_wall', 1, 2]],
     plaza: [['brick', 1, 3]], zone: [['brick', 1, 2]], apron: [['pallet', 1, 2], ['jersey', 1, 2]], forecourt: [['jersey', 1, 2]], storage: [['pallet', 1, 2]], construction: [['pallet', 1, 2]],
     yard: [['tree'], ['brick', 1, 3]], green: [['tree'], ['brick', 1, 3]], park: [['tree']], verge: [['tree']], edge: [['tree']], path: [['brick', 1, 2]], alley: [['bin', 1, 2]],
     insertion: [['jersey', 1, 2]], driveway: [], level: [], building: [], channel: [['concrete_wall', 1, 2]], utility: [['pallet', 1, 2]], fence: []
@@ -84,7 +84,7 @@ export function tryPiece(m, x, y, target, allowVehicles) {
     return null;
 }
 
-/** On the carriageway only the kerb lanes take anything: a stalled car if a slot fits, else roadworks barriers. */
+/** On the carriageway only the curb lanes take anything: a stalled car if a slot fits, else flush roadworks barriers away from junctions. */
 function roadPiece(m, x, y, g, allowVehicles) {
     const s = m.store, nb = d => tagAt(m, x + d[0], y + d[1]);
     const kerbSide = [[0, -1], [0, 1], [-1, 0], [1, 0]].find(d => nb(d) === 'kerb');
@@ -92,13 +92,18 @@ function roadPiece(m, x, y, g, allowVehicles) {
     const axis = kerbSide[0] === 0 ? 'x' : 'y';
     const cells = axis === 'x' ? [[x, y], [x + 1, y]] : [[x, y], [x, y + 1]];
     if (!cells.every(([cx, cy]) => tagAt(m, cx, cy) === 'road' && !s.isSolid(cx, cy, g + 1) && !m.district.stallCells.has(k2(cx, cy)))) return null;
-    // A car needs 2 × 4 in the lane; try it first (vehicles are better cover and read as traffic).
+    // A car needs 2 × 4 in the lane; try it first (vehicles are better cover and read as realistic curb traffic).
     const lane = axis === 'x' ? { x, y: kerbSide[1] < 0 ? y : y - 1 } : { x: kerbSide[0] < 0 ? x : x - 1, y };
     const st = allowVehicles ? addStall(m, { x: lane.x, y: lane.y, axis, length: 4, kind: 'salvage', types: ['abandoned_car'], priority: 1, z: g, origin: `repair:road/stalled-car` }) : null;
     if (st) {
         const v = placeStreetVehicle(m, 'abandoned_car', st.x, st.y, { axis, z: g });
         if (v) { const vc = []; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) vc.push(axis === 'x' ? [st.x + i, st.y + j, g + 1] : [st.x + j, st.y + i, g + 1]); registerCells(m, vc.filter(c => s.isSolid(...c)), 'vehicle:repair'); m.district.vehicles.push({ ...v, kind: 'salvage', origin: 'repair:road' }); return { x, y, piece: 'abandoned_car', tag: 'road' }; }
     }
+    // Only place a flush kerbside roadworks barrier along straight curb sections (never in the middle of junctions).
+    const curbContinuous = axis === 'x'
+        ? tagAt(m, x + 1, y + kerbSide[1]) === 'kerb' && tagAt(m, x - 1, y + kerbSide[1]) === 'kerb'
+        : tagAt(m, x + kerbSide[0], y + 1) === 'kerb' && tagAt(m, x + kerbSide[0], y - 1) === 'kerb';
+    if (!curbContinuous) return null;
     for (const [cx, cy] of cells) put(m, cx, cy, g + 1, 'jersey', 'roadset:repair/roadworks');
     return { x, y, piece: 'roadworks', tag: 'road' };
 }

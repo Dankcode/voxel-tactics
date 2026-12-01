@@ -98,6 +98,12 @@ const wallTrims = {
             new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.96, -0.34), new THREE.Vector3(0, 1.38, -0.34), new THREE.Vector3(0, 1.38, -0.64)]), 10, 0.102, 10, false)
         ]) },
         { slot: 'iron', geometry: box(0.24, 0.05, 0.14, 0, 0.75, -0.42) }
+    ]),
+    highway_y_strut: P({ group: 'decor', overhang: true, text: 'Diagonal concrete Y-pier strut flaring from central stem (+Z)' }, () => [
+        { slot: 'plinth', geometry: merge([
+            box(1.65, 2.7, 0.72, 0, -1.35, 0).rotateX(0.58).translate(0, 1.02, 0.76),
+            box(1.7, 0.56, 1.08, 0, 1.56, 1.04)
+        ]) }
     ])
 };
 

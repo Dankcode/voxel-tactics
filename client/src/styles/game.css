@@ -451,7 +451,7 @@ button{background:rgba(15,15,18,.68);border-color:var(--line);border-radius:4px}
    The dashed half-of-the-rounds ring is gone (no spray pattern on screen). */
 
 /* Upgraded loading screen */
-.loading-screen{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:radial-gradient(circle at 28% 20%,#1a2e38,#06090d 74%);color:#edf0eb;transition:opacity .35s ease;font-family:inherit;padding:12px}
+.loading-screen{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:radial-gradient(circle at 28% 20%,#1a2e38,#06090d 74%);color:#edf0eb;transition:opacity .14s ease;font-family:inherit;padding:12px}
 .loading-screen.out{opacity:0;pointer-events:none}
 .loading-screen.hidden{display:none}
 .loading-screen .ld-card{width:min(660px,92vw);text-align:left;background:rgba(11,19,27,.94);border:1px solid rgba(95,224,255,.28);border-radius:10px;padding:16px 20px;box-shadow:0 24px 80px #000b}

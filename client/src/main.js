@@ -486,6 +486,8 @@ async function showMenu(opts = {}) {
 async function startBattle(make, { generating = false, debug = false, autopilot = false, skipReview = true, status = () => {}, loadingInfo = null } = {}) {
     try {
         status(generating ? 'Generating the operation…' : 'Building the battlefield…');
+        // Overlap WebGL + tileset/texture preloading with session/map generation so initial boot is fast.
+        ensureGame();
         await loading.show(generating ? 'generate' : 'world', loadingInfo || {});
         const session = await make();
         if (!skipReview) {
@@ -496,19 +498,20 @@ async function startBattle(make, { generating = false, debug = false, autopilot 
             }
         }
         const previewData = session.desc?.scenario === OPERATION_ID ? (() => { try { return operationFor(session.desc); } catch { return null; } })() : null;
-        await loading.show('art', {
-            title: loadingInfo?.title || session.battle?.mission?.name || '',
-            badges: loadingInfo?.badges ?? [
-                session.battle?.mission?.meta?.theme,
-                session.battle?.mission?.objective?.kind,
-                session.battle?.mission?.meta?.terrain?.flow && FLOW_LABELS[session.battle.mission.meta.terrain.flow]
-            ].filter(Boolean),
-            briefing: loadingInfo?.briefing ?? session.battle?.mission?.meta?.briefing ?? '',
-            previewData
-        });
+        if (previewData?.layout || loadingInfo?.briefing) {
+            await loading.show('art', {
+                title: loadingInfo?.title || session.battle?.mission?.name || '',
+                badges: loadingInfo?.badges ?? [
+                    session.battle?.mission?.meta?.theme,
+                    session.battle?.mission?.objective?.kind,
+                    session.battle?.mission?.meta?.terrain?.flow && FLOW_LABELS[session.battle.mission.meta.terrain.flow]
+                ].filter(Boolean),
+                briefing: loadingInfo?.briefing ?? session.battle?.mission?.meta?.briefing ?? '',
+                previewData
+            });
+        }
         activePrep?.dispose?.(); activePrep = null;
         menu.classList.add('hidden');
-        ensureGame();
         await game.start(session, { progress: stage => loading.show(stage) });
         loading.hide();
         if (debug && !game.debug.enabled) game.debug.enable(true);
@@ -529,6 +532,7 @@ const playOperation = () => (fixture || isTutorialLink) ? undefined : {
     ...(params.get('force') ? { forceLevel: Number(params.get('force')) } : {})
 };
 if (isTutorialLink) {
+    ensureGame();
     loading.show('world', {
         title: 'Field Training Compound',
         badges: ['Interactive Guide', 'Recon & Destruction'],
@@ -542,8 +546,6 @@ if (isTutorialLink) {
     }).then(async session => {
         activePrep?.dispose?.(); activePrep = null;
         menu.classList.add('hidden');
-        ensureGame();
-        await loading.show('art', { title: session.battle?.mission?.name || 'Field Training', briefing: session.battle?.mission?.meta?.briefing || '' });
         await game.start(session, { progress: stage => loading.show(stage) });
         loading.hide();
         window.__game = game;
@@ -561,12 +563,10 @@ if (isTutorialLink) {
 } else if (playId) {
     const operation = playOperation();
     const loadingBadges = fixture ? ['Curated Fixture'] : [PLOT_FAMILIES[operation?.plot]?.name || operation?.plot || 'Operation', FLOW_LABELS[operation?.verticalFlow] || null].filter(Boolean);
+    ensureGame();
     loading.show('generate', { title: PLOT_FAMILIES[operation?.plot]?.name || playId, badges: loadingBadges }).then(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, seed: Number(params.get('seed')) || 1, squad: params.get('squad') || 'standard', debug: !!params.get('debug'), operation, ...(params.get('intel') ? { intel: true, asyncCoop: true, support: params.get('support') === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' } : {}) }).then(async session => {
         activePrep?.dispose?.(); activePrep = null;
         menu.classList.add('hidden');
-        ensureGame();
-        const previewData = session.desc?.scenario === OPERATION_ID ? (() => { try { return operationFor(session.desc); } catch { return null; } })() : null;
-        await loading.show('art', { title: session.battle?.mission?.name || '', briefing: session.battle?.mission?.meta?.briefing || '', previewData });
         await game.start(session, { progress: stage => loading.show(stage) });
         loading.hide();
         if (params.get('auto')) { game.autoPlayer = true; game.maybeRunAi(); }
