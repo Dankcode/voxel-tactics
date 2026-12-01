@@ -54,6 +54,7 @@ test('wheel zoom disregards manual floor buttons, zooms toward cursor, and reach
 
     const anchor=new THREE.Vector3(20,5,20);
     g.zoomMap(0.65,anchor);
+    rig.update(0.1);
     assert.equal(g.levelLocked,false,'mouse wheel zoom releases manual floor lock');
     assert.equal(g.levelSource,null,'mouse wheel zoom clears manual levelSource');
     assert.equal(g.options.buildingView,'auto','mouse wheel zoom overrides exterior-only lock');
@@ -94,5 +95,6 @@ test('left-drag pans camera and suppresses release click; shift+right-drag orbit
 
     g.dragging={button:2,mode:'orbit',x:200,y:200,sx:200,sy:200,moved:false,grab:null};
     g.updateDrag({clientX:240,clientY:210});
+    rig.update(0.1);
     assert.notEqual(rig.yaw,yaw0,'shift+right-drag orbit changes yaw');
 });

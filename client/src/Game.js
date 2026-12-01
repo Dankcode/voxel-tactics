@@ -288,6 +288,7 @@ export class Game {
         this.scene.rig.rotationSpeed=this.options.rotateSpeed;
         this.tacticalMarks.update(this.battle,this.cutLevel,this.time,this.selected);
         this.sightings.update(this,this.time,dt);
+        this.hud?.tutorial?.tick?.(this.time);
         if(this.battle)updateReticle(this);
         const cine = this.cameraDirector.active;
         const charPoint = this.framedAimPoint || this.freeAim;
@@ -647,7 +648,7 @@ export class Game {
         const next=this.options.buildingView==='exterior'?Infinity:zoomCutLevel(this.battle.mission,this.scene.rig.distanceTarget);
         this.setLevel(next);
         const rig=this.scene?.rig,store=this.battle.store;
-        if(rig?.target&&!rig.glide){
+        if(rig?.target){
             const datum=this.battle.mission.meta?.streetDatum??1;
             const tx=Math.floor(rig.target.x),ty=Math.floor(rig.target.z);
             const surfZ=store?.inBounds?.(tx,ty,0)?(store.surfaces(tx,ty).filter(s=>s.z<next).at(-1)?.z??datum):datum;
@@ -1177,8 +1178,17 @@ export class Game {
         canvas.addEventListener('wheel', e => {
             e.preventDefault();
             const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+            if ((e.shiftKey || e.altKey) && this.mode.kind !== 'shoot') {
+                this._floorWheelAccum = (this._floorWheelAccum || 0) + px;
+                if (Math.abs(this._floorWheelAccum) >= 24) {
+                    const step = this._floorWheelAccum > 0 ? -1 : 1;
+                    this._floorWheelAccum = 0;
+                    this.changeLevel(step);
+                }
+                return;
+            }
             if(this.mode.kind==='shoot'&&this.cameraDirector.phase==='prepare'){this.cameraDirector.zoomAim(Math.exp(Math.max(-1,Math.min(1,px*.0015))));return;}
-            const factor = Math.exp(Math.max(-1, Math.min(1, px * 0.0015)));
+            const factor = Math.exp(Math.max(-1, Math.min(1, px * 0.0021)));
             const anchor = this.scene.rig.groundPoint(this.scene.rayAt(e.clientX, e.clientY));
             this.zoomMap(factor, anchor);
         }, { passive: false });
@@ -1743,7 +1753,7 @@ export class Game {
                     break;
                 }
                 { const slot = this.formationSlotAt(u, c); if (slot >= 0) { this.intent({ type: 'formation_swap', slot }); break; } }
-                if(canMoveHere){const key=nodeKey(c);if(this.options.confirmMoves&&this.moveConfirmation!==key){this.moveConfirmation=key;this.hud.toast('Click the destination again to move');break;}const f=this.battle.formations.of(u);this.intent({type:'move',to:c,group:!!f&&!f.assembling&&f.leaderId===u.id});}
+                if(canMoveHere){if(this.hud?.tutorial?.isRestricted?.()&&!this.hud.tutorial.allowsMoveTarget(c)){this.hud.toast?.('Move to the highlighted gold marker!','warn');break;}const key=nodeKey(c);if(this.options.confirmMoves&&this.moveConfirmation!==key){this.moveConfirmation=key;this.hud.toast('Click the destination again to move');break;}const f=this.battle.formations.of(u);this.intent({type:'move',to:c,group:!!f&&!f.assembling&&f.leaderId===u.id});}
                 break;
             }
             case 'mark':if(p?.voxel)this.intent({type:'mark',color:this.mode.color,at:p.voxel});break;

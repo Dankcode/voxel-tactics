@@ -72,46 +72,47 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
         || (flow && flow !== 'auto' && OPERATION_FLOWS.includes(flow));
     if (!wantElevation) return lotDz;
 
-    const minDz = underground ? 0 : -2;
+    const minDz = underground ? 0 : -3;
     const insLx = Math.max(0, Math.min(LW - 1, Math.floor((insertion?.x ?? 0) / 8)));
     const insLy = Math.max(0, Math.min(LD - 1, Math.floor((insertion?.y ?? 0) / 8)));
     const objLx = objective ? objective.lx + 0.5 : (LW - 1) / 2;
     const objLy = objective ? objective.ly + 0.5 : (LD - 1) / 2;
 
     if (family === 'sunken_basin' && minDz <= -2) {
-        // Perimeter rim at dz = 0, intermediate shelf at -1, recessed central valley at -2.
+        // Raised lateral flanks (+1), street rim (0), intermediate shelf (-2), and 3-block deep central basin (-3).
         const roadRows = new Set((lots || []).filter(l => l.road && l.road.e && l.road.w).map(l => l.ly));
         const rimRow = roadRows.size ? [...roadRows][0] : 1;
         const flipDown = rimRow <= Math.floor(LD / 2);
         for (let ly = 0; ly < LD; ly++) {
             const dist = flipDown ? (ly - rimRow) : (rimRow - ly);
-            const band = dist <= 0 ? 0 : dist === 1 ? -1 : -2;
+            const band = dist <= 0 ? 0 : dist === 1 ? -2 : -3;
             for (let lx = 0; lx < LW; lx++) {
-                // Keep outer lateral edges slightly proud when away from main basin center to frame the valley.
+                // Keep outer lateral edges proud (+1 / 0) when away from main basin center for dramatic 3-4 block relief.
+                const isSideCrest = (lx === 0 || lx === LW - 1) && dist <= 0;
                 const isSideRim = (lx === 0 || lx === LW - 1) && dist === 1;
-                lotDz[lx + ly * LW] = Math.max(minDz, isSideRim ? 0 : band);
+                lotDz[lx + ly * LW] = Math.max(minDz, isSideCrest ? 1 : isSideRim ? 0 : band);
             }
         }
     } else if (family === 'hillside_avenue' || family === 'hillside_ridge' || effectiveFlow !== 'auto') {
         const climbX = Math.abs(objLx - insLx) >= Math.abs(objLy - insLy);
         const reverse = effectiveFlow === 'high_to_low' || effectiveFlow === 'top_to_bottom';
-        // Step terraces across block boundaries so whole buildings remain inside one terrace band cleanly.
+        // Step terraces cleanly across block boundaries with up to 3-block height span (0 -> 1 -> 2 -> 3).
         if (climbX) {
             const leftToRight = insLx <= objLx ? !reverse : reverse;
             for (let lx = 0; lx < LW; lx++) {
                 const pos = leftToRight ? lx : (LW - 1 - lx);
-                const band = pos < 2 ? 0 : pos < 4 ? 1 : 2;
+                const band = pos < 2 ? 0 : pos === 2 ? 1 : pos < LW - 1 ? 2 : 3;
                 for (let ly = 0; ly < LD; ly++) lotDz[lx + ly * LW] = band;
             }
         } else {
             const topToBottom = insLy <= objLy ? !reverse : reverse;
             for (let ly = 0; ly < LD; ly++) {
                 const pos = topToBottom ? ly : (LD - 1 - ly);
-                const band = pos === 0 ? 0 : pos <= 2 ? 1 : 2;
+                const band = pos === 0 ? 0 : pos === 1 ? 1 : pos < LD - 1 ? 2 : 3;
                 for (let lx = 0; lx < LW; lx++) lotDz[lx + ly * LW] = band;
             }
         }
-        // In low_to_high_to_low without underground, keep a lower valley terrace (-1) on the non-crest end.
+        // In low_to_high_to_low without underground, drop the lower valley end to -1 (-1 .. +2 = 3-block span).
         if (effectiveFlow === 'low_to_high_to_low' && minDz <= -1 && family !== 'hillside_avenue') {
             for (let i = 0; i < lotDz.length; i++) lotDz[i] = Math.max(minDz, lotDz[i] - 1);
         }
@@ -211,7 +212,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
             const lowLot = za > zb ? b : a;
             const zLow = Math.min(za, zb);
             const zHigh = Math.max(za, zb);
-            const steps = Math.min(2, zHigh - zLow);
+            const steps = Math.min(4, zHigh - zLow);
             // Direction from low lot toward high lot (uphill vector)
             const ux = Math.sign(highLot.lx - lowLot.lx);
             const uy = Math.sign(highLot.ly - lowLot.ly);
@@ -242,8 +243,8 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 features.push({ kind: 'road_slope', axis, ux, uy, yaw, zLow, zHigh, roadCells, stairCells });
             } else {
                 // Terrace seam between non-road lots or between a road and a block lot:
-                // Build a clean 3-wide public stairway (away from buildings) + safety railing along open cliff.
-                const stairs = [], rails = [];
+                // Build a clean public staircase (away from buildings) + retaining-wall ladders on steep drops + safety railings.
+                const stairs = [], rails = [], ladders = [];
                 // Find open span along the seam for a 3-wide (fallback 2-wide) staircase (avoid buildings and driveways).
                 let widthStair = 3;
                 let candidates = [];
@@ -254,10 +255,12 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                         for (let k = 0; k < wCand && ok; k++) {
                             const tx = axis === 'x' ? highLot.x0 : lowLot.x0 + t + k;
                             const ty = axis === 'y' ? highLot.y0 : lowLot.y0 + t + k;
-                            const lxSide = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 : highLot.x0 + 8) : tx;
-                            const lySide = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 : highLot.y0 + 8) : ty;
-                            if (nearBuilding(tx, ty, 0) || nearBuilding(lxSide, lySide, 0) || layerBlocked(tx, ty, 1) || layerBlocked(lxSide, lySide, 1)) ok = false;
-                            if (ground?.cls?.[lxSide + lySide * W] === 'driveway' || ground?.cls?.[tx + ty * W] === 'driveway') ok = false;
+                            if (nearBuilding(tx, ty, 0) || layerBlocked(tx, ty, 1) || ground?.cls?.[tx + ty * W] === 'driveway') { ok = false; break; }
+                            for (let step = 0; step < steps && ok; step++) {
+                                const sx = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 - step : highLot.x0 + 8 + step) : lowLot.x0 + t + k;
+                                const sy = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 - step : highLot.y0 + 8 + step) : lowLot.y0 + t + k;
+                                if (nearBuilding(sx, sy, 0) || layerBlocked(sx, sy, 1) || ground?.cls?.[sx + sy * W] === 'driveway') ok = false;
+                            }
                         }
                         if (ok) candidates.push(t);
                     }
@@ -265,6 +268,24 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 }
                 const stairStart = candidates.length ? candidates[Math.floor(unit(`${seed}:stair:${seamKey}`) * candidates.length)] : null;
                 const stairOffsets = new Set(stairStart != null ? Array.from({ length: widthStair }, (_, k) => stairStart + k) : []);
+                // Plan retaining-wall ladder slots on drops >= 2 away from stairs and roads.
+                const ladderOffsets = new Set();
+                if (zHigh - zLow >= 2) {
+                    for (const t of [1, 6]) {
+                        if (stairOffsets.has(t) || stairOffsets.has(t - 1) || stairOffsets.has(t + 1)) continue;
+                        const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
+                        const edgeY = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : highLot.y0 + t;
+                        const lx = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 : highLot.x0 + 8) : highLot.x0 + t;
+                        const ly = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 : highLot.y0 + 8) : highLot.y0 + t;
+                        if (!nearBuilding(edgeX, edgeY, 1) && !nearBuilding(lx, ly, 1) && !roadMask[lx + ly * W] && !roadMask[edgeX + edgeY * W]
+                            && !layerBlocked(lx, ly, 1) && !layerBlocked(edgeX, edgeY, 1) && ground?.cls?.[lx + ly * W] !== 'driveway') {
+                            ladderOffsets.add(t);
+                            ladders.push({ x: lx, y: ly, backX: edgeX, backY: edgeY, dzLow: zLow, dzHigh: zHigh });
+                            markSlope(lx, ly);
+                            if (ladderOffsets.size >= 1) break;
+                        }
+                    }
+                }
                 for (let t = 0; t < 8; t++) {
                     const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
                     const edgeY = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : highLot.y0 + t;
@@ -275,34 +296,40 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                             stairs.push({ x: sx, y: sy, dz: zHigh - step, yaw });
                             markSlope(sx, sy);
                         }
-                    } else if (!nearBuilding(edgeX, edgeY, 1) && !roadMask[edgeX + edgeY * W]
+                    } else if (!ladderOffsets.has(t) && !nearBuilding(edgeX, edgeY, 1) && !roadMask[edgeX + edgeY * W]
                         && ground?.cls?.[edgeX + edgeY * W] !== 'driveway' && !layerBlocked(edgeX, edgeY, 1)) {
                         // Leave middle corners clear when lowLot is a road so street entrances stay open.
                         if (lowLot.road && t >= 2 && t <= 5) continue;
                         rails.push({ x: edgeX, y: edgeY, dz: zHigh });
                     }
                 }
-                if (stairs.length || rails.length) {
-                    features.push({ kind: 'terrace_edge', zLow, zHigh, yaw, stairs, rails });
+                if (stairs.length || rails.length || ladders.length) {
+                    features.push({ kind: 'terrace_edge', zLow, zHigh, yaw, stairs, rails, ladders });
                 }
             }
         }
     }
 
-    // 2. Canal Quarter: cross-map sunken waterway with stone quays, stairs (with explicit yaw!), and stone bridges.
-    if (family === 'canal_district') {
+    // 2. Deep Water Drainage Ditches (3 blocks deep with dry concrete inspection quays, multi-step stairs, bridges, and wall ladders).
+    const wantDitch = family === 'canal_district'
+        || (!layers && ['industrial', 'harbor'].includes(family) && unit(`${family}:${seed}:ditch`) < 0.65);
+    if (wantDitch) {
         const midY = Math.floor(D / 2);
-        let bestRow = null;
-        for (let off = 0; off <= Math.floor(D / 3); off++) {
-            for (const cand of [midY - off, midY + off]) {
-                if (cand < 4 || cand + 3 > D - 5) continue;
-                let clear = true;
-                for (let x = 2; x <= W - 3 && clear; x++) {
-                    for (let dy = -1; dy <= 3 && clear; dy++) {
-                        if (nearBuilding(x, cand + dy, 1) || layerBlocked(x, cand + dy, 1) || ground?.mat?.[x + (cand + dy) * W] === 'air') clear = false;
+        const widthTry = [4, 3];
+        let bestRow = null, ditchW = 3;
+        for (const wCand of widthTry) {
+            for (let off = 0; off <= Math.floor(D / 3); off++) {
+                for (const cand of [midY - off, midY + off]) {
+                    if (cand < 4 || cand + wCand > D - 5) continue;
+                    let clear = true;
+                    for (let x = 2; x <= W - 3 && clear; x++) {
+                        for (let dy = -1; dy <= wCand && clear; dy++) {
+                            if (nearBuilding(x, cand + dy, 1) || layerBlocked(x, cand + dy, 1) || slopeMask[x + (cand + dy) * W] || ground?.mat?.[x + (cand + dy) * W] === 'air') clear = false;
+                        }
                     }
+                    if (clear) { bestRow = cand; ditchW = wCand; break; }
                 }
-                if (clear) { bestRow = cand; break; }
+                if (bestRow != null) break;
             }
             if (bestRow != null) break;
         }
@@ -320,15 +347,16 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 } else x++;
             }
             if (!bridges.length) {
-                bridges.push({ x0: Math.max(4, Math.floor(W * 0.28)), w: 3 }, { x0: Math.min(W - 8, Math.floor(W * 0.65)), w: 3 });
+                bridges.push({ x0: Math.max(6, Math.floor(W * 0.28)), w: 3 }, { x0: Math.min(W - 10, Math.floor(W * 0.65)), w: 3 });
             }
             const trimmedBridges = bridges.slice(0, 3);
+            const depth = Math.min(3, Math.max(1, (plot.datum ?? 4) - 1));
             features.push({
-                kind: 'canal', axis: 'x', y0: bestRow, width: 3, x0: 2, x1: W - 3,
-                bridges: trimmedBridges, depth: 1
+                kind: 'canal', axis: 'x', y0: bestRow, width: ditchW, x0: 2, x1: W - 3,
+                bridges: trimmedBridges, depth
             });
             for (let cx = 2; cx <= W - 3; cx++) {
-                for (let dy = -1; dy <= 3; dy++) markSlope(cx, bestRow + dy);
+                for (let dy = -1; dy <= ditchW; dy++) markSlope(cx, bestRow + dy);
             }
         }
     }
@@ -435,6 +463,8 @@ export function compileTerrainFeatures(m, terrain, layout) {
     };
 
     const roadSlopeMat = roadSlopeMatFor(family);
+    const terrainLadders = [];
+    const stairCellSet = new Set();
 
     for (const f of terrain.features || []) {
         if (f.kind === 'road_slope') {
@@ -455,14 +485,34 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     s.set(r.x, r.y, rz + 1, MAT.railing);
                 }
             }
+            for (const lad of f.ladders || []) {
+                const zLowAbs = Math.max(1, G + lad.dzLow);
+                const zHighAbs = Math.max(1, G + lad.dzHigh);
+                if (zHighAbs - zLowAbs < 2 || !s.inBounds(lad.x, lad.y, zHighAbs + 2) || !s.inBounds(lad.backX, lad.backY, zHighAbs + 2)) continue;
+                if (!isFootprintFree(lad.x, lad.y) || !isFootprintFree(lad.backX, lad.backY)) continue;
+                s.set(lad.x, lad.y, 0, MAT.bedrock);
+                for (let z = 1; z <= zLowAbs; z++) s.set(lad.x, lad.y, z, MAT.concrete);
+                s.set(lad.backX, lad.backY, 0, MAT.bedrock);
+                for (let z = 1; z <= zHighAbs; z++) s.set(lad.backX, lad.backY, z, MAT.concrete);
+                clearAbove(lad.backX, lad.backY, zHighAbs + 1, zHighAbs + 2);
+                clearAbove(lad.x, lad.y, zLowAbs + 1, zHighAbs + 2);
+                for (let z = zLowAbs + 1; z <= zHighAbs; z++) {
+                    s.set(lad.x, lad.y, z, MAT.ladder);
+                    terrainLadders.push({ x: lad.x, y: lad.y, z });
+                }
+                kindMap[lad.x + lad.y * W] = 'ladder';
+            }
         } else if (f.kind === 'canal') {
             const { x0, x1, y0, width } = f;
+            const ditchZ = Math.max(1, G - (f.depth ?? 3));
+            const depth = Math.max(1, G - ditchZ);
             const bridgeSet = new Set();
             for (const b of f.bridges || []) for (let x = b.x0; x < b.x0 + b.w; x++) bridgeSet.add(x);
 
             for (let x = x0; x <= x1; x++) {
                 for (const ey of [y0 - 1, y0 + width]) {
                     if (s.inBounds(x, ey, G) && isFootprintFree(x, ey)) {
+                        s.set(x, ey, 0, MAT.bedrock);
                         for (let z = 1; z < G; z++) s.set(x, ey, z, MAT.concrete);
                         s.set(x, ey, G, MAT.cobble);
                         clearAbove(x, ey, G + 1, G + 3);
@@ -473,54 +523,65 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     const y = y0 + dy;
                     if (!s.inBounds(x, y, G) || !isFootprintFree(x, y)) continue;
                     s.set(x, y, 0, MAT.bedrock);
-                    for (let z = 1; z < G - 1; z++) s.set(x, y, z, MAT.concrete);
+                    for (let z = 1; z < ditchZ; z++) s.set(x, y, z, MAT.concrete);
+                    const isQuay = dy === 0 || (width >= 4 && dy === width - 1);
+                    s.set(x, y, ditchZ, isQuay ? MAT.cobble : MAT.water);
                     if (onBridge) {
-                        for (let z = 1; z < G; z++) s.set(x, y, z, MAT.concrete);
+                        clearAbove(x, y, ditchZ + 1, G - 1);
                         s.set(x, y, G, MAT.stone_floor);
                         clearAbove(x, y, G + 1, G + 3);
                         dzMap[x + y * W] = 0;
                         kindMap[x + y * W] = 'bridge';
-                    } else if (dy === 0) {
-                        s.set(x, y, G - 1, MAT.cobble);
-                        clearAbove(x, y, G, G + 3);
-                        dzMap[x + y * W] = -1;
-                        kindMap[x + y * W] = 'quay';
                     } else {
-                        s.set(x, y, G - 1, MAT.water);
-                        clearAbove(x, y, G, G + 3);
-                        dzMap[x + y * W] = -1;
-                        kindMap[x + y * W] = 'canal';
+                        clearAbove(x, y, ditchZ + 1, G + 3);
+                        dzMap[x + y * W] = ditchZ - G;
+                        kindMap[x + y * W] = isQuay ? 'quay' : 'canal';
                     }
                 }
             }
-            const stairSpots = [];
+            // Parallel multi-step bank stairs descending along +-X onto bridge approaches (top <-> bottom routes).
+            const bankRows = [y0];
+            if (width >= 4) bankRows.push(y0 + width - 1);
             for (const b of f.bridges || []) {
-                if (b.x0 - 2 >= x0) stairSpots.push(b.x0 - 2);
-                if (b.x0 + b.w + 1 <= x1) stairSpots.push(b.x0 + b.w + 1);
+                const tryWest = b.x0 - depth - 1 >= x0;
+                const tryEast = b.x0 + b.w + depth <= x1;
+                const plans = [];
+                if (tryWest) plans.push({ startX: b.x0 - depth, dir: 1 });
+                if (tryEast) plans.push({ startX: b.x0 + b.w + depth - 1, dir: -1 });
+                for (const pl of plans) {
+                    const ok = Array.from({ length: depth + 1 }, (_, step) => pl.startX + pl.dir * step)
+                        .every((cx, idx) => cx >= x0 && cx <= x1 && (!bridgeSet.has(cx) || idx === depth));
+                    if (!ok) continue;
+                    const qy = pl.dir > 0 ? bankRows[0] : (bankRows[1] ?? bankRows[0]);
+                    for (let step = 0; step < depth; step++) {
+                        const sx = pl.startX + pl.dir * step;
+                        const sz = ditchZ + 1 + step;
+                        if (!s.inBounds(sx, qy, sz + 3) || !isFootprintFree(sx, qy) || bridgeSet.has(sx)) continue;
+                        for (let z = 1; z < sz; z++) s.set(sx, qy, z, MAT.concrete);
+                        s.set(sx, qy, sz, MAT.stairs_stone);
+                        m.ctx.hints[`${sx},${qy},${sz}`] = { ...(m.ctx.hints[`${sx},${qy},${sz}`] || {}), stairYaw: stairYawFor(pl.dir, 0) };
+                        clearAbove(sx, qy, sz + 1, G + 3);
+                        stairCellSet.add(`${sx},${qy}`);
+                        kindMap[sx + qy * W] = 'stair';
+                    }
+                }
             }
-            for (const sx of stairSpots) {
-                for (const dx of [0, 1]) {
-                    const x = sx + dx;
-                    if (x > x1 || bridgeSet.has(x)) continue;
-                    // North bank stair (y0 - 1) climbs uphill toward North (0, -1 -> yaw +PI/2)
-                    const ny = y0;
-                    if (s.inBounds(x, ny, G + 2) && isFootprintFree(x, ny) && isFootprintFree(x, ny - 1)) {
-                        s.set(x, ny, G - 1, MAT.cobble);
-                        s.set(x, ny - 1, G, MAT.stairs_stone);
-                        m.ctx.hints[`${x},${ny - 1},${G}`] = { ...(m.ctx.hints[`${x},${ny - 1},${G}`] || {}), stairYaw: stairYawFor(0, -1) };
-                        clearAbove(x, ny - 1, G + 1, G + 3);
-                        kindMap[x + (ny - 1) * W] = 'stair';
+            // Vertical concrete retaining-wall ladders along both drainage walls (additional top <-> bottom climbs).
+            const ladderCandidates = [x0 + 3, Math.floor((x0 + x1) / 2), x1 - 3].filter(x => x >= x0 + 1 && x <= x1 - 1 && !bridgeSet.has(x));
+            for (const x of ladderCandidates) {
+                for (const [qy, backY] of [[y0, y0 - 1], ...(width >= 4 ? [[y0 + width - 1, y0 + width]] : [])]) {
+                    if (stairCellSet.has(`${x},${qy}`) || stairCellSet.has(`${x - 1},${qy}`) || stairCellSet.has(`${x + 1},${qy}`)) continue;
+                    if (!s.inBounds(x, qy, G + 2) || !s.inBounds(x, backY, G + 2)) continue;
+                    if (!isFootprintFree(x, qy) || !isFootprintFree(x, backY)) continue;
+                    for (let z = 1; z <= G; z++) s.set(x, backY, z, MAT.concrete);
+                    s.set(x, backY, G, MAT.cobble);
+                    clearAbove(x, backY, G + 1, G + 2);
+                    clearAbove(x, qy, ditchZ + 1, G + 2);
+                    for (let z = ditchZ + 1; z <= G; z++) {
+                        s.set(x, qy, z, MAT.ladder);
+                        terrainLadders.push({ x, y: qy, z });
                     }
-                    // South bank stair (y0 + width) climbs uphill toward South (0, +1 -> yaw -PI/2)
-                    const sy = y0 + width - 1;
-                    if (s.inBounds(x, sy + 1, G + 2) && isFootprintFree(x, sy) && isFootprintFree(x, sy + 1)) {
-                        s.set(x, sy, G - 1, MAT.cobble);
-                        clearAbove(x, sy, G, G + 3);
-                        s.set(x, sy + 1, G, MAT.stairs_stone);
-                        m.ctx.hints[`${x},${sy + 1},${G}`] = { ...(m.ctx.hints[`${x},${sy + 1},${G}`] || {}), stairYaw: stairYawFor(0, 1) };
-                        clearAbove(x, sy + 1, G + 1, G + 3);
-                        kindMap[x + (sy + 1) * W] = 'stair';
-                    }
+                    kindMap[x + qy * W] = 'ladder';
                 }
             }
         }
@@ -542,5 +603,6 @@ export function compileTerrainFeatures(m, terrain, layout) {
     }
     terrain.dz = dzMap;
     terrain.kindMap = kindMap;
+    terrain.ladders = terrainLadders;
     return terrain;
 }

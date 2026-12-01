@@ -72,14 +72,27 @@ export const PIECES = {
     ] },
 
     // --- stairs (rising toward +X)
-    stair_block: { meta: { group: 'stairs', text: 'Slim structural stringer under a stair tread' }, build: () => [{ slot: 'self', geometry: merge([box(1, 0.24, 0.14, 0, 0.76, -0.4), box(1, 0.24, 0.14, 0, 0.76, 0.4), box(0.24, 1, 0.24, 0, 0, 0)]) }] },
-    stair_step: { meta: { group: 'stairs', text: 'Six compact treads in one tile, rising toward +X' }, build: () => [{ slot: 'self', geometry: merge(Array.from({length:6},(_,i)=>box(1/6,(i+1)/6,.96,-.5+(i+.5)/6))) }] },
+    stair_block: { meta: { group: 'stairs', text: 'Slim structural under-stair support posts aligned with +X flight' }, build: () => [{ slot: 'self', geometry: merge([
+        box(0.08, 1, 0.08, 0.36, 0, -0.4),
+        box(0.08, 1, 0.08, 0.36, 0, 0.4),
+        box(0.18, 0.08, 0.88, 0.36, 0.88, 0)
+    ]) }] },
+    stair_step: { meta: { group: 'stairs', text: 'Architectural open-riser flight of six treads rising toward +X' }, build: () => [{ slot: 'self', geometry: merge([
+        // Twin slim sloped side stringers rising cleanly from (x=-0.5, y=0) to (x=0.5, y=1.0)
+        profileX([[-0.5, 0], [-0.32, 0], [0.5, 0.82], [0.5, 1.0], [-0.5, 0.16]], 0.07).translate(0, 0, -0.43),
+        profileX([[-0.5, 0], [-0.32, 0], [0.5, 0.82], [0.5, 1.0], [-0.5, 0.16]], 0.07).translate(0, 0, 0.43),
+        // Six crisp treads anchored cleanly between the stringers (top tread flush at y = 1.0, strictly inside [-0.5, 0.5])
+        ...Array.from({ length: 6 }, (_, i) => box(1 / 6, 0.055, 0.86, -0.5 + (i + 0.5) / 6, (i + 1) / 6 - 0.055))
+    ]) }] },
     road_ramp: { meta: { group: 'stairs', text: 'Smooth sloped road wedge rising toward +X' }, build: () => [{ slot: 'self', geometry: merge([profileX([[-0.5, 0], [0.5, 0], [0.5, 0.87], [-0.5, 0.04]], 1)]) }] },
     sf_stair_step: { meta: { group: 'stairs', text: 'San Francisco stepped street sidewalk with flanking cheek curbs rising toward +X' }, build: () => [
-        { slot: 'self', geometry: merge(Array.from({ length: 6 }, (_, i) => box(1 / 6, (i + 1) / 6, 0.96, -0.5 + (i + 0.5) / 6))) },
+        { slot: 'self', geometry: merge([
+            profileX([[-0.5, 0], [0.5, 0], [0.5, 0.86], [-0.5, 0.02]], 0.88),
+            ...Array.from({ length: 6 }, (_, i) => box(1 / 6, 0.05, 0.88, -0.5 + (i + 0.5) / 6, (i + 1) / 6 - 0.05))
+        ]) },
         { slot: 'plinth', geometry: merge([
-            ...Array.from({ length: 6 }, (_, i) => box(1 / 6, Math.min(1.04, (i + 1) / 6 + 0.05), 0.06, -0.5 + (i + 0.5) / 6, 0, -0.46)),
-            ...Array.from({ length: 6 }, (_, i) => box(1 / 6, Math.min(1.04, (i + 1) / 6 + 0.05), 0.06, -0.5 + (i + 0.5) / 6, 0, 0.46))
+            ...Array.from({ length: 6 }, (_, i) => box(1 / 6, Math.min(1.0, (i + 1) / 6 + 0.03), 0.06, -0.5 + (i + 0.5) / 6, 0, -0.46)),
+            ...Array.from({ length: 6 }, (_, i) => box(1 / 6, Math.min(1.0, (i + 1) / 6 + 0.03), 0.06, -0.5 + (i + 0.5) / 6, 0, 0.46))
         ]) }
     ] },
     bollard: { meta: { group: 'cover', text: 'Twin street bollards framing entrances and plazas' }, build: () => [

@@ -40,6 +40,7 @@ const PLOT_TAGS = {
     sunken_basin: 'Basin · Sunken Lower Field'
 };
 const CURATED_IDS = [
+    'skyscraper-rooftop', 'highrise-bridge', 'spaceship-deck',
     'burger-district', 'cedar-close', 'main-street', 'harbor-yard', 'route-9', 'proving-grounds',
     'park-district', 'mall-district', 'dockside-district', 'terrace-district', 'architecture-yard'
 ];
@@ -205,7 +206,12 @@ async function showMenu(opts = {}) {
 
         <div data-tab-panel="play" role="tabpanel" hidden>
           <section class="operation on" id="m-op" data-map="${OPERATION_ID}">
-            <div class="op-head"><b>Operational Environment &amp; Elevation Flow</b><span>${PLOT_IDS.length} procedural biomes with canals, hillside stairs, sunken basins, and ballistics combat.</span></div>
+            <div class="op-head"><b>Operational Environment &amp; Elevation Flow</b><span>${PLOT_IDS.length} procedural biomes with deep water drainage ditches, 3–4 block terraces, ladders, and ballistics combat.</span></div>
+            <div class="row seed-row" style="margin-bottom:8px"><span class="small">Featured Arenas:</span>
+              <button type="button" class="seed-preset" data-curated="skyscraper-rooftop">🏙 Skyscraper Rooftop</button>
+              <button type="button" class="seed-preset" data-curated="highrise-bridge">🌉 Highrise Bridge</button>
+              <button type="button" class="seed-preset" data-curated="spaceship-deck">🚀 Spaceship Deck</button>
+            </div>
             <div class="plots">${PLOT_IDS.map(id => `<button class="plot ${id === op.plot ? 'on' : ''}" data-plot="${id}" title="${esc(PLOT_FAMILIES[id].text)}"><em class="ptag">${esc(PLOT_TAGS[id] || PLOT_FAMILIES[id].theme)}</em><b>${esc(PLOT_FAMILIES[id].name)}</b><span>${esc(PLOT_FAMILIES[id].text)}</span></button>`).join('')}</div>
             <div class="row">
               <label>Seed <input id="m-seed" type="number" value="${seedInit}" min="0" max="4294967295"></label>

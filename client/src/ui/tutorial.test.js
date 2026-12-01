@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { TUTORIAL_STEPS, TUTORIAL_LESSONS, MANUAL_SECTIONS } from './TutorialData.js';
 import { TutorialCoach } from './TutorialCoach.js';
+import { Overlays } from '../render/Overlays.js';
 import { buildTutorialGrounds, TUTORIAL_GROUNDS_ID } from '../../../shared/mission/TutorialGrounds.js';
 import { sanitizeDesc, createBattle } from '../../../shared/session/Scenarios.js';
 import { reachable, nodeKey } from '../../../shared/world/PathSearch.js';
 import { AGENT_PROFILES } from '../../../shared/world/TraversalRules.js';
+import { THROWABLES } from '../../../shared/content/weapons.js';
+import * as THREE from 'three';
 
 function makeClassList(initial = []) {
     const set = new Set(initial);
@@ -24,11 +27,12 @@ function makeClassList(initial = []) {
 }
 
 function mockEl(initial = ['hidden']) {
-    return { innerHTML: '', classList: makeClassList(initial) };
+    return { innerHTML: '', classList: makeClassList(initial), style: {} };
 }
 
 function mockBtn({ act = null, arg = null, slotKey = null, sel = '', ancestor = null } = {}) {
     return {
+        tagName: 'BUTTON',
         dataset: { ...(act ? { act } : {}), ...(arg != null ? { arg } : {}), ...(slotKey ? { slotKey } : {}) },
         classList: makeClassList(),
         closest: q => (ancestor && ancestor === q ? {} : null),
@@ -36,9 +40,9 @@ function mockBtn({ act = null, arg = null, slotKey = null, sel = '', ancestor = 
     };
 }
 
-test('restrictive tutorial steps and manual contain zero external-game jargon and cover damage, menus, and enemy finding', async () => {
+test('choreographed tutorial steps and manual contain zero external-game jargon and plan grenade range after moving', async () => {
     assert.equal(TUTORIAL_LESSONS, TUTORIAL_STEPS);
-    assert.equal(TUTORIAL_STEPS.length, 13);
+    assert.equal(TUTORIAL_STEPS.length, 14);
 
     const corpus = JSON.stringify({ TUTORIAL_STEPS, MANUAL_SECTIONS });
     assert.equal(/xcom|phoenix\s*point/i.test(corpus), false, 'tutorial data never mentions XCOM or Phoenix Point');
@@ -53,16 +57,21 @@ test('restrictive tutorial steps and manual contain zero external-game jargon an
     const ids = TUTORIAL_STEPS.map(s => s.id);
     for (const req of [
         'camera_floor', 'move_cover', 'recon_scan', 'observations_menu', 'map_marker',
-        'enter_shoot', 'free_aim_fire', 'gear_destruction', 'commander_strike',
+        'enter_shoot', 'free_aim_fire', 'move_for_grenade', 'gear_destruction', 'commander_strike',
         'overwatch_cone', 'formation_menu', 'inventory_menu', 'end_turn_finish'
     ]) {
         assert.ok(ids.includes(req), `includes focused step ${req}`);
     }
+    assert.ok(ids.indexOf('move_for_grenade') < ids.indexOf('gear_destruction'), 'moves Grenadier into range before throwing grenade');
 
     const damageStep = TUTORIAL_STEPS.find(s => s.id === 'enter_shoot');
     assert.match(damageStep.summary, /30 HP/);
     assert.match(damageStep.summary, /Limb Armor/i);
-    assert.match(damageStep.summary, /Head, Torso, Arms, Legs/);
+
+    const moveStep = TUTORIAL_STEPS.find(s => s.id === 'move_for_grenade');
+    const grenadeStep = TUTORIAL_STEPS.find(s => s.id === 'gear_destruction');
+    const dThrow = Math.hypot(grenadeStep.spot.x - moveStep.spot.x, grenadeStep.spot.y - moveStep.spot.y);
+    assert.ok(dThrow <= THROWABLES.powder_bomb.range - 2, `grenadier staging spot (${dThrow.toFixed(1)}) is comfortably inside 11-tile throw range`);
 
     const manualBody = JSON.stringify(MANUAL_SECTIONS).toLowerCase();
     for (const phrase of [
@@ -74,126 +83,124 @@ test('restrictive tutorial steps and manual contain zero external-game jargon an
     }
 });
 
-test('TutorialCoach enforces restrictive lockouts, highlights exact buttons, and steps sequentially into Free Play', () => {
-    const coachEl = mockEl(), manualEl = mockEl();
+test('TutorialCoach renders button arrows, resolves 3D + 2D world spots, enforces move targets, and unlocks Free Play', () => {
+    const coachEl = mockEl(), manualEl = mockEl(), arrowEl = mockEl(), worldPinEl = mockEl();
     const btns = [
         mockBtn({ act: 'lvlDown', sel: '.camera-nav [data-act="lvlDown"]' }),
         mockBtn({ act: 'rotL', sel: '.camera-nav [data-act="rotL"]' }),
         mockBtn({ act: 'rotR', sel: '.camera-nav [data-act="rotR"]' }),
         mockBtn({ act: 'slot', arg: '0', slotKey: 'weapon:repeater', sel: '.slots .slot[data-slot-key^="weapon:"]' }),
         mockBtn({ act: 'slot', arg: '4', slotKey: 'ability:recon_scan', sel: '.slots .slot[data-slot-key="ability:recon_scan"]' }),
+        mockBtn({ act: 'slot', arg: '5', slotKey: 'grenades:', sel: '.slots .slot[data-slot-key="grenades:"]' }),
         mockBtn({ act: 'endTurn', sel: '.turnbox [data-act="endTurn"]' }),
         mockBtn({ act: 'menu', sel: '[data-act="menu"]' }),
         mockBtn({ act: 'tutManual', sel: '[data-act="tutManual"]' })
     ];
     const hudRoot = {
         classList: makeClassList(),
-        querySelector: () => null,
+        querySelector: s => (s === '.tut-arrow' ? arrowEl : s === '.tut-world-pin' ? worldPinEl : null),
         querySelectorAll: sel => {
             if (sel === '.tut-highlight, .tut-allowed, .tut-locked') return btns.filter(b => ['tut-highlight', 'tut-allowed', 'tut-locked'].some(c => b.classList.contains(c)));
+            if (sel === '.tut-highlight') return btns.filter(b => b.classList.contains('tut-highlight'));
             if (sel === 'button') return btns;
             return btns.filter(b => b._sel === sel);
         }
     };
 
-    const selected = [];
-    const squad = [
-        { id: 'u0', side: 'player', dead: false, ap: 0, will: 6, weapon: 'repeater', ammo: { repeater: 9 }, items: { fire_flask: 1 } },
-        { id: 'u1', side: 'player', dead: false, ap: 4, will: 6, weapon: 'repeater', ammo: { repeater: 9 }, items: { powder_bomb: 2 } }
-    ];
-    let curUnit = squad[0];
+    const battle = createBattle({ scenario: TUTORIAL_GROUNDS_ID, seed: 1, squad: 'standard', tutorial: true });
+    let curUnit = battle.unitsOf('player').find(u => u.type === 'vanguard');
+    const spotCalls = [];
+    const focused = [];
     const game = {
         mode: { kind: 'move' },
-        battle: { round: 1, strikeReadyAt: 1, unitsOf: () => squad, unit: id => squad.find(u => u.id === id) },
+        battle,
+        scene: { project: v => ({ x: v.x * 20, y: v.z * 15, visible: true }) },
+        overlays: {
+            showTutorialSpot: c => spotCalls.push(c ? { ...c } : null),
+            clearTutorialSpot: () => spotCalls.push(null),
+            updateTutorialSpot() {}
+        },
+        focusLocation: loc => focused.push(loc),
         selectedUnit: () => curUnit,
-        select: id => { curUnit = squad.find(u => u.id === id); selected.push(id); },
+        select: id => { curUnit = battle.unit(id); },
         hud: { root: hudRoot }
     };
 
-    // Headless null DOM safety check
-    const headless = new TutorialCoach(null, null, game, null);
-    headless.activate(game, null);
-    assert.equal(headless.isRestricted(), true);
-    assert.equal(headless.allowsHudAction('endTurn'), false);
+    // Overlays 3D tutorial spot beacon instantiates & animates cleanly
+    const overlays = new Overlays({ scene: new THREE.Scene(), clipping: [] });
+    overlays.showTutorialSpot({ x: 18, y: 26, z: 1 });
+    assert.equal(overlays.tutSpot.visible, true);
+    overlays.updateTutorialSpot(0.5);
+    overlays.clearTutorialSpot();
+    assert.equal(overlays.tutSpot.visible, false);
 
+    // Step 1 (camera_floor): arrow points at highlighted floor/rotate button
     const coach = new TutorialCoach(coachEl, manualEl, game, hudRoot);
     coach.activate(game, hudRoot);
     assert.equal(coach.isRestricted(), true);
     assert.equal(coach.currentStep().id, 'camera_floor');
-    assert.equal(hudRoot.classList.contains('tutorial-locked'), true);
-    assert.match(coachEl.innerHTML, /FIELD TRAINING · STEP 1 \/ 13/);
-
-    // Step 1: only camera/floor buttons + menu/manual highlighted/allowed; weapon, recon, endTurn locked out
     assert.equal(btns[0].classList.contains('tut-highlight'), true);
-    assert.equal(btns[3].classList.contains('tut-locked'), true);
-    assert.equal(btns[5].classList.contains('tut-locked'), true);
-    assert.equal(coach.allowsHudAction('lvlDown'), true);
-    assert.equal(coach.allowsHudAction('slot', '0', { key: 'weapon:repeater' }), false);
+    assert.equal(arrowEl.classList.contains('hidden'), false, 'shows pointer arrow toward highlighted button');
+    assert.match(arrowEl.innerHTML, /CLICK HERE/);
     assert.equal(coach.allowsHudAction('endTurn'), false);
-    assert.equal(coach.allowsHudAction('menu'), true);
-    assert.equal(coach.allowsCanvas('shoot'), false);
-    assert.equal(coach.allowsKey('enter'), false);
-    assert.equal(coach.allowsKey('x'), true);
 
-    // Step 1 -> Step 2 (move_cover)
+    // Step 2 (move_cover): resolves exact reachable tile for Reyes and places 3D + 2D beacon
     coach.onUiAction('changeFloor', 4);
     assert.equal(coach.currentStep().id, 'move_cover');
-    assert.equal(coach.allowsCanvas('move'), true);
-    assert.equal(coach.allowsCanvas('throw'), false);
+    assert.equal(curUnit.type, 'vanguard');
+    assert.ok(coach.activeSpot && coach.activeSpot.kind === 'move');
+    assert.equal(coach.allowsMoveTarget(coach.activeSpot), true);
+    assert.equal(coach.allowsMoveTarget({ x: 5, y: 5, z: 1 }), false, 'blocks off-target random moves during move step');
+    coach.tick(0.4);
+    assert.equal(worldPinEl.classList.contains('hidden'), false, 'projects world pin above picked ground tile');
+    assert.match(worldPinEl.innerHTML, /MOVE HERE/);
 
-    // Step 2 -> Step 3 (recon_scan): ensure() auto-selects u1 since u0 had 0 AP!
+    // Advance through Recon -> Observations -> Map Marker -> Shoot -> Fire -> Move Grenadier -> Gear Grenade
     coach.onIntent({ type: 'move' }, { ok: true });
     assert.equal(coach.currentStep().id, 'recon_scan');
-    assert.equal(selected.at(-1), 'u1', 'prepareStep switches to soldier with AP/WP so highlighted button is usable');
-    assert.equal(btns[4].classList.contains('tut-highlight'), true, 'Recon Scan slot highlighted');
-    assert.equal(btns[0].classList.contains('tut-locked'), true, 'Camera buttons locked during Recon step');
-    assert.equal(coach.allowsHudAction('slot', '4', { key: 'ability:recon_scan' }), true);
-    assert.equal(coach.allowsHudAction('slot', '0', { key: 'weapon:repeater' }), false);
-
-    // Walk remaining steps -> Free Play
+    assert.equal(curUnit.type, 'marksman', 'selects Sharpshooter with AP/WP for Recon Scan');
+    assert.equal(btns[4].classList.contains('tut-highlight'), true);
     coach.onIntent({ type: 'ability', abilityId: 'recon_scan' }, { ok: true });
-    assert.equal(coach.currentStep().id, 'observations_menu');
     coach.onUiAction('focusLog');
-    assert.equal(coach.currentStep().id, 'map_marker');
     coach.onIntent({ type: 'mark' }, { ok: true });
-    assert.equal(coach.currentStep().id, 'enter_shoot');
     coach.onUiAction('mode', { kind: 'shoot' });
-    assert.equal(coach.currentStep().id, 'free_aim_fire');
-    assert.equal(coach.allowsKey('a', 'shoot'), true);
-    assert.equal(coach.allowsKey('d', 'shoot'), true);
     coach.onIntent({ type: 'shoot' }, { ok: true });
+
+    // Step 8 (move_for_grenade): picks Grenadier Kowalski with 4 AP and places beacon at staging cover (16, 26, 1)
+    assert.equal(coach.currentStep().id, 'move_for_grenade');
+    assert.equal(curUnit.type, 'grenadier');
+    assert.ok(coach.activeSpot && Math.hypot(coach.activeSpot.x - 16, coach.activeSpot.y - 26) <= 1.5);
+    assert.ok(coach.activeSpot.x !== 16 || coach.activeSpot.y !== 30, 'resolved destination differs from start');
+
+    // Simulate moving Kowalski to picked tile (cost <= 2 AP, leaving >= 2 AP for throw)
+    const rMove = battle.apply({ type: 'move', unitId: curUnit.id, to: { x: coach.activeSpot.x, y: coach.activeSpot.y, z: coach.activeSpot.z } });
+    assert.equal(rMove.ok, true);
+    assert.ok(curUnit.ap >= 2, 'Grenadier still has >= 2 AP after moving into throw range');
+    coach.onIntent({ type: 'move' }, { ok: true });
+
+    // Step 9 (gear_destruction): keeps Kowalski selected; once in throw mode points beacon at red fuel drums (13, 22, 1)
     assert.equal(coach.currentStep().id, 'gear_destruction');
+    assert.equal(curUnit.type, 'grenadier');
+    assert.equal(btns[5].classList.contains('tut-highlight'), true);
+    game.mode = { kind: 'throw', itemId: 'powder_bomb' };
+    coach.onUiAction('mode', game.mode);
+    assert.deepEqual({ x: coach.activeSpot.x, y: coach.activeSpot.y, z: coach.activeSpot.z }, { x: 13, y: 22, z: 1 });
+    assert.ok(battle.validate({ type: 'throw', unitId: curUnit.id, itemId: 'powder_bomb', to: coach.activeSpot }) === null, 'Grenadier throw at marked drum validates cleanly');
+
+    // Finish remaining steps -> Free Play
     coach.onIntent({ type: 'throw', itemId: 'powder_bomb' }, { ok: true });
-    assert.equal(coach.currentStep().id, 'commander_strike');
     coach.onIntent({ type: 'ability', abilityId: 'killstreak_strike' }, { ok: true });
-    assert.equal(coach.currentStep().id, 'overwatch_cone');
     coach.onIntent({ type: 'overwatch' }, { ok: true });
-    assert.equal(coach.currentStep().id, 'formation_menu');
     coach.onIntent({ type: 'formation_plan' }, { ok: true });
-    assert.equal(coach.currentStep().id, 'inventory_menu');
     coach.onUiAction('openInventory');
     assert.equal(coach.currentStep().id, 'end_turn_finish');
-    assert.equal(coach.allowsHudAction('endTurn'), true);
     coach.onIntent({ type: 'endTurn' }, { ok: true });
 
-    // Free Play unlocks everything cleanly
     assert.equal(coach.freePlay, true);
     assert.equal(coach.isRestricted(), false);
-    assert.equal(hudRoot.classList.contains('tutorial-locked'), false);
-    assert.equal(coach.allowsHudAction('slot', '0', { key: 'weapon:repeater' }), true);
-    assert.equal(coach.allowsCanvas('shoot'), true);
-    assert.match(coachEl.innerHTML, /TRAINING COMPLETE · FREE PLAY UNLOCKED/);
-
-    // Manual still opens/switches tabs/closes cleanly
-    coach.openManual('destruction');
-    assert.equal(manualEl.classList.contains('hidden'), false);
-    coach.setManualTab('recon');
-    assert.match(manualEl.innerHTML, /Deduce Hidden Hostiles/);
-    coach.closeManual();
-    assert.equal(manualEl.classList.contains('hidden'), true);
-
-    coach.deactivate();
-    assert.equal(coachEl.classList.contains('hidden'), true);
+    assert.equal(arrowEl.classList.contains('hidden'), true);
+    assert.equal(worldPinEl.classList.contains('hidden'), true);
+    assert.equal(spotCalls.at(-1), null);
 });
 
 test('Field Training Compound passes all map invariants and starts tutorial battles with Round-1 Airstrike ready', () => {

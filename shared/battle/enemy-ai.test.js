@@ -397,3 +397,28 @@ test('squad autopilot heals wounded allies with medkits or Water Mend and avoids
     assert.equal(shoot?.type, 'shoot');
     assert.equal(shoot.aim?.part, 'torso');
 });
+
+test('enemies stationed inside buildings shoot out through windows at spotted players instead of pacing blind corners', async () => {
+    const { createBattle } = await import('../session/Scenarios.js');
+    const b = createBattle({ scenario: 'tutorial-grounds', seed: 1, tutorial: true });
+    assert.equal(b.apply({ type: 'endTurn', side: 'player', by: 'player' }).ok, true);
+    const p0 = b.unit('p0');
+    p0.x = 20; p0.y = 18; p0.z = 1;
+    b.updateVisibility();
+
+    const f2Archer = b.unitsOf('enemy').find(e => e.z >= 4);
+    const f1Cultist = b.unitsOf('enemy').find(e => b.roomOf(e) >= 0 && e.z === 1 && e.type === 'cultist');
+    assert.ok(f2Archer && f1Cultist);
+    f2Archer.alerted = true;
+    f1Cultist.alerted = true;
+
+    assert.equal(decide(b, f2Archer)?.type, 'shoot', '2nd-floor window defender fires downward at spotted street target');
+    const a1 = decide(b, f1Cultist);
+    if (a1?.type === 'move') {
+        assert.match(a1.why || '', /offense [4-9]\d%|offense 100%/, 'if indoor defender repositions, it steps to an active window line-of-fire');
+        assert.equal(b.apply({ ...a1, by: '*' }).ok, true);
+        assert.equal(decide(b, f1Cultist)?.type, 'shoot', '1st-floor indoor defender immediately fires out at spotted player');
+    } else {
+        assert.equal(a1?.type, 'shoot', '1st-floor indoor defender fires out at spotted player');
+    }
+});

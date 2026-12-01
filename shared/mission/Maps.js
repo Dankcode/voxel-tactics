@@ -9,6 +9,9 @@ import { buildTutorialGrounds, TUTORIAL_GROUNDS_ID } from './TutorialGrounds.js'
 import { buildMainStreet, MAIN_STREET_ID } from './MainStreet.js';
 import { buildHarbor, HARBOR_ID } from './Harbor.js';
 import { buildRoute9, ROUTE9_ID } from './Route9.js';
+import { buildSkyscraperRooftop, SKYSCRAPER_ROOFTOP_ID } from './SkyscraperRooftop.js';
+import { buildHighriseBridge, HIGHRISE_BRIDGE_ID } from './HighriseBridge.js';
+import { buildSpaceshipDeck, SPACESHIP_DECK_ID } from './SpaceshipDeck.js';
 
 import { buildPackagedMap } from '../mapgen/PackageBuilder.js';
 import { MAP_PACKAGES } from './generated/PackageCatalog.js';
@@ -34,6 +37,9 @@ export const MAPS = Object.freeze([
     { id: MAIN_STREET_ID, name: 'Main Street', theme: 'Downtown', text: 'Shops, a diner and an office block on a main road. Storefront glass, roadworks, a parking lot.', build: buildMainStreet },
     { id: HARBOR_ID, name: 'Harbor Yard', theme: 'Industrial', text: 'A container yard on the quay at night: stacked containers, a warehouse with roller doors, fuel drums.', build: buildHarbor },
     { id: ROUTE9_ID, name: 'Route 9 Stop', theme: 'Roadside', text: 'A gas station, a motel and its parking lot beside the highway. The pumps explode.', build: buildRoute9 },
+    { id: SKYSCRAPER_ROOFTOP_ID, name: 'Skyscraper Rooftop', theme: 'Highrise', text: 'High-rise roof combat: 2-storey glass penthouse, east helipad, HVAC cover, and a 3-block-lower maintenance ledge.', build: buildSkyscraperRooftop },
+    { id: HIGHRISE_BRIDGE_ID, name: 'Highrise Connector Bridge', theme: 'Highrise', text: 'Twin towers linked across an urban chasm by three stacked skybridges, catwalks, and vertical shafts.', build: buildHighriseBridge },
+    { id: SPACESHIP_DECK_ID, name: 'Syndicate Cruiser Deck', theme: 'Spaceship', text: 'Sci-fi cruiser deck suspended in void: cargo hangar with raised mezzanine catwalks, Medbay, Reactor, and Command Bridge.', build: buildSpaceshipDeck },
     { id: PROVING_GROUNDS_ID, name: 'Training Facility', theme: 'Training', text: 'Every system in one map: firing range, bunker, fuel store, watchtower, pond, hill.', build: buildProvingGrounds },
     { id: TUTORIAL_GROUNDS_ID, name: 'Field Training Compound', theme: 'Training', text: 'Interactive field training: recon, enemy deduction, movement, cover, destruction, breaching, and squad tactics.', build: buildTutorialGrounds }
 ]);

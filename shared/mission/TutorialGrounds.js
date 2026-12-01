@@ -17,10 +17,10 @@ export function buildTutorialGrounds({ seed = 1 } = {}) {
     m.ground(18, 2, 19, D - 3, 'paving');
     for (let x = 4; x < W - 4; x += 4) m.ground(x, 20, x + 1, 20, 'road_mark');
 
-    // South squad staging shield: barriers & planters protect insertion while leaving clear advance lanes.
+    // South squad staging shield: barriers & sandbags protect insertion while providing explicit cover spots.
     m.line(14, 28, 3, 'x', 'jersey');
     m.line(21, 28, 3, 'x', 'jersey');
-    m.line(16, 25, 2, 'x', 'sandbag');
+    m.line(15, 25, 4, 'x', 'sandbag');
 
     // West firing & destruction range: sandbags, glazed brick wall, timber wall, crates, explosive drums, parked car.
     m.line(5, 23, 4, 'x', 'sandbag');
@@ -31,6 +31,8 @@ export function buildTutorialGrounds({ seed = 1 } = {}) {
     m.line(6, 17, 2, 'x', 'crate', 1);
     m.line(11, 17, 1, 'x', 'barrel_powder');
     m.line(12, 17, 1, 'x', 'barrel_water');
+    m.line(13, 22, 1, 'x', 'barrel_powder');
+    m.line(14, 22, 1, 'x', 'crate', 1);
     m.car(11, 20, 'x', 1, [0.28, 0.55, 0.78]);
 
     // Buildings: two-storey Field Office (center) & single-storey Fuel Depot (east).
@@ -70,19 +72,19 @@ export function buildTutorialGrounds({ seed = 1 } = {}) {
     m.decorAt('hydrant', 15, 22, { yaw: 0 });
     m.decorAt('hydrant', 28, 22, { yaw: 0 });
 
-    // Scatter light street props while keeping spawn, range lane, and road corridors clear.
-    m.reserve(16, 30, 22, 33);
+    // Scatter light street props while keeping spawn, range lane, cover staging tiles, and road corridors clear.
+    m.reserve(15, 26, 23, 34);
     m.reserve(7, 10, 9, 12);
     const cover = m.scatter(DOCKS_PROPS, { maxGap: 3, targetShare: 0.32 });
 
     const spawns = {
         player: [
-            { x: 16, y: 31, z: G },
-            { x: 18, y: 31, z: G },
-            { x: 20, y: 31, z: G },
-            { x: 22, y: 31, z: G },
+            { x: 16, y: 30, z: G },
+            { x: 19, y: 30, z: G },
+            { x: 22, y: 30, z: G },
             { x: 17, y: 33, z: G },
-            { x: 21, y: 33, z: G }
+            { x: 20, y: 33, z: G },
+            { x: 23, y: 33, z: G }
         ],
         enemy: [
             { type: 'cultist', group: 0, at: { x: 8, y: 11 } },

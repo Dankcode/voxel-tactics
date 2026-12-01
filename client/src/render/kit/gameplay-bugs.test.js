@@ -1019,7 +1019,7 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     canSee = false;
     await player.play({ t: 'move', unitId: 'e0', path: [{ x: 9, y: 9, z: 4 }, { x: 9, y: 10, z: 4 }] });
     assert.equal(log.entries.length, 2);
-    assert.match(log.entries[1].text, /Movement heard on the 2nd floor of Office A \(~est\)/);
+    assert.match(log.entries[1].text, /Movement heard near .* on the 2nd floor of Office A \(~est\)/);
     assert.equal(log.entries[1].location.estimated, true);
     assert.equal(log.entries[1].location.x, 12);
     assert.equal(log.entries[1].location.y, 12);

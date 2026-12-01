@@ -11,7 +11,7 @@ import { CHUNK } from '../../../shared/voxel/VoxelStore.js';
 import { aimedUnit } from '../../../shared/battle/Ballistics.js';
 import { TRACER_SPEED, BURST_GAP } from '../render/Fx.js';
 import { explosionSound, impactSound, weaponHandlingSound, weaponSound } from '../audio/SoundPlayer.js';
-import { describeLocation, describeIncomingDirection } from '../../../shared/mission/BuildingTags.js';
+import { describeLocation, describeIncomingDirection, compassDirection } from '../../../shared/mission/BuildingTags.js';
 
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
 const animateFrame = () => typeof requestAnimationFrame === 'function' ? new Promise(r => requestAnimationFrame(r)) : new Promise(r => setTimeout(r, 8));
@@ -90,6 +90,18 @@ export class EventPlayer {
     }
     lastSeenFor(unitId) {
         return unitId ? (this.game?.sightings?.seen?.get?.(unitId) || null) : null;
+    }
+    /** Find the closest living player soldier within `maxDist` tiles of `pos`. */
+    nearestListener(pos, maxDist = 14) {
+        const units = this.game?.battle?.unitsOf?.('player');
+        if (!pos || !Array.isArray(units) || !units.length) return null;
+        let best = null;
+        for (const u of units) {
+            if (!u || u.dead || u.hp <= 0) continue;
+            const dist = Math.hypot((u.x ?? 0) - (pos.x ?? 0), (u.y ?? 0) - (pos.y ?? 0));
+            if (dist <= maxDist && (!best || dist < best.dist)) best = { unit: u, dist };
+        }
+        return best;
     }
     /** Record a clickable location-tagged observation in the HUD tactical chatlog. */
     observeAt(kind, actionPrefix, pos, { suffix = '', estimated = false, cls = '', dedupeKey = null, unitId = null } = {}) {
@@ -190,8 +202,8 @@ export class EventPlayer {
         const hiddenEnemy = v => !!(g.fog && v?.unit?.side === 'enemy' && g.isVisible && !g.isVisible(v.unit));
         const anyVisible = ids => (ids || []).some(id => { const un = g.battle?.unit?.(id); return un && (un.side === 'player' || g.isVisible?.(un)); });
         switch (e.t) {
-            case 'intel': g.hud.log(`${e.source}: ${e.contacts.length} shared contact(s)`); break;
-            case 'drone': g.hud.log(e.detected?'Scout drone detected and lost':`Drone scouting ${e.x}, ${e.y}`); break;
+            case 'intel': g.hud.log(`${e.source}: ${e.contacts.length} shared contact(s)`, '', { tactical: true, kind: 'intel' }); break;
+            case 'drone': g.hud.log(e.detected?'Scout drone detected and lost':`Drone scouting ${e.x}, ${e.y}`, '', { tactical: true, kind: 'intel' }); break;
             case 'cutin': {
                 const u = g.battle.unit(e.unitId);
                 const group = (e.group || [e.unitId]).map(id => g.battle.unit(id)).filter(Boolean);
@@ -260,14 +272,19 @@ export class EventPlayer {
                             && !g.voxelView?.interiorVisibility?.hiddenAt(cell.x, cell.y, cell.z + 1))
                         : path;
                     if (g.fog && !visibleCells.length) {
-                        const nearHeard = g.battle?.unitsOf?.('player')?.some(u => !u.dead && Math.hypot(u.x - last.x, u.y - last.y) <= 12);
-                        if (nearHeard) {
-                            this.observeAt('noise', 'Movement heard', last, {
+                        const heard = this.nearestListener(last, 14);
+                        if (heard) {
+                            const dir = compassDirection(heard.unit, last);
+                            const listenerName = heard.unit.name || 'squad';
+                            this.observeAt('noise', `Movement heard near ${listenerName} (${dir})`, last, {
                                 estimated: true,
                                 unitId: v.id,
                                 suffix: ' (~est)',
                                 dedupeKey: `noise-move:${v.id}`
                             });
+                            if (fx?.float && dir !== 'nearby') {
+                                fx.float(new THREE.Vector3(heard.unit.x + 0.5, heard.unit.z + 2.2, heard.unit.y + 0.5), `HEARD ${dir.toUpperCase()}`, '#ffd28c', 12);
+                            }
                         }
                         v.setCell(last.x, last.y, last.z);
                         v.setVisible(false);
@@ -391,9 +408,10 @@ export class EventPlayer {
                             this.observeUnknownHit(victim, shooter);
                         }
                     }
-                    const audibleShot = !hitUnits.size && shooter && g.battle?.unitsOf?.('player')?.some(u => !u.dead && Math.hypot(u.x - shooter.x, u.y - shooter.y) <= 24);
-                    if (audibleShot) {
-                        this.observeAt('noise', 'Gunfire heard', shooter, {
+                    const heardShot = !hitUnits.size && shooter ? this.nearestListener(shooter, 24) : null;
+                    if (heardShot) {
+                        const dir = compassDirection(heardShot.unit, shooter);
+                        this.observeAt('noise', `Gunfire heard near ${heardShot.unit.name || 'squad'} (${dir})`, shooter, {
                             estimated: true,
                             unitId: shooter.id,
                             suffix: ' (~est)',
@@ -589,8 +607,12 @@ export class EventPlayer {
                 if(v&&(v.unit.side==='player'||g.isVisible(v.unit)))g.audio.play(e.kicked?'doorKick':'doorOpen',{volume:.5});
                 if(v?.unit?.side==='enemy') {
                     if (!hiddenEnemy(v)) this.observeAt('intel', e.kicked ? 'Door breached' : 'Door opened', v.unit, { dedupeKey: `door:${e.unitId}` });
-                    else if (g.battle?.unitsOf?.('player')?.some(u => !u.dead && Math.hypot(u.x - v.unit.x, u.y - v.unit.y) <= 14)) {
-                        this.observeAt('noise', e.kicked ? 'Breach heard' : 'Door heard', v.unit, { estimated: true, unitId: e.unitId, suffix: ' (~est)', dedupeKey: `door:${e.unitId}` });
+                    else {
+                        const heardDoor = this.nearestListener(v.unit, 16);
+                        if (heardDoor) {
+                            const dir = compassDirection(heardDoor.unit, v.unit);
+                            this.observeAt('noise', `${e.kicked ? 'Breach' : 'Door'} heard near ${heardDoor.unit.name || 'squad'} (${dir})`, v.unit, { estimated: true, unitId: e.unitId, suffix: ' (~est)', dedupeKey: `door:${e.unitId}` });
+                        }
                     }
                 }
                 if(e.kicked){v?.animator?.play('vault',{restart:true});fx.float(v?.worldPosition()||new THREE.Vector3(),'KICK!','#ffd54f',22);g.scene.shake=.18;await this.d(.3);}
@@ -620,13 +642,13 @@ export class EventPlayer {
                 if (v) fx.float(v.worldPosition(), `${(e.label || 'ITEM').toUpperCase()} DROPPED`, '#ffc845', 16);
                 if (e.collapse) {
                     if (v?.unit) this.observeAt('alert', `${e.label || 'Package'} fell`, v.unit, { dedupeKey: `drop:${e.unitId}` });
-                    else g.hud.log(`${e.label || 'The package'} fell with the floor.`);
+                    else g.hud.log(`${e.label || 'The package'} fell with the floor.`, '', { tactical: true, kind: 'alert' });
                 }
                 g.overlays.showObjective(g.battle);
                 break;
             }
-            case 'zone': g.overlays.showObjective(g.battle); g.hud.log('The objective zone collapsed to the floor below.'); break;
-            case 'objective': if (e.kind === 'hold') g.hud.log(e.contested ? `Zone contested — held ${e.held}/${e.rounds}` : `Zone held ${e.held}/${e.rounds}`); break;
+            case 'zone': g.overlays.showObjective(g.battle); g.hud.log('The objective zone collapsed to the floor below.', '', { tactical: true, kind: 'alert' }); break;
+            case 'objective': if (e.kind === 'hold') g.hud.log(e.contested ? `Zone contested — held ${e.held}/${e.rounds}` : `Zone held ${e.held}/${e.rounds}`, '', { tactical: true, kind: 'intel' }); break;
             case 'status': { const v = this.view(e.unitId); if (v && (v.unit.side === 'player' || g.isVisible(v.unit))) fx.float(v.worldPosition().add(new THREE.Vector3(0, 0.3, 0)), (STATUS_DEFS[e.statusId]?.name || String(e.statusId || '').replace(/_/g, ' ')).toUpperCase(), '#ffe08a', 14); break; }
             case 'stress': { const v = this.view(e.unitId); if (v) { v.drawBar(); if (e.breakdown) { fx.float(v.worldPosition(), 'BREAKDOWN', '#c38bff', 22); await this.d(0.4); } } break; }
             case 'reaction': {
@@ -656,7 +678,7 @@ export class EventPlayer {
                         dedupeKey: `disc:${e.unitIds[0]}`
                     });
                 } else {
-                    g.hud.log('Enemy group spotted — scattering to cover.');
+                    g.hud.log('Enemy group spotted — scattering to cover.', '', { tactical: true, kind: 'contact' });
                 }
                 g.audio.play('contactAlert', { volume: .4 });
                 await this.d(.32);
@@ -665,7 +687,7 @@ export class EventPlayer {
             case 'wait': this.view(e.unitId)?.animator?.play('idle');break;
             case 'alert': for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit)) fx.float(v.worldPosition(), '!', '#ff5252', 30); } break;
             // PLAN-14: enemies that heard a loud sound and go to search it (only the ones you can see show it).
-            case 'heard': { let shown = 0; for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit) && !v.unit.alerted) { fx.float(v.worldPosition(), '?', '#ffd54f', 28); shown++; } } if (shown) g.hud.log(`${shown} hostile${shown > 1 ? 's' : ''} heard that and ${shown > 1 ? 'are' : 'is'} coming to look.`); break; }
+            case 'heard': { let shown = 0; for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit) && !v.unit.alerted) { fx.float(v.worldPosition(), '?', '#ffd54f', 28); shown++; } } if (shown) g.hud.log(`${shown} hostile${shown > 1 ? 's' : ''} heard that and ${shown > 1 ? 'are' : 'is'} coming to look.`, '', { tactical: true, kind: 'intel' }); break; }
             case 'scan': {
                 g.sightings.showScan(e);
                 if (e.contacts.length && g.hud?.observe) {
@@ -677,7 +699,7 @@ export class EventPlayer {
                         });
                     }
                 } else {
-                    g.hud.log(e.contacts.length ? `Recon Scan: ${e.contacts.length} contact${e.contacts.length > 1 ? 's' : ''} within ${e.range} tiles (approximate positions).` : `Recon Scan: no contacts within ${e.range} tiles.`);
+                    g.hud.log(e.contacts.length ? `Recon Scan: ${e.contacts.length} contact${e.contacts.length > 1 ? 's' : ''} within ${e.range} tiles (approximate positions).` : `Recon Scan: no contacts within ${e.range} tiles.`, '', { tactical: true, kind: 'intel' });
                 }
                 await this.d(0.3);
                 break;

@@ -28,7 +28,7 @@ export function evaluateGeneratedGates(mission,{site,layout,design}) {
         initialSupport:stability.removed===0,
         spawnConnectivity:mission.spawns.player.every(p=>search.costs.has(nodeKey(p))&&stairs.costs.has(nodeKey(p))),
         escapeLandings:mission.buildings.every(b=>b.escapes.every(e=>escapes.costs.has(nodeKey(e.landing)))),
-        roofsReachable:mission.buildings.filter(b=>!b.wing&&!b.lowRoof).every(b=>{for(let y=b.y0+1;y<b.y0+b.d-1;y++)for(let x=b.x0+1;x<b.x0+b.w-1;x++)if(search.costs.has(nodeKey({x,y,z:b.top})))return true;return false;}),   // PLAN-14: low wings excepted
+        roofsReachable:mission.buildings.filter(b=>!b.wing&&!b.lowRoof&&!b.closedRoof).every(b=>{for(let y=b.y0+1;y<b.y0+b.d-1;y++)for(let x=b.x0+1;x<b.x0+b.w-1;x++)if(search.costs.has(nodeKey({x,y,z:b.top})))return true;return false;}),   // PLAN-14: low wings & sealed roofs excepted
         ...checkAccess(mission),
         buildingCount:mission.buildings.length===site.buildings.length,
         footprintOverlap:mission.buildings.every(b=>footprintIoU(layout.reference.find(r=>r.id===b.id),b)>=0.85),

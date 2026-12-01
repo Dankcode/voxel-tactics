@@ -361,11 +361,18 @@ export class KitView {
                 break;
             }
             case 'stairs': {
-                // PLAN-11: decide the tread from the real column, not the cut view. A flight cut by the storey cutaway
-                // used to grow a full tread set on every cut column top (extra "staircases" beside the real one).
-                const top = !['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(store.get(x, y, z + 1)));
-                if (!top) { add('stair_block', x, y, z, 0, k); break; }
-                add(k === 'sidewalk_stair' ? 'sf_stair_step' : 'stair_step', x, y, z, stairYaw(store, x, y, z, hint), k === 'sidewalk_stair' ? 'paving' : k);
+                // PLAN-11: decide the tread from the real column, not the cut view, and omit under-stair support posts
+                // whenever the column's top tread is hidden by a floor cutaway so no dangling block sticks out on top.
+                const isStairMat = id => ['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(id));
+                let topZ = z;
+                while (isStairMat(store.get(x, y, topZ + 1))) topZ++;
+                const yaw = stairYaw(store, x, y, z, hint);
+                if (topZ > z) {
+                    const topVisible = (topZ < cut) && !hidden?.(x, y, topZ);
+                    if (topVisible) add('stair_block', x, y, z, yaw, k);
+                    break;
+                }
+                add(k === 'sidewalk_stair' ? 'sf_stair_step' : 'stair_step', x, y, z, yaw, k === 'sidewalk_stair' ? 'paving' : k);
                 break;
             }
             case 'road_slope': {
@@ -482,6 +489,10 @@ function stairYaw(store, x, y, z, hint = null) {
     const isStair = id => ['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(id));
     for (const [dx, dy, yaw] of DIRS) {
         if (isStair(store.get(x + dx, y + dy, z + 1)) && !isStair(store.get(x + dx, y + dy, z + 2))) return yaw;
+    }
+    for (const [dx, dy, yaw] of DIRS) {   // Top-of-flight cell reaching a flush upper landing at z from a lower stair step at z - 1.
+        const nb = store.material(x + dx, y + dy, z);
+        if (nb.solid && nb.walkable && !store.isSolid(x + dx, y + dy, z + 1) && !isStair(nb.id) && isStair(store.get(x - dx, y - dy, z - 1))) return yaw;
     }
     for (const [dx, dy, yaw] of DIRS) {   // the walkable landing at the top of the run (ignore non-walkable walls/railings)
         const nb = store.material(x + dx, y + dy, z + 1);

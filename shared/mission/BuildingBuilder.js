@@ -144,7 +144,7 @@ export function buildBuilding(store, spec, ctx) {
     const doorFront = (x, y) => Object.values(SIDES).map(([dx, dy]) => `${x + dx},${y + dy}`).filter(k => floorKeys.has(k));
     const reserved = new Set([...plan.doors.flatMap(dr => doorFront(dr.x, dr.y)), ...exterior.flatMap(e => doorFront(e.x, e.y))]);
     const flatRoof = !spec.roof || spec.roof === 'flat';
-    const runs = storeys - 1 + (flatRoof && (spec.roofAccess ?? (spec.role === 'keep' || (storeys === 1 && w * d >= 80))) ? 1 : 0);
+    const runs = storeys - 1 + (flatRoof && (spec.roofAccess ?? (spec.role === 'keep')) ? 1 : 0);
     const footprint = new Set(plan.floor.map(([x, y]) => `${x},${y}`));
     const stairCells = new Set();
     for (let s = 0; s < runs; s++) {

@@ -128,7 +128,9 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
             const landing=run.after?{x:run.after.x,y:run.after.y,z:top}:{x:run.cells.at(-1).x,y:run.cells.at(-1).y,z:top};
             const rec={module:'roof_stair',landing,railed};out.roofAccess=rec;out.access.push(rec);
     };
-    if(storeys>=3&&b.access?.module==='roof_stair') roofStair();
+    if(b.access?.module==='closed_roof') {
+        out.closedRoof = true;
+    } else if(storeys>=3&&b.access?.module==='roof_stair') roofStair();
     else if(storeys>=3) {
         let rec;
         if(b.access?.module==='fire_escape'&&b.access.offset!=null) {
@@ -151,13 +153,12 @@ reserveFireEscape(m,f);
             const {x,y}=cells[0];
             rec={module:'roof_ladder',params,x,y,foot:G,top,landing:{x:params.origin[0],y:params.origin[1],z:top}};m.reserve(x-2,y-2,x+2,y+2);
         } else {
-            // PLAN-14: merged parcels can leave a low block no blank facade for a ladder: a two-storey block then takes
-            // the roof flight; a single storey keeps an unreachable low roof (exempt from roofsReachable).
-            try { rec=placeRoofLadder(m,out,{prefer,blocked}); } catch(e) { if(storeys>=2){roofStair();rec=null;} else {out.lowRoof=true;rec=null;} }
+            // PLAN-14: merged parcels can leave a low block no blank facade for a ladder: keep a clean sealed roof instead of punching an unimmersive open hole.
+            try { rec=placeRoofLadder(m,out,{prefer,blocked}); } catch(e) { if(storeys>=2){out.closedRoof=true;rec=null;} else {out.lowRoof=true;rec=null;} }
         }
         if(rec){out.roofAccess=rec;out.access.push(rec);}
     }
-    for(const rec of out.access)if(rec.module!=='roof_stair')validateAccessModule(store,rec);
+    for(const rec of out.access)if(rec.module!=='roof_stair'&&rec.module!=='closed_roof')validateAccessModule(store,rec);
     if(b.wingOf)out.wing=b.wingOf;   // PLAN-14: an attached wing (its low roof need not be reachable)
     out.roof=b.roof||'flat';out.objective=!!b.objective;
     dressRoof(m,out);

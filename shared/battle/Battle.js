@@ -168,11 +168,26 @@ export class Battle {
         if (WALKERS[a.type] || !alive(a)) return [];
         // Stepping out never reveals the inside of a room the squad has not opened yet (breaching does that).
         if (a.side === 'player') { const r = this.roomOf(b); if (r >= 0 && r !== this.roomOf(a) && !this.revealedRooms?.has(r)) return []; }
+        const eyes = [];
+        const eye = EYE;
+        // Lean slightly into adjacent window openings / sills in b's direction (matches chooseMuzzle Tier 1.5).
+        const fx = (b.x ?? 0) - a.x, fy = (b.y ?? 0) - a.y;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            if (dx * fx + dy * fy <= 0) continue;
+            const nx = a.x + dx, ny = a.y + dy;
+            if (materialById(this.store.get(nx, ny, a.z + 2)).solid) continue;
+            const isWin = this.store.get(nx, ny, a.z + 2) === MAT.glass
+                || !!this.store.windowOpenings?.has(`${nx},${ny},${a.z}`)
+                || materialById(this.store.get(nx, ny, a.z + 1)).solid;
+            if (isWin) eyes.push({ x: a.x + 0.5 + dx * 0.85, y: a.y + 0.5 + dy * 0.85, h: a.z + 1 + eye });
+        }
         const c = coverAt(this.store, a.x, a.y, a.z);
-        if (!Object.values(c).some(v => v === COVER.FULL)) return [];
-        const eye = (WALKERS[a.type] ? 0 : EYE);
-        return stepOutTiles(this.store, a, { x: b.x + 0.5, y: b.y + 0.5 }, { occupied: occupiedBy(this, a) }).slice(0, 2)
-            .map(t => ({ x: t.x + 0.5, y: t.y + 0.5, h: t.z + 1 + eye }));
+        if (Object.values(c).some(v => v === COVER.FULL)) {
+            for (const t of stepOutTiles(this.store, a, { x: b.x + 0.5, y: b.y + 0.5 }, { occupied: occupiedBy(this, a) }).slice(0, 2)) {
+                eyes.push({ x: t.x + 0.5, y: t.y + 0.5, h: t.z + 1 + eye });
+            }
+        }
+        return eyes;
     }
     visibleEnemies(u) { return this.enemiesOf(u).filter(o => this.sees(u, o)); }
     /** Enemies of `side` that any unit of `side` can see (fog of war). */

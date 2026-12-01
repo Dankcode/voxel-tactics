@@ -20,7 +20,7 @@ import { alive, hasStatus } from './Units.js';
 import { nodeKey, pathTo } from '../world/PathSearch.js';
 import { reserveAmmo } from '../inventory/Equipment.js';
 import { inWatchSector, watchSector } from './WatchSector.js';
-import { MAT } from '../voxel/Materials.js';
+import { MAT, materialById } from '../voxel/Materials.js';
 import { evaluateBallisticShot } from './Ballistics.js';
 import { DEFAULT_TUNING } from '../session/Playstyle.js';
 import { B } from '../content/balance.js';
@@ -107,11 +107,15 @@ function decideEnemyCore(battle, u, policy) {
     const hide = (wounded || depleted || outnumbered || pushed) && !(shot && shot.kill && shot.effectiveHitRate >= 0.65);
 
     // Physical ballistics: take a strong unobstructed or likely-kill shot when not retreating/hiding.
-    // Exposed units prioritize getting into cover before firing unless the shot is highly certain.
+    // Exposed units prioritize getting into cover before firing unless the shot is highly certain;
+    // defenders inside buildings eagerly fire through windows instead of pacing inside blind rooms.
+    const inBuilding = battle.roomOf(u) >= 0;
     const exposed = known.some(t => coverAgainst(battle.store, u.x, u.y, u.z, t.x, t.y, t.z) === COVER.NONE);
     const strongShot = !u.movedThisTurn && exposed
         ? (shot && (shot.effectiveHitRate >= 0.72 || (shot.kill && shot.effectiveHitRate >= 0.50)))
-        : (shot && (shot.effectiveHitRate >= 0.60 || (shot.kill && shot.effectiveHitRate >= 0.42)));
+        : inBuilding
+            ? (shot && (shot.effectiveHitRate >= 0.35 || (shot.kill && shot.effectiveHitRate >= 0.30)))
+            : (shot && (shot.effectiveHitRate >= 0.55 || (shot.kill && shot.effectiveHitRate >= 0.42)));
     if (!hide && strongShot)
         return why(shot.intent, `shot ${shot.chance}%${shot.kill ? ' (kill)' : ''}${shot.focus ? ' on pod focus' : ''}`);
 
@@ -156,7 +160,9 @@ function decideEnemyCore(battle, u, policy) {
             const dash = enemyTile(battle, u, ranged, threats, fullAp, { role, hide: false, T, ammoOk, pursue: target, detail: true });
             if (dash && !same(dash.n, u) && dist2(dash.n, target) < dist2(u, target) - 1) return why(moveIntent(battle, u, dash.n), `dash: best reachable offense ${Math.round((best?.offense ?? 0) * 100)}% < ${Math.round(B.aiDashIfOffenseBelow * 100)}%`);
         }
-        if (best && !same(best.n, u)) return why(moveIntent(battle, u, best.n), `${role}: ${hide ? 'fall back' : 'reposition'} (offense ${Math.round((best.offense ?? 0) * 100)}%, danger ${(best.danger ?? 0).toFixed(2)})`);
+        // Do not abandon a solid covered/indoor shot just to walk into a blind corner with zero offense.
+        const keepCurrentShot = !hide && shot && shot.effectiveHitRate >= 0.25 && (!best || best.offense <= 0.05 || (!exposed && best.offense < shot.effectiveHitRate + 0.12));
+        if (best && !same(best.n, u) && !keepCurrentShot) return why(moveIntent(battle, u, best.n), `${role}: ${hide ? 'fall back' : 'reposition'} (offense ${Math.round((best.offense ?? 0) * 100)}%, danger ${(best.danger ?? 0).toFixed(2)})`);
     }
     if (shot && (flush ? shot.directHitRate >= FLUSH.hitBelow : shot.effectiveHitRate >= 0.22)) return why(shot.intent, `shot ${Math.round(shot.hitRate * 100)}% after moving`);
     // Moved, still no shot and AP left: keep closing instead of parking on overwatch out of range or out of sight.
@@ -272,13 +278,15 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
     const brawlers = battle.enemiesOf(u).filter(p => WEAPONS[p.weapon]?.kind === 'melee' || WEAPONS[p.weapon]?.range <= 8);
     const flankK = role === 'flanker' ? 1.8 : role === 'support' ? 0.6 : 1;
     const want = role === 'support' ? w.range * 0.85 : role === 'flanker' ? w.range * 0.5 : w.range * 0.7;
+    const hasKnown = threats.some(t => !t.ghost);
     const scored = [];
     // PLAN-15: big searches are sampled by stride, but a tile with cover toward the nearest threat is always scored
     // (striding used to skip the only covered tiles).
     const lead = threats.length ? threats.reduce((a, t) => (dist2(t, u) < dist2(a, u) ? t : a), threats[0]) : null;
     for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
-        if (stride > 1 && i % stride && !(lead && coverAgainst(battle.store, n.x, n.y, n.z, lead.x, lead.y, lead.z) !== COVER.NONE)) continue;
+        const winPost = !hide && hasKnown && battle.roomOf(n) >= 0 && isWindowPost(battle.store, n);
+        if (stride > 1 && i % stride && !winPost && !(lead && coverAgainst(battle.store, n.x, n.y, n.z, lead.x, lead.y, lead.z) !== COVER.NONE)) continue;
         if (battle.occupant(n.x, n.y, n.z) && !same(n, u)) continue;
         let s = 0;
         for (const t of threats) {
@@ -311,6 +319,7 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
         if (threats.length) s += Math.max(0, n.z - Math.min(...threats.map(t => t.z))) * 2 * (T.highGroundBias ?? 1);
         if (pockets.length && pockets.some(p => Math.hypot(p.x - n.x, p.y - n.y) <= 2.5)) s += 2.5;
         if (battle.roomOf(n) >= 0) s += (hide ? 10 * T.ambush : 1.5) * (T.indoorBias ?? 1);
+        if (winPost) s += 14;
         if (nextToDoor(battle, n)) s -= 6 * T.doorWatch;
         for (const p of brawlers) if (dist2(p, n) <= 3) s -= 5 * T.keepAway;
         for (const p of watchers) if (inWatchSector(p, p.overwatch, n)) s -= 14 * T.overwatchCaution;
@@ -320,8 +329,9 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
     // Pass 2: line of sight and simulated physical trajectory offense/danger both ways.
     const top = scored.slice(0, 20);
     for (const c of top) {
-        const n = c.n, eye = { x: n.x + 0.5, y: n.y + 0.5, h: n.z + 2.4 }, chest = { x: n.x + 0.5, y: n.y + 0.5, h: n.z + 2.05 };
+        const n = c.n, chest = { x: n.x + 0.5, y: n.y + 0.5, h: n.z + 2.05 };
         let danger = 0, offense = 0, seenBy = 0;
+        const nUnit = { ...u, x: n.x, y: n.y, z: n.z };
         for (const t of threats) {
             const d = dist2(t, n);
             const ew = ballisticOf(t.u);
@@ -332,11 +342,15 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
                 if (ew && d <= ew.maxRange) danger += evaluateBallisticShot(battle, t.u, u, ew, { from: t, at: n, samples: 10 }).effectiveHitRate * (t.ghost ? 0.6 : 1);
                 else if (d <= 2) danger += 0.8;
             }
-            if (ammoOk && !t.ghost && d <= w.maxRange && battle.sightLine(eye, battle.chest(t.u)))
+            if (ammoOk && !t.ghost && d <= w.maxRange && battle.sees(nUnit, t.u))
                 offense = Math.max(offense, evaluateBallisticShot(battle, u, t.u, w, { from: n, samples: 10 }).effectiveHitRate);
         }
-        c.s += offense * (hide ? 6 : 26) - danger * 28 * T.flankGuard * (role === 'flanker' ? 0.75 : 1);
-        if (!seenBy) c.s += hide ? 26 : 5 * T.closeIn;
+        c.s += offense * (hide ? 6 : hasKnown ? 42 : 26) - danger * 28 * T.flankGuard * (role === 'flanker' ? 0.75 : 1);
+        if (!hide && hasKnown) {
+            if (offense >= 0.2 && battle.roomOf(n) >= 0) c.s += 8;
+            if (offense <= 0) c.s -= 14;
+        }
+        if (!seenBy && (hide || !hasKnown)) c.s += hide ? 26 : 5 * T.closeIn;
         c.danger = danger; c.offense = offense;
     }
     top.sort((a, b) => b.s - a.s);
@@ -350,6 +364,16 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
 }
 function nextToDoor(battle, n) {
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (battle.store.get(n.x + dx, n.y + dy, n.z + 1) === MAT.door) return true;
+    return false;
+}
+function isWindowPost(store, n) {
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = n.x + dx, ny = n.y + dy;
+        if (materialById(store.get(nx, ny, n.z + 2)).solid) continue;
+        if (store.get(nx, ny, n.z + 2) === MAT.glass
+            || store.windowOpenings?.has(`${nx},${ny},${n.z}`)
+            || materialById(store.get(nx, ny, n.z + 1)).solid) return true;
+    }
     return false;
 }
 

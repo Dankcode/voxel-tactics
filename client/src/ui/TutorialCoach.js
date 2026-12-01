@@ -1,6 +1,7 @@
-// Restrictive single-popup tutorial coach & 4-tab Tactical Field Manual overlay.
-// During guided training steps, unrelated HUD controls, hotkeys, and canvas actions are locked out
-// while the exact target button(s) glow with a highlight border.
+// Restrictive single-popup choreographed tutorial coach & 4-tab Tactical Field Manual overlay.
+// Locks out unrelated controls, points animated screen arrows at highlighted HUD buttons, places
+// 3D + 2D beacons over picked tiles, and prepares soldier/range prerequisites before each step.
+import * as THREE from 'three';
 import { TUTORIAL_STEPS, MANUAL_SECTIONS } from './TutorialData.js';
 import { WEAPONS } from '../../../shared/content/weapons.js';
 import { watchWeapon } from '../../../shared/battle/WatchSector.js';
@@ -8,9 +9,11 @@ import { watchWeapon } from '../../../shared/battle/WatchSector.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PAN_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 const STRIKE_ABILITIES = new Set(['killstreak_strike', 'carpet_bomb', 'orbital_laser']);
+const ARROW_SVG = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v12M5 10l5 5 5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function canFulfill(ensure, u, battle) {
     if (!u || u.dead) return false;
+    if (ensure === 'assault_move' || ensure === 'grenadier_move') return (u.ap ?? 0) >= 2;
     if (ensure === 'recon') return (u.ap ?? 0) >= 1 && (u.will ?? 0) >= 1;
     if (ensure === 'ap1') return (u.ap ?? 0) >= 1;
     if (ensure === 'shoot') {
@@ -28,23 +31,54 @@ function canFulfill(ensure, u, battle) {
     return true;
 }
 
+function pickUnitForStep(ensure, units, cur, battle) {
+    if (!units?.length) return cur;
+    if (ensure === 'assault_move') {
+        const van = units.find(u => u.type === 'vanguard' && (u.ap ?? 0) >= 2);
+        if (van) return van;
+    }
+    if (ensure === 'grenadier_move') {
+        const g = units.find(u => u.type === 'grenadier' && (u.ap ?? 0) >= 3 && Object.values(u.items || {}).some(n => n > 0));
+        if (g) return g;
+        const carry = units.find(u => (u.ap ?? 0) >= 3 && Object.values(u.items || {}).some(n => n > 0));
+        if (carry) return carry;
+    }
+    if (ensure === 'throw') {
+        const g = units.find(u => u.type === 'grenadier' && canFulfill('throw', u, battle));
+        if (g) return g;
+    }
+    if (ensure === 'recon') {
+        const mk = units.find(u => u.type === 'marksman' && canFulfill('recon', u, battle));
+        if (mk) return mk;
+    }
+    if (canFulfill(ensure, cur, battle)) return cur;
+    return units.find(u => canFulfill(ensure, u, battle)) || cur;
+}
+
 export class TutorialCoach {
     constructor(coachEl = null, manualEl = null, game = null, hudRoot = null) {
         this.coachEl = coachEl;
         this.manualEl = manualEl;
         this.game = game;
         this.hudRoot = hudRoot;
+        this.arrowEl = hudRoot?.querySelector?.('.tut-arrow') || null;
+        this.worldPinEl = hudRoot?.querySelector?.('.tut-world-pin') || null;
         this.active = false;
         this.freePlay = false;
         this.stepIndex = 0;
         this.manualOpen = false;
         this.manualTab = MANUAL_SECTIONS[0].id;
+        this.activeSpot = null;
         this.render();
     }
 
     activate(game = this.game, hudRoot = this.hudRoot || game?.hud?.root) {
         this.game = game;
-        if (hudRoot) this.hudRoot = hudRoot;
+        if (hudRoot) {
+            this.hudRoot = hudRoot;
+            this.arrowEl ||= hudRoot.querySelector?.('.tut-arrow') || null;
+            this.worldPinEl ||= hudRoot.querySelector?.('.tut-world-pin') || null;
+        }
         this.active = true;
         this.freePlay = false;
         this.stepIndex = 0;
@@ -59,6 +93,9 @@ export class TutorialCoach {
         this.active = false;
         this.freePlay = false;
         this.manualOpen = false;
+        this.activeSpot = null;
+        this.game?.overlays?.clearTutorialSpot?.();
+        this.hidePointers();
         this.coachEl?.classList?.add?.('hidden');
         this.manualEl?.classList?.add?.('hidden');
         this.applyRestrictions();
@@ -74,15 +111,64 @@ export class TutorialCoach {
         return TUTORIAL_STEPS[Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, this.stepIndex))] || null;
     }
 
+    resolveMoveSpot(spotDef) {
+        const g = this.game, b = g?.battle, u = g?.selectedUnit?.();
+        if (!b?.reach || !u || !spotDef) return spotDef ? { ...spotDef } : null;
+        const srch = b.reach(u);
+        const maxAp = spotDef.maxAp ?? 2;
+        let best = null, bestScore = Infinity;
+        for (const [k, cost] of srch.costs || []) {
+            const n = srch.nodes?.get?.(k);
+            if (!n || (n.x === u.x && n.y === u.y && n.z === u.z)) continue;
+            if (b.occupant?.(n.x, n.y, n.z)) continue;
+            const ap = b.apForCost(u, cost);
+            if (ap < 1 || ap > maxAp) continue;
+            const d = Math.hypot(n.x - spotDef.x, n.y - spotDef.y) + Math.abs((n.z ?? 1) - (spotDef.z ?? 1)) * 3;
+            if (d < bestScore) { bestScore = d; best = { x: n.x, y: n.y, z: n.z, label: spotDef.label, kind: 'move' }; }
+        }
+        return best || { ...spotDef };
+    }
+
+    syncSpot({ frame = false } = {}) {
+        const g = this.game;
+        const step = this.currentStep();
+        if (!this.isRestricted() || !step?.spot) {
+            this.activeSpot = null;
+            g?.overlays?.clearTutorialSpot?.();
+            this.hideWorldPin();
+            return;
+        }
+        const s = step.spot;
+        const modeKind = g?.mode?.kind;
+        const showNow = s.kind === 'move'
+            || (s.kind === 'mark' && modeKind === 'mark')
+            || (s.kind === 'throw' && ['throw', 'gadget', 'breach'].includes(modeKind))
+            || (s.kind === 'ability' && modeKind === 'ability')
+            || (s.kind === 'overwatch' && modeKind === 'overwatch');
+        if (!showNow) {
+            this.activeSpot = null;
+            g?.overlays?.clearTutorialSpot?.();
+            this.hideWorldPin();
+            return;
+        }
+        this.activeSpot = s.kind === 'move' ? this.resolveMoveSpot(s) : { ...s };
+        g?.overlays?.showTutorialSpot?.(this.activeSpot);
+        if (frame && this.activeSpot && g?.focusLocation) {
+            g.focusLocation({ ...this.activeSpot, estimated: false, phrase: step.focusCell?.phrase || s.label }, { ping: false });
+        }
+    }
+
     prepareStep() {
         const g = this.game;
         const step = this.currentStep();
-        if (!this.isRestricted() || !step?.ensure || !g?.battle) return;
-        const cur = g.selectedUnit?.();
-        if (canFulfill(step.ensure, cur, g.battle)) return;
-        const units = g.battle.unitsOf?.('player') || [];
-        const match = units.find(u => canFulfill(step.ensure, u, g.battle));
-        if (match && g.select) g.select(match.id, { snap: true });
+        if (!this.isRestricted() || !step) return;
+        if (step.ensure && g?.battle) {
+            const cur = g.selectedUnit?.();
+            const units = g.battle.unitsOf?.('player') || [];
+            const match = pickUnitForStep(step.ensure, units, cur, g.battle);
+            if (match && match !== cur && g.select) g.select(match.id, { snap: true });
+        }
+        this.syncSpot({ frame: !!step.spot && step.spot.kind === 'move' });
     }
 
     advance() {
@@ -106,14 +192,18 @@ export class TutorialCoach {
     enterFreePlay() {
         this.freePlay = true;
         this.stepIndex = TUTORIAL_STEPS.length;
+        this.activeSpot = null;
+        this.game?.overlays?.clearTutorialSpot?.();
+        this.hidePointers();
         this.render();
         this.applyRestrictions();
     }
 
     focusLessonArea() {
         const step = this.currentStep();
-        if (step?.focusCell && this.game?.focusLocation) {
-            this.game.focusLocation(step.focusCell, { ping: true });
+        const target = this.activeSpot || step?.focusCell;
+        if (target && this.game?.focusLocation) {
+            this.game.focusLocation({ estimated: true, ...target }, { ping: true });
         }
     }
 
@@ -152,6 +242,14 @@ export class TutorialCoach {
         if (!this.isRestricted()) return true;
         const step = this.currentStep();
         return !!(step?.allowCanvas && step.allowCanvas.includes(modeKind));
+    }
+
+    allowsMoveTarget(cell) {
+        if (!this.isRestricted() || !cell) return true;
+        const step = this.currentStep();
+        if (step?.spot?.kind !== 'move' || !this.activeSpot) return true;
+        return Math.max(Math.abs(cell.x - this.activeSpot.x), Math.abs(cell.y - this.activeSpot.y)) <= 1
+            && Math.abs((cell.z ?? 1) - (this.activeSpot.z ?? 1)) <= 1;
     }
 
     allowsKey(key, modeKind = 'move') {
@@ -194,8 +292,8 @@ export class TutorialCoach {
             this.advance();
             return true;
         }
-        // Re-render/re-apply dynamic highlights inside multi-click steps (Mark, Shoot, Gear, Formation, Inventory)
         if (['mode', 'openFormation', 'openGear', 'closePanel', 'mark'].includes(action)) {
+            this.syncSpot({ frame: action === 'mode' });
             this.render();
             this.applyRestrictions();
         }
@@ -210,6 +308,7 @@ export class TutorialCoach {
         let done = false;
         switch (step.id) {
             case 'move_cover':
+            case 'move_for_grenade':
                 done = intent.type === 'move';
                 break;
             case 'recon_scan':
@@ -253,6 +352,74 @@ export class TutorialCoach {
         }
     }
 
+    hideArrow() { this.arrowEl?.classList?.add?.('hidden'); }
+    hideWorldPin() { this.worldPinEl?.classList?.add?.('hidden'); }
+    hidePointers() { this.hideArrow(); this.hideWorldPin(); }
+
+    positionButtonArrow() {
+        const el = this.arrowEl;
+        const root = this.hudRoot || this.game?.hud?.root;
+        if (!el || !root?.querySelectorAll || !this.isRestricted()) { this.hideArrow(); return; }
+        const step = this.currentStep();
+        const target = [...root.querySelectorAll('.tut-highlight')].find(n => n.dataset?.act || n.tagName === 'BUTTON');
+        if (!target) { this.hideArrow(); return; }
+        el.innerHTML = `${ARROW_SVG}<span>${esc(step?.arrowLabel || 'CLICK')}</span>`;
+        el.classList.remove('hidden', 'dir-down', 'dir-up', 'dir-left', 'dir-right');
+        if (typeof target.getBoundingClientRect !== 'function' || typeof window === 'undefined') {
+            el.classList.add('dir-down');
+            return;
+        }
+        const r = target.getBoundingClientRect();
+        if (!r || (r.width === 0 && r.height === 0)) { this.hideArrow(); return; }
+        const vw = window.innerWidth || 1280, vh = window.innerHeight || 720;
+        const cx = Math.max(66, Math.min(vw - 66, r.left + r.width / 2));
+        const cy = Math.max(24, Math.min(vh - 24, r.top + r.height / 2));
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+        if (r.top > 76) {
+            el.classList.add('dir-down');
+            el.style.left = `${Math.round(cx)}px`;
+            el.style.top = `${Math.round(r.top - 10)}px`;
+        } else if (r.bottom < vh - 76) {
+            el.classList.add('dir-up');
+            el.style.left = `${Math.round(cx)}px`;
+            el.style.top = `${Math.round(r.bottom + 10)}px`;
+        } else if (r.left > 140) {
+            el.classList.add('dir-right');
+            el.style.left = `${Math.round(r.left - 10)}px`;
+            el.style.top = `${Math.round(cy)}px`;
+        } else {
+            el.classList.add('dir-left');
+            el.style.left = `${Math.round(r.right + 10)}px`;
+            el.style.top = `${Math.round(cy)}px`;
+        }
+    }
+
+    tick(time = 0) {
+        const g = this.game;
+        g?.overlays?.updateTutorialSpot?.(time);
+        if (!this.isRestricted()) { this.hidePointers(); return; }
+        this.positionButtonArrow();
+        const pin = this.worldPinEl;
+        if (!pin) return;
+        const spot = this.activeSpot;
+        if (!spot || !g?.scene?.project) { this.hideWorldPin(); return; }
+        const p = g.scene.project(new THREE.Vector3(spot.x + 0.5, (spot.z ?? 1) + 2.4, spot.y + 0.5));
+        if (!p || !p.visible || !Number.isFinite(p.x) || !Number.isFinite(p.y)) { this.hideWorldPin(); return; }
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+        const px = Math.max(76, Math.min(vw - 76, p.x));
+        const py = Math.max(54, Math.min(vh - 96, p.y));
+        const label = esc(spot.label || 'TARGET');
+        if (pin._label !== label) {
+            pin._label = label;
+            pin.innerHTML = `<span>${label}</span><b>▼</b>`;
+        }
+        pin.classList.remove('hidden');
+        pin.style.left = `${Math.round(px)}px`;
+        pin.style.top = `${Math.round(py)}px`;
+    }
+
     applyRestrictions() {
         const root = this.hudRoot || this.game?.hud?.root;
         if (!root?.classList) return;
@@ -263,7 +430,7 @@ export class TutorialCoach {
         for (const el of root.querySelectorAll('.tut-highlight, .tut-allowed, .tut-locked')) {
             el.classList.remove('tut-highlight', 'tut-allowed', 'tut-locked');
         }
-        if (!restricted) return;
+        if (!restricted) { this.hidePointers(); return; }
 
         const step = this.currentStep();
         if (!step) return;
@@ -297,6 +464,7 @@ export class TutorialCoach {
             if (ok) btn.classList.add('tut-allowed');
             else btn.classList.add('tut-locked');
         }
+        this.positionButtonArrow();
     }
 
     render() {
@@ -309,7 +477,7 @@ export class TutorialCoach {
                     <div class="tut-popup-head">
                         <span class="tut-badge">FIELD TRAINING · STEP ${s.num} / ${TUTORIAL_STEPS.length}</span>
                         <div class="tut-head-tools">
-                            <button type="button" data-act="tutFocus" title="Frame practice zone">Focus</button>
+                            <button type="button" data-act="tutFocus" title="Frame target zone">Focus</button>
                             <button type="button" data-act="tutManual" title="Open full Field Manual">Guide</button>
                             <button type="button" data-act="tutSkip" title="Skip to next training step">Skip ▸</button>
                             <button type="button" data-act="tutFreePlay" title="Unlock all controls immediately">Free Play</button>
@@ -333,7 +501,7 @@ export class TutorialCoach {
                     <div class="tut-bar"><i style="width:100%"></i></div>
                     <div class="tut-popup-body">
                         <h3 class="tut-title">All Tactical Controls Unlocked</h3>
-                        <p class="tut-summary">Use Recon Scan, Observations (~est / last seen), Markers (!), Free-Aim (A/D), Grenades, Breaches, Overwatch, and Airstrike (R) to clear the remaining hostiles.</p>
+                        <p class="tut-summary">Use Recon Scan, Observations (~est / last seen), Markers (!), Free-Aim (A/D), Grenades, Breaches, Overwatch, and Airstrike (R) to clear remaining hostiles.</p>
                     </div>`;
             } else {
                 this.coachEl.innerHTML = '';

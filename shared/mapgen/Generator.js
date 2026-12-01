@@ -147,8 +147,11 @@ function canPlaceCore(b, avoid) {
  * module, lip and apron), centred on a bay line, never across an exit; 1–2 storeys get a roof ladder on a blank bay
  * next to a corner. Returns null when no facade fits, and the building is regenerated rather than resized.
  */
-function planAccess(b, exits, W, D, seed = 1) {
+function planAccess(b, exits, W, D, seed = 1, allowClosedRoof = false) {
     if (b.storeys <= 2 && b.roof === 'pitched') return null;
+    if (allowClosedRoof && !b.objective && unit(`${seed}:${b.id}:closedRoof`) < 0.45) {
+        return { module: 'closed_roof' };
+    }
     const sides = SIDES.filter(s => s !== b.front).sort((a, c) => b.margins[c] - b.margins[a] || (a === OPPOSITE[b.front] ? -1 : 1));
     // PLAN-14: fire escapes only on some tall blocks (the objective always keeps one: it is the flank into it); the rest
     // carry their stair core on up to the roof (a railed roof hatch), so not every building wears the same escape.
@@ -276,8 +279,8 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     for (const b of buildings) {
         // Street door first, then the uniform access module, then a back/side door that keeps clear of the module.
         const [street, alley] = planExits(b, seed);
-        b.access = planAccess(b, [street], W, D, seed);
-        if (!b.access && b.storeys >= 3) { repairs.push({ kind: 'storeys-for-access', id: b.id, from: b.storeys, to: 2 }); b.storeys = 2; b.access = planAccess(b, [street], W, D, seed); }
+        b.access = planAccess(b, [street], W, D, seed, !plot.picture);
+        if (!b.access && b.storeys >= 3) { repairs.push({ kind: 'storeys-for-access', id: b.id, from: b.storeys, to: 2 }); b.storeys = 2; b.access = planAccess(b, [street], W, D, seed, !plot.picture); }
         b.exits = [street];
         if (alley) {
             const span = b.access?.module === 'fire_escape' && b.access.side === alley.side ? [b.access.offset - 2, b.access.offset + 7] : b.access?.side === alley.side ? [b.access.offset - 2, b.access.offset + 2] : null;
@@ -289,6 +292,10 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     // ---- line of play on the real footprints: insertion → the objective's street door
     const target = buildings.find(b => b.objective) || buildings.slice().sort((a, c) => c.storeys - a.storeys || c.w * c.d - a.w * a.d)[0];
     target.objective = true;
+    if (target.access?.module === 'closed_roof') {
+        target.access = planAccess(target, [target.exits[0]], W, D, seed, false);
+        if (!target.access && target.storeys >= 3) { target.storeys = 2; target.access = planAccess(target, [target.exits[0]], W, D, seed, false); }
+    }
     const inside = (x, y) => buildings.some(b => x >= b.x0 && y >= b.y0 && x < b.x0 + b.w && y < b.y0 + b.d);
     const door = target.exits[0], [ox, oy] = SIDE_VEC[door.side];
     const goal = { x: target.x0 + door.x + ox * 3, y: target.y0 + door.y + oy * 3 };

@@ -159,6 +159,59 @@ export class Overlays {
         this.group.add(this.hover);
         this.shieldTex = { half: shieldTexture('half'), full: shieldTexture('full'), flank: shieldTexture('flank'),dark:shieldTexture('dark'), softHalf: shieldTexture('half', true), softFull: shieldTexture('full', true) };
         this.marker = this.makeMarker(); this.marker.visible = false; this.group.add(this.marker);
+        this.tutSpot = this.makeTutorialSpot(); this.tutSpot.visible = false; this.group.add(this.tutSpot);
+    }
+    makeTutorialSpot() {
+        const g = new THREE.Group();
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.36, 0.56, 32).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({ color: 0xffd859, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+        );
+        const pad = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({ color: 0xffd859, transparent: true, opacity: 0.24, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+        );
+        const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.03, 0.03, 1.4, 8).translate(0, 0.7, 0),
+            new THREE.MeshBasicMaterial({ color: 0xffd859, transparent: true, opacity: 0.45, depthTest: false, depthWrite: false, toneMapped: false })
+        );
+        const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.28, 0.58, 4),
+            new THREE.MeshBasicMaterial({ color: 0xffd859, transparent: true, opacity: 0.96, depthTest: false, depthWrite: false, toneMapped: false })
+        );
+        cone.rotation.x = Math.PI;
+        cone.position.y = 1.65;
+        ring.renderOrder = 34; pad.renderOrder = 33; beam.renderOrder = 33; cone.renderOrder = 35;
+        g.add(ring, pad, beam, cone);
+        g.userData = { ring, pad, beam, cone };
+        return g;
+    }
+    /** Show a pulsing 3D beacon + downward arrow over a specific tutorial target tile. */
+    showTutorialSpot(cell) {
+        if (!this.tutSpot) return;
+        if (!cell || !Number.isFinite(cell.x) || !Number.isFinite(cell.y)) {
+            this.tutSpot.visible = false;
+            return;
+        }
+        const z = Number.isFinite(cell.z) ? cell.z : 1;
+        this.tutSpot.position.set(cell.x + 0.5, z + 1.04 - dropAt(cell.x, cell.y, z), cell.y + 0.5);
+        this.tutSpot.visible = true;
+    }
+    clearTutorialSpot() {
+        if (this.tutSpot) this.tutSpot.visible = false;
+    }
+    updateTutorialSpot(time = 0) {
+        if (!this.tutSpot?.visible) return;
+        const { ring, cone, pad } = this.tutSpot.userData || {};
+        if (cone) {
+            cone.position.y = 1.55 + Math.sin(time * 4.8) * 0.2;
+            cone.rotation.y = time * 1.4;
+        }
+        if (ring) {
+            const s = 1 + Math.sin(time * 4.8) * 0.14;
+            ring.scale.set(s, s, 1);
+        }
+        if (pad?.material) pad.material.opacity = 0.18 + Math.sin(time * 4.8) * 0.08;
     }
     makeMarker() {
         const g = new THREE.Group();
