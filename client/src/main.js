@@ -29,22 +29,19 @@ const PLOT_TAGS = {
     downtown: 'Urban · Multi-storey',
     industrial: 'Freight · Metal Roofs',
     suburb: 'Pitched Roofs · Gardens',
-    harbor: 'Waterfront · Canals',
-    winter_outpost: 'Alpine · Ice Ridges',
+    harbor: 'Waterfront · Docks & Yards',
+    winter_outpost: 'Alpine · Frozen Ponds',
     old_quarter: 'Historic · Cobblestone',
-    metro_hub: 'Subway + Skybridge',
-    arid_compound: 'Desert · Terraces',
-    canal_district: 'Waterway · Bridges & Quays',
-    hillside_ridge: 'Highland · Stepped Bluffs',
-    hillside_avenue: 'San Francisco · Sloped Streets & Steps',
-    sunken_basin: 'Basin · Sunken Lower Field'
+    highrise_corridors: 'Highrise · Connecting Corridors',
+    highrise_plaza: 'Highrise · Skyline Skywalks',
+    highway_overpass: 'Bridge · Highway Overpass',
+    highway_viaduct: 'Bridge · Viaduct & Drainage',
+    arid_compound: 'Desert · Compound',
+    canal_district: 'Drainage · Steep Railed Drops',
+    hillside_avenue: 'Hillside · Terraced Streets'
 };
-const CURATED_IDS = [
-    'skyscraper-rooftop', 'highrise-bridge', 'spaceship-deck',
-    'burger-district', 'cedar-close', 'main-street', 'harbor-yard', 'route-9', 'proving-grounds',
-    'park-district', 'mall-district', 'dockside-district', 'terrace-district', 'architecture-yard'
-];
-const CURATED_MAPS = CURATED_IDS.map(id => SCENARIOS.find(s => s.id === id)).filter(Boolean);
+const NORMAL_ARENA_IDS = ['prison-block', 'highrise-bridge', 'skyscraper-rooftop'];
+const NORMAL_ARENAS = NORMAL_ARENA_IDS.map(id => SCENARIOS.find(s => s.id === id)).filter(Boolean);
 
 const exitHandler = o => {
     const wasCampaign = !!game?.session?.desc?.campaignOpId;
@@ -111,7 +108,7 @@ async function showMenu(opts = {}) {
         timeOfDay: OPERATION_TIMES.includes(params.get('time')) ? params.get('time') : (opts.desc?.operation?.timeOfDay || ''),
         forceLevel: Number(params.get('force')) || opts.desc?.operation?.forceLevel || 0
     };
-    const validTabs = ['campaign', 'play', 'curated', 'squad', 'test', ...(SOLO_ONLY ? [] : ['coop'])];
+    const validTabs = ['campaign', 'play', 'squad', 'test', ...(SOLO_ONLY ? [] : ['coop'])];
     const reqTab = opts.tab || params.get('tab');
     let tab = validTabs.includes(reqTab) ? reqTab : (opts.desc || params.get('plot') || linked ? 'play' : 'campaign');
 
@@ -145,8 +142,7 @@ async function showMenu(opts = {}) {
 
         <nav class="menu-tabs" role="tablist">
           <button data-tab="campaign" role="tab">Operations Theater <small>${theaterState.completedIds.length}/${THEATER_OPERATIONS.length}</small></button>
-          <button data-tab="play" role="tab">Skirmish <small>${PLOT_IDS.length} biomes</small></button>
-          <button data-tab="curated" role="tab">Curated <small>${CURATED_MAPS.length}</small></button>
+          <button data-tab="play" role="tab">Skirmish <small>${PLOT_IDS.length + NORMAL_ARENAS.length} maps</small></button>
           <button data-tab="squad" role="tab">Squad</button>
           <button data-tab="test" role="tab">Test Ground</button>
           ${SOLO_ONLY ? '' : '<button data-tab="coop" role="tab">Co-op</button>'}
@@ -206,13 +202,8 @@ async function showMenu(opts = {}) {
 
         <div data-tab-panel="play" role="tabpanel" hidden>
           <section class="operation on" id="m-op" data-map="${OPERATION_ID}">
-            <div class="op-head"><b>Operational Environment &amp; Elevation Flow</b><span>${PLOT_IDS.length} procedural biomes with deep water drainage ditches, 3–4 block terraces, ladders, and ballistics combat.</span></div>
-            <div class="row seed-row" style="margin-bottom:8px"><span class="small">Featured Arenas:</span>
-              <button type="button" class="seed-preset" data-curated="skyscraper-rooftop">🏙 Skyscraper Rooftop</button>
-              <button type="button" class="seed-preset" data-curated="highrise-bridge">🌉 Highrise Bridge</button>
-              <button type="button" class="seed-preset" data-curated="spaceship-deck">🚀 Spaceship Deck</button>
-            </div>
-            <div class="plots">${PLOT_IDS.map(id => `<button class="plot ${id === op.plot ? 'on' : ''}" data-plot="${id}" title="${esc(PLOT_FAMILIES[id].text)}"><em class="ptag">${esc(PLOT_TAGS[id] || PLOT_FAMILIES[id].theme)}</em><b>${esc(PLOT_FAMILIES[id].name)}</b><span>${esc(PLOT_FAMILIES[id].text)}</span></button>`).join('')}</div>
+            <div class="op-head"><b>Operational Arena Pool</b><span>${PLOT_IDS.length} generated biomes with skybridge highrises, highway overpasses, sheer railed drainage drops &amp; ${NORMAL_ARENAS.length} setpiece arenas.</span></div>
+            <div class="plots">${PLOT_IDS.map(id => `<button class="plot ${id === op.plot ? 'on' : ''}" data-plot="${id}" title="${esc(PLOT_FAMILIES[id].text)}"><em class="ptag">${esc(PLOT_TAGS[id] || PLOT_FAMILIES[id].theme)}</em><b>${esc(PLOT_FAMILIES[id].name)}</b><span>${esc(PLOT_FAMILIES[id].text)}</span></button>`).join('')}${NORMAL_ARENAS.map(m => `<button class="plot" data-arena="${esc(m.id)}" title="${esc(m.text)}"><em class="ptag">Arena · ${esc(m.theme)}</em><b>${esc(m.name)}</b><span>${esc(m.text)}</span></button>`).join('')}</div>
             <div class="row">
               <label>Seed <input id="m-seed" type="number" value="${seedInit}" min="0" max="4294967295"></label>
               <button id="m-dice" title="Random seed" aria-label="Random seed">🎲</button>
@@ -234,11 +225,6 @@ async function showMenu(opts = {}) {
               <label id="m-support-row" ${intelInit ? '' : 'hidden'}>Match support <select id="m-support"><option value="carpet_bomb">Airstrike · three blasts in a square</option><option value="orbital_laser">Orbital Laser · long line cut</option></select></label>
             </div>
           </details>
-        </div>
-
-        <div data-tab-panel="curated" role="tabpanel" hidden>
-          <p class="small">Authored showcase &amp; fixture maps. Click any map card to deploy directly with the configured squad and seed.</p>
-          <div class="curated-grid">${CURATED_MAPS.map(m => `<button class="curated-card" data-curated="${esc(m.id)}"><em>${esc(m.theme)}</em><b>${esc(m.name)}</b><span>${esc(m.text)}</span></button>`).join('')}</div>
         </div>
 
         <div data-tab-panel="squad" role="tabpanel" hidden>
@@ -338,8 +324,14 @@ async function showMenu(opts = {}) {
     $('#m-brief-op').onclick = () => launchTheaterOp(activeOp, { skipReview: false, debug: $('#m-debug')?.checked, seed: theaterSeed() });
     $('#m-theater-reset').onclick = () => { resetTheater(); showMenu({ tab: 'campaign' }); };
 
-    let scenario = pick;
-    const select = () => { scenario = OPERATION_ID; menu.querySelectorAll('[data-map]').forEach(o => o.classList.toggle('on', o.dataset.map === scenario)); };
+    let scenario = NORMAL_ARENA_IDS.includes(opts.desc?.scenario) ? opts.desc.scenario : pick;
+    let selectedArena = scenario !== OPERATION_ID ? scenario : null;
+    const select = () => {
+        scenario = selectedArena || OPERATION_ID;
+        menu.querySelectorAll('[data-map]').forEach(o => o.classList.toggle('on', o.dataset.map === OPERATION_ID));
+        menu.querySelectorAll('[data-plot]').forEach(o => o.classList.toggle('on', !selectedArena && o.dataset.plot === op.plot));
+        menu.querySelectorAll('[data-arena]').forEach(o => o.classList.toggle('on', o.dataset.arena === selectedArena));
+    };
     select();
 
     const operation = () => ({
@@ -365,6 +357,14 @@ async function showMenu(opts = {}) {
     let skirmishReq = 0;
     const preview = async () => {
         select();
+        if (selectedArena) {
+            const arena = NORMAL_ARENAS.find(a => a.id === selectedArena);
+            const c = $('#m-canvas');
+            if (c) c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
+            $('#m-op-info').innerHTML = `<b>${esc(arena?.name || selectedArena)}</b> · ${esc(arena?.theme || 'Arena')}<br>${esc(arena?.text || '')}`;
+            status('');
+            return;
+        }
         status('Generating skirmish topography…');
         const myReq = ++skirmishReq;
         await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -375,16 +375,18 @@ async function showMenu(opts = {}) {
             drawOperationPreview($('#m-canvas'), data);
             const { layout, design } = data, critic = layout.critic;
             const feats = (layout.terrain?.features || []).map(f => f.kind);
+            if (layout.terrain?.overpass) feats.push('highway_overpass');
             $('#m-op-info').innerHTML = `<b>${esc(design.mission.title)}</b> · ${esc(design.mission.kind)} · ${esc(design.mission.timeOfDay)}<br>${esc(design.mission.briefing)}<br>
-                <span>${layout.buildings.length} buildings · ${feats.length ? `terrain: ${esc([...new Set(feats)].join(', '))} · ` : ''}flow: ${esc(layout.terrain?.flow || 'auto')} · ${design.encounters.reduce((n, e) => n + e.types.length, 0) + (layout.layers ? 1 : 0)} hostiles${critic ? ` · critic ${critic.total}` : ''} · ${Math.round(performance.now() - t)} ms</span>`;
+                <span>${layout.buildings.length} buildings · ${feats.length ? `terrain: ${esc([...new Set(feats)].join(', '))} · ` : ''}flow: ${esc(layout.terrain?.flow || 'auto')} · ${design.encounters.reduce((n, e) => n + e.types.length, 0)} hostiles${critic ? ` · critic ${critic.total}` : ''} · ${Math.round(performance.now() - t)} ms</span>`;
             status('');
         } catch (err) { console.error(err); status(`Generation failed: ${err.message}`); }
     };
 
     menu.querySelectorAll('[data-plot]').forEach(b => b.onclick = () => {
-        op.plot = b.dataset.plot; select();
-        menu.querySelectorAll('[data-plot]').forEach(o => o.classList.toggle('on', o === b));
-        preview();
+        selectedArena = null; op.plot = b.dataset.plot; select(); preview();
+    });
+    menu.querySelectorAll('[data-arena]').forEach(b => b.onclick = () => {
+        selectedArena = b.dataset.arena; select(); preview();
     });
     $('#m-objective').onchange = e => { op.objective = e.target.value; select(); preview(); };
     $('#m-flow').onchange = e => { op.verticalFlow = e.target.value; select(); preview(); };
@@ -446,23 +448,21 @@ async function showMenu(opts = {}) {
     };
     $('#m-local').onclick = () => {
         if (tab === 'campaign' && activeOp) return launchTheaterOp(activeOp, { skipReview: true, debug: $('#m-debug').checked, seed: theaterSeed() });
-        return launch(() => LocalSession.create(desc()), {
+        const d = desc();
+        const arena = d.scenario !== OPERATION_ID ? NORMAL_ARENAS.find(a => a.id === d.scenario) : null;
+        return launch(() => LocalSession.create(d), {
+            generating: d.scenario === OPERATION_ID,
             skipReview: true,
-            loadingInfo: {
-                title: PLOT_FAMILIES[op.plot]?.name || op.plot,
-                badges: [PLOT_FAMILIES[op.plot]?.theme, op.objective || 'Auto', FLOW_LABELS[op.verticalFlow] || op.verticalFlow, `Seed ${Number($('#m-seed').value) || 1}`]
-            }
+            loadingInfo: arena
+                ? { title: arena.name, badges: [arena.theme, `Seed ${d.seed}`], briefing: arena.text }
+                : { title: PLOT_FAMILIES[op.plot]?.name || op.plot, badges: [PLOT_FAMILIES[op.plot]?.theme, op.objective || 'Auto', FLOW_LABELS[op.verticalFlow] || op.verticalFlow, `Seed ${d.seed}`] }
         });
     };
     $('#m-brief').onclick = () => {
         if (tab === 'campaign' && activeOp) return launchTheaterOp(activeOp, { skipReview: false, debug: $('#m-debug').checked, seed: theaterSeed() });
-        return launch(() => LocalSession.create(desc()), { skipReview: false });
+        const d = desc();
+        return launch(() => LocalSession.create(d), { generating: d.scenario === OPERATION_ID, skipReview: false });
     };
-
-    menu.querySelectorAll('[data-curated]').forEach(b => b.onclick = () => {
-        const mapId = b.dataset.curated;
-        launch(() => LocalSession.create({ scenario: mapId, seed: Number($('#m-seed').value) || 1, squad: $('#m-squad').value, debug: $('#m-debug').checked, inventories: prep.inventories(), ...($('#m-arsenal').checked ? { test: {} } : {}) }), { generating: false, debug: $('#m-debug').checked, skipReview: true, loadingInfo: { title: mapId, badges: ['Curated Fixture'] } });
-    });
 
     new TestGroundPanel($('#m-testground'), {
         launch: (d, client) => launch(() => LocalSession.create(d), { generating: d.scenario === OPERATION_ID, debug: !!d.debug, autopilot: !!client?.autopilot, skipReview: true }),

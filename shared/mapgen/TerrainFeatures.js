@@ -3,6 +3,7 @@
 // and sunken canals with bridges and grounded stone bank stairs.
 import { MAT, AIR } from '../voxel/Materials.js';
 import { hashString } from '../util/Rng.js';
+import { planHighwayOverpass } from './HighwayOverpass.js';
 
 export const OPERATION_FLOWS = Object.freeze(['auto', 'high_to_low', 'low_to_high_to_low', 'bottom_to_top', 'top_to_bottom']);
 export const FLOW_LABELS = Object.freeze({
@@ -39,8 +40,10 @@ export function resolveVerticalFlow(flow, family, seed = 1) {
     const byFamily = {
         canal_district: ['low_to_high_to_low', 'high_to_low'],
         hillside_avenue: ['bottom_to_top', 'top_to_bottom', 'high_to_low'],
-        hillside_ridge: ['bottom_to_top', 'top_to_bottom'],
-        sunken_basin: ['high_to_low', 'low_to_high_to_low'],
+        highrise_corridors: ['auto'],
+        highrise_plaza: ['auto'],
+        highway_overpass: ['auto'],
+        highway_viaduct: ['auto'],
         arid_compound: ['bottom_to_top', 'auto'],
         winter_outpost: ['high_to_low', 'auto'],
         harbor: ['low_to_high_to_low', 'auto']
@@ -66,53 +69,38 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
     const { LW, LD, W, D, family, insertion, objective, lots, underground } = plot;
     const lotDz = new Int8Array(LW * LD);
     const effectiveFlow = resolveVerticalFlow(flow, family, seed);
-    if (family === 'canal_district' || plot.picture) return lotDz;
+    if (['canal_district', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct'].includes(family) || plot.picture) return lotDz;
 
-    const wantElevation = ['hillside_avenue', 'hillside_ridge', 'sunken_basin'].includes(family)
+    const wantElevation = family === 'hillside_avenue'
         || (flow && flow !== 'auto' && OPERATION_FLOWS.includes(flow));
     if (!wantElevation) return lotDz;
 
-    const minDz = underground ? 0 : -3;
+    const minDz = underground ? 0 : -2;
+    const maxStep = family === 'hillside_avenue' ? 3 : 2;
     const insLx = Math.max(0, Math.min(LW - 1, Math.floor((insertion?.x ?? 0) / 8)));
     const insLy = Math.max(0, Math.min(LD - 1, Math.floor((insertion?.y ?? 0) / 8)));
     const objLx = objective ? objective.lx + 0.5 : (LW - 1) / 2;
     const objLy = objective ? objective.ly + 0.5 : (LD - 1) / 2;
 
-    if (family === 'sunken_basin' && minDz <= -2) {
-        // Raised lateral flanks (+1), street rim (0), intermediate shelf (-2), and 3-block deep central basin (-3).
-        const roadRows = new Set((lots || []).filter(l => l.road && l.road.e && l.road.w).map(l => l.ly));
-        const rimRow = roadRows.size ? [...roadRows][0] : 1;
-        const flipDown = rimRow <= Math.floor(LD / 2);
-        for (let ly = 0; ly < LD; ly++) {
-            const dist = flipDown ? (ly - rimRow) : (rimRow - ly);
-            const band = dist <= 0 ? 0 : dist === 1 ? -2 : -3;
-            for (let lx = 0; lx < LW; lx++) {
-                // Keep outer lateral edges proud (+1 / 0) when away from main basin center for dramatic 3-4 block relief.
-                const isSideCrest = (lx === 0 || lx === LW - 1) && dist <= 0;
-                const isSideRim = (lx === 0 || lx === LW - 1) && dist === 1;
-                lotDz[lx + ly * LW] = Math.max(minDz, isSideCrest ? 1 : isSideRim ? 0 : band);
-            }
-        }
-    } else if (family === 'hillside_avenue' || family === 'hillside_ridge' || effectiveFlow !== 'auto') {
+    if (family === 'hillside_avenue' || effectiveFlow !== 'auto') {
         const climbX = Math.abs(objLx - insLx) >= Math.abs(objLy - insLy);
         const reverse = effectiveFlow === 'high_to_low' || effectiveFlow === 'top_to_bottom';
-        // Step terraces cleanly across block boundaries with up to 3-block height span (0 -> 1 -> 2 -> 3).
+        // Keep moderate elevation across non-hillside maps (0..2); hillside_avenue may crest at +3.
         if (climbX) {
             const leftToRight = insLx <= objLx ? !reverse : reverse;
             for (let lx = 0; lx < LW; lx++) {
                 const pos = leftToRight ? lx : (LW - 1 - lx);
-                const band = pos < 2 ? 0 : pos === 2 ? 1 : pos < LW - 1 ? 2 : 3;
+                const band = Math.min(maxStep, pos < 2 ? 0 : pos === 2 ? 1 : pos < LW - 1 ? 2 : 3);
                 for (let ly = 0; ly < LD; ly++) lotDz[lx + ly * LW] = band;
             }
         } else {
             const topToBottom = insLy <= objLy ? !reverse : reverse;
             for (let ly = 0; ly < LD; ly++) {
                 const pos = topToBottom ? ly : (LD - 1 - ly);
-                const band = pos === 0 ? 0 : pos === 1 ? 1 : pos < LD - 1 ? 2 : 3;
+                const band = Math.min(maxStep, pos === 0 ? 0 : pos === 1 ? 1 : pos < LD - 1 ? 2 : 3);
                 for (let lx = 0; lx < LW; lx++) lotDz[lx + ly * LW] = band;
             }
         }
-        // In low_to_high_to_low without underground, drop the lower valley end to -1 (-1 .. +2 = 3-block span).
         if (effectiveFlow === 'low_to_high_to_low' && minDz <= -1 && family !== 'hillside_avenue') {
             for (let i = 0; i < lotDz.length; i++) lotDz[i] = Math.max(minDz, lotDz[i] - 1);
         }
@@ -142,7 +130,7 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
     }
 
     // Verify required height contrast exists for elevation biomes.
-    if (family === 'hillside_avenue' || family === 'hillside_ridge') {
+    if (family === 'hillside_avenue') {
         const maxV = Math.max(...lotDz);
         if (maxV < 2 && LW >= 4) {
             for (let ly = 0; ly < LD; ly++) for (let lx = Math.max(0, LW - 2); lx < LW; lx++) {
@@ -192,6 +180,10 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
     const features = [];
     const slopeMask = new Uint8Array(W * D);
     const markSlope = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < D) slopeMask[x + y * W] = 1; };
+    const overpass = planHighwayOverpass(plot);
+    if (overpass) {
+        for (const [ox, oy] of overpass.protectedCoords || []) markSlope(ox, oy);
+    }
 
     // 1. Detect adjacent lot height transitions -> SF sloped roads & pedestrian terrace stairs.
     const seenSeam = new Set();
@@ -310,17 +302,24 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
         }
     }
 
-    // 2. Deep Water Drainage Ditches (3 blocks deep with dry concrete inspection quays, multi-step stairs, bridges, and wall ladders).
-    const wantDitch = family === 'canal_district'
-        || (!layers && ['industrial', 'harbor'].includes(family) && unit(`${family}:${seed}:ditch`) < 0.65);
+    // 2. Steep Concrete Drainage Channels (sheer 3-block vertical drops with railed upper cover edges, bridges, and wall ladders).
+    const wantDitch = family === 'canal_district' || family === 'highway_viaduct'
+        || (!layers && ['industrial', 'harbor'].includes(family) && unit(`${family}:${seed}:ditch`) < 0.45);
     if (wantDitch) {
         const midY = Math.floor(D / 2);
         const widthTry = [4, 3];
         let bestRow = null, ditchW = 3;
+        const depth = Math.min(3, Math.max(1, (plot.datum ?? 4) - 1));
+        const hitsProtectedRow = (cand, wCand) => {
+            if (plot.overpass && cand + wCand >= plot.mainRow * 8 - 1 && cand <= plot.mainRow * 8 + 8) return true;
+            if (plot.insertion && cand - 2 <= plot.insertion.y && cand + wCand + 1 >= plot.insertion.y) return true;
+            return false;
+        };
+        // Priority 1: full-width building-free East-West row avoiding overpass & insertion.
         for (const wCand of widthTry) {
-            for (let off = 0; off <= Math.floor(D / 3); off++) {
+            for (let off = 0; off <= Math.floor(D / 2); off++) {
                 for (const cand of [midY - off, midY + off]) {
-                    if (cand < 4 || cand + wCand > D - 5) continue;
+                    if (cand < 4 || cand + wCand > D - 5 || hitsProtectedRow(cand, wCand)) continue;
                     let clear = true;
                     for (let x = 2; x <= W - 3 && clear; x++) {
                         for (let dy = -1; dy <= wCand && clear; dy++) {
@@ -349,14 +348,65 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
             if (!bridges.length) {
                 bridges.push({ x0: Math.max(6, Math.floor(W * 0.28)), w: 3 }, { x0: Math.min(W - 10, Math.floor(W * 0.65)), w: 3 });
             }
-            const trimmedBridges = bridges.slice(0, 3);
-            const depth = Math.min(3, Math.max(1, (plot.datum ?? 4) - 1));
             features.push({
                 kind: 'canal', axis: 'x', y0: bestRow, width: ditchW, x0: 2, x1: W - 3,
-                bridges: trimmedBridges, depth
+                bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null
             });
             for (let cx = 2; cx <= W - 3; cx++) {
                 for (let dy = -1; dy <= ditchW; dy++) markSlope(cx, bestRow + dy);
+            }
+        } else if (!plot.overpass && plot.mainRow != null && family === 'canal_district') {
+            // Priority 2 (canal_district): route sheer recessed channel down mainRow trimmed clear of insertion.
+            const y0 = plot.mainRow * 8 + 2;
+            const dW = 3;
+            const insX = plot.insertion?.x ?? 3;
+            const x0 = insX < W / 2 ? Math.max(2, insX + 7) : 2;
+            const x1 = insX < W / 2 ? W - 3 : Math.min(W - 3, insX - 7);
+            if (x1 - x0 >= 16) {
+                const bridges = [];
+                const pushBridge = bx0 => {
+                    const cx0 = Math.max(x0 + 2, Math.min(x1 - 4, bx0));
+                    if (!bridges.some(b => Math.abs(b.x0 - cx0) < 4)) bridges.push({ x0: cx0, w: 3 });
+                };
+                for (const col of plot.crossCols || []) {
+                    const bx = col * 8 + 2;
+                    if (bx >= x0 + 2 && bx <= x1 - 4) pushBridge(bx);
+                }
+                if (bridges.length < 2) pushBridge(x0 + Math.floor((x1 - x0) * 0.35));
+                if (bridges.length < 2) pushBridge(x0 + Math.floor((x1 - x0) * 0.72));
+                features.push({
+                    kind: 'canal', axis: 'x', y0, width: dW, x0, x1,
+                    bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null
+                });
+                for (let cx = x0; cx <= x1; cx++) {
+                    for (let dy = -1; dy <= dW; dy++) markSlope(cx, y0 + dy);
+                }
+            }
+        } else if (plot.overpass && family === 'highway_viaduct') {
+            // Priority 3 (highway_viaduct): North-South drainage canal along an open cross-street flowing under the overpass.
+            const insX = plot.insertion?.x ?? 3;
+            const col = (plot.crossCols || []).find(c => Math.abs(c * 8 + 3 - insX) >= 7) ?? (plot.crossCols || [])[0];
+            if (col != null) {
+                const cx0 = col * 8 + 3;
+                const dW = 2;
+                const y0 = 2, y1 = D - 3;
+                const bridges = [];
+                if (plot.mainRow != null) {
+                    bridges.push({ y0: plot.mainRow * 8 + 1, w: 6 });
+                    const nBr = plot.mainRow * 8 - 8;
+                    if (nBr >= y0 + 2) bridges.push({ y0: nBr, w: 3 });
+                    const sBr = plot.mainRow * 8 + 10;
+                    if (sBr + 3 <= y1 - 2) bridges.push({ y0: sBr, w: 3 });
+                } else {
+                    bridges.push({ y0: Math.max(4, Math.floor(D * 0.3)), w: 3 }, { y0: Math.min(D - 8, Math.floor(D * 0.65)), w: 3 });
+                }
+                features.push({
+                    kind: 'canal', axis: 'y', x0: cx0, width: dW, y0, y1,
+                    bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null
+                });
+                for (let cy = y0; cy <= y1; cy++) {
+                    for (let dx = -1; dx <= dW; dx++) markSlope(cx0 + dx, cy);
+                }
             }
         }
     }
@@ -378,7 +428,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
     };
     const maxDz = Math.max(...terraces), minPlannedDz = Math.min(...terraces);
     const highPad = maxDz > 0 ? findPad(maxDz) : null;
-    const lowerPad = minPlannedDz < 0 ? findPad(minPlannedDz) : (family === 'hillside_avenue' || family === 'hillside_ridge' ? findPad(0) : null);
+    const lowerPad = minPlannedDz < 0 ? findPad(minPlannedDz) : (family === 'hillside_avenue' ? findPad(0) : null);
 
     const protectedCoords = [];
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
@@ -399,6 +449,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
         baseDz,
         slopeMask,
         features,
+        overpass,
         highPad,
         lowerPad,
         protectedCoords
@@ -407,7 +458,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
 
 /** Surface slope material matching biome aesthetic. */
 function roadSlopeMatFor(family) {
-    return ['old_quarter', 'canal_district', 'hillside_ridge'].includes(family) ? MAT.cobble_slope : MAT.road_slope;
+    return ['old_quarter', 'canal_district'].includes(family) ? MAT.cobble_slope : MAT.road_slope;
 }
 
 /**
@@ -428,6 +479,13 @@ export function compileTerrainBase(m, terrain, layout, mats) {
         s.set(x, y, gz, MAT[matKey] ?? MAT.concrete);
         for (let z = gz + 1; z <= G + 4 && z < s.height; z++) s.set(x, y, z, AIR);
     }
+}
+
+function roadLotCellsFlag(layout, x, y) {
+    const lx = Math.floor(x / 8), ly = Math.floor(y / 8);
+    const lots = layout?.plot?.lots;
+    if (!lots) return false;
+    return !!lots.find(l => l.lx === lx && l.ly === ly)?.road;
 }
 
 /**
@@ -502,6 +560,83 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 }
                 kindMap[lad.x + lad.y * W] = 'ladder';
             }
+        } else if (f.kind === 'canal' && f.axis === 'y') {
+            const { x0, y0, y1, width, mainRow = null } = f;
+            const ditchZ = Math.max(1, G - (f.depth ?? 3));
+            const bridgeSet = new Set();
+            for (const b of f.bridges || []) for (let y = b.y0; y < b.y0 + b.w; y++) bridgeSet.add(y);
+            const inOverpassBand = y => mainRow != null && y >= mainRow * 8 && y <= mainRow * 8 + 7;
+
+            for (let y = y0; y <= y1; y++) {
+                for (const ex of [x0 - 1, x0 + width]) {
+                    if (s.inBounds(ex, y, G) && isFootprintFree(ex, y)) {
+                        s.set(ex, y, 0, MAT.bedrock);
+                        for (let z = 1; z < G; z++) s.set(ex, y, z, MAT.concrete_wall);
+                        s.set(ex, y, G, MAT.cobble);
+                        clearAbove(ex, y, G + 1, G + 3);
+                    }
+                }
+                const onBridge = bridgeSet.has(y);
+                for (let dx = 0; dx < width; dx++) {
+                    const x = x0 + dx;
+                    if (!s.inBounds(x, y, G) || !isFootprintFree(x, y)) continue;
+                    s.set(x, y, 0, MAT.bedrock);
+                    for (let z = 1; z < ditchZ; z++) s.set(x, y, z, MAT.concrete);
+                    const isQuay = dx === 0 || (width >= 4 && dx === width - 1);
+                    s.set(x, y, ditchZ, isQuay ? MAT.cobble : MAT.water);
+                    if (onBridge) {
+                        clearAbove(x, y, ditchZ + 1, G - 1);
+                        s.set(x, y, G, MAT.stone_floor);
+                        clearAbove(x, y, G + 1, G + 3);
+                        dzMap[x + y * W] = 0;
+                        kindMap[x + y * W] = 'bridge';
+                    } else {
+                        clearAbove(x, y, ditchZ + 1, G + 3);
+                        dzMap[x + y * W] = ditchZ - G;
+                        kindMap[x + y * W] = isQuay ? 'quay' : 'canal';
+                    }
+                }
+            }
+            const ladderCandidates = [y0 + 3, y0 + 9, Math.floor((y0 + y1) / 2), y1 - 9, y1 - 3]
+                .filter((y, idx, arr) => arr.indexOf(y) === idx && y >= y0 + 1 && y <= y1 - 1 && !bridgeSet.has(y) && !inOverpassBand(y));
+            const ladderTops = new Set();
+            for (const y of ladderCandidates) {
+                for (const [qx, backX] of [[x0, x0 - 1], ...(width >= 4 ? [[x0 + width - 1, x0 + width]] : [])]) {
+                    if (stairCellSet.has(`${qx},${y}`) || ladderTops.has(`${backX},${y - 1}`) || ladderTops.has(`${backX},${y + 1}`)) continue;
+                    if (!s.inBounds(qx, y, G + 2) || !s.inBounds(backX, y, G + 2)) continue;
+                    if (!isFootprintFree(qx, y) || !isFootprintFree(backX, y)) continue;
+                    for (let z = 1; z < G; z++) s.set(backX, y, z, MAT.concrete_wall);
+                    s.set(backX, y, G, MAT.cobble);
+                    clearAbove(backX, y, G + 1, G + 2);
+                    clearAbove(qx, y, ditchZ + 1, G + 2);
+                    for (let z = ditchZ + 1; z <= G; z++) {
+                        s.set(qx, y, z, MAT.ladder);
+                        terrainLadders.push({ x: qx, y, z });
+                    }
+                    ladderTops.add(`${backX},${y}`);
+                    kindMap[qx + y * W] = 'ladder';
+                }
+            }
+            for (let y = y0; y <= y1; y++) {
+                if (bridgeSet.has(y) || inOverpassBand(y) || (y - y0) % 5 === 2) continue;
+                for (const ex of [x0 - 1, x0 + width]) {
+                    if (ladderTops.has(`${ex},${y}`)) continue;
+                    if (s.inBounds(ex, y, G + 2) && isFootprintFree(ex, y) && s.isSolid(ex, y, G) && s.get(ex, y, G + 1) === AIR) {
+                        s.set(ex, y, G + 1, MAT.railing);
+                    }
+                }
+            }
+            for (const b of f.bridges || []) {
+                for (const ry of [b.y0, b.y0 + b.w - 1]) {
+                    if (inOverpassBand(ry)) continue;
+                    for (let dx = 0; dx < width; dx++) {
+                        const x = x0 + dx;
+                        if (s.inBounds(x, ry, G + 2) && isFootprintFree(x, ry) && s.isSolid(x, ry, G) && s.get(x, ry, G + 1) === AIR) {
+                            s.set(x, ry, G + 1, MAT.railing);
+                        }
+                    }
+                }
+            }
         } else if (f.kind === 'canal') {
             const { x0, x1, y0, width } = f;
             const ditchZ = Math.max(1, G - (f.depth ?? 3));
@@ -513,7 +648,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 for (const ey of [y0 - 1, y0 + width]) {
                     if (s.inBounds(x, ey, G) && isFootprintFree(x, ey)) {
                         s.set(x, ey, 0, MAT.bedrock);
-                        for (let z = 1; z < G; z++) s.set(x, ey, z, MAT.concrete);
+                        for (let z = 1; z < G; z++) s.set(x, ey, z, MAT.concrete_wall);
                         s.set(x, ey, G, MAT.cobble);
                         clearAbove(x, ey, G + 1, G + 3);
                     }
@@ -539,41 +674,16 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     }
                 }
             }
-            // Parallel multi-step bank stairs descending along +-X onto bridge approaches (top <-> bottom routes).
-            const bankRows = [y0];
-            if (width >= 4) bankRows.push(y0 + width - 1);
-            for (const b of f.bridges || []) {
-                const tryWest = b.x0 - depth - 1 >= x0;
-                const tryEast = b.x0 + b.w + depth <= x1;
-                const plans = [];
-                if (tryWest) plans.push({ startX: b.x0 - depth, dir: 1 });
-                if (tryEast) plans.push({ startX: b.x0 + b.w + depth - 1, dir: -1 });
-                for (const pl of plans) {
-                    const ok = Array.from({ length: depth + 1 }, (_, step) => pl.startX + pl.dir * step)
-                        .every((cx, idx) => cx >= x0 && cx <= x1 && (!bridgeSet.has(cx) || idx === depth));
-                    if (!ok) continue;
-                    const qy = pl.dir > 0 ? bankRows[0] : (bankRows[1] ?? bankRows[0]);
-                    for (let step = 0; step < depth; step++) {
-                        const sx = pl.startX + pl.dir * step;
-                        const sz = ditchZ + 1 + step;
-                        if (!s.inBounds(sx, qy, sz + 3) || !isFootprintFree(sx, qy) || bridgeSet.has(sx)) continue;
-                        for (let z = 1; z < sz; z++) s.set(sx, qy, z, MAT.concrete);
-                        s.set(sx, qy, sz, MAT.stairs_stone);
-                        m.ctx.hints[`${sx},${qy},${sz}`] = { ...(m.ctx.hints[`${sx},${qy},${sz}`] || {}), stairYaw: stairYawFor(pl.dir, 0) };
-                        clearAbove(sx, qy, sz + 1, G + 3);
-                        stairCellSet.add(`${sx},${qy}`);
-                        kindMap[sx + qy * W] = 'stair';
-                    }
-                }
-            }
-            // Vertical concrete retaining-wall ladders along both drainage walls (additional top <-> bottom climbs).
-            const ladderCandidates = [x0 + 3, Math.floor((x0 + x1) / 2), x1 - 3].filter(x => x >= x0 + 1 && x <= x1 - 1 && !bridgeSet.has(x));
+            // Sheer retaining walls replace hill-like bank stairs: bolt vertical steel ladders directly to the walls and guard steep edges with cover railings.
+            const ladderCandidates = [x0 + 3, x0 + 10, Math.floor((x0 + x1) / 2), x1 - 10, x1 - 3]
+                .filter((x, idx, arr) => arr.indexOf(x) === idx && x >= x0 + 1 && x <= x1 - 1 && !bridgeSet.has(x));
+            const ladderTops = new Set();
             for (const x of ladderCandidates) {
                 for (const [qy, backY] of [[y0, y0 - 1], ...(width >= 4 ? [[y0 + width - 1, y0 + width]] : [])]) {
-                    if (stairCellSet.has(`${x},${qy}`) || stairCellSet.has(`${x - 1},${qy}`) || stairCellSet.has(`${x + 1},${qy}`)) continue;
+                    if (stairCellSet.has(`${x},${qy}`) || ladderTops.has(`${x - 1},${backY}`) || ladderTops.has(`${x + 1},${backY}`)) continue;
                     if (!s.inBounds(x, qy, G + 2) || !s.inBounds(x, backY, G + 2)) continue;
                     if (!isFootprintFree(x, qy) || !isFootprintFree(x, backY)) continue;
-                    for (let z = 1; z <= G; z++) s.set(x, backY, z, MAT.concrete);
+                    for (let z = 1; z < G; z++) s.set(x, backY, z, MAT.concrete_wall);
                     s.set(x, backY, G, MAT.cobble);
                     clearAbove(x, backY, G + 1, G + 2);
                     clearAbove(x, qy, ditchZ + 1, G + 2);
@@ -581,7 +691,29 @@ export function compileTerrainFeatures(m, terrain, layout) {
                         s.set(x, qy, z, MAT.ladder);
                         terrainLadders.push({ x, y: qy, z });
                     }
+                    ladderTops.add(`${x},${backY}`);
                     kindMap[x + qy * W] = 'ladder';
+                }
+            }
+            // Steep drop rims get steel cover railings (leaving bridge entries & ladder landings unobstructed).
+            for (let x = x0; x <= x1; x++) {
+                if (bridgeSet.has(x)) continue;
+                for (const ey of [y0 - 1, y0 + width]) {
+                    if (ladderTops.has(`${x},${ey}`)) continue;
+                    if (s.inBounds(x, ey, G + 2) && isFootprintFree(x, ey) && s.isSolid(x, ey, G) && s.get(x, ey, G + 1) === AIR) {
+                        s.set(x, ey, G + 1, MAT.railing);
+                    }
+                }
+            }
+            // Bridge edges also carry cover railings over the deep channel.
+            for (const b of f.bridges || []) {
+                for (const rx of [b.x0, b.x0 + b.w - 1]) {
+                    for (let dy = 0; dy < width; dy++) {
+                        const y = y0 + dy;
+                        if (s.inBounds(rx, y, G + 2) && isFootprintFree(rx, y) && s.isSolid(rx, y, G) && s.get(rx, y, G + 1) === AIR) {
+                            s.set(rx, y, G + 1, MAT.railing);
+                        }
+                    }
                 }
             }
         }

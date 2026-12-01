@@ -3,13 +3,25 @@ import { MAT } from '../voxel/Materials.js';
 const key=(x,y)=>`${x},${y}`;
 const ROAD=new Set([MAT.asphalt,MAT.road_mark]);
 const DIRS=[[1,0],[0,1],[-1,0],[0,-1]];
-export function planStreetLighting(store,buildings=[],{roads=[],datum=store.datum??1,spacing=12,minSpacing=8}={}) {
+const STREET_LIGHT_KINDS = ['streetlight', 'streetlight_double', 'park_lamp', 'sodium_mast'];
+
+/** Pick default street-pole fixture kind for a biome family (falls back to standard cobra streetlight). */
+export function streetLightKindFor(family) {
+    if (!family) return 'streetlight';
+    if (['industrial', 'harbor', 'canal_district', 'arid_compound'].includes(family)) return 'sodium_mast';
+    if (['old_quarter', 'suburb', 'hillside_avenue'].includes(family)) return 'park_lamp';
+    if (['highrise_corridors', 'highrise_plaza'].includes(family)) return 'streetlight_double';
+    return 'streetlight';
+}
+
+export function planStreetLighting(store,buildings=[],{roads=[],datum=store.datum??1,spacing=12,minSpacing=8,family=null,kind=null}={}) {
+    const poleKind = kind || streetLightKindFor(family);
     const lights=[],inside=(x,y)=>buildings.some(b=>x>=b.x0&&y>=b.y0&&x<b.x0+b.w&&y<b.y0+b.d);
     const doorNear=(x,y)=>buildings.some(b=>(b.exits||b.doors||[]).some(d=>d.exterior!==false&&Math.hypot(d.x-x,d.y-y)<3));
     const clear=(x,y)=>store.inBounds(x,y,datum)&&store.isSolid(x,y,datum)&&!ROAD.has(store.get(x,y,datum))&&!inside(x,y)&&!doorNear(x,y)&&[1,2,3,4].every(h=>!store.isSolid(x,y,datum+h));
     const add=(x,y,dx,dy,route,station)=>{
         if(!clear(x,y)||lights.some(l=>Math.hypot(l.x-x,l.y-y)<minSpacing))return false;
-        lights.push({kind:'streetlight',x,y,z:datum+1,yaw:Math.atan2(dx,dy),route,station,planned:true});return true;
+        lights.push({kind:poleKind,x,y,z:datum+1,yaw:Math.atan2(dx,dy),route,station,planned:true});return true;
     };
     if(roads.length) {
         for(const road of roads) {
@@ -56,8 +68,8 @@ export function planStreetLighting(store,buildings=[],{roads=[],datum=store.datu
     }
     return lights;
 }
-export function organizeStreetLights(m,{roads=[],spacing=12}={}) {
+export function organizeStreetLights(m,{roads=[],spacing=12,family=null,kind=null}={}) {
     // Legacy hand-placed lamps and random bay lamps are replaced as one coherent network.
-    const decor=m.ctx.decor;for(let i=decor.length-1;i>=0;i--)if(['streetlight','streetlight_double'].includes(decor[i].kind))decor.splice(i,1);
-    const lights=planStreetLighting(m.store,m.buildings,{roads,datum:m.G,spacing});decor.push(...lights);return lights;
+    const decor=m.ctx.decor;for(let i=decor.length-1;i>=0;i--)if(STREET_LIGHT_KINDS.includes(decor[i].kind))decor.splice(i,1);
+    const lights=planStreetLighting(m.store,m.buildings,{roads,datum:m.G,spacing,family,kind});decor.push(...lights);return lights;
 }

@@ -167,7 +167,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             }
             roundRoadCorners(store,{blocked:(x,y)=>m.buildings.some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d)});
             validateLadders(store);
-            const streetLights=organizeStreetLights(m,{roads:m.lightRoutes||[],spacing:meta.lightSpacing||12});
+            const streetLights=organizeStreetLights(m,{roads:m.lightRoutes||[],spacing:meta.lightSpacing||12,family:meta.plot?.family||null});
             // Decor that a later prop or the cover pass landed on is dropped.
             for (let i = ctx.decor.length - 1; i >= 0; i--) {
                 const d = ctx.decor[i];

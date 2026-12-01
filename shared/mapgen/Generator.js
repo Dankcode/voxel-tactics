@@ -42,14 +42,15 @@ function groundFromPlot(plot, lotKind) {
         harbor: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
         canal_district: c => (c.mat === 'asphalt' ? 'cobble' : 'stone_floor'),
         hillside_avenue: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
-        hillside_ridge: c => (c.mat === 'asphalt' ? 'road' : 'cobble'),
-        sunken_basin: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete')
+        highrise_corridors: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving'),
+        highrise_plaza: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving'),
+        highway_overpass: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
+        highway_viaduct: c => (c.mat === 'asphalt' ? 'asphalt' : 'cobble')
     }[family];
     const lotGround = g => {
         if (family === 'winter_outpost') return (g === 'concrete' || g === 'asphalt') ? g : 'snow';
         if (family === 'arid_compound') return (g === 'lawn' || g === 'paving') ? 'sand' : g;
         if (family === 'old_quarter') return (g === 'asphalt' || g === 'concrete') ? 'cobble' : g;
-        if (family === 'hillside_ridge') return (g === 'concrete' || g === 'paving') ? 'gravel' : g;
         return g;
     };
     for (const lot of plot.lots) {
@@ -347,7 +348,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const layerLayout = { width: W, depth: D, buildings, flow: [[plot.insertion.x, plot.insertion.y]], parcels: parcels4 };
     const layerSite = { id: id || `${plot.family}-${seed}`, underground: { kind: plot.underground } };
     let layers = null;
-    for (let attempt = 0; plot.underground && attempt < 4 && !layers; attempt++) {
+    for (let attempt = 0; !plot.operation && plot.underground && attempt < 4 && !layers; attempt++) {
         try {
             layers = solveLayers(layerLayout, layerSite, seed + attempt, { entrance, approach, kind: plot.underground, bridge: !!(siteRead?.levels?.includes('bridge') || siteRead?.underground?.kind === 'underpass'),
                 avoid: (x, y) => moduleCells.has(k2(x, y)) });
@@ -429,7 +430,15 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const solveArgs = { plot, bayGrid, lotPool, roadAxis, fields, seed, objectiveAt: objectiveCell };
     // PLAN-13: designed parcels (ParcelTemplates) and street trees first; line-of-play pockets win where they meet.
     if (!plot.picture) {
-        const layoutPins = new Map([...planStreetTrees(bayGrid), ...planParcelPins(plot, bayGrid, lotKindAt, kind => LOT_KINDS[kind]?.pool, { parcels, seed })]);
+        const treePins = planStreetTrees(bayGrid);
+        const ov = terrain?.overpass;
+        if (ov) {
+            for (const [id] of [...treePins]) {
+                const [, by] = id.split(',').map(Number);
+                if (by * 2 + 1 >= ov.y0 - 1 && by * 2 <= ov.y1 + 1) treePins.delete(id);
+            }
+        }
+        const layoutPins = new Map([...treePins, ...planParcelPins(plot, bayGrid, lotKindAt, kind => LOT_KINDS[kind]?.pool, { parcels, seed })]);
         solveArgs.soft = new Set();
         for (const [id, piece] of layoutPins) if (!pins.has(id)) { pins.set(id, piece); solveArgs.soft.add(id); }
     }
@@ -646,7 +655,9 @@ export const OPERATION_OBJECTIVES = Object.freeze(['recover', 'extract', 'hold',
 export const OPERATION_TIMES = Object.freeze(['day', 'dawn', 'dusk', 'overcast', 'night', 'night-ops']);
 /** Validate and normalise an operation descriptor (menu, URL, server room): unknown values fall back to auto. */
 export function operationOptions(o = {}) {
-    const opt = { plot: PLOT_FAMILIES[o.plot] ? o.plot : 'downtown', objective: OPERATION_OBJECTIVES.includes(o.objective) ? o.objective : null, timeOfDay: OPERATION_TIMES.includes(o.timeOfDay) ? o.timeOfDay : null };
+    const ALIAS = { metro_hub: 'highrise_corridors', hillside_ridge: 'hillside_avenue', sunken_basin: 'canal_district' };
+    const req = ALIAS[o.plot] || o.plot;
+    const opt = { plot: PLOT_FAMILIES[req] ? req : 'downtown', objective: OPERATION_OBJECTIVES.includes(o.objective) ? o.objective : null, timeOfDay: OPERATION_TIMES.includes(o.timeOfDay) ? o.timeOfDay : null };
     if (OPERATION_FLOWS.includes(o.verticalFlow) && o.verticalFlow !== 'auto') opt.verticalFlow = o.verticalFlow;
     if (Number.isInteger(Number(o.forceLevel)) && Number(o.forceLevel) >= 1 && Number(o.forceLevel) <= 4) opt.forceLevel = Number(o.forceLevel);
     return opt;

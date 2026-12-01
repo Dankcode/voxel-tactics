@@ -68,28 +68,39 @@ test('all 12 biomes pass multi-seed generation gates with road-connected parking
     }
 });
 
-test('San Francisco hillside slopes, sidewalk stairs, and canal bank stairs emit explicit stairYaw hints', () => {
-    for (const family of ['hillside_avenue', 'hillside_ridge']) {
-        const { mission: m } = generateOperation({ plot: family, seed: 1 });
-        let slopeOrStairHints = 0;
-        for (let z = 1; z < m.store.height; z++) for (let y = 0; y < m.store.depth; y++) for (let x = 0; x < m.store.width; x++) {
-            const k = m.store.get(x, y, z);
-            if (k === MAT.road_slope || k === MAT.cobble_slope || k === MAT.sidewalk_stair) {
-                const hint = m.visual?.hints?.[`${x},${y},${z}`];
-                if (hint && Number.isFinite(hint.stairYaw)) slopeOrStairHints++;
-            }
+test('San Francisco hillside slopes, towering full-span highway overpasses without ramps, and sheer railed canal drops configure navigation cleanly', () => {
+    const { mission: sf } = generateOperation({ plot: 'hillside_avenue', seed: 1 });
+    let slopeOrStairHints = 0;
+    for (let z = 1; z < sf.store.height; z++) for (let y = 0; y < sf.store.depth; y++) for (let x = 0; x < sf.store.width; x++) {
+        const k = sf.store.get(x, y, z);
+        if (k === MAT.road_slope || k === MAT.cobble_slope || k === MAT.sidewalk_stair || k === MAT.stairs_stone) {
+            const hint = sf.visual?.hints?.[`${x},${y},${z}`];
+            if (hint && Number.isFinite(hint.stairYaw)) slopeOrStairHints++;
         }
-        assert.ok(slopeOrStairHints > 0, `${family} emits explicit uphill stairYaw hints on sloped streets/stairs`);
+    }
+    assert.ok(slopeOrStairHints > 0, 'hillside_avenue emits explicit uphill stairYaw hints on sloped streets/ramps');
+    for (const family of ['highway_overpass', 'highway_viaduct']) {
+        const { mission: hw } = generateOperation({ plot: family, seed: 1 });
+        const ov = hw.meta.terrain?.overpass;
+        assert.ok(ov, `${family} has overpass metadata`);
+        assert.ok(ov.deckZ >= hw.meta.streetDatum + 6, `${family} overpass deck is high (deckZ=${ov.deckZ})`);
+        assert.equal(ov.x0, 0, `${family} overpass starts at west map edge`);
+        assert.equal(ov.x1, hw.store.width - 1, `${family} overpass stretches to east map edge`);
+        assert.equal(ov.ramps, 0, `${family} overpass has no downward stair ramps`);
+        assert.ok(ov.ladders >= 3, `${family} overpass uses vertical pier ladders (${ov.ladders})`);
+        for (let x = 0; x < hw.store.width; x++) {
+            assert.notEqual(hw.store.get(x, Math.floor((ov.y0 + ov.y1) / 2), hw.meta.streetDatum + 1), MAT.sidewalk_stair, `${family} no stair ramp at ${x}`);
+        }
     }
     const { mission: canal } = generateOperation({ plot: 'canal_district', seed: 1 });
-    let canalStairs = 0;
+    let canalRailings = 0, canalLadders = 0;
     for (let z = 1; z < canal.store.height; z++) for (let y = 0; y < canal.store.depth; y++) for (let x = 0; x < canal.store.width; x++) {
-        if (canal.store.get(x, y, z) === MAT.stairs_stone) {
-            const hint = canal.visual?.hints?.[`${x},${y},${z}`];
-            if (hint && Number.isFinite(hint.stairYaw)) canalStairs++;
-        }
+        const k = canal.store.get(x, y, z);
+        if (k === MAT.railing) canalRailings++;
+        if (k === MAT.ladder) canalLadders++;
     }
-    assert.ok(canalStairs >= 2, 'canal bank stairs carry explicit uphill stairYaw hints');
+    assert.ok(canalRailings >= 8, 'canal sheer drops carry cover railings along rim edges');
+    assert.ok(canalLadders >= 4, 'canal sheer walls provide vertical maintenance ladders');
 });
 
 test('new calibers, weapons, marked/shield/stun/blast mechanics and 7 XCOM 2 enemies work cleanly', () => {

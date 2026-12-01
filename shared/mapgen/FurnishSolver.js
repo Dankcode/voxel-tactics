@@ -210,8 +210,20 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
                 if (wc) { const [side] = wallSides(...wc)[0]; decor.push({ kind: 'wall_art', x: wc[0], y: wc[1], z: fz + 2, yaw: YAW_OF[side] + Math.PI / 2, side, room: room.id }); }
             }
             if (room.gameplay !== false && !['restroom', 'bathroom', 'utility', 'bath'].includes(room.kind) && fz + 2 < s.height) {
-                const lc = room.cells.filter(([x, y]) => isFree(x, y) && wallSides(x, y).length >= 1)[0];
-                if (lc) decor.push({ kind: 'floor_lamp', x: lc[0], y: lc[1], z: fz + 1, yaw: 0, free: true, room: room.id });
+                const commercial = ['office', 'meeting', 'shop', 'lobby', 'diner', 'warehouse', 'garage', 'pharmacy', 'laundromat', 'clinic', 'hall'].includes(room.kind);
+                const centerCell = room.cells.find(([x, y]) => isFree(x, y) && wallSides(x, y).length === 0);
+                const wallCell = room.cells.find(([x, y]) => isFree(x, y) && wallSides(x, y).length >= 1);
+                if (commercial && centerCell && unit(`${seed}:${room.id}:lt`) < 0.65) {
+                    decor.push({ kind: 'pendant_lamp', x: centerCell[0], y: centerCell[1], z: fz + 2, yaw: 0, free: true, room: room.id });
+                } else if (wallCell) {
+                    const walls = wallSides(...wallCell);
+                    if ((commercial || unit(`${seed}:${room.id}:lt`) < 0.5) && walls.length) {
+                        const [, [dx, dy]] = walls[0];
+                        decor.push({ kind: 'wall_sconce', x: wallCell[0], y: wallCell[1], z: fz + 2, yaw: Math.atan2(-dx, -dy), free: true, room: room.id });
+                    } else {
+                        decor.push({ kind: 'floor_lamp', x: wallCell[0], y: wallCell[1], z: fz + 1, yaw: 0, free: true, room: room.id });
+                    }
+                }
             }
             const mess = clutter > 0.62 ? Math.round((clutter - 0.55) * 10) : 0;
             for (const [x, y] of room.cells.filter(([x, y]) => isFree(x, y)).sort((a, c) => unit(`${room.id}:${a}`) - unit(`${room.id}:${c}`)).slice(0, mess))

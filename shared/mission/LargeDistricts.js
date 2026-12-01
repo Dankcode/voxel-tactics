@@ -58,16 +58,15 @@ function drainage(m) {
  }routes.push(connector(m,p.id,cells,'open-drainage-bank'));}
  for(const r of routes)for(const c of r.cells)s.set(c.x,c.y,c.z,MAT.paving);
  routes.push(lane(m,'north-turn-bank',54,45,1,0,5,1),lane(m,'south-turn-bank',54,63,1,0,5,1));
- for(const [x,y,dx,dy] of [[5,41,1,0],[30,69,0,-1],[59,53,-1,0]]){
-  const cells=[];for(let i=0;i<4;i++)for(let w=0;w<3;w++){
-   const px=x+dx*i-dy*w,py=y+dy*i+dx*w,z=4-i;
-   for(let h=z+1;h<=6;h++)s.set(px,py,h,0);s.set(px,py,z,MAT.stairs_stone);m.reserve(px-1,py-1,px+1,py+1);tag(m,px,py,'level',{force:true});if(w===1)cells.push({x:px,y:py,z});
-  }routes.push(connector(m,`drain-stairs-${x}-${y}`,cells,'drainage-access-stairs'));
- }
- const ladders=[[20,40,0,-1],[59,58,1,0],[42,68,0,1]];
+ const ladders=[[16,40,0,-1],[59,58,1,0],[42,68,0,1]];
  const bridges=[['drain-road-bridge',32,39,0,1,9],['drain-service-bridge',51,56,1,0,11]];
  return {routes,dress(){
-  for(const [x,y,dx,dy] of ladders){const l=m.ladder(x,y,dx,dy);registerSolids(m,{x0:x,y0:y,w:1,d:1},`${origin}/ladder`,{z0:l.foot+1});routes.push({id:`drain-ladder-${x}`,template:'bank-service-ladder',sockets:[{x,y,z:l.foot},{x:x+dx,y:y+dy,z:l.top}]});}
+  const ladderTops=new Set();
+  for(const [x,y,dx,dy] of ladders){const l=m.ladder(x,y,dx,dy);ladderTops.add(`${x+dx},${y+dy}`);registerSolids(m,{x0:x,y0:y,w:1,d:1},`${origin}/ladder`,{z0:l.foot+1});routes.push({id:`drain-ladder-${x}`,template:'bank-service-ladder',sockets:[{x,y,z:l.foot},{x:x+dx,y:y+dy,z:l.top}]});}
+  // Steep drainage rims get steel cover railings (keeping road bridge, ladder landings & corners clear).
+  for(let x=6;x<=58;x++){if((x>=31&&x<=34)||ladderTops.has(`${x},39`))continue;if(s.isSolid(x,39,4)&&!s.isSolid(x,39,5))put(m,x,39,5,'railing','road:drainage/rim-rail');}
+  for(let y=41;y<=68;y++){if((y>=55&&y<=58)||ladderTops.has(`60,${y}`))continue;if(s.isSolid(60,y,4)&&!s.isSolid(60,y,5))put(m,60,y,5,'railing','road:drainage/rim-rail');}
+  for(let x=34;x<=58;x++){if(ladderTops.has(`${x},69`))continue;if(s.isSolid(x,69,4)&&!s.isSolid(x,69,5))put(m,x,69,5,'railing','road:drainage/rim-rail');}
   for(const [id,x,y,dx,dy,n] of bridges){
    const cells=[];for(let i=0;i<n;i++)for(let w=-1;w<=1;w++){
     const px=x+dx*i-dy*w,py=y+dy*i+dx*w;put(m,px,py,4,'paving',`${origin}/${id}`);m.reserve(px,py,px,py);tag(m,px,py,'level',{force:true});

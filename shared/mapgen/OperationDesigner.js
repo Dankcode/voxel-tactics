@@ -104,11 +104,12 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
     const where = {
         downtown: 'downtown block', industrial: 'freight yard', suburb: 'residential close',
         harbor: 'harbor waterfront', winter_outpost: 'snowbound ridge outpost', old_quarter: 'cobblestone historic quarter',
-        metro_hub: 'transit interchange and subway', arid_compound: 'desert mesa compound',
-        canal_district: 'sunken canal locks and stone embankments',
-        hillside_avenue: 'steep hillside avenue',
-        hillside_ridge: 'terraced highland ridge',
-        sunken_basin: 'recessed drainage valley'
+        canal_district: 'sheer concrete drainage canal and bridges',
+        hillside_avenue: 'terraced hillside avenue',
+        highrise_corridors: 'highrise complex linked by skybridge corridors',
+        highrise_plaza: 'skyline plaza towers and crossing skywalks',
+        highway_overpass: 'elevated highway overpass over city blocks',
+        highway_viaduct: 'industrial highway viaduct above a steep drainage channel'
     }[plot.family] || 'city block';
     const flowNote = {
         high_to_low: 'Insert on the high ridge, push downhill, and finish at the lower field.',

@@ -1,7 +1,8 @@
 import { CHUNK } from '../voxel/VoxelStore.js';
 import { materialById } from '../voxel/Materials.js';
 const DIRS=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-const DECOR_HEIGHT={streetlight:3,floodlight:4,floor_lamp:1,nightstand:0,price_sign:3,motel_sign:4,canopy:0,lamp:1};
+const DECOR_HEIGHT={streetlight:3,streetlight_double:4,highway_gantry_light:4,sodium_mast:4,park_lamp:3,bollard_light:1,work_light:2,wall_sconce:0,pendant_lamp:0,floodlight:4,floor_lamp:1,nightstand:0,price_sign:3,motel_sign:4,wall_sign:1,canopy:0,lamp:1};
+const DECOR_COLOR={streetlight:0xffd49b,streetlight_double:0xdceeff,highway_gantry_light:0xd6ecff,sodium_mast:0xffa84a,park_lamp:0xffcb78,bollard_light:0xffe2ad,work_light:0xfff5e0,wall_sconce:0xffcf88,pendant_lamp:0xffe6bd,floodlight:0xeaf4ff,floor_lamp:0xffc680,nightstand:0xffbe75,price_sign:0xfff2d8,motel_sign:0xff8f7a,wall_sign:0xffe8c2,canopy:0xfff3de,lamp:0xffd49b};
 const chunk=(x,y,z)=>`${Math.floor(x/CHUNK)},${Math.floor(y/CHUNK)},${Math.floor(z/CHUNK)}`;
 /** Integer maximum-light propagation, radius eight. Shared by rules and both rendering paths. */
 export class LightField {
@@ -63,7 +64,7 @@ export class LightField {
   }
   const sources=[...this.sources].map(([k,n])=>[...k.split(',').map(Number),Math.min(15,7+n*2),s.material(...k.split(',').map(Number)).color]);
   for(const k of this.fires?.keys()||[])sources.push([...k.split(',').map(Number),15,0xff833e]);
-  for(const d of this.decor)if(Object.hasOwn(DECOR_HEIGHT,d.kind)&&s.isSolid(Math.round(d.x),Math.round(d.y),d.z-1))sources.push([Math.round(d.x),Math.round(d.y),Math.min(H-1,d.z+DECOR_HEIGHT[d.kind]),13,0xffd49b]);
+  for(const d of this.decor)if(Object.hasOwn(DECOR_HEIGHT,d.kind)&&s.isSolid(Math.round(d.x),Math.round(d.y),d.z-1))sources.push([Math.round(d.x),Math.round(d.y),Math.min(H-1,d.z+DECOR_HEIGHT[d.kind]),13,DECOR_COLOR[d.kind]??0xffd49b]);
   const bx0=minCx*CHUNK,bx1=(maxCx+1)*CHUNK-1,by0=minCy*CHUNK,by1=(maxCy+1)*CHUNK-1,bz0=minCz*CHUNK,bz1=(maxCz+1)*CHUNK-1;
   const stamp=this._stamp,qx=this._qx,qy=this._qy,qz=this._qz,qn=this._qn,qr=this._qr;
   for(const [sx,sy,sz,level,color] of sources) {

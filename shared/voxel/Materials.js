@@ -27,7 +27,8 @@ export const RESISTANCE = Object.freeze({
     car_body: 6,
     sandbag: 6,
     planter: 9,
-    jersey: 14
+    jersey: 14,
+    railing: 4
 });
 export const SOLID_WALL_KEYS = new Set(['stone', 'plaster', 'timber', 'stucco', 'brick', 'concrete_wall', 'siding', 'city_wall', 'roof', 'roof_metal']);
 export const isSolidWallMaterial = key => SOLID_WALL_KEYS.has(key);
@@ -152,7 +153,7 @@ def('door_locked', { label: 'Locked service-room door', color: 0x666b70, hp: Inf
 def('grate', { label:'Steel grate',color:0x667680,hp:4,opaque:false,projectile:'pass',family:'metal',structural:true });
 def('steel_stair', { label:'Steel stairs',color:0x667680,hp:6,part:4,opaque:false,projectile:'pass',family:'metal' });
 def('steel_post', { label:'Steel post',color:0x53636f,hp:12,family:'metal',walkable:false });
-def('railing', { label:'Steel railing',color:0x8999a2,hp:4,opaque:false,projectile:'pass',concealment:2,family:'metal',walkable:false,structural:false });
+def('railing', { label:'Steel railing',color:0x8999a2,hp:5,opaque:false,projectile:'block',concealment:2,family:'metal',walkable:false,structural:false });
 
 def('emergency_light',{label:'Emergency light',color:0xff493e,hp:1,light:3,family:'metal',structural:false,walkable:false});
 // Sloped roadways and San Francisco stepped street sidewalks (part: 4 keeps stair traversal cost; appended so existing IDs stay unchanged).

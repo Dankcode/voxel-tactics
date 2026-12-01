@@ -13,6 +13,8 @@ import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { hashString } from '../util/Rng.js';
 import { critiqueMission } from './Critic.js';
 import { compileTerrainBase, compileTerrainFeatures, surfaceZAt } from './TerrainFeatures.js';
+import { compileCorridorBridges } from './CorridorBridges.js';
+import { compileHighwayOverpass } from './HighwayOverpass.js';
 
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 
@@ -23,12 +25,13 @@ const TREE_BIOME = {
     harbor: ['conifer', 'cypress', 'oak'],
     suburb: ['oak', 'maple', 'birch', 'ornamental', 'conifer'],
     downtown: ['ornamental', 'maple', 'birch'],
-    metro_hub: ['ornamental', 'birch', 'maple'],
+    highrise_corridors: ['ornamental', 'birch', 'maple'],
+    highrise_plaza: ['ornamental', 'birch', 'maple'],
+    highway_overpass: ['oak', 'maple', 'ornamental'],
+    highway_viaduct: ['oak', 'birch', 'maple'],
     industrial: ['oak', 'birch', 'maple'],
     canal_district: ['cypress', 'birch', 'ornamental', 'oak'],
-    hillside_avenue: ['cypress', 'ornamental', 'maple', 'oak'],
-    hillside_ridge: ['conifer', 'birch', 'oak', 'cypress'],
-    sunken_basin: ['oak', 'ornamental', 'maple']
+    hillside_avenue: ['cypress', 'ornamental', 'maple', 'oak']
 };
 
 /** One bay piece into voxels (+ whole-object hints and decor) at the local surface elevation. */
@@ -62,17 +65,21 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
     if (p.base === 'fountain') m.decorAt('flowers', p.x + 0.5, p.y + 0.5, { z: G + 2, free: true });
 }
 
+const CLEAN_EDGE_LOTS = new Set(['pocket_park', 'plaza', 'civic_green', 'courtyard_park', 'backyard']);
+
 /** World edges: barricades across off-map roads, neighbouring facades, walls, fences and chain-link. */
-export function compileEdges(m, edges, zAt = () => m.G) {
+export function compileEdges(m, edges, zAt = () => m.G, layout = null) {
     const s = m.store;
+    const lotMap = new Map((layout?.plot?.lots || []).map(l => [`${l.lx},${l.ly}`, l.kind]));
+    const isCleanPark = (x, y) => CLEAN_EDGE_LOTS.has(lotMap.get(`${Math.floor(x / 8)},${Math.floor(y / 8)}`));
     for (const e of edges) {
         const key = { barricade: 'jersey', facade: 'concrete_wall', wall: 'brick', chainlink: 'chainlink', fence: 'privacy_fence' }[e.kind];
         const h = e.kind === 'barricade' ? 1 : e.height || 2;
         e.cells.forEach(([x, y], i) => {
             const G = zAt(x, y);
             if (s.isSolid(x, y, G + 1)) return;
-            // Yard fences stand on concrete blocks every fourth cell: real cover along an industrial edge.
-            const blockAt = e.kind === 'chainlink' && i % 4 === 2;
+            // Yard fences stand on concrete blocks every fourth cell: real cover along an industrial edge (except inside clean parks).
+            const blockAt = e.kind === 'chainlink' && i % 4 === 2 && !isCleanPark(x, y);
             for (let k = 1; k <= h; k++) s.set(x, y, G + k, MAT[blockAt && k === 1 ? 'jersey' : key]);
             if (e.kind === 'barricade' && i % 3 === 1) m.decorAt('cordon', x, y, { z: G + 2, yaw: e.side === 'n' || e.side === 's' ? 0 : Math.PI / 2, free: true });
             if (e.kind === 'facade' && i % 4 === 2) {
@@ -124,9 +131,11 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const family = layout.plot?.family || 'downtown';
     const district = (x, y) => layout.plot?.lots?.find(l => l.lx === x >> 3 && l.ly === y >> 3)?.district || 'commercial';
     for (const p of layout.pieces) compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope);
-    compileEdges(m, layout.edges || [], zAt);
+    compileEdges(m, layout.edges || [], zAt, layout);
     const terrainMeta = compileTerrainFeatures(m, layout.terrain, layout);
     m.terrainMeta = terrainMeta;
+    const overpassMeta = compileHighwayOverpass(m, layout.terrain?.overpass, layout);
+    if (terrainMeta && overpassMeta) terrainMeta.overpassBuilt = overpassMeta;
     dressBiomeFeatures(m, layout, mats, family);
     // Street dressing that never blocks: street lights along sidewalks every ~10 cells, drains on the carriageway.
     const ins = layout.insertion, [sx, sy] = [ins.x, ins.y];
@@ -228,7 +237,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
                 : { kind, text: 'Clear the Syndicate from the block.' };
     const flow = layout.flow;
     const storeysMax = Math.max(...layout.buildings.map(b => b.storeys));
-    const topCutMax = Math.max(...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
+    const topCutMax = Math.max(overpassMeta ? overpassMeta.deckZ + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
     const cutLevels = [G];
     for (let z = G + 3; z <= topCutMax; z += 3) cutLevels.push(z);
     cutLevels.push(Infinity);
@@ -241,10 +250,15 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             cutLevels, imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
             flow, briefing: design.mission.briefing, storyBeats: design.beats, congruence: layout.congruence, repairs: layout.repairs, packageId: manifest?.id, concepts: manifest?.concepts || [],
             objectiveBuilding: layout.objective?.building, plot: layout.plot ? { family: layout.plot.family, seed: layout.plot.seed, picture: layout.plot.picture } : null,
-            terrain: terrainMeta ? { flow: terrainMeta.flow, requestedFlow: terrainMeta.requestedFlow, highPad: terrainMeta.highPad, lowerPad: terrainMeta.lowerPad, featureCount: terrainMeta.features.length } : null,
+            terrain: terrainMeta ? { flow: terrainMeta.flow, requestedFlow: terrainMeta.requestedFlow, highPad: terrainMeta.highPad, lowerPad: terrainMeta.lowerPad, featureCount: terrainMeta.features.length, overpass: overpassMeta } : null,
             terrainLadders: terrainMeta?.ladders || [],
+            corridorBridges: m.corridorBridges || [],
             parcelAssignments:layout.parcelAssignments||[],roads:layout.roads||[],pockets: layout.pockets || [], lineOfPlay: layout.lineOfPlay, dressing: layout.dressing,
-            backdrop: { family: layout.plot?.family, roadExits: (layout.edges || []).filter(e => e.kind === 'barricade').map(e => ({ side: e.side, from: e.cells[0], to: e.cells.at(-1) })) }
+            backdrop: {
+                family: layout.plot?.family,
+                roadExits: (layout.edges || []).filter(e => e.kind === 'barricade').map(e => ({ side: e.side, from: e.cells[0], to: e.cells.at(-1) })),
+                overpass: overpassMeta ? { y0: overpassMeta.y0, y1: overpassMeta.y1, deckZ: overpassMeta.deckZ } : null
+            }
         }
     });
     secureStreetDrops(mission);
@@ -292,16 +306,32 @@ function dressBiomeFeatures(m, layout, mats, family) {
         if ((r.n || r.s) && (r.e || r.w)) {
             const corners = [[lot.x0 + 1, lot.y0 + 1, Math.PI * 0.25], [lot.x0 + 6, lot.y0 + 6, -Math.PI * 0.75]];
             for (const [cx, cy, yaw] of corners) if (isClear(cx, cy) && !isRoadMat(mats[cx + cy * W])) {
-                m.decorAt(['downtown', 'metro_hub'].includes(family) ? 'traffic_signal' : 'street_sign', cx, cy, { z: G + 1, yaw, free: true });
+                m.decorAt(['downtown', 'highrise_corridors', 'highrise_plaza', 'highway_overpass'].includes(family) ? 'traffic_signal' : 'street_sign', cx, cy, { z: G + 1, yaw, free: true });
                 break;
             }
         } else if ((r.e && r.w && !r.n && !r.s && lot.lx % 2 === 1) || (r.n && r.s && !r.e && !r.w && lot.ly % 2 === 1)) {
             const cx = lot.x0 + 1, cy = lot.y0 + 1;
             if (isClear(cx, cy) && !isRoadMat(mats[cx + cy * W])) {
                 const kind = ['industrial', 'harbor', 'arid_compound'].includes(family) ? 'utility_pole'
-                    : family === 'winter_outpost' ? 'floodlight' : 'stop_sign';
+                    : family === 'winter_outpost' ? 'floodlight'
+                    : family === 'highway_viaduct' ? 'work_light' : 'stop_sign';
                 m.decorAt(kind, cx, cy, { z: G + 1, yaw: 0, free: true });
             }
+        }
+    }
+    for (const lot of layout.plot?.lots || []) {
+        if (lot.road) continue;
+        if (['plaza', 'pocket_park', 'civic_green', 'canal_promenade', 'courtyard_park'].includes(lot.kind)) {
+            for (const [bx, by] of [[lot.x0 + 1, lot.y0 + 1], [lot.x0 + 6, lot.y0 + 6]]) {
+                if (isClear(bx, by) && s.isSolid(bx, by, G)) m.decorAt('bollard_light', bx, by, { z: G + 1, free: true });
+            }
+            if (['pocket_park', 'civic_green', 'courtyard_park'].includes(lot.kind) && isClear(lot.x0 + 3, lot.y0 + 3) && s.isSolid(lot.x0 + 3, lot.y0 + 3, G)) {
+                m.decorAt('park_lamp', lot.x0 + 3, lot.y0 + 3, { z: G + 1, free: true });
+            }
+        } else if (['industrial', 'harbor', 'winter_outpost', 'arid_compound', 'highway_viaduct'].includes(family)
+            && ['depot_yard', 'loading_yard', 'motor_pool', 'checkpoint_yard', 'container_yard', 'alpine_outpost'].includes(lot.kind)) {
+            const wx = lot.x0 + 2, wy = lot.y0 + 2;
+            if (isClear(wx, wy) && s.isSolid(wx, wy, G)) m.decorAt('work_light', wx, wy, { z: G + 1, yaw: Math.PI / 4, free: true });
         }
     }
     for (const b of layout.buildings) if (['shop', 'diner', 'bar', 'corner_store', 'laundromat', 'pharmacy'].includes(b.program) && !b.wingOf) {
@@ -315,6 +345,26 @@ function dressBiomeFeatures(m, layout, mats, family) {
             if (s.inBounds(ax, ay, bG + 2) && !s.isSolid(ax, ay, bG + 1) && !s.isSolid(ax, ay, bG + 2)) {
                 m.decorAt('storefront_awning', ax, ay, { z: bG + 1, yaw, free: true });
             }
+        }
+        for (const k of [-2, 2]) {
+            const wx = b.x0 + door.x + along[0] * k, wy = b.y0 + door.y + along[1] * k;
+            const sx = wx + outv[0], sy = wy + outv[1];
+            if (s.inBounds(sx, sy, bG + 2) && s.isSolid(wx, wy, bG + 2) && !s.isSolid(sx, sy, bG + 1) && !s.isSolid(sx, sy, bG + 2)) {
+                m.decorAt('wall_sconce', sx, sy, { z: bG + 2, yaw, free: true });
+                break;
+            }
+        }
+    }
+    for (const b of layout.buildings) if (!['shop', 'diner', 'bar', 'corner_store', 'laundromat', 'pharmacy'].includes(b.program) && !b.wingOf) {
+        const door = b.exits?.[0]; if (!door) continue;
+        const bG = b.baseZ ?? G;
+        const outv = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[door.side];
+        const yaw = Math.atan2(outv[0], outv[1]);
+        const along = door.side === 'n' || door.side === 's' ? [1, 0] : [0, 1];
+        const wx = b.x0 + door.x + along[0], wy = b.y0 + door.y + along[1];
+        const sx = wx + outv[0], sy = wy + outv[1];
+        if (s.inBounds(sx, sy, bG + 2) && s.isSolid(wx, wy, bG + 2) && !s.isSolid(sx, sy, bG + 1) && !s.isSolid(sx, sy, bG + 2)) {
+            m.decorAt('wall_sconce', sx, sy, { z: bG + 2, yaw, free: true });
         }
     }
     // 2. Waterfront canal basins in `harbor` dock lots (wadeable shallow water over solid stone base).
@@ -352,38 +402,8 @@ function dressBiomeFeatures(m, layout, mats, family) {
             ponds++;
         }
     }
-    // 4. Optional 2nd-storey skybridge connecting facing multi-storey buildings on matching terraces in `metro_hub` and `downtown`.
-    if (family === 'metro_hub' || family === 'downtown') {
-        const tall = layout.buildings.filter(b => b.storeys >= 2 && !b.wingOf);
-        let built = false;
-        for (let i = 0; i < tall.length && !built; i++) for (let j = i + 1; j < tall.length && !built; j++) {
-            const a = tall[i], b = tall[j];
-            if ((a.baseZ ?? G) !== (b.baseZ ?? G)) continue;
-            const z = (a.baseZ ?? G) + 3;
-            const ox0 = Math.max(a.x0, b.x0) + 2, ox1 = Math.min(a.x0 + a.w, b.x0 + b.w) - 3;
-            const gapY = Math.max(b.y0 - (a.y0 + a.d), a.y0 - (b.y0 + b.d));
-            if (ox1 - ox0 >= 2 && gapY >= 2 && gapY <= 6) {
-                const topB = a.y0 < b.y0 ? a : b, botB = a.y0 < b.y0 ? b : a;
-                const bx = ox0 + ((ox1 - ox0) >> 1), spanY = [];
-                for (let y = topB.y0 + topB.d; y < botB.y0; y++) spanY.push(y);
-                const doorCells = [[bx, topB.y0 + topB.d - 1], [bx + 1, topB.y0 + topB.d - 1], [bx, botB.y0], [bx + 1, botB.y0]];
-                const ok = spanY.every(y => [bx, bx + 1].every(x => s.inBounds(x, y, z + 2) && s.get(x, y, z) === 0 && s.get(x, y, z + 1) === 0 && s.get(x, y, z + 2) === 0))
-                    && doorCells.every(([x, y]) => s.isSolid(x, y, z));
-                if (!ok) continue;
-                for (const y of spanY) for (const x of [bx, bx + 1]) { s.set(x, y, z, MAT.concrete); m.ctx.hints[`${x},${y},${z}`] = { bridge: true }; }
-                for (const y of spanY) for (const [x, sideWall] of [[bx, bx - 1], [bx + 1, bx + 2]]) {
-                    void sideWall;
-                    if (s.inBounds(x, y, z + 1)) s.set(x, y, z + 1, MAT.railing);
-                }
-                // Carve 2nd-floor passages only on the two inner bridge lanes cleanly above wall slab.
-                for (const [dx, dy] of doorCells) for (let h = 1; h <= 2; h++) {
-                    s.set(dx, dy, z + h, 0);
-                    delete m.ctx.hints[`${dx},${dy},${z + h}`];
-                }
-                built = true;
-            }
-        }
-    }
+    // 4. Parcel-integrated multi-level connecting corridors & highrise skywalks.
+    m.corridorBridges = compileCorridorBridges(m, layout);
 }
 
 /** Per-building and per-lot wear tints for the renderer (texture variants by noise, PLAN-04 P8). */

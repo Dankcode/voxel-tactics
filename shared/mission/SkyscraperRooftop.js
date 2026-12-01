@@ -130,6 +130,11 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
     for (const [dx, dy] of [[6, 13], [6, 25], [15, 9], [15, 28], [35, 9], [35, 28], [41, 12], [48, 25]]) {
         m.decorAt('rooftop_vent', dx, dy, { z: G + 1 });
     }
+    for (const [bx, by] of [[38, 14], [38, 25], [48, 14], [48, 25]]) {
+        m.decorAt('bollard_light', bx, by, { z: G + 1, free: true });
+    }
+    m.decorAt('work_light', 22, 35, { z: 2, yaw: 0, free: true });
+    m.decorAt('work_light', 32, 35, { z: 2, yaw: Math.PI / 4, free: true });
     for (const [fx, fy] of [[12, 14], [12, 26], [16, 7], [38, 28]]) {
         m.decorAt('flowers', fx, fy, { z: G + 2, free: true });
     }

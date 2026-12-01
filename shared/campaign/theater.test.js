@@ -17,13 +17,12 @@ test('theater catalog unlocks all operations in the test environment and support
     assert.equal(THEATER_OPERATIONS.length, 8);
     const plots = new Set(THEATER_OPERATIONS.map(o => o.plot));
     assert.ok(plots.has('canal_district'));
-    assert.ok(plots.has('hillside_ridge'));
-    assert.ok(plots.has('sunken_basin'));
-    assert.ok(plots.has('downtown'));
+    assert.ok(plots.has('highrise_corridors'));
+    assert.ok(plots.has('highway_overpass'));
     assert.ok(plots.has('industrial'));
     assert.ok(plots.has('winter_outpost'));
     assert.ok(plots.has('hillside_avenue'));
-    assert.ok(PLOT_IDS.length >= 12);
+    assert.ok(PLOT_IDS.length >= 13);
     for (const op of THEATER_OPERATIONS) {
         assert.ok(OPERATION_FLOWS.includes(op.verticalFlow), op.id);
         assert.ok(op.forceLevel >= 1 && op.forceLevel <= 4, op.id);
@@ -97,8 +96,8 @@ test('regional contracts rotate daily and buildLaunchDescriptor produces sanitiz
 
 test('vertical flow descriptor generates elevated and lower terrain objectives across seeds', () => {
     for (const [plot, verticalFlow] of [
-        ['hillside_ridge', 'bottom_to_top'],
-        ['sunken_basin', 'high_to_low'],
+        ['hillside_avenue', 'bottom_to_top'],
+        ['industrial', 'high_to_low'],
         ['canal_district', 'low_to_high_to_low'],
         ['downtown', 'top_to_bottom']
     ]) {

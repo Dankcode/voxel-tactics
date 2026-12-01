@@ -32,7 +32,7 @@ const FURNITURE = new Set(['sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelv
 const PROPS = new Set(['planter', 'privacy_fence', 'chainlink', 'railing', 'jersey', 'bench', 'bin', 'pump']);
 const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
 // Outdoor objects taller than a storey are not sliced by the storey cutaway (trees, street lights, signs).
-const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign']);
+const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign']);
 const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]];   // dx, dy, yaw (+X arm → dir)
 const keyOf = id => MATERIALS[id]?.key;
 const yawToward = (dx, dy) => Math.atan2(-dx, -dy);          // rotation that points a piece's −Z (its back) at (dx, dy)
@@ -231,7 +231,7 @@ export class KitView {
             const mesh = new THREE.InstancedMesh(e.part.geometry, this.kit.material(e.part.slot, e.selfKey, e.noClip ? null : this.clipping), e.mats.length);
             e.mats.forEach((m, i) => mesh.setMatrixAt(i, m));
             mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(e.cols.flat()), 3);
-            mesh.castShadow = !['glass', 'glow', 'cap', 'mesh', 'lamp', 'rug'].includes(e.part.slot);
+            mesh.castShadow = !['glass', 'glow', 'cap', 'mesh', 'lamp', 'lamp_cool', 'lamp_red', 'lamp_amber', 'rug'].includes(e.part.slot);
             mesh.receiveShadow = true;
             mesh.computeBoundingSphere();
             mesh.userData.kit = true;
@@ -332,7 +332,19 @@ export class KitView {
                     add('wall_core', x, y, z, 0, wall);
                     mask.forEach((on, i) => { if (on) add('wall_arm', x, y, z, DIRS[i][2], wall); });
                     add('sconce', x, y, z, wallAxis(), wall);
-                } else add('lantern', x, y, z, 0, k);
+                } else {
+                    const wallIdx = DIRS.findIndex(([dx, dy]) => wallLike(x + dx, y + dy, z));
+                    if (wallIdx >= 0) {
+                        const [dx, dy] = DIRS[wallIdx];
+                        add(k === 'emergency_light' ? 'emergency_wall' : 'wall_sconce', x, y, z, yawToward(dx, dy), k);
+                    } else if (k === 'emergency_light') {
+                        add('emergency_beacon', x, y, z, 0, k);
+                    } else if (!store.isSolid(x, y, z - 1) && store.isSolid(x, y, z + 1)) {
+                        add('ceiling_pendant', x, y, z, 0, k);
+                    } else {
+                        add('lantern', x, y, z, 0, k);
+                    }
+                }
                 break;
             }
             case 'circulation': {

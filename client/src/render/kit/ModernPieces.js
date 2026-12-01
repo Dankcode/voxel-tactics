@@ -513,7 +513,64 @@ const decor = {
         ])},
         {slot:'lamp',geometry:sb(.19,.018,.34,.009,0,3.409,1.09)}
     ]),
-    floodlight: P({ group: 'decor', light: true }, () => [{ slot: 'iron', geometry: merge([cyl(0.06, 0.09, 4.4, 8), box(0.9, 0.06, 0.06, 0, 4.4, 0)]) }, { slot: 'lamp', geometry: merge([box(0.24, 0.2, 0.08, -0.32, 4.25, 0.06).rotateX(-0.3), box(0.24, 0.2, 0.08, 0.32, 4.25, 0.06).rotateX(-0.3)]) }]),
+    streetlight_double: P({ group: 'decor', light: true, overhang: true, text: 'Boulevard dual-arm LED avenue mast; arms project toward +Z and −Z' }, () => {
+        const arm = dir => merge([
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 4.1, 0), new THREE.Vector3(0, 4.38, 0.22 * dir), new THREE.Vector3(0, 4.48, 0.72 * dir), new THREE.Vector3(0, 4.44, 1.1 * dir)]), 10, 0.04, 6, false),
+            sb(0.26, 0.08, 0.46, 0.025, 0, 4.38, 1.1 * dir)
+        ]);
+        return [
+            { slot: 'iron', geometry: merge([cyl(0.06, 0.095, 4.45, 12), cyl(0.16, 0.2, 0.24, 12), arm(1), arm(-1)]) },
+            { slot: 'lamp_cool', geometry: merge([sb(0.2, 0.02, 0.34, 0.008, 0, 4.365, 1.12), sb(0.2, 0.02, 0.34, 0.008, 0, 4.365, -1.12)]) }
+        ];
+    }),
+    highway_gantry_light: P({ group: 'decor', light: true, overhang: true, text: 'Tall highway parapet luminaire mast projecting cantilevered hood over lanes (+Z)' }, () => [
+        { slot: 'iron', geometry: merge([
+            cyl(0.055, 0.085, 4.55, 10), cyl(0.14, 0.16, 0.2, 10),
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 4.25, 0), new THREE.Vector3(0, 4.58, 0.35), new THREE.Vector3(0, 4.65, 1.05)]), 8, 0.04, 6, false),
+            sb(0.32, 0.09, 0.52, 0.02, 0, 4.58, 1.12)
+        ]) },
+        { slot: 'lamp_cool', geometry: sb(0.26, 0.022, 0.42, 0.008, 0, 4.565, 1.14) }
+    ]),
+    park_lamp: P({ group: 'decor', light: true, overhang: true, text: 'Pedestrian cast-iron park lamp post with warm spherical globe' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.045, 0.065, 2.7, 10), cyl(0.13, 0.17, 0.22, 10), cyl(0.09, 0.05, 0.08, 10, 0, 2.66), cyl(0.08, 0.02, 0.08, 8, 0, 2.98)]) },
+        { slot: 'lamp_amber', geometry: new THREE.SphereGeometry(0.19, 12, 10).translate(0, 2.86, 0) }
+    ]),
+    sodium_mast: P({ group: 'decor', light: true, overhang: true, text: 'Industrial high-pressure sodium gooseneck yard lamp (+Z)' }, () => [
+        { slot: 'iron', geometry: merge([
+            cyl(0.055, 0.08, 3.7, 10), cyl(0.15, 0.18, 0.22, 10),
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 3.5, 0), new THREE.Vector3(0, 3.92, 0.22), new THREE.Vector3(0, 3.9, 0.65), new THREE.Vector3(0, 3.66, 0.78)]), 10, 0.032, 6, false),
+            cyl(0.1, 0.24, 0.12, 12, 0, 3.55, 0.78)
+        ]) },
+        { slot: 'lamp_amber', geometry: new THREE.SphereGeometry(0.11, 10, 8).translate(0, 3.52, 0.78) }
+    ]),
+    bollard_light: P({ group: 'decor', light: true, text: 'Modern architectural LED pathway bollard' }, () => {
+        const louvers = [0, 1, 2, 3].map(i => box(0.02, 0.16, 0.02, Math.cos(i * Math.PI / 2) * 0.09, 0.64, Math.sin(i * Math.PI / 2) * 0.09));
+        return [
+            { slot: 'iron', geometry: merge([cyl(0.095, 0.105, 0.64, 12), cyl(0.13, 0.14, 0.04, 12), cyl(0.115, 0.115, 0.06, 12, 0, 0.8), ...louvers]) },
+            { slot: 'lamp', geometry: cyl(0.085, 0.085, 0.16, 12, 0, 0.64) }
+        ];
+    }),
+    wall_sconce: P({ group: 'decor', light: true, text: 'Architectural up/down wall sconce (back at −Z faces room/street)' }, () => [
+        { slot: 'iron', geometry: merge([box(0.18, 0.24, 0.08, 0, 0.15, -0.44), sb(0.22, 0.28, 0.14, 0.02, 0, 0.14, -0.36)]) },
+        { slot: 'lamp', geometry: merge([cyl(0.065, 0.065, 0.04, 10, 0, 0.42, -0.35), cyl(0.065, 0.065, 0.04, 10, 0, 0.11, -0.35)]) }
+    ]),
+    work_light: P({ group: 'decor', light: true, overhang: true, text: 'Portable yellow tripod dual-halogen construction/security worklight' }, () => {
+        const legs = [0, 1, 2].map(i => cyl(0.02, 0.025, 0.75, 6).rotateX(-0.42).translate(0, 0, 0.3).rotateY(i * Math.PI * 2 / 3));
+        return [
+            { slot: 'steel_yellow', geometry: merge([...legs, cyl(0.032, 0.04, 0.92, 8, 0, 0.62), box(0.68, 0.05, 0.05, 0, 1.54, 0)]) },
+            { slot: 'iron', geometry: merge([sb(0.24, 0.2, 0.1, 0.02, -0.22, 1.58, 0.02), sb(0.24, 0.2, 0.1, 0.02, 0.22, 1.58, 0.02)]) },
+            { slot: 'lamp_cool', geometry: merge([box(0.18, 0.14, 0.03, -0.22, 1.61, 0.07), box(0.18, 0.14, 0.03, 0.22, 1.61, 0.07)]) }
+        ];
+    }),
+    pendant_lamp: P({ group: 'decor', light: true, text: 'Suspended interior ceiling pendant lamp with warm diffuser' }, () => [
+        { slot: 'iron', geometry: merge([cyl(0.014, 0.014, 0.36, 6, 0, 0.6), cyl(0.045, 0.24, 0.14, 14, 0, 0.48)]) },
+        { slot: 'lamp', geometry: new THREE.SphereGeometry(0.08, 10, 8).translate(0, 0.44, 0) }
+    ]),
+    floodlight: P({ group: 'decor', light: true, overhang: true, text: 'Twin-head high-mast security floodlight with concrete base' }, () => [
+        { slot: 'plinth', geometry: cyl(0.18, 0.22, 0.24, 10) },
+        { slot: 'iron', geometry: merge([cyl(0.06, 0.09, 4.4, 8), box(0.95, 0.07, 0.07, 0, 4.4, 0), sb(0.28, 0.22, 0.12, 0.02, -0.32, 4.18, 0.02), sb(0.28, 0.22, 0.12, 0.02, 0.32, 4.18, 0.02)]) },
+        { slot: 'lamp_cool', geometry: merge([box(0.22, 0.16, 0.04, -0.32, 4.21, 0.08).rotateX(-0.25), box(0.22, 0.16, 0.04, 0.32, 4.21, 0.08).rotateX(-0.25)]) }
+    ]),
     mailbox: P({ group: 'decor' }, () => [{ slot: 'frame', geometry: box(0.06, 0.9, 0.06) }, { slot: 'self_dark', geometry: sb(0.22, 0.26, 0.4, 0.06, 0, 0.9) }]),
     hydrant: P({ group: 'decor' }, () => [{ slot: 'red', geometry: merge([cyl(0.1, 0.12, 0.5, 10), new THREE.SphereGeometry(0.1, 10, 6).translate(0, 0.5, 0), disc(0.05, 0.36, 8, 0, 0.32, 0).rotateY(Math.PI / 2)]) }]),
     flowers: P({ group: 'decor' }, () => [{ slot: 'leaves', geometry: blob(0.22, 1, 31, [1.4, 0.5, 1.4], 0.4).translate(0, 0.1, 0) }, { slot: 'flowers', geometry: merge([0, 1, 2, 3, 4].map(i => blob(0.05, 0, i + 3).translate(Math.cos(i * 1.3) * 0.2, 0.22, Math.sin(i * 1.3) * 0.2))) }]),

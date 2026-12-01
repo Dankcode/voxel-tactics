@@ -3,8 +3,25 @@
 import * as THREE from 'three';
 import { MAT } from '../../../shared/voxel/Materials.js';
 
-/** Height of the lamp above the floor for decor kinds that carry a light (ModernPieces DECOR_LIGHTS). */
-const DECOR_LIGHT_HEIGHT = { streetlight: 3.4, floodlight: 4.1, floor_lamp: 1.4, nightstand: 0.65, price_sign: 2.7, motel_sign: 3.9, canopy: -0.1 };
+/** Height, arm offset, range, color temperature and outdoor flag for each decor light fixture kind. */
+export const DECOR_LIGHT_SPEC = {
+    streetlight: { h: 3.4, arm: 0.8, range: 15, color: 0xffd296, outdoor: true },
+    streetlight_double: { h: 4.4, arm: 0, range: 18, color: 0xdceeff, outdoor: true },
+    highway_gantry_light: { h: 4.5, arm: 0.9, range: 18, color: 0xd6ecff, outdoor: true },
+    sodium_mast: { h: 3.8, arm: 0.6, range: 16, color: 0xffa84a, outdoor: true },
+    park_lamp: { h: 2.8, arm: 0, range: 12, color: 0xffcb78, outdoor: true },
+    bollard_light: { h: 0.85, arm: 0, range: 7.5, color: 0xffe2ad, outdoor: false },
+    work_light: { h: 1.65, arm: 0.1, range: 13, color: 0xfff5e0, outdoor: true },
+    wall_sconce: { h: 0.45, arm: 0.25, range: 8.5, color: 0xffcf88, outdoor: false },
+    pendant_lamp: { h: 0.5, arm: 0, range: 9, color: 0xffe6bd, outdoor: false },
+    floodlight: { h: 4.1, arm: 0, range: 17, color: 0xeaf4ff, outdoor: true },
+    floor_lamp: { h: 1.4, arm: 0, range: 8, color: 0xffc680, outdoor: false },
+    nightstand: { h: 0.65, arm: 0, range: 7.5, color: 0xffbe75, outdoor: false },
+    price_sign: { h: 2.7, arm: 0, range: 14, color: 0xfff2d8, outdoor: true },
+    motel_sign: { h: 3.9, arm: 0, range: 15, color: 0xff7b63, outdoor: true },
+    wall_sign: { h: 0.6, arm: 0.1, range: 8, color: 0xffe8c2, outdoor: false },
+    canopy: { h: -0.1, arm: 0, range: 12, color: 0xfff3de, outdoor: true }
+};
 
 export class LanternLights {
     constructor(scene, count = 10) {
@@ -19,20 +36,30 @@ export class LanternLights {
         this.strength = 1;
         this.t = 0;
     }
-    /** Light spots: lantern voxels, plus lamps among the mission's decor (street lights, floodlights, lamps, signs). */
+    /** Light spots: lantern/emergency voxels, plus practical lamps among the mission's decor. */
     scan(store, decor = this.decor) {
         this.decor = decor || [];
         this.spots = [];
-        for (let z = 0; z < store.height; z++) for (let y = 0; y < store.depth; y++) for (let x = 0; x < store.width; x++)
-            if (store.get(x, y, z) === MAT.lantern || store.get(x,y,z)===MAT.emergency_light) this.spots.push(new THREE.Vector3(x + 0.5, z + 0.5, y + 0.5));
+        for (let z = 0; z < store.height; z++) for (let y = 0; y < store.depth; y++) for (let x = 0; x < store.width; x++) {
+            const id = store.get(x, y, z);
+            if (id === MAT.lantern || id === MAT.emergency_light) {
+                const p = new THREE.Vector3(x + 0.5, z + 0.5, y + 0.5);
+                p.color = id === MAT.emergency_light ? 0xff3b2f : 0xffc878;
+                p.range = 8.5;
+                this.spots.push(p);
+            }
+        }
         for (const d of this.decor) {
-            const h = DECOR_LIGHT_HEIGHT[d.kind];
-            if (h == null) continue;
-            // Street-light heads hang out on their arm (toward the piece's +Z).
-            const arm = d.kind === 'streetlight' ? 0.8 : 0;
-            const p = new THREE.Vector3(d.x + 0.5 + Math.sin(d.yaw || 0) * arm, d.z + h, d.y + 0.5 + Math.cos(d.yaw || 0) * arm);
-            if (d.kind === 'canopy') { p.range = 12; p.outdoor = true; this.spots.push(p); continue; }
-            p.range = h > 2 ? 15 : 8; p.outdoor = h > 2;
+            const spec = DECOR_LIGHT_SPEC[d.kind];
+            if (!spec) continue;
+            const p = new THREE.Vector3(
+                d.x + 0.5 + Math.sin(d.yaw || 0) * spec.arm,
+                d.z + spec.h,
+                d.y + 0.5 + Math.cos(d.yaw || 0) * spec.arm
+            );
+            p.range = spec.range;
+            p.outdoor = spec.outdoor;
+            p.color = spec.color;
             this.spots.push(p);
         }
         this.t = 99;
@@ -48,6 +75,7 @@ export class LanternLights {
             if (!s) { l.intensity = 0; return; }
             l.position.copy(s[0]);
             l.distance = s[0].range || 7.5;
+            l.color.setHex(s[0].color || 0xffb066);
             l.intensity = (s[0].outdoor ? 10 * Math.max(0.15, night - 0.55) : 4.5 * night) * this.strength;
         });
     }

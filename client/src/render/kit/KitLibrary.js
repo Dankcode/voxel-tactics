@@ -35,6 +35,9 @@ export const SLOTS = {
     tyre: { tex: null, color: 0x1b1c1e, rough: 0.92 },
     tail: { tex: null, color: 0x9a1c16, rough: 0.3, emissive: 0x5a0a06, emissiveIntensity: 0.6 },
     lamp: { tex: null, color: 0xfff6e2, rough: 0.3, emissive: 0xfff1d0, emissiveIntensity: 1.4 },
+    lamp_cool: { tex: null, color: 0xe6f4ff, rough: 0.25, emissive: 0xcbe8ff, emissiveIntensity: 1.8 },
+    lamp_red: { tex: null, color: 0xff5a4f, rough: 0.25, emissive: 0xff2b1e, emissiveIntensity: 2.2 },
+    lamp_amber: { tex: null, color: 0xffcf7a, rough: 0.3, emissive: 0xffa438, emissiveIntensity: 1.9 },
     shade: { tex: null, color: 0xf2e6cc, rough: 0.8, emissive: 0xffd9a0, emissiveIntensity: 0.6 },
     soil: { tex: 'soil', uv: 'world', scale: 1, color: 0x8a7a6a, rough: 1 },
     flowers: { tex: null, color: 0xd96f86, rough: 0.8 },
@@ -106,6 +109,9 @@ export class KitLibrary {
         this.pieces.set('road_ramp',PIECES.road_ramp.build());
         this.pieces.set('sf_stair_step',PIECES.sf_stair_step.build());
         this.pieces.set('bollard',PIECES.bollard.build());
+        for (const id of ['lantern', 'sconce', 'floodlight', 'emergency_beacon', 'emergency_wall', 'ceiling_pendant', 'wall_sconce', 'bollard_light', 'park_lamp', 'sodium_mast', 'work_light', 'streetlight_double', 'highway_gantry_light', 'pendant_lamp']) {
+            if (PIECES[id]) this.pieces.set(id, PIECES[id].build());
+        }
         for (const parts of this.pieces.values()) for (const p of parts) { p.geometry.computeBoundingSphere(); }
         return this;
     }
@@ -122,7 +128,7 @@ export class KitLibrary {
         }
         return this.pieces.get(key) || this.piece(id);
     }
-    piece(id) { if(id.endsWith('@sharp'))return this.sharpPiece(id.slice(0,-6)); if(!this.pieces.has(id)&&MODERN_PIECES[id])this.pieces.set(id,MODERN_PIECES[id].build()); if(!this.pieces.has(id)&&CONNECTED_PIECES[id])this.pieces.set(id,CONNECTED_PIECES[id].build());return this.pieces.get(id) || this.pieces.get(`${id}#0`) || null; }
+    piece(id) { if(id.endsWith('@sharp'))return this.sharpPiece(id.slice(0,-6)); if(!this.pieces.has(id)&&MODERN_PIECES[id])this.pieces.set(id,MODERN_PIECES[id].build()); if(!this.pieces.has(id)&&CONNECTED_PIECES[id])this.pieces.set(id,CONNECTED_PIECES[id].build()); if(!this.pieces.has(id)&&PIECES[id])this.pieces.set(id,PIECES[id].build()); return this.pieces.get(id) || this.pieces.get(`${id}#0`) || null; }
     /** Material for a slot; `selfKey` is the voxel material that 'self' (and barrels) resolve to. */
     material(slot, selfKey, clipping) {
         const def = SLOTS[slot] || SLOTS.self;

@@ -35,29 +35,29 @@ export const THEATER_OPERATIONS = Object.freeze([
         code: 'OP-02',
         name: 'Operation Highwater',
         region: 'Highland Spur',
-        plot: 'hillside_ridge',
+        plot: 'hillside_avenue',
         objective: 'hold',
         verticalFlow: 'bottom_to_top',
         seed: 209,
         timeOfDay: 'dawn',
         threat: 'High',
         forceLevel: 2,
-        briefing: 'Deploy down in the lower valley approach, storm the stepped hillside terraces under grazing fire, and hold the crest relay.',
+        briefing: 'Deploy down in the lower valley approach, storm the terraced hillside avenues under grazing fire, and hold the crest relay.',
         reward: { materials: 7, intel: 3, supplies: 50 }
     },
     {
         id: 'op-basin-sweep',
         code: 'OP-03',
-        name: 'Operation Sinkhole',
-        region: 'Drainage Bowl',
-        plot: 'sunken_basin',
+        name: 'Operation Viaduct',
+        region: 'Overpass Sector',
+        plot: 'highway_overpass',
         objective: 'extract',
-        verticalFlow: 'high_to_low',
+        verticalFlow: 'auto',
         seed: 317,
         timeOfDay: 'overcast',
         threat: 'High',
         forceLevel: 2,
-        briefing: 'Occupy the rim bluff overlooking the recessed industrial bowl, sweep downward through crossfire lanes, and extract from the basin floor.',
+        briefing: 'Fight across the elevated concrete highway overpass and street underpass lanes before reaching extraction.',
         reward: { materials: 8, intel: 3, supplies: 55 }
     },
     {
@@ -65,14 +65,14 @@ export const THEATER_OPERATIONS = Object.freeze([
         code: 'OP-04',
         name: 'Operation Glass Span',
         region: 'Central Core',
-        plot: 'downtown',
+        plot: 'highrise_corridors',
         objective: 'recover',
-        verticalFlow: 'low_to_high_to_low',
+        verticalFlow: 'auto',
         seed: 412,
         timeOfDay: 'dusk',
         threat: 'Severe',
         forceLevel: 3,
-        briefing: 'Push from lower street alleys up into upper office tiers and skybridges, recover ledger drives, and fight back to ground evac.',
+        briefing: 'Push across connecting multi-level glass corridors and skywalks linking tall Syndicate highrise towers to recover ledger drives.',
         reward: { materials: 9, intel: 4, supplies: 65 }
     },
     {
@@ -108,36 +108,36 @@ export const THEATER_OPERATIONS = Object.freeze([
     {
         id: 'op-sf-avenue',
         code: 'OP-07',
-        name: 'Operation Nob Hill',
-        region: 'Hillside Avenues',
-        plot: 'hillside_avenue',
+        name: 'Operation Skywalk',
+        region: 'Skyline Plaza',
+        plot: 'highrise_plaza',
         objective: 'recover',
-        verticalFlow: 'bottom_to_top',
+        verticalFlow: 'auto',
         seed: 718,
         timeOfDay: 'day',
         threat: 'High',
         forceLevel: 2,
-        briefing: 'Ascend steep San Francisco-style sloped avenues and flanking sidewalk stairways to seize the hilltop Syndicate tower.',
+        briefing: 'Cross upper skywalks and plaza towers overlooking central blocks to seize the Syndicate corporate cipher core.',
         reward: { materials: 11, intel: 4, supplies: 80 }
     },
     {
         id: 'op-citadel-push',
         code: 'OP-08',
-        name: 'Operation Iron Spire',
+        name: 'Operation Iron Viaduct',
         region: 'Syndicate Citadel',
-        plot: 'downtown',
+        plot: 'highway_viaduct',
         objective: 'eliminate',
-        verticalFlow: 'low_to_high_to_low',
+        verticalFlow: 'auto',
         seed: 809,
         timeOfDay: 'night-ops',
         threat: 'Critical',
         forceLevel: 4,
-        briefing: 'Break the Syndicate elite command garrison: officers, heavy gunners, snipers, medics, hunter drones and siege constructs.',
+        briefing: 'Break the Syndicate elite command garrison holding the highway viaduct above sheer railed drainage channels.',
         reward: { materials: 18, intel: 8, supplies: 120 }
     }
 ]);
 
-const CONTRACT_BIOMES = ['canal_district', 'hillside_ridge', 'hillside_avenue', 'sunken_basin', 'old_quarter', 'metro_hub', 'arid_compound', 'harbor', 'suburb'];
+const CONTRACT_BIOMES = ['highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'canal_district', 'hillside_avenue', 'old_quarter', 'arid_compound', 'harbor', 'suburb'];
 const CONTRACT_OBJECTIVES = ['recover', 'extract', 'hold', 'eliminate'];
 const CONTRACT_FLOWS = ['high_to_low', 'low_to_high_to_low', 'bottom_to_top', 'top_to_bottom'];
 const CONTRACT_TIMES = ['day', 'dawn', 'dusk', 'overcast'];

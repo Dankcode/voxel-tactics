@@ -66,9 +66,16 @@ export const PIECES = {
         { slot: 'trim', geometry: merge([box(0.1, 1, WALL_T + 0.04, -0.45), box(0.1, 1, WALL_T + 0.04, 0.45), box(1, 0.14, WALL_T + 0.06, 0, 0.86)]) },
         { slot: 'door', geometry: box(0.08, 0.86, 0.8, -0.38, 0, 0.42) }
     ] },
-    sconce: { meta: { group: 'light', text: 'Wall lantern (both faces of a wall run)' }, build: () => [
-        { slot: 'iron', geometry: merge([box(0.05, 0.05, WALL_T + 0.36, 0, 0.62), box(0.12, 0.03, 0.12, 0, 0.42, WALL_T / 2 + 0.16), box(0.12, 0.03, 0.12, 0, 0.42, -WALL_T / 2 - 0.16)]) },
-        { slot: 'glow', geometry: merge([box(0.09, 0.16, 0.09, 0, 0.45, WALL_T / 2 + 0.16), box(0.09, 0.16, 0.09, 0, 0.45, -WALL_T / 2 - 0.16)]) }
+    sconce: { meta: { group: 'light', text: 'Architectural dual-face wall luminaire (both faces of a wall run)' }, build: () => [
+        { slot: 'iron', geometry: merge([
+            box(0.06, 0.06, WALL_T + 0.34, 0, 0.62),
+            box(0.14, 0.28, 0.08, 0, 0.42, WALL_T / 2 + 0.16),
+            box(0.14, 0.28, 0.08, 0, 0.42, -WALL_T / 2 - 0.16)
+        ]) },
+        { slot: 'lamp_amber', geometry: merge([
+            cyl(0.045, 0.045, 0.22, 8, 0, 0.43, WALL_T / 2 + 0.18),
+            cyl(0.045, 0.045, 0.22, 8, 0, 0.43, -WALL_T / 2 - 0.18)
+        ]) }
     ] },
 
     // --- stairs (rising toward +X)
@@ -172,9 +179,31 @@ export const PIECES = {
     trunk_base: { meta: { group: 'foliage', text: 'Trunk with root flare' }, build: () => [{ slot: 'bark', geometry: merge([new THREE.CylinderGeometry(0.2, 0.3, 1, 9).translate(0, 0.5, 0), new THREE.CylinderGeometry(0.3, 0.42, 0.18, 9).translate(0, 0.09, 0)]) }] },
     lamp_post: { meta: { group: 'light', text: 'Iron post segment' }, build: () => [{ slot: 'iron', geometry: merge([new THREE.CylinderGeometry(0.06, 0.07, 1, 8).translate(0, 0.5, 0)]) }] },
     lamp_base: { meta: { group: 'light' }, build: () => [{ slot: 'iron', geometry: merge([new THREE.CylinderGeometry(0.06, 0.07, 1, 8).translate(0, 0.5, 0), new THREE.CylinderGeometry(0.16, 0.2, 0.16, 8).translate(0, 0.08, 0)]) }] },
-    lantern: { meta: { group: 'light', text: 'Lantern head' }, build: () => [
-        { slot: 'iron', geometry: merge([box(0.3, 0.04, 0.3, 0, 0.1), box(0.32, 0.05, 0.32, 0, 0.5), new THREE.ConeGeometry(0.2, 0.16, 4).rotateY(Math.PI / 4).translate(0, 0.62, 0), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => box(0.03, 0.4, 0.03, a * 0.13, 0.1, b * 0.13))]) },
-        { slot: 'glow', geometry: box(0.2, 0.34, 0.2, 0, 0.13) }
+    lantern: { meta: { group: 'light', text: 'Architectural cylindrical bollard lantern' }, build: () => {
+        const louvers = [0, 1, 2].map(i => {
+            const a = i * (Math.PI * 2 / 3);
+            return box(0.025, 0.22, 0.025, Math.cos(a) * 0.095, 0.54, Math.sin(a) * 0.095);
+        });
+        return [
+            { slot: 'iron', geometry: merge([cyl(0.09, 0.11, 0.54, 12), cyl(0.14, 0.15, 0.05, 12), cyl(0.12, 0.12, 0.06, 12, 0, 0.76), ...louvers]) },
+            { slot: 'lamp_amber', geometry: cyl(0.08, 0.08, 0.22, 12, 0, 0.54) }
+        ];
+    } },
+    emergency_wall: { meta: { group: 'light', text: 'Wall-mounted industrial emergency red strobe bulkhead (back against −Z)' }, build: () => [
+        { slot: 'iron', geometry: merge([box(0.22, 0.28, 0.06, 0, 0.36, -0.46), box(0.04, 0.04, 0.16, 0, 0.48, -0.39), cyl(0.1, 0.11, 0.05, 10, 0, 0.45, -0.34).rotateX(Math.PI / 2)]) },
+        { slot: 'lamp_red', geometry: new THREE.SphereGeometry(0.085, 10, 8).translate(0, 0.46, -0.3) }
+    ] },
+    emergency_beacon: { meta: { group: 'light', overhang: true, text: 'Freestanding tactical tripod red strobe beacon' }, build: () => {
+        const legs = [0, 1, 2].map(i => cyl(0.02, 0.025, 0.6, 6).rotateX(-0.45).translate(0, 0, 0.25).rotateY(i * Math.PI * 2 / 3));
+        return [
+            { slot: 'iron', geometry: merge([...legs, cyl(0.035, 0.045, 0.58, 8, 0, 0.46), cyl(0.09, 0.1, 0.06, 10, 0, 1.04)]) },
+            { slot: 'steel_yellow', geometry: cyl(0.055, 0.06, 0.14, 8, 0, 0.9) },
+            { slot: 'lamp_red', geometry: new THREE.SphereGeometry(0.09, 10, 8).translate(0, 1.13, 0) }
+        ];
+    } },
+    ceiling_pendant: { meta: { group: 'light', text: 'Suspended overhead industrial ceiling pendant lamp' }, build: () => [
+        { slot: 'iron', geometry: merge([cyl(0.015, 0.015, 0.38, 6, 0, 0.62), cyl(0.05, 0.22, 0.12, 12, 0, 0.54)]) },
+        { slot: 'lamp', geometry: new THREE.SphereGeometry(0.075, 10, 8).translate(0, 0.5, 0) }
     ] },
     table: { meta: { group: 'interior', text: 'Table / bench / bed frame (joins neighbours)' }, build: () => [{ slot: 'wood', geometry: merge([box(1, 0.08, 0.9, 0, 0.66), ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => box(0.07, 0.66, 0.07, a * 0.4, 0, b * 0.36))]) }] },
     shelf: { meta: { group: 'interior', text: 'Shelf / rack (+X faces the room)' }, build: () => [

@@ -13,11 +13,13 @@ export const BIOME_DOCTRINE_NOTES = Object.freeze({
     harbor: 'Harbor quay: hostiles tighten bursts along sightlines and guard wide dock flanks.',
     winter_outpost: 'Alpine outpost: hostiles contest warm interiors and close gaps across frozen ponds.',
     old_quarter: 'Old Quarter: hostiles ambush cobblestone chokepoints and watch tight building doors.',
-    metro_hub: 'Metro concourse: hostiles push transit flanks and punish exposed subway approaches.',
+    highrise_corridors: 'Highrise Skybridges: hostiles contest upper glass connecting corridors and sweep intersecting streets below.',
+    highrise_plaza: 'Skyline Concourse: hostiles cross high skywalks above plaza cover and guard tower entrances.',
+    highway_overpass: 'Highway Overpass: hostiles hold elevated highway guardrails and rain plunging fire past abandoned cars.',
+    highway_viaduct: 'Interstate Viaduct: hostiles hold upper highway decks above industrial blocks and sheer drainage drops.',
     arid_compound: 'Arid compound: hostiles contest ridges, guard open desert flanks, and chip hard cover.',
-    canal_district: 'Canal quarter: hostiles hold stone bridges, watch opposite quays, and contest sunken water crossings.',
-    hillside_ridge: 'Hillside ridge: hostiles seize elevated terraces, rain fire downhill, and defend stair ascents.',
-    sunken_basin: 'Sunken valley: hostiles patrol recessed drainage floors, hold rim parapets, and ambush stair landings.'
+    canal_district: 'Drainage Canal: hostiles hold bridge crossings and watch sheer railed drainage drops.',
+    hillside_avenue: 'Hillside Terraces: hostiles seize elevated terraces and watch parallel street stairways.'
 });
 
 export const EXTENDED_TRAITS = Object.freeze({
@@ -44,12 +46,13 @@ export const BIOME_PRIORS = Object.freeze({
     harbor: Object.freeze({ closeIn: 1.1, recoilDiscipline: 1.15, flankGuard: 1.15, highGroundBias: 1.05 }),
     winter_outpost: Object.freeze({ indoorBias: 1.15, closeIn: 1.15, recoilDiscipline: 1.1, hunt: 1.1 }),
     old_quarter: Object.freeze({ ambush: 1.15, doorWatch: 1.2, closeIn: 1.1, indoorBias: 1.15 }),
-    metro_hub: Object.freeze({ closeIn: 1.2, ambush: 1.15, keepAway: 1.05, recoilDiscipline: 1.1, hunt: 1.15 }),
+    highrise_corridors: Object.freeze({ indoorBias: 1.2, highGroundBias: 1.25, doorWatch: 1.15, recoilDiscipline: 1.15, flankGuard: 1.1 }),
+    highrise_plaza: Object.freeze({ highGroundBias: 1.25, overwatchCaution: 1.15, indoorBias: 1.12, recoilDiscipline: 1.12 }),
+    highway_overpass: Object.freeze({ highGroundBias: 1.3, coverBreakPriority: 1.2, overwatchCaution: 1.18, recoilDiscipline: 1.15 }),
+    highway_viaduct: Object.freeze({ highGroundBias: 1.28, flankGuard: 1.2, coverBreakPriority: 1.18, recoilDiscipline: 1.15 }),
     arid_compound: Object.freeze({ highGroundBias: 1.2, closeIn: 1.2, recoilDiscipline: 1.15, flankGuard: 1.15, coverBreakPriority: 1.1 }),
     canal_district: Object.freeze({ flankGuard: 1.2, overwatchCaution: 1.15, recoilDiscipline: 1.15, ambush: 1.1 }),
-    hillside_avenue: Object.freeze({ highGroundBias: 1.32, flankGuard: 1.18, recoilDiscipline: 1.15, overwatchCaution: 1.12, closeIn: 1.08 }),
-    hillside_ridge: Object.freeze({ highGroundBias: 1.35, keepAway: 1.1, flankGuard: 1.15, recoilDiscipline: 1.15 }),
-    sunken_basin: Object.freeze({ highGroundBias: 1.25, ambush: 1.2, closeIn: 1.1, coverBreakPriority: 1.15 })
+    hillside_avenue: Object.freeze({ highGroundBias: 1.28, flankGuard: 1.18, recoilDiscipline: 1.15, overwatchCaution: 1.12, closeIn: 1.08 })
 });
 
 export const PLAYER_ARCHETYPES = Object.freeze({

@@ -11,6 +11,7 @@ import { buildAllPieces } from '../../client/src/render/kit/KitPieces.js';
 
 import { VoxelStore, CHUNK } from '../voxel/VoxelStore.js';
 import { MAT } from '../voxel/Materials.js';
+import { coverAt, COVER } from '../voxel/Cover.js';
 import { validateLadders } from '../world/LadderAttachment.js';
 import { generateOperation } from '../mapgen/Generator.js';
 import { mapById } from './Maps.js';
@@ -131,28 +132,45 @@ test('Pillar 3 & 4: Procedural maps mix closed roofs, 3+ block elevation deltas,
     }
     assert.ok(closedRoofCount >= 1, 'procedural operations include buildings with sealed (non-accessible) roofs');
 
-    // 3+ block height change in sunken_basin & hillside_ridge
-    const { mission: basin, layout: basinLayout } = generateOperation({ plot: 'sunken_basin', seed: 1 });
-    assert.equal(basin.metrics.pass, true);
-    const basinSpan = Math.max(...basinLayout.terrain.dz) - Math.min(...basinLayout.terrain.dz);
-    assert.ok(basinSpan >= 3, `sunken_basin elevation span ${basinSpan} >= 3`);
-
-    const { mission: ridge, layout: ridgeLayout } = generateOperation({ plot: 'hillside_ridge', seed: 1 });
+    // Moderate height change in hillside_avenue (2-3 blocks, not universally extreme everywhere)
+    const { mission: ridge, layout: ridgeLayout } = generateOperation({ plot: 'hillside_avenue', seed: 1 });
     assert.equal(ridge.metrics.pass, true);
     const ridgeSpan = Math.max(...ridgeLayout.terrain.dz) - Math.min(...ridgeLayout.terrain.dz);
-    assert.ok(ridgeSpan >= 3, `hillside_ridge elevation span ${ridgeSpan} >= 3`);
+    assert.ok(ridgeSpan >= 2, `hillside_avenue elevation span ${ridgeSpan} >= 2`);
 
-    // 3-block deep water drainage ditch in canal_district with multiple bridges, stairs, and valid ladders
+    // 3-block sheer water drainage ditch in canal_district with bridges, cover railings on steep rims, and vertical ladders
     const { mission: canal, layout: canalLayout } = generateOperation({ plot: 'canal_district', seed: 1 });
     assert.equal(canal.metrics.pass, true);
     assert.ok(validateLadders(canal.store));
     const minDitchDz = Math.min(...canalLayout.terrain.dz);
     assert.ok(minDitchDz <= -3, `canal_district drainage ditch depth ${-minDitchDz} >= 3`);
     assert.ok((canal.meta.terrainLadders || []).length >= 2, 'drainage ditch provides vertical wall ladders');
+    let canalRailings = 0;
+    for (let i = 0; i < canal.store.mat.length; i++) if (canal.store.mat[i] === MAT.railing) canalRailings++;
+    assert.ok(canalRailings >= 8, `canal_district steep drops have cover railings (${canalRailings})`);
+
+    // Highrise connecting corridor parcels + Highway Overpass bridge maps
+    for (const plot of ['highrise_corridors', 'highrise_plaza']) {
+        const { mission: m } = generateOperation({ plot, seed: 1 });
+        assert.equal(m.metrics.pass, true, `${plot}#1 gates: ${JSON.stringify(m.metrics.gates)}`);
+        assert.ok((m.meta.corridorBridges || []).length >= 1, `${plot} builds connecting corridors between highrises`);
+    }
+    for (const plot of ['highway_overpass', 'highway_viaduct']) {
+        const { mission: m } = generateOperation({ plot, seed: 1 });
+        assert.equal(m.metrics.pass, true, `${plot}#1 gates: ${JSON.stringify(m.metrics.gates)}`);
+        const ov = m.meta.terrain?.overpass;
+        assert.ok(ov, `${plot} builds elevated XCOM highway overpass`);
+        assert.ok(ov.deckZ >= m.meta.streetDatum + 6, `${plot} deck is at least datum + 6`);
+        assert.equal(ov.x0, 0, `${plot} spans from x=0`);
+        assert.equal(ov.x1, m.store.width - 1, `${plot} spans to x=W-1`);
+        assert.equal(ov.ramps, 0, `${plot} has zero downward stairways`);
+        assert.ok(ov.ladders >= 3, `${plot} provides vertical pier ladders (${ov.ladders})`);
+        assert.ok(validateLadders(m.store), `${plot} overpass ladders valid`);
+    }
 });
 
-test('Pillar 5: Skyscraper Rooftop, Highrise Connector Bridge, and Spaceship Deck build deterministically with multi-level ladders & stairs', () => {
-    for (const id of ['skyscraper-rooftop', 'highrise-bridge', 'spaceship-deck']) {
+test('Pillar 5: Skyscraper Rooftop, Highrise Connector Bridge, and Black-Site Prison build deterministically with zero crystal/glass artifacts', () => {
+    for (const id of ['skyscraper-rooftop', 'highrise-bridge', 'prison-block']) {
         const def = mapById(id);
         assert.ok(def, `registered map ${id}`);
         const m = def.build({ seed: 1 });
@@ -160,6 +178,23 @@ test('Pillar 5: Skyscraper Rooftop, Highrise Connector Bridge, and Spaceship Dec
         assert.equal(m.metrics.gates.spawnSafe, true, `${id} spawnSafe`);
         assert.equal(m.metrics.gates.coverGap, true, `${id} coverGap`);
         assert.ok(m.metrics.pass, `${id} passes all DEFAULT_GATES: ${JSON.stringify(m.metrics.gates)}`);
+
+        if (id === 'prison-block') {
+            assert.equal(m.store.mat.includes(MAT.crystal), false, 'prison-block contains zero crystal glass artifacts');
+            // Check railings provide real HALF cover against horizontal shots
+            const g = m.meta.streetDatum;
+            let checkedRail = false;
+            for (let y = 1; y < m.store.depth - 1 && !checkedRail; y++) {
+                for (let x = 1; x < m.store.width - 1 && !checkedRail; x++) {
+                    if (m.store.get(x, y, 5) === MAT.railing && m.store.isSolid(x, y - 1, 4)) {
+                        assert.equal(coverAt(m.store, x, y - 1, 4).s, COVER.HALF, 'railing provides half cover');
+                        checkedRail = true;
+                    }
+                    void g;
+                }
+            }
+            assert.ok(checkedRail, 'verified railing half-cover in prison-block');
+        }
 
         // Verify true multi-level elevation (at least 3-block vertical z spread across spawns/routes/ladders).
         let ladderCount = 0;

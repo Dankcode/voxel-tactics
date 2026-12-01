@@ -84,15 +84,48 @@ export const PLOT_FAMILIES = Object.freeze({
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
         }
     },
-    metro_hub: {
-        name: 'Metro concourse', theme: 'Transit', size: [48, 40], underground: 'subway', times: ['day', 'dusk', 'night-ops', 'night'],
-        districts: { transit: 3.5, commercial: 1.8, plaza: 1.4 },
-        text: 'A busy transit avenue linked by a subterranean subway flank and skybridge towers.',
+    highrise_corridors: {
+        name: 'Highrise Skybridges', theme: 'Highrise', size: [48, 40], corridors: 'dense', times: ['day', 'dusk', 'night-ops', 'overcast'],
+        districts: { highrise: 4.2, commercial: 1.6, plaza: 0.8 },
+        text: 'Multi-storey corporate tower parcels joined across streets by multi-level glass corridors and steel skywalks.',
         roads(rng, LW, LD) {
-            const row = rng.pick([LD - 2, LD - 3, 1]), col = rng.int(2, LW - 3), cells = [];
+            const row = rng.pick([LD - 2, 1]), col = rng.int(2, LW - 3), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
             for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
+        }
+    },
+    highrise_plaza: {
+        name: 'Skyline Concourse', theme: 'Highrise', size: [48, 40], corridors: 'plaza', times: ['dusk', 'day', 'night-ops', 'night'],
+        districts: { highrise: 3.8, plaza: 1.8, commercial: 1.2 },
+        text: 'High-density corporate towers framing central plazas and linked by crisscrossing elevated skybridges.',
+        roads(rng, LW, LD) {
+            const row = rng.pick([LD - 2, 1]), col = rng.pick([1, LW - 2]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
+        }
+    },
+    highway_overpass: {
+        name: 'Highway Overpass', theme: 'Overpass', size: [48, 40], overpass: 'urban', times: ['day', 'overcast', 'dusk', 'night-ops'],
+        districts: { commercial: 2.8, industrial: 1.8, plaza: 1.0 },
+        text: 'Towering XCOM-style multi-lane concrete highway overpass spanning end-to-end above city blocks and cross streets.',
+        roads(rng, LW, LD) {
+            const row = rng.pick([LD - 2, 1]), col = rng.pick([1, 2, LW - 3, LW - 2]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
+        }
+    },
+    highway_viaduct: {
+        name: 'Interstate Viaduct', theme: 'Overpass', size: [48, 40], overpass: 'viaduct', times: ['dawn', 'day', 'dusk', 'night'],
+        districts: { industrial: 3.0, yard: 1.8, canal: 1.2 },
+        text: 'High full-span concrete interstate viaduct passing above industrial yards and a sheer railed drainage channel.',
+        roads(rng, LW, LD) {
+            const row = rng.pick([LD - 2, 1]), col = rng.pick([1, LW - 2]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = (row <= 1 ? row + 1 : 0); ly < (row <= 1 ? LD : row); ly++) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], [row <= 1 ? 's' : 'n', col]], main: row };
         }
     },
     arid_compound: {
@@ -107,9 +140,9 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     canal_district: {
-        name: 'Canal Quarter', theme: 'Canal', size: [48, 40], times: ['day', 'dawn', 'overcast', 'dusk'],
-        districts: { canal: 3.6, civic: 1.0, industrial: 0.6 },
-        text: 'Sunken waterway locks with stone embankment quays, canal bridges and stair landings.',
+        name: 'Drainage Canal', theme: 'Canal', size: [48, 40], times: ['day', 'dawn', 'overcast', 'dusk'],
+        districts: { canal: 3.6, industrial: 1.0, commercial: 0.6 },
+        text: 'Sheer concrete drainage channel with railed drop edges, vertical ladders, and canal bridges.',
         roads(rng, LW, LD) {
             const row = LD - 2, col = rng.pick([Math.floor(LW / 2), 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -118,9 +151,9 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     hillside_avenue: {
-        name: 'San Francisco Hills', theme: 'Hillside', size: [48, 40], times: ['day', 'dawn', 'dusk', 'overcast'],
+        name: 'Hillside Terraces', theme: 'Hillside', size: [48, 40], times: ['day', 'dawn', 'dusk', 'overcast'],
         districts: { hillside: 3.8, commercial: 1.5, residential: 1.4, plaza: 0.8 },
-        text: 'Steep terraced city streets with sloped roadways, parallel sidewalk stairways and hilltop overlooks.',
+        text: 'Moderate terraced city streets with sloped roadways, sidewalk stairways, and hilltop overlooks.',
         roads(rng, LW, LD) {
             const variant = rng.int(0, 2);
             const row = variant === 2 ? 1 : rng.pick([LD - 2, LD - 3]);
@@ -134,39 +167,20 @@ export const PLOT_FAMILIES = Object.freeze({
             }
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
         }
-    },
-    hillside_ridge: {
-        name: 'Hillside Ridge', theme: 'Highland', size: [48, 40], times: ['dawn', 'day', 'dusk', 'overcast'],
-        districts: { highland: 3.6, residential: 1.0, yard: 0.6 },
-        text: 'Stepped terraced bluffs rising to an elevated crest ridge with flanking stair ascents and highland relays.',
-        roads(rng, LW, LD) {
-            const row = rng.pick([LD - 2, 1]), col = rng.pick([1, 2, LW - 2]), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = (row <= 1 ? row + 1 : 0); ly < (row <= 1 ? LD : row); ly++) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], [row <= 1 ? 's' : 'n', col]], main: row };
-        }
-    },
-    sunken_basin: {
-        name: 'Sunken Valley', theme: 'Basin', size: [48, 40], times: ['overcast', 'dusk', 'day', 'night'],
-        districts: { basin: 3.6, industrial: 1.0, commercial: 0.6 },
-        text: 'Recessed drainage basin below retaining parapets, descending stairways and floodwall catwalks.',
-        roads(rng, LW, LD) {
-            const row = rng.pick([1, LD - 2]), col = rng.pick([1, 2, LW - 2]), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = (row <= 1 ? 1 : 0); ly < (row <= 1 ? LD : row + 1); ly++) if (ly !== row) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], [row <= 1 ? 's' : 'n', col]], main: row };
-        }
     }
 });
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
 
 /** The picture read picks a family: its theme first, then road cues. */
 export function familyForSite(site) {
+    const LEGACY = { metro_hub: 'highrise_corridors', hillside_ridge: 'hillside_avenue', sunken_basin: 'canal_district' };
+    if (site?.plot && LEGACY[site.plot]) return LEGACY[site.plot];
     if (site?.plot && PLOT_FAMILIES[site.plot]) return site.plot;
     return {
         Downtown: 'downtown', Industrial: 'industrial', Suburbs: 'suburb', Roadside: 'suburb',
-        Waterfront: 'harbor', Alpine: 'winter_outpost', Historic: 'old_quarter', Transit: 'metro_hub',
-        Desert: 'arid_compound', Canal: 'canal_district', Hillside: 'hillside_avenue', Highland: 'hillside_ridge', Basin: 'sunken_basin'
+        Waterfront: 'harbor', Alpine: 'winter_outpost', Historic: 'old_quarter', Transit: 'highrise_corridors',
+        Highrise: 'highrise_corridors', Overpass: 'highway_overpass',
+        Desert: 'arid_compound', Canal: 'canal_district', Hillside: 'hillside_avenue', Highland: 'hillside_avenue', Basin: 'canal_district'
     }[site?.theme] || 'downtown';
 }
 
@@ -234,7 +248,9 @@ export function createPlot(family, seed = 1, { size = null } = {}) {
         version: 1, family, theme: F.theme, seed, W, D, LW, LD, datum: 4, height: F.height ?? 18, lots, blocks,
         roadExits: exits.map(([side, at]) => ({ side, at })), insertion,
         objective: { lx: objective.lx, ly: objective.ly, size: [2, 2], front },
-        underground: F.underground, times: F.times, districts: F.districts
+        underground: null, corridors: F.corridors || null, overpass: F.overpass || null,
+        mainRow: main, crossCols: exits.filter(([s]) => s === 'n' || s === 's').map(([, at]) => at),
+        times: F.times, districts: F.districts
     };
 }
 
