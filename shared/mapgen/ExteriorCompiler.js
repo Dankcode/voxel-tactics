@@ -16,6 +16,8 @@ import { compileTerrainBase, compileTerrainFeatures, surfaceZAt } from './Terrai
 import { compileCorridorBridges } from './CorridorBridges.js';
 import { compileHighwayOverpass } from './HighwayOverpass.js';
 import { compileMetroTrack } from './MetroTrack.js';
+import { runPlacementPass } from './placement/PlacementPass.js';
+import { themeProfile } from '../content/ThemeProfiles.js';
 
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 
@@ -157,6 +159,9 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             if (m.store.inBounds(x, y, cz + 1) && mats[x+y*width] !== 'asphalt' && !onSlope(x, y) && !m.keep.has(`${x},${y}`) && !m.store.isSolid(x, y, cz + 1)) m.decorAt('cable_spool', x, y, { z: cz + 1, free: true });
         }
     }
+    // PLAN-17: the theme's procedural placement rules (visual decor only; no theme enables any by default).
+    const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
+    if (placementRules.length) runPlacementPass(m, { layout, mats, ruleIds: placementRules, seed });
     // Spawns, pods and the objective.
     const enemies = [];
     for (const e of design.encounters) for (const type of e.types) {

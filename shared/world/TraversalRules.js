@@ -30,30 +30,54 @@ function footprintFits(world, s, profile) {
     }
     return true;
 }
-export function canStep(world, from, to, profile = AGENT_PROFILES.player) {
-    if (![from.x, from.y, from.z, to.x, to.y, to.z].every(Number.isInteger)) return false;
+const isInt = Number.isInteger;
+const onLevel = (list, z) => { for (let i = 0; i < list.length; i++) if (list[i].z === z) return list[i]; return null; };
+/**
+ * The destination surface of a legal step, or null. canStep and stepCost share it so a path search resolves each
+ * edge once (this is the hot loop of map generation and every move preview). Rules are unchanged:
+ * integer cells, one tile across, at most maxStep up or down, body clearance over both ends, no water ↔ bridge
+ * stepping, and a diagonal needs a legal two-step route through one of its cardinal corners.
+ */
+function stepTarget(world, from, to, profile) {
+    if (!(isInt(from.x) && isInt(from.y) && isInt(from.z) && isInt(to.x) && isInt(to.y) && isInt(to.z))) return null;
     const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
-    if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.abs(dz) > profile.maxStep) return false;
-    const a = surfacesAt(world, from.x, from.y, profile).find(s => s.z === from.z);
-    const b = surfacesAt(world, to.x, to.y, profile).find(s => s.z === to.z);
-    if (!a || !b || dx === 0 && dy === 0 && dz !== 0) return false;
-    if ([24, 25].includes(a.voxel.building) && b.voxel.element === 2 || [24, 25].includes(b.voxel.building) && a.voxel.element === 2) return false;
+    if (dx > 1 || dx < -1 || dy > 1 || dy < -1 || Math.abs(dz) > profile.maxStep) return null;
+    if (dx === 0 && dy === 0 && dz !== 0) return null;
+    const a = onLevel(surfacesAt(world, from.x, from.y, profile), from.z);
+    if (!a) return null;
+    const b = onLevel(surfacesAt(world, to.x, to.y, profile), to.z);
+    if (!b) return null;
+    const ab = a.voxel.building, bb = b.voxel.building;
+    if ((ab === 24 || ab === 25) && b.voxel.element === 2 || (bb === 24 || bb === 25) && a.voxel.element === 2) return null;
     // During an uphill step, the body also sweeps above the source floor.
-    const high = Math.max(from.z, to.z);
-    for (const p of [from, to]) for (let x = 0; x < profile.width; x++) for (let y = 0; y < profile.width; y++) {
-        for (let z = high + 1; z <= high + profile.clearance; z++) if (world.isSolid(p.x + x, p.y + y, z)) return false;
+    const high = Math.max(from.z, to.z), w = profile.width, top = high + profile.clearance;
+    for (let pi = 0; pi < 2; pi++) {
+        const p = pi ? to : from;
+        for (let x = 0; x < w; x++) for (let y = 0; y < w; y++) {
+            for (let z = high + 1; z <= top; z++) if (world.isSolid(p.x + x, p.y + y, z)) return null;
+        }
     }
     if (dx && dy) {
         // Both cardinal corners must admit the complete body and both halves of
         // the step. A free topmost tile alone cannot prove a diagonal is clear.
-        return [[to.x, from.y], [from.x, to.y]].every(([x, y]) =>
-            surfacesAt(world, x, y, profile).some(s => canStep(world, from, s, profile) && canStep(world, s, to, profile)));
+        if (!cornerClear(world, from, to, to.x, from.y, profile) || !cornerClear(world, from, to, from.x, to.y, profile)) return null;
     }
-    return true;
+    return b;
+}
+function cornerClear(world, from, to, x, y, profile) {
+    const list = surfacesAt(world, x, y, profile);
+    for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        if (stepTarget(world, from, s, profile) && stepTarget(world, s, to, profile)) return true;
+    }
+    return false;
+}
+export function canStep(world, from, to, profile = AGENT_PROFILES.player) {
+    return stepTarget(world, from, to, profile) !== null;
 }
 export function stepCost(world, from, to, profile = AGENT_PROFILES.player) {
-    if (!canStep(world, from, to, profile)) return Infinity;
-    const destination = world.surfaces(to.x, to.y).find(s => s.z === to.z);
+    const destination = stepTarget(world, from, to, profile);
+    if (!destination) return Infinity;
     const info = destination.info;
     const dz = to.z - from.z;
     // Stairs have a fixed traversal cost. Their decorative texture must not

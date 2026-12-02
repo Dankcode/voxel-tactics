@@ -13,6 +13,7 @@ export const DEFAULT_GATES = Object.freeze({
 export function measureMission(mission, { search = null, gates = DEFAULT_GATES } = {}) {
     const { store } = mission;
     const start = mission.spawns.player[0];
+    const ownSearch = !search;
     search ||= reachable(store, start, Infinity, AGENT_PROFILES.player);
     const nodes = [...search.nodes.values()];
     let covered = 0, full = 0, indoor = 0, coverVoxels = 0, destructible = 0;
@@ -78,7 +79,11 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
     let lanes = 0, shortest = Infinity, advance = { run: 0, at: null };
     const blocked = new Set();
     for (let attempt = 0; attempt < 4 && goal; attempt++) {
-        const s = reachable(store, start, Infinity, AGENT_PROFILES.player, { blocked: p => blocked.has(`${p.x},${p.y},${p.z}`) });
+        // The first lane is the unblocked full search we already have; later ones stop once the goal settles
+        // (Dijkstra: its cost and parent chain are final when it is popped, so the result is unchanged).
+        const s = attempt === 0 && ownSearch ? search : reachable(store, start, Infinity, AGENT_PROFILES.player, {
+            blocked: p => blocked.has(`${p.x},${p.y},${p.z}`), goal: p => p.x === goal.x && p.y === goal.y && p.z === goal.z
+        });
         const cost = s.costs.get(nodeKey(goal));
         if (cost == null) break;
         if (attempt === 0) shortest = cost;

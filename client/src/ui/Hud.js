@@ -38,6 +38,8 @@ function setHtml(el, html, { preserveScroll = false } = {}) {
 export class Hud {
     constructor(root, game) {
         this.root = root; this.game = game;
+        // PLAN-17: hover tick on HUD buttons (cue slot uiHover; its cooldown stops it chattering).
+        root.addEventListener?.('pointerover', e => { const b = e.target?.closest?.('button'); if (b && !b.disabled && !b.contains(e.relatedTarget)) game?.audio?.play?.('uiHover'); });
         root.innerHTML = `
             <div class="topbar">
                 <div class="map-marks" aria-label="Map markers">${['red','blue','green'].map(c=>`<button data-act="mark" data-arg="${c}" aria-label="Mark ${c} block" title="Mark ${c} block · click again on the same block to clear" style="--mark:${c==='red'?'#ff4949':c==='blue'?'#4c9cff':'#56ef93'}">!</button>`).join('')}</div>
@@ -267,6 +269,7 @@ export class Hud {
         return this.chatlog?.push({ round, kind: 'intel', ...obs }) || null;
     }
     toast(text, cls = '') {
+        if (cls === 'warn') this.game?.audio?.play?.('uiError');   // PLAN-17 cue slot (silent until it has a clip)
         const t = this.el('.toast');
         t.textContent = text; t.className = `toast show ${cls}`;
         clearTimeout(this.toastTimer);

@@ -1,4 +1,5 @@
 // Original synthesized clips plus the supplied Mixkit footsteps and explosion tails.
+import { CUES, CUE_BUSES } from './SoundCues.js';
 export const SOUNDS = Object.freeze({
     footsteps: 'mixkit-crunchy-footsteps-loop-535.wav',
     explosion: 'mixkit-explosion-hit-1704.wav',
@@ -55,6 +56,10 @@ export class SoundPlayer {
         this.contextFactory = contextFactory;
         this.buffers = new Map();
         this.voices = new Set();
+        this.buses = {};
+        this.busVolume = { sfx: 1, ui: 1, ambience: 0.8, music: 0.6 };
+        this.lastPlayed = new Map();
+        this.listener = null;   // { x, y } in map tiles: positional cues fade with distance from it (Game sets it)
         this.active = true;
         this.unlock = this.unlock.bind(this);
         globalThis.window?.addEventListener('pointerdown', this.unlock, { capture: true });
@@ -64,17 +69,26 @@ export class SoundPlayer {
         });
     }
 
+    /** PLAN-17: a name resolves to a cue (SoundCues.js); legacy SOUNDS names are single-file sfx cues. */
+    resolve(name) {
+        const cue = CUES[name] || (SOUNDS[name] ? { files: [SOUNDS[name]], bus: 'sfx' } : null);
+        return cue?.files?.length ? cue : null;
+    }
     loadBuffer(name) {
-        if (!this.context || !SOUNDS[name]) return Promise.resolve(null);
-        if (this.buffers.has(name)) return this.buffers.get(name);
-        const p = fetch(`/assets/audio/${SOUNDS[name]}`)
+        const cue = this.resolve(name);
+        return cue ? this.loadFile(cue.files[0]) : Promise.resolve(null);
+    }
+    loadFile(file) {
+        if (!this.context || !file) return Promise.resolve(null);
+        if (this.buffers.has(file)) return this.buffers.get(file);
+        const p = fetch(`/assets/audio/${file}`)
             .then(response => {
                 if (!response.ok) throw Error(`HTTP ${response.status}`);
                 return response.arrayBuffer();
             })
             .then(bytes => this.context.decodeAudioData(bytes))
-            .catch(error => { console.warn(`Sound unavailable: ${name}`, error.message); return null; });
-        this.buffers.set(name, p);
+            .catch(error => { console.warn(`Sound unavailable: ${file}`, error.message); return null; });
+        this.buffers.set(file, p);
         return p;
     }
 
@@ -87,6 +101,13 @@ export class SoundPlayer {
                 this.master = this.context.createGain();
                 this.master.gain.value = this.volume;
                 this.master.connect(this.context.destination);
+                // PLAN-17 mix buses under the master volume (sfx, ui, ambience, music).
+                for (const bus of CUE_BUSES) {
+                    const g = this.context.createGain();
+                    g.gain.value = this.busVolume[bus] ?? 1;
+                    g.connect(this.master);
+                    this.buses[bus] = g;
+                }
                 setTimeout(() => {
                     if (!this.context || !this.active) return;
                     for (const k of ['uiSelect', 'uiConfirm', 'footsteps']) this.loadBuffer(k);
@@ -96,19 +117,36 @@ export class SoundPlayer {
         } catch { /* Audio is optional on browsers without Web Audio. */ }
     }
 
+    /** Gain of one mix bus (0..1); the master volume still applies on top. */
+    setBusVolume(bus, value) {
+        this.busVolume[bus] = clampVolume(value);
+        if (this.buses[bus]) this.buses[bus].gain.value = this.busVolume[bus];
+    }
+
     setVolume(value) {
         this.volume = clampVolume(value);
         if (this.master) this.master.gain.value = this.volume;
         if (!this.volume) this.stopAll();
     }
 
-    play(name, { loop = false, volume = 1, rate = 1 } = {}) {
+    play(name, { loop = false, volume = 1, rate = 1, at = null } = {}) {
         const silent = () => {};
-        if (!name || !this.active || !this.volume || globalThis.document?.hidden || !this.context || !SOUNDS[name]) return silent;
+        const cue = name ? this.resolve(name) : null;
+        if (!cue || !this.active || !this.volume || globalThis.document?.hidden || !this.context) return silent;
+        const now = performance.now();
+        if (cue.cooldownMs && now - (this.lastPlayed.get(name) ?? -Infinity) < cue.cooldownMs) return silent;
+        this.lastPlayed.set(name, now);
+        loop = loop || !!cue.loop;
+        volume *= cue.volume ?? 1;
+        if (cue.rateJitter) rate *= 1 + (Math.random() * 2 - 1) * cue.rateJitter;
+        // Positional cues fade with distance from the listener (the camera's focus on the map).
+        if (at && cue.ref && this.listener) volume *= cue.ref / (cue.ref + Math.hypot(at.x - this.listener.x, at.y - this.listener.y));
+        const file = cue.files[cue.files.length > 1 ? Math.floor(Math.random() * cue.files.length) : 0];
+        const output = this.buses[cue.bus] || this.master;
         // Cap simultaneous blast tails (e.g. a carpet-bomb strike).
         if (this.voices.size >= 12) this.voices.values().next().value();
         let source, gain, stopped = false;
-        const started = performance.now();
+        const started = now;
         const stop = () => {
             if (stopped) return;
             stopped = true;
@@ -116,7 +154,7 @@ export class SoundPlayer {
             this.voices.delete(stop);
         };
         this.voices.add(stop);
-        this.loadBuffer(name).then(buffer => {
+        this.loadFile(file).then(buffer => {
             if (stopped) return;
             // Do not replay a one-shot late after loading or a suspended browser tab.
             if (!buffer || !this.active || !this.volume || globalThis.document?.hidden || this.context.state !== 'running' || (!loop && performance.now() - started > 400)) { stop(); return; }
@@ -127,7 +165,7 @@ export class SoundPlayer {
             gain = this.context.createGain();
             gain.gain.value = volume;
             source.connect(gain);
-            gain.connect(this.master);
+            gain.connect(output);
             source.onended = () => { source.disconnect(); gain.disconnect(); this.voices.delete(stop); stopped = true; };
             source.start();
         }).catch(() => stop());

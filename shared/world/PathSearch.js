@@ -147,3 +147,19 @@ export function pathTo(search, goal) {
     while (key) { path.push(search.nodes.get(key)); key = search.parents.get(key); }
     return path.reverse();
 }
+
+/**
+ * PLAN-17: the full, unblocked player search from one start, shared by the read-only passes that run back to back on
+ * the same map (generated-map gates, the V3 gates and the critic each used to redo it). The memo is dropped as soon as
+ * the store changes: any voxel write (store.version), or a new ladder/support list, window registry or curve registry.
+ * Callers must treat the result as read-only.
+ */
+const fullSearchMemo = new WeakMap();
+export function fullSearch(world, start) {
+    const stamp = `${start.x},${start.y},${start.z}|${world.version}|${world.windowOpenings?.size ?? 0}|${world.curveCells?.size ?? 0}`;
+    const memo = fullSearchMemo.get(world);
+    if (memo && memo.stamp === stamp && memo.support === world.supportGroups) return memo.search;
+    const search = reachable(world, start, Infinity, AGENT_PROFILES.player);
+    if (Number.isFinite(world.version)) fullSearchMemo.set(world, { stamp, support: world.supportGroups, search });
+    return search;
+}

@@ -190,6 +190,10 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         m.decorAt('wall_vent', dx, dy, { z, free: true });
     }
 
+    // PLAN-17: sandbags in the open bay under the warden tower deck. Without them seed 3's random scatter left that
+    // ground-level bay 7 cells from any cover (design gate: ≤ 6).
+    m.line(48, 19, 2, 'y', 'sandbag', 1, 1);
+
     m.reserve(4, 15, 13, 22);
     m.reserve(13, 5, 15, 32);
     m.reserve(38, 12, 43, 25);

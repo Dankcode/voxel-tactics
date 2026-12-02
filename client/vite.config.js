@@ -19,5 +19,7 @@ export default defineConfig(({ command, mode }) => ({
     root: path.resolve(__dirname),
     define: { __SOLO_ONLY__: JSON.stringify(mode === 'solo'), __HAS_KIT_ART__: JSON.stringify(fs.existsSync(path.resolve(__dirname,'public/assets/kit/tileset-art.glb'))), __BUILD__: JSON.stringify(buildStamp(command)) },
     server: { fs: { allow: [path.resolve(__dirname, '..')] } },
+    // PLAN-17: the map worker (src/net/MapWorker.js) imports the shared generator as ES modules.
+    worker: { format: 'es' },
     build: { rollupOptions: { input: { battle: path.resolve(__dirname, 'index.html'), staging: path.resolve(__dirname, 'staging.html'), campaign: path.resolve(__dirname, 'campaign.html'), spriteParts: path.resolve(__dirname, 'sprite-parts.html') } }, outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 4000 }
 }));

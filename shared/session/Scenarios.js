@@ -87,6 +87,19 @@ export function operationFor(desc) {
     return operationCache.get(key);
 }
 
+/** PLAN-17: true when the operation for this descriptor is already generated (preview, worker or earlier battle). */
+export function hasOperation(desc) {
+    return operationCache.has(operationKey(desc)) && missionCache.has(missionKey({ ...desc, scenario: OPERATION_ID }));
+}
+/**
+ * PLAN-17: store an operation generated elsewhere (the browser's map worker) so operationFor / buildMission /
+ * createBattle reuse it instead of regenerating on the main thread. `mission` is the finished mission (unpacked).
+ */
+export function primeOperation(desc, op, mission) {
+    setLru(operationCache, operationKey(desc), { site: op.site, layout: op.layout, design: op.design });
+    if (mission) setLru(missionCache, missionKey({ ...desc, scenario: OPERATION_ID }), mission);
+}
+
 export function buildMission(desc) {
     const key = missionKey(desc);
     if (!missionCache.has(key)) {

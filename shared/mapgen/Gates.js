@@ -1,7 +1,7 @@
 import { MAT } from '../voxel/Materials.js';
 import { measureMission } from '../mission/MissionMetrics.js';
 import { castRay, blocksSight } from '../voxel/Raycast.js';
-import { reachable, nodeKey } from '../world/PathSearch.js';
+import { reachable, fullSearch, nodeKey } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { settleUnsupported } from '../voxel/Destruction.js';
 import { footprintIoU } from './SiteSolver.js';
@@ -18,7 +18,7 @@ export function checkGeneratedGates(mission,ctx) {
 
 /** Evaluate the generated-map gates (and merge them into mission.metrics) without throwing; the repair loop reads them. */
 export function evaluateGeneratedGates(mission,{site,layout,design}) {
-    const search=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player);
+    const search=fullSearch(mission.store,mission.spawns.player[0]);
     const stairs=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{ladders:false,jump:false});
     const escapes=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{jump:false,blocked:p=>mission.buildings.some(b=>b.stairs.some(r=>r.cells.some(c=>c.x===p.x&&c.y===p.y&&c.z===p.z)))});
     const reaches=(r,s=search)=>r?.cells.some(([x,y])=>s.costs.has(nodeKey({x,y,z:r.floorZ})));
@@ -93,7 +93,7 @@ export function checkV3Gates(mission,layout,{checkClutter=true}={}) {
     let open=0,border=0;
     for(let x=0;x<W;x++)for(const y of [0,D-1]){const gz=G+(dz?dz[x+y*W]:0);if(!store.isSolid(x,y,gz))continue;border++;if(!store.isSolid(x,y,gz+1)&&!mission.buildings.some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d))open++;}
     for(let y=1;y<D-1;y++)for(const x of [0,W-1]){const gz=G+(dz?dz[x+y*W]:0);if(!store.isSolid(x,y,gz))continue;border++;if(!store.isSolid(x,y,gz+1)&&!mission.buildings.some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d))open++;}
-    const search=reachable(store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player);
+    const search=fullSearch(store,mission.spawns.player[0]);
     const flanks=(layout.lineOfPlay?.flanks||[]).filter(f=>f.path.length);
     const walkable=f=>f.path.filter(([x,y])=>search.costs.has(nodeKey({x,y,z:G}))||store.surfaces(x,y).some(s=>search.costs.has(nodeKey(s)))).length/f.path.length;
     // PLAN-10: no random clutter outdoors (crates, pallets, drums) on generated operations.

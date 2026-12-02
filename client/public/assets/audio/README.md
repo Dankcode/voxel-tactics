@@ -28,3 +28,25 @@ enemies and mechanical walkers do not use human footsteps. Settings → Audio co
 the saved effects volume; zero mutes everything. Playback starts after a pointer/key
 gesture and stops when leaving battle or hiding the browser tab. Simultaneous voices
 are capped and pellet impacts are grouped so automatic fire cannot flood the mixer.
+
+## Adding sounds (PLAN-17 cue slots)
+
+Every sound the game asks for is a named cue in `client/src/audio/SoundCues.js`. Cues with `files: []` are
+prepared slots: the game already triggers them, they stay silent until a clip exists. To fill one, drop the clip
+in this folder and list it, e.g. `death: { files: ['death-1.wav', 'death-2.wav'], bus: 'sfx', volume: 0.55, ... }`
+(several files = random variations). Buses: `sfx`, `ui`, `ambience`, `music`.
+
+Every cue is already triggered by the game (a test fails if one is left without a trigger):
+
+| Group | Cues | Triggered by |
+| --- | --- | --- |
+| Combat | `damage`, `armourHit`, `death`, `fall`, `smokePop`, `scanPing`, `breachCharge`, `stressHit`, `miss` (enemy shot that hits no one), `glassShatter`, `droneLoop` (scout drone, 2.5 s), `peekOut` | battle events in `EventPlayer.js` |
+| Movement | `stepConcrete`, `stepWood`, `stepMetal`, `stepGrass`, `stepWater` (by floor material; the generic `footsteps` loop until they have clips), `vault`, `ladderClimb`, `jumpLand` (drops of 2+) | move paths |
+| UI / flow | `uiHover` (HUD buttons), `uiCancel` (Esc out of a mode), `uiError` (warning toasts), `uiObjective`, `uiTurnPlayer`, `uiTurnEnemy`, `uiVictory`, `uiDefeat` | HUD / turn events |
+| Music | `musicExplore` (until first contact), `musicCombat` (after it; stops at the outcome sting) | `AmbienceDirector.setCombat` |
+| Ambience beds | `ambCityDay/Night`, `ambSuburbDay/Night`, `ambIndustrial`, `ambWaterfront`, `ambWind`, `ambDesert`, `ambHighway`, `ambInterior`, `ambUnderground`, `ambRain` | map theme, time of day, camera indoors |
+| Ambience one-shots | `ambSirenFar`, `ambCarPass`, `ambHorn`, `ambDogBark`, `ambBirds`, `ambGull`, `ambShipHorn`, `ambMetalCreak`, `ambTrainPass`, `ambHelicopterFar`, `ambThunder`, `ambGust` | random timers per soundscape |
+| Positional loops | `emitAcHum`, `emitNeonBuzz`, `emitFountain`, `emitGenerator`, `emitRadio`, `emitTvStatic`, `emitTrafficSignal`, `fireLoop` (burning tiles) | the 6 nearest props / fires to the camera |
+
+Which beds and one-shots play on a map comes from `client/src/audio/Ambience.js` (`AMBIENCES`, `WEATHER_SOUNDS`,
+`DECOR_SOUND_SPEC`) and the map design's `ambience` in `shared/content/ThemeProfiles.js`.

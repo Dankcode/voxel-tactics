@@ -37,6 +37,8 @@ import { MaterialLibrary } from './render/MaterialLibrary.js';
 import { KitLibrary } from './render/kit/KitLibrary.js';
 import { Overlays } from './render/Overlays.js';
 import { LanternLights } from './render/LanternLights.js';
+import { AmbienceDirector } from './audio/Ambience.js';
+import { themeProfile, themeLighting } from '../../shared/content/ThemeProfiles.js';
 import { Fx } from './render/Fx.js';
 import { UnitView } from './units/UnitView.js';
 import { SoundPlayer } from './audio/SoundPlayer.js';
@@ -85,6 +87,7 @@ export class Game {
         savedOptions=migrateSettings(savedOptions);
         this.options = { soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
         this.audio = new SoundPlayer({ volume: this.options.soundVolume });
+        this.ambience = new AmbienceDirector(this.audio);   // PLAN-17 environmental sound
         this.scene = new Scene(canvas);
         this.library = new MaterialLibrary(this.scene.renderer, this.scene.clipping);
         this.kit = new KitLibrary(this.library);
@@ -145,6 +148,7 @@ export class Game {
         this.aimTelemetryCache = null;
         this.partChanceCache = null;
         this._hoverAllyId = null;
+        this.ambience.stop();
         this.audio.stopAll();
         this.audio.active = true;
         this.cameraDirector.end();
@@ -187,7 +191,11 @@ export class Game {
         const roadMarkOpts = { streetDatum: this.battle.mission.meta?.streetDatum ?? 1, overpass: this.battle.mission.meta?.terrain?.overpassBuilt || this.battle.mission.meta?.terrain?.overpass || this.battle.mission.meta?.backdrop?.overpass || null };
         this.roadMarks.setCut(rc); this.roadMarks.build(store, this.battle.mission?.visual?.roadPaint, roadMarkOpts);
         this.cameraDirector.store = store;
-        if (!this.options.lighting) this.scene.setLighting(this.battle.mission.meta?.timeOfDay || this.battle.mission.meta?.lighting || 'day');
+        // PLAN-17: the map design's profile tweaks the time-of-day preset and sets the practical-light mood.
+        const meta = this.battle.mission.meta || {}, profile = themeProfile(meta.plot?.family, meta.theme);
+        const timeOfDay = meta.timeOfDay || meta.lighting || 'day', lightTweaks = themeLighting(profile, timeOfDay);
+        if (!this.options.lighting) this.scene.setLighting(timeOfDay, Object.keys(lightTweaks).length ? lightTweaks : null);
+        this.lanterns.setMode(meta.lightMode || profile.lightMode);
         await progress?.('squad');
         await Promise.all(this.battle.units.map(u => this.addView(u)));
         this.selected = null; this.mode = { kind: 'move' };
@@ -231,7 +239,23 @@ export class Game {
         if (!this.voxelView.chunks.size) this.voxelView.rebuildAll();
         this.refreshRange();
         this.hud.refresh();
+        await this.warmShaders();
+        this.ambience.start(this.battle.mission);
         this.resume();
+    }
+    /**
+     * PLAN-17: compile every material's shader program while the loading screen is still up. Without this the first
+     * rendered frame links them all synchronously (seconds on mobile/software GL) and the screen freezes on entry.
+     * compileAsync uses KHR_parallel_shader_compile where the browser has it; capped so a driver quirk cannot hang.
+     */
+    async warmShaders() {
+        const renderer = this.scene?.renderer;
+        if (!renderer?.compileAsync) return;
+        const started = performance.now();
+        try {
+            await Promise.race([renderer.compileAsync(this.scene.scene, this.scene.camera), new Promise(r => setTimeout(r, 6000))]);
+        } catch { /* the first frame compiles whatever is left */ }
+        this.shaderWarmMs = Math.round(performance.now() - started);
     }
     async addView(u) {
         if (this.views.has(u.id)) return this.views.get(u.id);
@@ -266,8 +290,8 @@ export class Game {
         }
     }
     restart() { this.session.restart?.().then(s => this.start(s)).then(() => { if (this.autoPlayer) this.maybeRunAi(); }); }
-    deployNextOp(opId) { this.pause(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onNextOp?.(opId); }
-    exitToMenu(opts) { this.pause(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onExit?.(opts); }
+    deployNextOp(opId) { this.pause(); this.ambience.stop(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onNextOp?.(opId); }
+    exitToMenu(opts) { this.pause(); this.ambience.stop(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onExit?.(opts); }
 
     loop(now) {
         if (!this.running) { this._rafId = null; return; }
@@ -347,6 +371,10 @@ export class Game {
         this.voxelView?.tick?.(6);
         this.library.update(dt);
         this.lanterns.update(dt, this.scene.target, this.renderCut ? this.renderCut() : this.cutLevel);
+        if (this.battle) {
+            const t = this.scene.target, st = this.battle.store;
+            this.ambience?.update(dt, { listener: { x: t.x, y: t.z }, indoor: st.roomAt(Math.floor(t.x), Math.floor(t.z), Math.floor(t.y) + 1) >= 0, field: this.battle.field });
+        }
         if (this.cameraDirector.active) {
             this.scene.updateCamera(dt);
             this.scene.renderer.render(this.scene.scene, this.cameraDirector.cam);
@@ -1227,6 +1255,7 @@ export class Game {
     }
     cancel() {
         this.aimDrag=null;
+        if (this.mode?.kind && this.mode.kind !== 'move') this.audio?.play?.('uiCancel');   // PLAN-17 cue slot
         if(this.cancelAutoEnd())return;
         if(this.mode.kind==='shoot'&&this.peek){this.setPeek(null);return;}   // PLAN-15: first Esc steps back from a peek
         if(this.aimPointer.locked){this.aimPointer.release();return;}

@@ -86,8 +86,12 @@ export class Scene {
             }
         }
     }
-    setLighting(name) {
-        const L = LIGHTING[name] || LIGHTING.day;
+    /**
+     * Apply a lighting preset. PLAN-17: `overrides` (any LIGHTING field) are merged on top — ThemeProfiles feeds
+     * per-theme tweaks through here, e.g. a denser harbour fog at dusk — without adding presets.
+     */
+    setLighting(name, overrides = null) {
+        const L = overrides ? { ...(LIGHTING[name] || LIGHTING.day), ...overrides } : (LIGHTING[name] || LIGHTING.day);
         this.lightingName = name;
         this.fogRange = { near: L.fogNear ?? 45, far: L.fogFar ?? 145 };
         if (typeof document !== 'undefined') document.documentElement.dataset.lighting = name;

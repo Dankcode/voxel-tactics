@@ -58,6 +58,13 @@ function pickStaticSpots(spots, limit, cx, cz) {
     return chosen;
 }
 
+export const LIGHT_MODES = Object.freeze(['normal', 'flicker', 'alarm', 'blackout']);
+/** Deterministic stutter: mostly on, with short dips (no Math.random, so it is the same every run). */
+function flicker(t) {
+    const a = Math.sin(t) * Math.sin(t * 2.31 + 1.3) * Math.sin(t * 0.47 + 0.4);
+    return a < -0.18 ? 0.08 : 0.85 + 0.15 * Math.sin(t * 13.7);
+}
+
 export class LanternLights {
     constructor(scene, count = 24) {
         this.scene = scene;
@@ -70,6 +77,8 @@ export class LanternLights {
         this.spots = [];
         this.assigned = [];
         this.strength = 1;
+        this.mode = 'normal';
+        this.time = 0;
         this._version = 0;
         this._lastKey = null;
     }
@@ -119,11 +128,23 @@ export class LanternLights {
         this._lastKey = null;
     }
 
+    /**
+     * PLAN-17 practical-light mode, a hook for map events and theme moods (ThemeProfiles `lightMode`):
+     *   normal    steady (default)          flicker   failing fixtures stutter (about one in three)
+     *   alarm     red pulse on every light  blackout  indoor fixtures off, street lights at a quarter
+     */
+    setMode(mode = 'normal') {
+        this.mode = LIGHT_MODES.includes(mode) ? mode : 'normal';
+        this._lastKey = null;
+    }
+
     /** Static update: never depends on camera or mouse `focus`; only refreshes intensity on lighting/cut changes. */
-    update(_dt, _focus, cut = Infinity) {
+    update(dt, _focus, cut = Infinity) {
         const name = this.scene.lightingName || 'day';
-        const key = `${name}|${this.strength}|${cut}|${this._version}`;
-        if (key === this._lastKey) return;
+        this.time += dt || 0;
+        const animated = this.mode === 'flicker' || this.mode === 'alarm';
+        const key = `${name}|${this.strength}|${cut}|${this._version}|${this.mode}`;
+        if (key === this._lastKey && !animated) return;
         this._lastKey = key;
 
         const night = { day: 0.7, dawn: 1.05, overcast: 1.25, dusk: 1.55, night: 2.25, 'night-ops': 2.35, noir: 2.55 }[name] ?? 1;
@@ -133,7 +154,12 @@ export class LanternLights {
                 l.intensity = 0;
                 return;
             }
-            l.intensity = (s.outdoor ? 10 * Math.max(0.15, night - 0.55) : 4.5 * night) * this.strength;
+            let k = 1;
+            if (this.mode === 'blackout') k = s.outdoor ? 0.25 : 0;
+            else if (this.mode === 'flicker' && i % 3 === 1) k = flicker(this.time * 9 + i * 1.7);
+            else if (this.mode === 'alarm') k = 0.35 + 0.65 * Math.max(0, Math.sin(this.time * 4.2));
+            if (this.mode === 'alarm') l.color.setHex(0xff3b2f); else l.color.setHex(s.color || 0xffb066);
+            l.intensity = (s.outdoor ? 10 * Math.max(0.15, night - 0.55) : 4.5 * night) * this.strength * k;
         });
     }
 }

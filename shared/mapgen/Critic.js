@@ -2,7 +2,7 @@
 // scores are saved with the mission (meta.critic) and the package manifest. The repair loop reads the gates; the
 // critic's job is to make the trade-offs visible: pocket rhythm, flank concealment, vertical use, breach options in
 // rooms, cover where room fights start, and how far the objective is from the evac.
-import { reachable, nodeKey } from '../world/PathSearch.js';
+import { reachable, nodeKey, fullSearch } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { castRay, blocksSight } from '../voxel/Raycast.js';
 import { coverAt, COVER } from '../voxel/Cover.js';
@@ -12,7 +12,7 @@ const clamp01 = v => Math.max(0, Math.min(1, v));
 export function critiqueMission(mission, layout) {
     if (!mission?.store || !layout) return null;
     const { store, spawns } = mission, G = mission.meta.streetDatum ?? 1;
-    const search = reachable(store, spawns.player[0], Infinity, AGENT_PROFILES.player);
+    const search = fullSearch(store, spawns.player[0]);
     const nodes = [...search.nodes.values()];
     // Pocket rhythm along the line of play (move → cover → push cadence): gaps of 8–12 cells score best.
     const main = layout.lineOfPlay?.main || [], pockets = (layout.pockets || []).slice().sort((a, b) => a.along - b.along);

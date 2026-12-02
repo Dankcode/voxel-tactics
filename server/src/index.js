@@ -10,6 +10,7 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { StagingRoom } from './StagingRoom.js';
 import { MissionRoom } from './MissionRoom.js';
 import { aiCacheRoutes } from './AiCache.js';
+import { staticCompression } from './StaticCompression.js';
 
 const { Server, matchMaker } = colyseus;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -34,8 +35,10 @@ if (development) {
         server: { middlewareMode: true },
         appType: 'mpa'
     });
+    // PLAN-17: big public files (tile set, map packages, bakes) go out gzipped; Vite still owns source modules.
+    app.use(staticCompression([path.join(ROOT, 'client/public')], { only: /\.(glb|gltf|json|bin|wav)$/ }));
     app.use(vite.middlewares);
-} else if (fs.existsSync(dist)) { app.use(express.static(dist)); warnIfStale(); }
+} else if (fs.existsSync(dist)) { app.use(staticCompression([dist])); app.use(express.static(dist)); warnIfStale(); }
 else console.log('No client build: run `npm run play` (build + server) or `npm run dev` (live client + server).');
 
 /** The page on this port is the last `npm run build`, while the rules here are live source: warn when they differ. */

@@ -1,6 +1,7 @@
 // Single-machine session: intents go straight into the local Battle. Hot-seat co-op is the same session
 // with the 'by' check disabled (every local player may command every squad member).
-import { createBattle, squadFor } from '../../../shared/session/Scenarios.js';
+import { createBattle, squadFor, scenarioId, OPERATION_ID } from '../../../shared/session/Scenarios.js';
+import { ensureOperation } from './MapGeneration.js';
 
 import { generateDebugMap } from '../../../shared/mapgen/DebugGenerator.js';
 import { Battle } from '../../../shared/battle/Battle.js';
@@ -20,6 +21,8 @@ export class LocalSession {
         if (desc.aiProfile === undefined) desc = { ...desc, aiProfile: profileForDesc(await loadAiProfile().catch(() => null)) };
         // real places: the baked package (instant load), when there is one for this seed; otherwise built live
         if (PLACE_IDS.has(desc.scenario)) await preloadBaked(desc.scenario, desc.seed ?? 1);
+        // PLAN-17: generated operations build in the map worker; createBattle then reads the primed cache.
+        else if (scenarioId(desc.scenario) === OPERATION_ID) await ensureOperation(desc);
         return new LocalSession(desc, createBattle(desc));
     }
     constructor(desc, battle) { this.desc = desc; this.battle = battle; this.local = true; this.playerId = '*'; }

@@ -21,10 +21,11 @@ test('destruction rebuilds the world with transient material debris and retains 
     await player.play({ t: 'voxels', changes: [[4, 4, 2, MAT.concrete_wall, AIR], [4, 4, 3, MAT.plank, AIR]] });
     assert.equal(rebuilds, 1);
     const added = fx.items.filter(e => !effects.includes(e));
-    assert.equal(added.filter(e => e.kind === 'debris').length, 10, 'each destroyed voxel throws material-colored chips');
+    assert.equal(added.filter(e => e.kind === 'debris').length, 8, 'each destroyed voxel throws four material-colored chips away from the blast');
     assert.equal(added.filter(e => e.kind === 'dust').length, 2, 'each destroyed voxel emits a fading dust puff');
-    assert.equal(added.find(e => e.kind === 'debris').obj.material.color.getHex(), 0xb4b5b0);
-    for (let i = 0; i < 20; i++) fx.update(0.05);
+    // chips are light/mid/dark shades of the material; the middle one is the concrete colour itself
+    assert.equal(added.filter(e => e.kind === 'debris')[1].obj.material.color.getHex(), 0xb4b5b0);
+    for (let i = 0; i < 40; i++) fx.update(0.05);   // settled shards linger up to ~1.3 s
     assert.equal(fx.items.length, 0, 'every destruction and explosion effect expires');
     assert.deepEqual(fx.group.children, [fx.fireGroup], 'no debris or impact objects remain in the scene');
 });
