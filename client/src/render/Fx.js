@@ -17,20 +17,27 @@ export class Fx {
         this.fireGeo = new THREE.ConeGeometry(0.3, 0.8, 6);
         this.tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
         this.sparkGeo = new THREE.BoxGeometry(0.03, 0.03, 0.12);
+        // PLAN-18: rubble chips are rounded pebbles (a smooth curve through the outline's edge midpoints, using the
+        // corners as control points) instead of sharp-cornered polygons.
         const makeShard = pts => {
-            const sh = new THREE.Shape();
-            sh.moveTo(pts[0][0], pts[0][1]);
-            for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
-            sh.closePath();
-            const g = new THREE.ShapeGeometry(sh);
+            const sh = new THREE.Shape(), n = pts.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            const m0 = mid(pts[n - 1], pts[0]);
+            sh.moveTo(m0[0], m0[1]);
+            for (let i = 0; i < n; i++) { const m = mid(pts[i], pts[(i + 1) % n]); sh.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); }
+            const g = new THREE.ShapeGeometry(sh, 4);
             g.center();
             return g;
         };
+        // Irregular ovals (6–7 control points) so a chip reads as a rounded lump of rubble from any side.
+        const pebble = (rx, ry, k, seed) => Array.from({ length: k }, (_, i) => {
+            const a = (i / k) * Math.PI * 2, w = 1 + 0.22 * Math.sin(a * 2 + seed) + 0.12 * Math.cos(a * 3 + seed * 1.7);
+            return [Math.cos(a) * rx * w, Math.sin(a) * ry * w];
+        });
         this.shardGeos = [
-            makeShard([[-0.13, -0.06], [0.1, -0.09], [0.15, 0.04], [-0.04, 0.1]]),
-            makeShard([[-0.11, -0.1], [0.12, -0.03], [0.02, 0.11]]),
-            makeShard([[-0.15, -0.045], [0.14, -0.055], [0.11, 0.055], [-0.12, 0.045]]),
-            makeShard([[-0.08, -0.09], [0.09, -0.07], [0.11, 0.07], [-0.03, 0.11], [-0.11, 0.01]])
+            makeShard(pebble(0.14, 0.09, 7, 0.3)),
+            makeShard(pebble(0.12, 0.11, 6, 1.9)),
+            makeShard(pebble(0.15, 0.07, 7, 3.1)),
+            makeShard(pebble(0.11, 0.1, 6, 4.4))
         ];
         this.debrisGeo = this.shardGeos[0];
         this.dustGeo = new THREE.CircleGeometry(0.34, 8);

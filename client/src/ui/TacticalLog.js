@@ -8,7 +8,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const CORNERS = ['br', 'bl', 'tr'];
 const CORNER_GLYPH = { br: '↘', bl: '↙', tr: '↗' };
 const CORNER_TITLE = { br: 'Bottom-right', bl: 'Bottom-left', tr: 'Top-right' };
-const INTEL_KINDS = new Set(['intel', 'contact', 'noise', 'alert']);
+const INTEL_KINDS = new Set(['intel', 'contact', 'noise', 'alert', 'mark']);
 const STORAGE_KEY = 'fireteam.logCorner';
 
 function readStoredCorner() {

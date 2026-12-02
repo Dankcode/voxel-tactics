@@ -23,6 +23,8 @@ export class OnlineSession {
         this.client = client; this.desc = init.desc; this.playerId = init.playerId; this.roomId = room.roomId;
         this.battle = battle; this.local = false; this.seq = init.seq; this.pending = new Map();
         this.players = init.players || []; this.state = 'connected'; this.closed = false;
+        this.timers = init.timers || null;
+        this.clockOffset = init.timers?.serverNow ? init.timers.serverNow - Date.now() : 0;
         this.bind(room);
     }
     setState(state) { this.state = state; this.onState?.(state); }
@@ -41,6 +43,12 @@ export class OnlineSession {
         room.onMessage('players', m => { this.players = m.players; });
         room.onMessage('votes', m => this.onVotes?.(m));
         room.onMessage('ping', m => this.onPing?.(m));
+        room.onMessage('timers', m => {
+            this.timers = m;
+            this.clockOffset = m?.serverNow ? m.serverNow - Date.now() : 0;
+            this.onTimers?.(m);
+        });
+        room.onMessage('turnTimeout', m => this.onTurnTimeout?.(m));
         room.onMessage('snapshot', m => { this.restoring = (this.restoring || Promise.resolve()).then(() => this.restore(m)); });
         room.onMessage('hash', m => { if (this.state === 'connected' && m.seq === this.seq && m.hash !== this.battle.hash()) this.recover(); });
         room.onLeave(code => { if (!this.closed && code !== 1000) this.reconnect(); else if (!this.closed) this.setState('disconnected'); });
@@ -55,6 +63,10 @@ export class OnlineSession {
         try {
             const battle = replayBattle(snapshot);
             this.battle.light.dispose(); this.battle = battle; this.seq = snapshot.seq; this.players = snapshot.players;
+            if (snapshot.timers) {
+                this.timers = snapshot.timers;
+                this.clockOffset = snapshot.timers.serverNow ? snapshot.timers.serverNow - Date.now() : 0;
+            }
             for (const [nonce] of this.pending) this.settle(nonce, { ok: false, reason: 'state_restored', events: [] });
             await this.onRecovered?.();
             const buffered = this.buffer; this.buffer = []; this.setState('connected');

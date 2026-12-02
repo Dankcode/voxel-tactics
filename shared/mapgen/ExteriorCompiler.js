@@ -17,6 +17,7 @@ import { compileCorridorBridges } from './CorridorBridges.js';
 import { compileHighwayOverpass } from './HighwayOverpass.js';
 import { compileMetroTrack } from './MetroTrack.js';
 import { runPlacementPass } from './placement/PlacementPass.js';
+import { auditPieceRules } from './placement/PropRules.js';
 import { themeProfile } from '../content/ThemeProfiles.js';
 
 const unit = s => (hashString(s) >>> 0) / 4294967296;
@@ -289,6 +290,8 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     mission.meta.critic = critiqueMission(mission, layout);
     mission.visual.slate = designSlate(mission);
     mission.visual.wear = wearOf(layout);
+    // PLAN-18: outdoor decor was checked against the prop rules in MapKit; parcel street furniture is audited here.
+    if (mission.visual.props) mission.visual.props.pieces = auditPieceRules(mission, layout.pieces);
     return mission;
 }
 

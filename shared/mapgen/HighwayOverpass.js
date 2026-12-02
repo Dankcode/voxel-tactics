@@ -194,8 +194,8 @@ export function compileHighwayOverpass(m, overpass, layout) {
         }
     }
     if (W >= 8) {
-        m.decorAt('no_entry_sign', 1, y0 + 2, { z: deckZ + 1, yaw: Math.PI / 2, free: true });
-        m.decorAt('no_entry_sign', W - 2, wide ? y0 + 5 : y0 + 2, { z: deckZ + 1, yaw: -Math.PI / 2, free: true });
+        m.decorAt('no_entry_sign', 1, y0 + 2, { z: deckZ + 1, yaw: Math.PI / 2, free: true, mounted: true });
+        m.decorAt('no_entry_sign', W - 2, wide ? y0 + 5 : y0 + 2, { z: deckZ + 1, yaw: -Math.PI / 2, free: true, mounted: true });
     }
 
     // 4. Occasional Vertical Pier Climbing Pipes (1–2 shafts bolted right onto the Y-pier central stem).
@@ -245,9 +245,9 @@ export function compileHighwayOverpass(m, overpass, layout) {
     const exX = Math.floor(W * 0.5);
     m.decorAt('highway_gantry_sign', g1x, y0, { z: deckZ + 1, yaw: 0, free: true });
     m.decorAt('highway_gantry_sign', g2x, y1, { z: deckZ + 1, yaw: Math.PI, free: true });
-    m.decorAt('highway_exit_sign', exX, y0, { z: deckZ + 1, yaw: -Math.PI / 2, free: true });
-    m.decorAt('speed_sign', Math.max(4, Math.min(W - 5, 8)), y0, { z: deckZ + 1, yaw: -Math.PI / 2, free: true });
-    m.decorAt('speed_sign', Math.max(4, Math.min(W - 5, W - 9)), y1, { z: deckZ + 1, yaw: Math.PI / 2, free: true });
+    m.decorAt('highway_exit_sign', exX, y0, { z: deckZ + 1, yaw: -Math.PI / 2, free: true, mounted: true });
+    m.decorAt('speed_sign', Math.max(4, Math.min(W - 5, 8)), y0, { z: deckZ + 1, yaw: -Math.PI / 2, free: true, mounted: true });
+    m.decorAt('speed_sign', Math.max(4, Math.min(W - 5, W - 9)), y1, { z: deckZ + 1, yaw: Math.PI / 2, free: true, mounted: true });
 
     if (m.terrainMeta?.dz) {
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {

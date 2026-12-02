@@ -17,6 +17,14 @@
         <!-- PLAN-14: visible from the first paint; main.js hides it for the menu and drives it while a battle loads. -->
         <div id="loading" class="loading-screen"><div class="ld-card"><div class="ld-head"><div><p class="ld-eyebrow">FIRETEAM · TACTICAL DEPLOYMENT</p><h2 class="ld-title">Preparing Operation</h2></div><div class="ld-badges"></div></div><div class="ld-body"><div class="ld-meta"><progress class="ld-progress" value="0.05" max="1"></progress><p class="ld-stage" role="status">Initializing…</p><ol class="ld-steps"><li data-step="generate">Generating terrain &amp; district WFC</li><li data-step="art">Loading unit sprites &amp; VFX</li><li data-step="world">Compiling voxel geometry &amp; elevation</li><li data-step="squad">Deploying squad &amp; tactical HUD</li></ol><p class="ld-brief"></p></div><div class="ld-preview-wrap" hidden><canvas class="ld-preview" width="240" height="200" aria-label="Operation tactical map preview"></canvas></div></div><p class="ld-tip"></p></div></div>
     </div>
+    <script>
+        // PLAN-18: the loading card is only for deep links that start a battle straight away. A plain visit opens the
+        // menu, so hide the card before first paint instead of flashing "Preparing Operation" for a moment.
+        (function () {
+            var q = new URLSearchParams(location.search);
+            if (!(q.get('play') || q.get('test') || q.get('tutorial') === '1' || q.get('staged'))) document.getElementById('loading').classList.add('hidden');
+        })();
+    </script>
     <script type="module" src="/src/main.js"></script>
 </body>
 </html>

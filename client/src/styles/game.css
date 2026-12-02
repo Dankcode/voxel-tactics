@@ -451,7 +451,7 @@ button{background:rgba(15,15,18,.68);border-color:var(--line);border-radius:4px}
    The dashed half-of-the-rounds ring is gone (no spray pattern on screen). */
 
 /* Upgraded loading screen */
-.loading-screen{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:radial-gradient(circle at 28% 20%,#1a2e38,#06090d 74%);color:#edf0eb;transition:opacity .14s ease;font-family:inherit;padding:12px}
+.loading-screen{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:radial-gradient(circle at 28% 20%,#1a2e38,#06090d 74%);color:#edf0eb;transition:opacity .24s ease;font-family:inherit;padding:12px}
 .loading-screen.out{opacity:0;pointer-events:none}
 .loading-screen.hidden{display:none}
 .loading-screen .ld-card{width:min(660px,92vw);text-align:left;background:rgba(11,19,27,.94);border:1px solid rgba(95,224,255,.28);border-radius:10px;padding:16px 20px;box-shadow:0 24px 80px #000b}
@@ -512,7 +512,6 @@ button{background:rgba(15,15,18,.68);border-color:var(--line);border-radius:4px}
 #menu .op-info{min-height:44px}
 
 /* Phoenix Point direct-cursor aiming: dual-ring reticle, target chips, compact squad strip & live telemetry panel */
-#hud.shooter-mode > :is(.topbar,.camera-nav,.unitcard,.unit-callout,.autoend,.unitpanel,.actionbar,.log,.chatlog,.banner,.cursortip,.enemyturn){display:none!important}
 #hud.shooter-mode > .squad{top:66px;left:14px;transform:none;width:76px;gap:10px;max-height:calc(100dvh - 84px);opacity:.92;z-index:30}
 #hud.shooter-mode > .squad .next-ready,#hud.shooter-mode > .squad .inventory-toggle{display:none}
 #hud.shooter-mode > .targets{position:fixed;top:18px;left:50%;right:auto;bottom:auto;transform:translateX(-50%);z-index:32;max-width:min(540px,70vw);flex-wrap:wrap;justify-content:center}
@@ -834,3 +833,29 @@ body.cutin-active #hud{visibility:hidden}
 .manual-keys{display:inline-flex;flex-wrap:wrap;gap:3px}
 .manual-item p{margin:0;font-size:11.5px;line-height:1.42;color:#cce0ec}
 @media(max-width:780px){.tutorial-coach{top:64px;width:min(340px,calc(100vw - 20px))}}
+
+/* PLAN-18 — calmer scene and mode transitions (no flashing UI)
+   · the loading card fades in when it comes back (dispatch review → loading), and keeps its preview slot sized while
+     the map preview is still being drawn, so the card never jumps
+   · the menu fades in over the paused battle instead of popping
+   · aiming hides the tactical HUD with a short fade instead of display:none, and brings it back the same way
+   · a banner that swaps text while up does not replay its pop-in */
+.loading-screen.enter{animation:vt-fade-in .22s ease-out both}
+.loading-screen .ld-preview-wrap.empty .ld-preview{background:linear-gradient(110deg,#16222b 30%,#1e2f3a 50%,#16222b 70%) 0 0/300% 100%;animation:vt-shimmer 1.6s linear infinite}
+@keyframes vt-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes vt-shimmer{to{background-position:-300% 0}}
+#menu:not(.hidden){animation:vt-fade-in .2s ease-out both}
+#hud > :is(.topbar,.camera-nav,.unitcard,.autoend,.actionbar,.chatlog,.enemyturn){transition:opacity .16s ease,visibility 0s linear 0s}
+#hud.shooter-mode > :is(.topbar,.camera-nav,.unitcard,.unit-callout,.autoend,.unitpanel,.actionbar,.log,.chatlog,.banner,.cursortip,.enemyturn){opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity .12s ease,visibility 0s linear .12s}
+.banner.show.swap{transition:opacity .2s}
+@media (prefers-reduced-motion:reduce){.loading-screen.enter,#menu:not(.hidden){animation:none}.loading-screen .ld-preview-wrap.empty .ld-preview{animation:none}}
+/* PLAN-18: the Observations log docked bottom-right sat on top of the right end of the action bar below ~1700 px wide
+   (Recon Scan and later slots were hidden under it). Lift it clear of the bar there; wide screens keep the corner. */
+@media (max-width:1700px){.chatlog.corner-br{bottom:136px}}
+/* PLAN-18: long objective actions ("Take Syndicate intelligence") ran into the next slot; clip them to the slot. */
+.slots .slot .slot-label{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+/* Turn timer & online seat badges */
+.turnbox .turntimer{margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;color:#8ee8ff}
+.turnbox .turntimer.warn{color:#ffd859}
+.turnbox .turntimer.urgent{color:#ff6e6e;animation:phase-ready 1s ease-in-out infinite}
+.squad-head .owner-tag{position:absolute;top:2px;left:3px;padding:0 4px;border-radius:3px;background:rgba(10,18,26,.85);border:1px solid rgba(126,221,227,.5);color:#7edde3;font-size:8.5px;font-weight:700;line-height:1.3}

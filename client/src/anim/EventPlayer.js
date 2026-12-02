@@ -13,6 +13,7 @@ import { TRACER_SPEED, BURST_GAP } from '../render/Fx.js';
 import { cueReady } from '../audio/SoundCues.js';
 import { explosionSound, impactSound, weaponHandlingSound, weaponSound } from '../audio/SoundPlayer.js';
 import { describeLocation, describeIncomingDirection, compassDirection } from '../../../shared/mission/BuildingTags.js';
+import { MARK_COLORS, formatMarkerChat } from '../../../shared/battle/Markers.js';
 
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
 const animateFrame = () => typeof requestAnimationFrame === 'function' ? new Promise(r => requestAnimationFrame(r)) : new Promise(r => setTimeout(r, 8));
@@ -764,6 +765,27 @@ export class EventPlayer {
                 if (e.action === 'declare' && f) for (const id of f.members) { const v = this.view(id); if (v) fx.float(v.worldPosition(), tpl.name.toUpperCase(), '#80cbc4', 14); }
                 if (e.action === 'dissolve') g.log(`${tpl?.name || 'Formation'} dissolved (${e.why})`);
                 if (e.action === 'broken') g.log('Formation cohesion broken');
+                break;
+            }
+            case 'marker': {
+                if (e.action === 'put' && e.marker?.source === 'manual') {
+                    const chat = formatMarkerChat(g.battle?.mission, e.marker, g.battle);
+                    g.hud?.observe?.({ ...chat, dedupeKey: `mark:${e.marker.id}` });
+                    fx?.calloutRing?.(
+                        new THREE.Vector3(e.marker.x + 0.5, e.marker.z + 1.05, e.marker.y + 0.5),
+                        MARK_COLORS[e.marker.color] || 0x5fe0ff,
+                        0.9,
+                        1.1
+                    );
+                    g.audio?.play?.('uiSelect', { volume: 0.25 });
+                }
+                break;
+            }
+            case 'owners': {
+                if (!g.selected || !g.controllable?.(g.selectedUnit?.())) {
+                    const mine = g.battle?.unitsOf?.('player')?.find(u => g.controllable(u));
+                    if (mine) g.select(mine.id);
+                }
                 break;
             }
             case 'turn': this.setActiveEnemy(null); g.audio?.play?.(e.side === 'enemy' ? 'uiTurnEnemy' : 'uiTurnPlayer'); g.onTurn(e); await this.d(0.18); break;

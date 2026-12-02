@@ -11,6 +11,7 @@ import { StagingRoom } from './StagingRoom.js';
 import { MissionRoom } from './MissionRoom.js';
 import { aiCacheRoutes } from './AiCache.js';
 import { staticCompression } from './StaticCompression.js';
+import { registerLobbyRoutes } from './LobbyRoutes.js';
 
 const { Server, matchMaker } = colyseus;
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -20,10 +21,7 @@ const development = process.argv.includes('--dev');
 const app = express();
 app.use(express.json({ limit: '64kb' }));
 app.get('/health', (_, res) => res.json({ ok: true }));
-app.get('/rooms', async (_, res) => {
-    try { res.json(await matchMaker.query({ name: 'mission' })); }
-    catch (error) { res.status(500).json({ error: error.message }); }
-});
+registerLobbyRoutes(app, matchMaker);
 aiCacheRoutes(app);   // PLAN-09: GET/POST /api/ai-cache -> server/data/ai-cache.json
 const dist = path.join(ROOT, 'client/dist');
 if (development) {

@@ -106,7 +106,7 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
         // Door entries only: floor charges (entry 'floor') have no room behind them and need their own intent.
         const bp = battle.breachPoints(u).find(p => p.entry === 'door' && !battle.revealedRooms.has(p.roomId));
         if (bp) {
-            const squad = battle.unitsOf(u.side).filter(o => o.ap >= 1 && Math.max(Math.abs(o.x - bp.x), Math.abs(o.y - bp.y)) <= 2 && Math.abs(o.z - bp.z) <= 1);
+            const squad = battle.unitsOf(u.side).filter(o => o.ap >= 1 && (!u.owner || u.owner === 'player' || o.owner === u.owner) && Math.max(Math.abs(o.x - bp.x), Math.abs(o.y - bp.y)) <= 2 && Math.abs(o.z - bp.z) <= 1);
             const entry = squad.some(o => o.items.breach_charge > 0) && known.length === 0 ? 'charge' : 'door';
             return { type: 'breach', unitId: u.id, unitIds: squad.map(o => o.id), door: bp, entry };
         }

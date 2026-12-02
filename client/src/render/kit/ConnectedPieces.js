@@ -1,7 +1,7 @@
 import { doubleCurveFootprint } from '../../../../shared/voxel/DoubleTileCurves.js';
 // Baked silhouettes use the same polygons as cover and ballistics; never bevel a shared cell join.
 import * as THREE from 'three';
-import { wallFootprint, bandFootprint, BANDS } from '../../../../shared/voxel/ConnectedShapes.js';
+import { wallFootprint, bandFootprint, BANDS, WALL_THICKNESS } from '../../../../shared/voxel/ConnectedShapes.js';
 import { blob, merge } from './Geo.js';
 
 export function prismGeometry(poly, bottom = 0, top = 1, sides = true, closeSeams = false) {
@@ -31,9 +31,20 @@ export function prismGeometry(poly, bottom = 0, top = 1, sides = true, closeSeam
     return g;
 }
 export const CONNECTED_PIECES={};
+/**
+ * PLAN-18: straight-edged ("square") walls are drawn with a small rounding on their outside corners and free ends —
+ * building corners, door/window jambs and the ends left by a blast hole — so no wall reads as a cut cube. Runs stay
+ * straight (only vertices inside the cell are rounded) and cover/ballistics keep the exact straight footprint; the
+ * drawn outline differs from it by under 0.02 of a cell.
+ */
+export const SQUARE_WALL_SOFTEN = 0.08;
+export const squareWallRenderFootprint = mask => bandFootprint(mask, WALL_THICKNESS, SQUARE_WALL_SOFTEN);
+/** Pieces built in the browser even when the baked tile set has them, so render-only shape changes apply without a re-bake. */
+export const RUNTIME_CONNECTED = [];
 for(let mask=0;mask<16;mask++) {
-    CONNECTED_PIECES[`square_wall_${mask}`]={meta:{group:'square-wall'},build:()=>[{slot:'self',geometry:prismGeometry(wallFootprint(mask,false))}]};
-    CONNECTED_PIECES[`square_cap_${mask}`]={meta:{group:'square-wall'},build:()=>[{slot:'cap',geometry:prismGeometry(wallFootprint(mask,false),1,1.016,false)}]};
+    CONNECTED_PIECES[`square_wall_${mask}`]={meta:{group:'square-wall'},build:()=>[{slot:'self',geometry:prismGeometry(squareWallRenderFootprint(mask))}]};
+    CONNECTED_PIECES[`square_cap_${mask}`]={meta:{group:'square-wall'},build:()=>[{slot:'cap',geometry:prismGeometry(squareWallRenderFootprint(mask),1,1.016,false)}]};
+    RUNTIME_CONNECTED.push(`square_wall_${mask}`, `square_cap_${mask}`);
     CONNECTED_PIECES[`joined_wall_${mask}`]={meta:{group:'connected-wall',text:'Rounded connected wall; shared collision silhouette'},build:()=>[{slot:'self',geometry:prismGeometry(wallFootprint(mask))}]};
     CONNECTED_PIECES[`joined_cap_${mask}`]={meta:{group:'connected-wall'},build:()=>[{slot:'cap',geometry:prismGeometry(wallFootprint(mask),1,1.016,false)}]};
 }

@@ -11,6 +11,7 @@ import { pickVisibleTile, pickReachableAlongRay } from './render/TilePicking.js'
 import { footprint } from '../../shared/battle/IntelOps.js';
 import { strikeAxis, strikeDirFromAxis, STRIKES } from '../../shared/battle/Strikes.js';
 import { tagMissionBuildings, buildingDirectory, buildingCenter } from '../../shared/mission/BuildingTags.js';
+import { playerLabel } from '../../shared/session/Scenarios.js';
 import { InteriorVisibility } from './render/InteriorVisibility.js';
 import { battleReport } from '../../shared/session/BattleReport.js';
 import { saveReport } from './ui/TestGroundStore.js';
@@ -208,6 +209,12 @@ export class Game {
         this.overlays.showObjective(this.battle);
         session.onEvents = events => this.player.enqueue(events);
         session.onRemoteTurn = () => this.maybeRunAi();
+        session.onTimers = () => this.hud?.updateTurnTimer?.();
+        session.onTurnTimeout = m => {
+            const who = m.label || (m.playerId ? playerLabel(m.playerId) : 'Squad');
+            this.hud?.log?.(`${who} timed out — AI made the move`, 'warn', { tactical: true, kind: 'alert' });
+            this.hud?.toast?.(`${who} timed out — AI moved`, 'warn');
+        };
         session.onState = state => {
             this.hud.log(`Co-op: ${state === 'recovering' ? 'restoring authoritative battle' : state}`);
             this.hud.refresh();
@@ -1129,6 +1136,13 @@ export class Game {
     onTurn(e) {
         this.player?.setActiveEnemy?.(null);
         if (e.side === 'enemy' && this.cameraDirector?.active) this.cameraDirector.end();
+        if (this.battle?.asyncCoop && e.side === 'player' && e.owner && !this.session.local) {
+            if (e.owner !== this.session.playerId) {
+                this.hud?.log?.(`${playerLabel(e.owner)} turn refreshed`);
+                this.hud?.refresh?.();
+                return;
+            }
+        }
         if (e.side === 'player') {
             this.restoreTurnCamera(this.readyUnits?.()?.[0] || this.battle?.unitsOf?.('player')?.[0] || null);
         } else {
@@ -1137,7 +1151,7 @@ export class Game {
         this.cutins.newTurn();
         this.hud.squadSpent(false);
         this.overlays.clearAim(); this.overlays.clearPath();
-        if (e.side === 'player') this.hud.banner(this.battle.asyncCoop?`ENEMY BEAT ${e.round}`:`ROUND ${e.round}`, this.battle.asyncCoop?'INDEPENDENT TURNS':'SQUAD PHASE', 'player');
+        if (e.side === 'player') this.hud.banner(this.battle.asyncCoop?(e.owner && !this.session.local ? `${playerLabel(e.owner).toUpperCase()} TURN` : `ENEMY BEAT ${e.round}`):`ROUND ${e.round}`, this.battle.asyncCoop?'INDEPENDENT TURNS':'SQUAD PHASE', 'player');
         else this.hud.banner('ENEMY ACTIVITY', 'HOSTILE PHASE', 'enemy');
         this.hud.log(e.side === 'player' ? `Round ${e.round}` : 'Enemy activity…');
     }
@@ -1762,6 +1776,17 @@ export class Game {
         const unit = this.unitAt(e.clientX, e.clientY, p);
         if (this.debug.tool) { this.debug.click(p, unit, e); return; }
         const u = this.selectedUnit();
+        if (this.mode.kind === 'mark') {
+            if (!this.canAct()) return;
+            const markerUnit = (u && this.controllable(u)) ? u : this.battle.unitsOf('player').find(x => this.controllable(x));
+            if (!markerUnit) return;
+            if (unit && unit.side === 'enemy' && alive(unit) && this.isVisible(unit)) {
+                this.intent({ type: 'mark', unitId: markerUnit.id, color: this.mode.color, targetId: unit.id, at: { x: unit.x, y: unit.y, z: unit.z } });
+            } else if (p?.voxel) {
+                this.intent({ type: 'mark', unitId: markerUnit.id, color: this.mode.color, at: p.voxel });
+            }
+            return;
+        }
         if (u && unit && unit !== u && e.shiftKey && this.mode.kind === 'move' && this.battle.formations.of(u) && this.battle.formations.of(u) === this.battle.formations.of(unit)) {
             const asg = this.battle.formations.assignmentsOf(this.battle.formations.of(u));   // Shift+click a squadmate in your formation: trade places
             this.intent({ type: 'formation_swap', slot: asg[unit.id] }); return;
@@ -1793,7 +1818,6 @@ export class Game {
                 if(canMoveHere){if(this.hud?.tutorial?.isRestricted?.()&&!this.hud.tutorial.allowsMoveTarget(c)){this.hud.toast?.('Move to the highlighted gold marker!','warn');break;}const key=nodeKey(c);if(this.options.confirmMoves&&this.moveConfirmation!==key){this.moveConfirmation=key;this.hud.toast('Click the destination again to move');break;}const f=this.battle.formations.of(u);this.intent({type:'move',to:c,group:!!f&&!f.assembling&&f.leaderId===u.id});}
                 break;
             }
-            case 'mark':if(p?.voxel)this.intent({type:'mark',color:this.mode.color,at:p.voxel});break;
             case 'melee': if (unit && unit.side !== u.side) this.intent({ type: 'melee', weaponId: this.mode.weaponId, targetId: unit.id, part: 'torso' }); break;
             case 'throw': { const to = this.throwCell(p, unit); if (to) this.intent({ type: 'throw', itemId: this.mode.itemId, cargo: this.mode.cargo, to }); break; }
             case 'gadget': this.intent({type:'gadget',itemId:this.mode.itemId,cargo:this.mode.cargo,targetId:unit?.id});break;

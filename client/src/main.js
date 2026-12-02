@@ -250,13 +250,22 @@ async function showMenu(opts = {}) {
         </div>
 
         ${SOLO_ONLY ? '' : `<div data-tab-panel="coop" role="tabpanel" hidden>
-          <p class="small">Host or join an authoritative co-op match on this game server. Units are dealt round-robin across players.</p>
-          <div class="row buttons"><button id="m-host" class="primary">Host Online Co-op</button></div>
-          <div class="row">
-            <label>Server <input id="m-server" value="${defaultServer}"></label>
-            <label>Room <input id="m-room" placeholder="room code"></label>
-            <button id="m-join">Join Room</button>
+          <p class="small">Browse online players and open lobby rooms, create a room, ready up as Player 1 / Player 2, and deploy with independent turns and turn timers.</p>
+          <div class="row buttons">
+            <button id="m-lobby-create" class="primary">Create Lobby Room</button>
+            <button id="m-lobby-refresh">Refresh Lobby</button>
+            <a href="/staging.html" class="small">Open Full Co-op Lobby</a>
           </div>
+          <div id="m-coop-list" style="margin:12px 0"><small>Open the Co-op tab to check online players…</small></div>
+          <details>
+            <summary class="small">Direct room / quick join fallback</summary>
+            <div class="row" style="margin-top:8px">
+              <button id="m-host">Quick Host (No Staging)</button>
+              <label>Server <input id="m-server" value="${defaultServer}"></label>
+              <label>Room <input id="m-room" placeholder="room code"></label>
+              <button id="m-join">Join Room</button>
+            </div>
+          </details>
         </div>`}
 
         <p class="status" id="m-status" role="status"></p>
@@ -415,7 +424,44 @@ async function showMenu(opts = {}) {
         if (mainBtn) mainBtn.textContent = tab === 'campaign' ? '▶ Deploy Campaign Op' : '▶ Play Skirmish';
         if (tab === 'campaign') renderTheaterDetail();
         if (tab === 'play') preview();
+        if (tab === 'coop') refreshCoopLobbies?.();
     };
+    let refreshCoopLobbies = null;
+    if (!SOLO_ONLY) {
+        const coopViewer = `m-${Math.random().toString(36).slice(2, 10)}`;
+        refreshCoopLobbies = async () => {
+            const box = $('#m-coop-list');
+            if (!box) return;
+            try {
+                const ws = $('#m-server')?.value || defaultServer;
+                const httpBase = ws.trim().replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
+                const res = await fetch(`${httpBase}/api/lobbies?viewer=${encodeURIComponent(coopViewer)}`);
+                if (!res.ok) throw Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                const lobbies = data.lobbies || [];
+                const players = data.onlinePlayers || [];
+                const playersText = players.length
+                    ? players.map(p => `${esc(p.name)} (${p.roomType === 'mission' ? 'In Game' : p.ready ? 'Ready' : 'Lobby'} · ${esc(p.roomId)})`).join(' · ')
+                    : 'No seated players yet';
+                const rows = lobbies.length
+                    ? `<table style="width:100%;margin-top:8px"><thead><tr><th>Room</th><th>Players</th><th>Mode</th><th>Timer</th><th></th></tr></thead><tbody>${lobbies.map(l => `
+                        <tr>
+                          <td><b>${esc(l.roomId)}</b></td>
+                          <td>${l.players.map(p => `${esc(p.name)}${p.ready ? ' ✓' : ''}`).join(', ') || `${l.playerCount}/${l.maxPlayers}`}</td>
+                          <td>${l.asyncCoop ? 'Independent' : 'Shared'}</td>
+                          <td>${l.turnTimeLimit ? `${l.turnTimeLimit}s` : 'Off'}</td>
+                          <td><button type="button" class="primary" data-coop-join="${esc(l.roomId)}">Join</button></td>
+                        </tr>`).join('')}</tbody></table>`
+                    : '<p class="small" style="margin-top:6px">No open rooms yet — click Create Lobby Room.</p>';
+                box.innerHTML = `<p class="small"><b>Online (${data.onlineCount ?? players.length})</b> · ${playersText}</p>${rows}`;
+                box.querySelectorAll('[data-coop-join]').forEach(btn => {
+                    btn.onclick = () => location.assign(`/staging.html?join=${encodeURIComponent(btn.dataset.coopJoin)}`);
+                });
+            } catch (err) {
+                box.innerHTML = `<p class="small">Lobby list unavailable: ${esc(err.message)}</p>`;
+            }
+        };
+    }
     setTab(tab);
     menu.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
 
@@ -482,8 +528,13 @@ async function showMenu(opts = {}) {
     });
 
     if (!SOLO_ONLY) {
-        $('#m-host').onclick = () => launch(() => OnlineSession.connect({ url: $('#m-server').value, desc: desc(), support: $('#m-support').value }), { skipReview: false });
-        $('#m-join').onclick = () => launch(() => OnlineSession.connect({ url: $('#m-server').value, roomId: $('#m-room').value.trim(), support: $('#m-support').value }), { generating: false, debug: false, skipReview: false });
+        $('#m-lobby-create').onclick = () => {
+            try { sessionStorage.setItem('fireteam.stagingDraft', JSON.stringify({ url: $('#m-server').value, desc: { ...desc(), asyncCoop: true, turnTimeLimit: 60 } })); } catch {}
+            location.assign('/staging.html?host=1');
+        };
+        $('#m-lobby-refresh').onclick = () => refreshCoopLobbies?.();
+        $('#m-host').onclick = () => launch(() => OnlineSession.connect({ url: $('#m-server').value, desc: { ...desc(), asyncCoop: true, turnTimeLimit: 60 }, support: $('#m-support').value }), { skipReview: true });
+        $('#m-join').onclick = () => launch(() => OnlineSession.connect({ url: $('#m-server').value, roomId: $('#m-room').value.trim(), support: $('#m-support').value }), { generating: false, debug: false, skipReview: true });
     }
 
     // Quietly pre-warm default soldier sprite atlases while sitting on the start screen.
@@ -568,7 +619,7 @@ if (isTutorialLink) {
     })).catch(err => { console.error(err); showMenu(); });
 } else if (params.get('staged') && !SOLO_ONLY) {
     const launch = JSON.parse(sessionStorage.getItem('fireteam.launch') || 'null');
-    showMenu().then(() => launch ? startBattle(() => OnlineSession.connect(launch), { skipReview: false, status: text => { $('#m-status').textContent = text; } }) : $('#m-status').textContent = 'No staging seat found. Open the co-op briefing lobby.');
+    showMenu().then(() => launch ? startBattle(() => OnlineSession.connect(launch), { skipReview: true, status: text => { $('#m-status').textContent = text; } }) : $('#m-status').textContent = 'No staging seat found. Open the co-op briefing lobby.');
 } else if (params.get('test')) {
     let setup = null;
     try { setup = decodeSetup(params.get('test')); setup.desc = sanitizeDesc(setup.desc); } catch (err) { console.error(err); setup = null; }

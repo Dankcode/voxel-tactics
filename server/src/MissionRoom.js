@@ -11,7 +11,7 @@
 import colyseus from 'colyseus';
 import { CONTENT_CONTRACT } from '../../shared/session/ContentContract.js';
 import { hashString } from '../../shared/util/Rng.js';
-import { createBattle, sanitizeDesc } from '../../shared/session/Scenarios.js';
+import { createBattle, sanitizeDesc, playerLabel } from '../../shared/session/Scenarios.js';
 import { unpackMission } from '../../shared/session/MissionSnapshot.js';
 import { buildMissionAsync } from './MissionBuilder.js';
 import { decide, formationIntents, aiOrder } from '../../shared/battle/Ai.js';
@@ -43,10 +43,18 @@ export class MissionRoom extends Room {
         this.log = [];             // [{ seq, intent, nonce }]
         this.players = [];         // [{ id, sessionId, name }]
         this.votes = new Set();
-        this.nextPlayer = 1;
+        this.turnTimeLimitSec = Number.isInteger(this.desc.turnTimeLimit) ? this.desc.turnTimeLimit : 0;
+        this.turnTimeLimitMs = Number.isFinite(options.turnTimeLimitMs) && options.turnTimeLimitMs > 0
+            ? options.turnTimeLimitMs
+            : this.turnTimeLimitSec * 1000;
+        this.turnDeadlines = new Map();
+        this.squadDeadline = null;
+        this._handlingTimeout = false;
+        if (this.turnTimeLimitMs > 0) this.clock.setInterval(() => this.checkTurnTimers(), 100);
         this.onMessage('sync', client => client.send('snapshot', this.snapshot(client)));
         this.onMessage('intent', (client, m) => this.onIntent(client, m));
         this.onMessage('ping', (client, m) => this.broadcast('ping', { ...m, from: this.playerOf(client)?.id }, { except: client }));
+        this.updateMetadata();
     }
     checkContract(options) {
         if (options?.contract?.protocol !== CONTENT_CONTRACT.protocol || options?.contract?.content !== CONTENT_CONTRACT.content)
@@ -57,9 +65,55 @@ export class MissionRoom extends Room {
         if (this.roster && !this.roster.some(s=>s.ticket===options.ticket)) throw new colyseus.ServerError(4214,'Staging seat required');
         return true;
     }
+    timersPayload() {
+        const deadlines = {};
+        if (this.turnTimeLimitMs > 0 && !this.battle?.outcome) {
+            if (this.battle?.asyncCoop) {
+                for (const [pid, dl] of this.turnDeadlines) deadlines[pid] = dl;
+            } else if (this.squadDeadline) {
+                deadlines.squad = this.squadDeadline;
+            }
+        }
+        return {
+            asyncCoop: !!this.battle?.asyncCoop,
+            turnTimeLimitMs: this.turnTimeLimitMs,
+            turnTimeLimitSec: this.turnTimeLimitSec,
+            serverNow: Date.now(),
+            deadlines
+        };
+    }
+    broadcastTimers() { this.broadcast('timers', this.timersPayload()); }
+    updateMetadata() {
+        this.setMetadata?.({
+            players: this.players.map(p => ({ id: p.id, name: p.name, connected: p.connected })),
+            scenario: this.desc?.scenario || 'operation',
+            plot: this.desc?.operation?.plot || null,
+            round: this.battle?.round ?? 1,
+            asyncCoop: !!this.battle?.asyncCoop,
+            turnTimeLimit: this.turnTimeLimitSec
+        });
+    }
+    ownerHasLivingUnits(ownerId) {
+        return this.battle.unitsOf('player').some(u => u.owner === ownerId);
+    }
+    syncTimersAfterJoinOrLeave() {
+        if (!this.turnTimeLimitMs || this.battle.outcome || this.battle.activeSide !== 'player') return;
+        const now = Date.now();
+        if (this.battle.asyncCoop) {
+            for (const p of this.connectedPlayers()) {
+                if (this.ownerHasLivingUnits(p.id)) {
+                    if (!this.turnDeadlines.has(p.id)) this.turnDeadlines.set(p.id, now + this.turnTimeLimitMs);
+                } else {
+                    this.turnDeadlines.delete(p.id);
+                }
+            }
+        } else if (!this.squadDeadline && this.connectedPlayers().length) {
+            this.squadDeadline = now + this.turnTimeLimitMs;
+        }
+    }
     snapshot(client) {
         return { contract: CONTENT_CONTRACT, mapHash: this.mapHash, desc: this.desc, mission: this.initialMission,
-            playerId: this.playerOf(client)?.id, players: this.players, log: this.log, seq: this.log.length, hash: this.battle.hash() };
+            playerId: this.playerOf(client)?.id, players: this.players, log: this.log, seq: this.log.length, hash: this.battle.hash(), timers: this.timersPayload() };
     }
     connectedPlayers() { return this.players.filter(p => p.connected); }
     playerOf(client) { return this.players.find(p => p.sessionId === client.sessionId) || null; }
@@ -67,11 +121,20 @@ export class MissionRoom extends Room {
         this.autoDispose = true;
         const seat = this.roster?.find(s=>s.ticket===options.ticket);
         if (seat && this.players.some(p=>p.id===seat.id)) throw new colyseus.ServerError(4214,'Seat already occupied');
-        const player = { connected: true, id: seat?.id || `P${this.nextPlayer++}`, sessionId: client.sessionId, name: String(options.name || 'Player').slice(0, 24), support: options.support === 'orbital_laser' ? 'orbital_laser' : (this.desc.support || 'carpet_bomb') };
+        let id = seat?.id;
+        if (!id) {
+            let n = 1;
+            while (this.players.some(p => p.id === `P${n}`)) n++;
+            id = `P${n}`;
+        }
+        const player = { connected: true, id, sessionId: client.sessionId, name: playerLabel(id), support: options.support === 'orbital_laser' ? 'orbital_laser' : (this.desc.support || 'carpet_bomb') };
         if(this.players.length>=this.battle.units.filter(u=>u.side==='player').length)throw new colyseus.ServerError(4212,'No squad slot available');
         this.players.push(player);
         // Deal units first so the joining peer's init log already contains the ownership intent.
         this.reassignOwners();
+        this.syncTimersAfterJoinOrLeave();
+        this.updateMetadata();
+        this.broadcastTimers();
         client.send('init', this.snapshot(client));
     }
     async onLeave(client, consented) {
@@ -79,21 +142,32 @@ export class MissionRoom extends Room {
         if (!consented && p) {
             p.connected = false;
             this.votes.delete(p.id);
+            this.turnDeadlines.delete(p.id);
             this.reassignOwners();
+            this.syncTimersAfterJoinOrLeave();
             this.maybeEndPlayerTurn();
+            this.updateMetadata();
+            this.broadcastTimers();
             try {
                 const restored = await this.allowReconnection(client, 60);
                 p.connected = true;
                 p.sessionId = restored.sessionId;
                 this.reassignOwners();
+                this.syncTimersAfterJoinOrLeave();
+                this.updateMetadata();
+                this.broadcastTimers();
                 restored.send('snapshot', this.snapshot(restored));
                 return;
             } catch { /* timed out */ }
         }
         this.players = this.players.filter(x => x.sessionId !== client.sessionId);
         this.votes.delete(p?.id);
+        if (p?.id) this.turnDeadlines.delete(p.id);
         this.reassignOwners();
+        this.syncTimersAfterJoinOrLeave();
         this.maybeEndPlayerTurn();
+        this.updateMetadata();
+        this.broadcastTimers();
     }
     /** Deal living squad units round-robin to connected players (a lockstep intent, so every peer agrees). */
     reassignOwners() {
@@ -138,7 +212,17 @@ export class MissionRoom extends Room {
         }
         if (this.receipts.size >= 20000) return reject('command_limit');
         if (!Number.isInteger(m.expectedSeq)) return reject('bad_command');
-        if (m.expectedSeq !== this.log.length) return reject('stale_command');
+        if (m.expectedSeq !== this.log.length) {
+            const concurrentAllowed = this.battle.asyncCoop
+                && m.expectedSeq >= 0
+                && m.expectedSeq < this.log.length
+                && (this.log.length - m.expectedSeq) <= 6
+                && this.log.slice(m.expectedSeq).every(e =>
+                    e.intent.by && e.intent.by !== player.id && e.intent.by !== '*'
+                    && e.intent.type !== 'owners' && e.intent.type !== 'personalEnd'
+                );
+            if (!concurrentAllowed) return reject('stale_command');
+        }
         // Reserve the nonce before executing so retries cannot repeat votes, AP costs, or AI turns.
         const before = this.log.length;
         this.receipts.set(key, { fingerprint, result: { nonce, ok: false, reason: 'rejected', events: [] } });
@@ -169,7 +253,15 @@ export class MissionRoom extends Room {
             if(this.battle.asyncCoop){
                 const r=this.commit({type:'personalEnd',owner:p.id,by:p.id},m.nonce);
                 if(!r.ok)return this.rejectCommand(client, m.nonce, r.reason);
-                this.runEnemyTurn();return;
+                this.runEnemyTurn();
+                if (!this.battle.outcome && this.turnTimeLimitMs > 0 && this.ownerHasLivingUnits(p.id)) {
+                    this.turnDeadlines.set(p.id, Date.now() + this.turnTimeLimitMs);
+                } else {
+                    this.turnDeadlines.delete(p.id);
+                }
+                this.updateMetadata();
+                this.broadcastTimers();
+                return;
             }
             this.votes.add(p.id);
             if (this.votes.size < this.connectedPlayers().length) {
@@ -188,6 +280,72 @@ export class MissionRoom extends Room {
         this.votes.clear();
         this.commit({ type: 'endTurn', side: 'player', by: '*' }, nonce);
         this.runEnemyTurn();
+        this.squadDeadline = (!this.battle.outcome && this.turnTimeLimitMs > 0 && this.connectedPlayers().length)
+            ? Date.now() + this.turnTimeLimitMs
+            : null;
+        this.updateMetadata();
+        this.broadcastTimers();
+    }
+    runPlayerAiForOwner(ownerId) {
+        const b = this.battle;
+        let actions = 0;
+        if (b.outcome || b.activeSide !== 'player') return actions;
+        for (const u of aiOrder(b, 'player').filter(u => u.owner === ownerId)) {
+            for (let k = 0; k < 6 && alive(u) && !b.outcome && b.activeSide === 'player' && (u.ap + u.moveOnlyAp) > 0; k++) {
+                const intent = decide(b, u, { formations: false });
+                if (!intent) break;
+                const r = this.commit({ ...intent, by: ownerId });
+                if (!r.ok) break;
+                actions++;
+            }
+            if (b.outcome) break;
+        }
+        return actions;
+    }
+    checkTurnTimers() {
+        if (this._handlingTimeout || !this.turnTimeLimitMs || this.battle.outcome || this.battle.activeSide !== 'player') return;
+        this._handlingTimeout = true;
+        try {
+            const now = Date.now();
+            if (this.battle.asyncCoop) {
+                for (const p of this.connectedPlayers()) {
+                    const deadline = this.turnDeadlines.get(p.id);
+                    if (!deadline) continue;
+                    if (!this.ownerHasLivingUnits(p.id)) {
+                        this.turnDeadlines.delete(p.id);
+                        continue;
+                    }
+                    if (now < deadline) continue;
+                    const actions = this.runPlayerAiForOwner(p.id);
+                    this.broadcast('turnTimeout', { playerId: p.id, label: playerLabel(p.id), actions });
+                    if (!this.battle.outcome && this.battle.activeSide === 'player' && this.ownerHasLivingUnits(p.id)) {
+                        this.commit({ type: 'personalEnd', owner: p.id, by: '*' });
+                        this.runEnemyTurn();
+                    }
+                    if (!this.battle.outcome && this.ownerHasLivingUnits(p.id)) {
+                        this.turnDeadlines.set(p.id, Date.now() + this.turnTimeLimitMs);
+                    } else {
+                        this.turnDeadlines.delete(p.id);
+                    }
+                    this.updateMetadata();
+                    this.broadcastTimers();
+                    break;
+                }
+            } else if (this.squadDeadline && now >= this.squadDeadline) {
+                const timedOut = this.connectedPlayers().filter(p => !this.votes.has(p.id));
+                let actions = 0;
+                for (const p of timedOut) actions += this.runPlayerAiForOwner(p.id);
+                this.broadcast('turnTimeout', { playerId: null, timedOut: timedOut.map(p => p.id), actions });
+                if (!this.battle.outcome && this.battle.activeSide === 'player') this.endPlayerTurn(null);
+                else {
+                    this.squadDeadline = null;
+                    this.updateMetadata();
+                    this.broadcastTimers();
+                }
+            }
+        } finally {
+            this._handlingTimeout = false;
+        }
     }
     /** Enemy AI on the server; every decision is streamed as an intent. */
     runEnemyTurn() {

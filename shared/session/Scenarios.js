@@ -24,6 +24,12 @@ export { plotForMap };
 /** The generated-map game mode (PLAN-04): every operation is generated from a plot family and a seed. */
 export const OPERATION_ID = 'operation';
 
+/** Display label for a co-op player seat id (`P1` -> `Player 1`). */
+export function playerLabel(id) {
+    const m = /^P(\d+)$/i.exec(String(id || ''));
+    return m ? `Player ${m[1]}` : 'Player 1';
+}
+
 /** A known map id (or the operation mode), else the default map. Server rooms sanitise client descriptors with this. */
 /** PLAN-10: an unknown or missing id falls back to the generated game (a theme), never to a fixed map. */
 export function scenarioId(id) { return id === OPERATION_ID || mapById(id) ? id : OPERATION_ID; }
@@ -33,6 +39,12 @@ export function sanitizeDesc(d = {}) {
     const scenario = scenarioId(d.scenario);
     const seed = Number.isInteger(Number(d.seed)) && Number(d.seed) >= 0 && Number(d.seed) <= 0xffffffff ? Number(d.seed) : 1;
     const out = { scenario, seed: seed || 1, squad: d.squad || 'standard', debug: d.debug === true, intel: d.intel === true, tutorial: d.tutorial === true, asyncCoop: d.asyncCoop === true, support: d.support === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' };
+    if (d.turnTimeLimit !== undefined && d.turnTimeLimit !== null) {
+        const ttl = Number(d.turnTimeLimit);
+        if (ttl === 0) out.turnTimeLimit = 0;
+        else if (Number.isInteger(ttl) && ttl >= 1 && ttl <= 600) out.turnTimeLimit = ttl;
+        else out.turnTimeLimit = 60;
+    }
     if (DISTRICT_MAP_IDS.includes(scenario)&&d.district) out.district=districtParameters(scenario==='terrace-district'?{...d.district,shape:'rectangle'}:d.district);
     if (scenario === OPERATION_ID) out.operation = operationOptions(d.operation);
     if (typeof d.campaignOpId === 'string' && /^[a-z0-9-]+$/.test(d.campaignOpId) && d.campaignOpId.length <= 40) out.campaignOpId = d.campaignOpId;

@@ -13,7 +13,7 @@ import { MATERIALS } from '../../../shared/voxel/Materials.js';
 //   opacity, emissive (hex), emissiveIntensity, tint (hex multiplied into the texture), brightness (scalar boost)
 //   macro      large-scale brightness variation to hide tiling on big flat areas (0 = none)
 //   drop       how far an open top sits below the voxel top (roads below kerbs, lawns below paving); neighbours show a kerb
-//   bevel      chamfer on exposed top edges (default 0.08 voxel; 0 = sharp)
+//   bevel      fillet on exposed edges (default 0.07 voxel, at most 0.14 — ChunkMesher DEFAULT_BEVEL / MAX_BEVEL; 0 = sharp)
 export const RENDER = {
     // Present-day set (tools/art/make_textures.py make_modern). Ground first, then walls, then props.
     lawn: { tex: 'lawn', scale: 3, rough: 0.95, normal: 0.6, side: 'soil', macro: 0.12, drop: 0.05, bevel: 0.12 },

@@ -23,6 +23,7 @@ import { QUALITY, setQuality } from '../render/Quality.js';
 import { TacticalLog } from './TacticalLog.js';
 import { TutorialCoach } from './TutorialCoach.js';
 import { buildingDirectory } from '../../../shared/mission/BuildingTags.js';
+import { playerLabel } from '../../../shared/session/Scenarios.js';
 
 const pct = v => `${Math.round(v * 100)}%`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -35,6 +36,57 @@ function setHtml(el, html, { preserveScroll = false } = {}) {
     return true;
 }
 
+/**
+ * PLAN-18: keyed in-place update for portrait lists (squad column, target chips). Rewriting innerHTML recreated every
+ * <img> on each refresh, so portraits blinked and the selected head's scale transition never played. Each item is the
+ * outer HTML of one element carrying data-key; an unchanged item is left alone, a changed one gets its attributes and
+ * non-image children replaced while its <img> stays (src only swapped when it really changes).
+ */
+function patchList(el, items) {
+    if (!el) return false;
+    const joined = items.map(i => i.html).join('');
+    if (typeof document === 'undefined' || !el.appendChild || !el.children || typeof el.querySelector !== 'function') return setHtml(el, joined);
+    if (el._html === joined) return false;
+    el._html = joined;
+    const byKey = new Map();
+    for (const c of [...el.children]) if (c.dataset?.key != null) byKey.set(c.dataset.key, c); else c.remove();
+    const tpl = document.createElement('template');
+    let prev = null;
+    for (const { key, html } of items) {
+        let node = byKey.get(String(key));
+        if (node) byKey.delete(String(key));
+        if (!node || node._html !== html) {
+            tpl.innerHTML = html.trim();
+            const fresh = tpl.content.firstElementChild;
+            if (!node) node = fresh;
+            else {
+                for (const a of [...node.attributes]) if (!fresh.hasAttribute(a.name)) node.removeAttribute(a.name);
+                for (const a of [...fresh.attributes]) if (node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value);
+                const oldImg = node.querySelector(':scope > img'), newImg = fresh.querySelector(':scope > img');
+                for (const c of [...node.childNodes]) if (c !== oldImg) c.remove();
+                if (oldImg && newImg) {
+                    if (oldImg.getAttribute('src') !== newImg.getAttribute('src')) oldImg.setAttribute('src', newImg.getAttribute('src'));
+                    if (oldImg.alt !== newImg.alt) oldImg.alt = newImg.alt;
+                    newImg.remove();
+                } else if (oldImg) oldImg.remove();
+                for (const c of [...fresh.childNodes]) node.appendChild(c);
+                if (oldImg && newImg) node.insertBefore(oldImg, node.firstChild);
+            }
+            node._html = html;
+        }
+        const want = prev ? prev.nextSibling : el.firstChild;
+        if (want !== node) el.insertBefore(node, want);
+        prev = node;
+    }
+    for (const leftover of byKey.values()) leftover.remove();
+    while (prev && prev.nextSibling) prev.nextSibling.remove();
+    return true;
+}
+
+/** PLAN-18 banner timing: how long a phase banner stays up, and how soon an identical one may show again. */
+export const BANNER_HOLD_MS = 1100;
+export const BANNER_REPEAT_MS = 6000;
+
 export class Hud {
     constructor(root, game) {
         this.root = root; this.game = game;
@@ -43,7 +95,7 @@ export class Hud {
         root.innerHTML = `
             <div class="topbar">
                 <div class="map-marks" aria-label="Map markers">${['red','blue','green'].map(c=>`<button data-act="mark" data-arg="${c}" aria-label="Mark ${c} block" title="Mark ${c} block · click again on the same block to clear" style="--mark:${c==='red'?'#ff4949':c==='blue'?'#4c9cff':'#56ef93'}">!</button>`).join('')}</div>
-                <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="objstat hidden"></div><div class="ai-posture hidden"></div><button data-act="endTurn" class="endturn" title="End turn (Enter)">END TURN</button></div>
+                <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="turntimer hidden"></div><div class="objstat hidden"></div><div class="ai-posture hidden"></div><button data-act="endTurn" class="endturn" title="End turn (Enter)">END TURN</button></div>
                 <div class="tools"><button class="tool-btn" data-act="tutManual" title="Field Manual: recon, destruction, ballistics, and squad skills" aria-label="Field Manual"><span>Guide</span></button><button class="tool-btn" data-act="inventory" title="Open soldier inventory & body status (I)" aria-label="Inventory">${ICONS.backpack}<span>Inventory</span><kbd>I</kbd></button><button class="tool-btn speed-toggle" data-act="cycleSpeed" title="Turn & animation speed (Space during enemy turn)">1×</button><button class="tool-btn" data-act="options" title="Settings & controls" aria-label="Settings">${ICONS.gear}<span>Settings</span></button><button class="tool-btn" data-act="menu" title="Return to main menu" aria-label="Main Menu"><span>Menu</span></button></div>
             </div>
             <div class="camera-nav" aria-label="Camera controls">
@@ -275,12 +327,24 @@ export class Hud {
         clearTimeout(this.toastTimer);
         this.toastTimer = setTimeout(() => { t.className = 'toast'; }, 1800);
     }
+    /**
+     * Phase / contact banner. PLAN-18: the same banner arriving again while it is up (several enemy groups discovered
+     * in one enemy phase, repeated contact events) only extends it, and a repeat soon after it faded is dropped, so
+     * the banner no longer blinks on and off. A different banner swaps its text in place without the pop-in.
+     */
     banner(title, sub, cls) {
         const b = this.el('.banner');
-        b.querySelector('.b1').textContent = title; b.querySelector('.b2').textContent = sub || '';
-        b.className = `banner show ${cls || ''}`;
+        if (!b) return;
+        const sig = `${title}|${sub || ''}|${cls || ''}`, now = Date.now();
+        const showing = b.classList?.contains?.('show');
+        if (!showing && sig === this._bannerSig && now - (this._bannerAt || 0) < BANNER_REPEAT_MS) return;
+        if (sig !== this._bannerSig || !showing) {
+            b.querySelector('.b1').textContent = title; b.querySelector('.b2').textContent = sub || '';
+            b.className = `banner show ${showing ? 'swap ' : ''}${cls || ''}`;
+        }
+        this._bannerSig = sig; this._bannerAt = now;
         clearTimeout(this.bannerTimer);
-        this.bannerTimer = setTimeout(() => { b.className = `banner ${cls || ''}`; }, 850);
+        this.bannerTimer = setTimeout(() => { b.className = `banner ${cls || ''}`; this._bannerAt = Date.now(); }, BANNER_HOLD_MS);
     }
     squadSpent(on) { this.spent = on; this.el('.endturn').classList.toggle('pulse', !!on); }
     cursorTip(x, y, html) {
@@ -421,7 +485,34 @@ export class Hud {
             <div class="uc-kit">${w ? `<span class="uc-gun">${esc(w.name)} ${ammo}</span>` : ''}${gadgets}${statuses}</div></div>`;
         setHtml(el, html);
     }
-    tick() {}
+    tick() {
+        const now = performance.now();
+        if (this._lastTimerTick && now - this._lastTimerTick < 200) return;
+        this._lastTimerTick = now;
+        this.updateTurnTimer();
+    }
+    updateTurnTimer() {
+        const el = this.el('.turntimer');
+        if (!el) return;
+        const g = this.game, b = g?.battle, timers = g?.session?.timers;
+        if (!b || b.outcome || b.activeSide !== 'player' || !timers || !timers.turnTimeLimitMs) {
+            el.classList.add('hidden');
+            return;
+        }
+        const dl = b.asyncCoop ? timers.deadlines?.[g.session.playerId] : timers.deadlines?.squad;
+        if (!dl) {
+            el.classList.add('hidden');
+            return;
+        }
+        const serverNow = Date.now() + (g.session.clockOffset || 0);
+        const remSec = Math.max(0, Math.ceil((dl - serverNow) / 1000));
+        const mins = Math.floor(remSec / 60);
+        const secs = String(remSec % 60).padStart(2, '0');
+        el.textContent = `TURN TIMER ${mins}:${secs}`;
+        el.classList.remove('hidden');
+        el.classList.toggle('warn', remSec <= 15 && remSec > 10);
+        el.classList.toggle('urgent', remSec <= 10);
+    }
     refresh() {
         const g = this.game, b = g.battle;
         if (!b) return;
@@ -434,18 +525,25 @@ export class Hud {
         const objEl = this.el('.turnbox .objstat');
         if (objEl) { objEl.textContent = objText; objEl.classList.toggle('hidden', !objText); }
         this.renderAiPosture(b);
-        this.el('.round').textContent = b.asyncCoop ? `ENEMY BEAT ${b.round} · YOUR TURN ${(b.personalTurns[g.session.local?'player':g.session.playerId]||0)+1}` : `ROUND ${b.round}`;
+        const seatTag = !g.session.local && g.session.playerId ? `${playerLabel(g.session.playerId).toUpperCase()} · ` : '';
+        this.el('.round').textContent = b.asyncCoop ? `${seatTag}ENEMY BEAT ${b.round} · TURN ${(b.personalTurns[g.session.local?'player':g.session.playerId]||0)+1}` : `${seatTag}ROUND ${b.round}`;
         this.el('.endturn').textContent=b.asyncCoop?'END MY TURN':'END TURN';
         const phase = this.el('.phase');
         phase.textContent = b.outcome ? 'MISSION OVER' : b.activeSide === 'player' ? (b.asyncCoop ? 'INDEPENDENT TURNS' : 'SQUAD PHASE') : 'ENEMY ACTIVITY';
         phase.className = `phase ${b.activeSide}`;
+        this.updateTurnTimer();
         this.el('.enemyturn').classList.toggle('hidden', !(b.activeSide !== 'player' && !b.outcome && !g.debug.manualEnemy));
         this.setEnemyActivity?.(g.activeEnemyLabel || null);
         if (this.updateSpeedButtons) this.updateSpeedButtons();
         else Hud.prototype.updateSpeedButtons.call(this);
         // Squad column.
-        const squadHtml = b.units.filter(u=>u.side==='player').map((u,i)=>`<button class="squad-head ${u.id===g.selected?'sel':''} ${u.dead?'dead':''} ${squadBadge(u).cls}" data-act="select" data-arg="${u.id}" aria-label="Select ${esc(u.name)}" title="${esc(u.name)} · ${u.hp}/${u.maxHp} HP · ${u.ap} AP"><img src="${portraitSrc(u)}" alt="${esc(u.name)}"><b>${u.hp}<small>/${u.maxHp}</small></b><span class="badge ${squadBadge(u).cls}">${squadBadge(u).text}</span><span class="pips">${Array.from({length:Math.max(u.maxAp??4,u.ap)},(_,i)=>`<i class="${i<u.ap?'on':''}"></i>`).join('')}</span>${!u.dead&&b.flankedBy(u).length?'<i class="flank-alert" title="Flanked by a visible enemy">!</i>':''}</button>`).join('')+(b.activeSide==='player'&&!b.outcome?`<button class="next-ready" data-act="nextReady" title="Next ready soldier (Tab)">NEXT ▸</button>`:'')+`<button class="inventory-toggle" data-act="inventory" aria-label="Open inventory">${ICONS.backpack}<span>INV</span><kbd>I</kbd></button>`;
-        setHtml(this.el('.squad'), squadHtml);
+        const squadItems = b.units.filter(u=>u.side==='player').map(u=>{
+            const ownerTag = !g.session.local && /^P\d+$/i.test(u.owner || '') ? `<span class="owner-tag">${esc(u.owner)}</span>` : '';
+            return { key: u.id, html: `<button class="squad-head ${u.id===g.selected?'sel':''} ${u.dead?'dead':''} ${squadBadge(u).cls}" data-key="${esc(u.id)}" data-act="select" data-arg="${u.id}" aria-label="Select ${esc(u.name)}" title="${esc(u.name)} (${!g.session.local ? playerLabel(u.owner) : 'Squad'}) · ${u.hp}/${u.maxHp} HP · ${u.ap} AP"><img src="${portraitSrc(u)}" alt="${esc(u.name)}">${ownerTag}<b>${u.hp}<small>/${u.maxHp}</small></b><span class="badge ${squadBadge(u).cls}">${squadBadge(u).text}</span><span class="pips">${Array.from({length:Math.max(u.maxAp??4,u.ap)},(_,i)=>`<i class="${i<u.ap?'on':''}"></i>`).join('')}</span>${!u.dead&&b.flankedBy(u).length?'<i class="flank-alert" title="Flanked by a visible enemy">!</i>':''}</button>` };
+        });
+        if (b.activeSide==='player'&&!b.outcome) squadItems.push({ key: '_next', html: `<button class="next-ready" data-key="_next" data-act="nextReady" title="Next ready soldier (Tab)">NEXT ▸</button>` });
+        squadItems.push({ key: '_inv', html: `<button class="inventory-toggle" data-key="_inv" data-act="inventory" aria-label="Open inventory">${ICONS.backpack}<span>INV</span><kbd>I</kbd></button>` });
+        patchList(this.el('.squad'), squadItems);
         const u=g.selectedUnit();this.equipment.render(u);
         this.root?.querySelector?.('[data-act="inventory"]')?.classList?.toggle?.('on', !!this.equipment?.open);
         this.root?.querySelector?.('[data-act="options"]')?.classList?.toggle?.('on', !this.el('.options')?.classList?.contains?.('hidden'));
@@ -551,7 +649,7 @@ export class Hud {
     renderTargets() {
         const el = this.el('.targets'), g = this.game, b = g.battle, u = g.selectedUnit?.();
         if (!el) return;
-        if (!b || b.outcome || !u || (b.activeSide !== 'player' && !g.debug?.manualEnemy)) { setHtml(el, ''); return; }
+        if (!b || b.outcome || !u || (b.activeSide !== 'player' && !g.debug?.manualEnemy)) { patchList(el, []); return; }
         const list = g.visibleTargets?.(u) || b.enemiesOf(u).filter(t => alive(t) && g.isVisible?.(t));
         const activeId = g.aimPick?.unitId || g.framedTargetId;
         const s = g.shooterOf?.(u) || u;
@@ -559,10 +657,10 @@ export class Hud {
             const cov = b.store ? coverAgainst(b.store, t.x, t.y, t.z, s.x, s.y, s.z) : COVER.HALF;
             const flk = cov === COVER.NONE;
             const on = t.id === activeId;
-            return `<button class="tgt ${on ? 'on' : ''} ${flk ? 'flk' : ''}" data-act="aimTarget" data-arg="${t.id}" title="${esc(t.name)} · ${t.hp}/${t.maxHp} HP${flk ? ' · FLANKED' : ''} · Click to frame (${i + 1})">
-                <img src="${portraitSrc(t)}" alt="${esc(t.name)}"><span>${t.hp}<i>/${t.maxHp}</i></span>${flk ? '<em title="Flanked">!</em>' : ''}</button>`;
-        }).join('');
-        setHtml(el, html);
+            return { key: t.id, html: `<button class="tgt ${on ? 'on' : ''} ${flk ? 'flk' : ''}" data-key="${esc(t.id)}" data-act="aimTarget" data-arg="${t.id}" title="${esc(t.name)} · ${t.hp}/${t.maxHp} HP${flk ? ' · FLANKED' : ''} · Click to frame (${i + 1})">
+                <img src="${portraitSrc(t)}" alt="${esc(t.name)}"><span>${t.hp}<i>/${t.maxHp}</i></span>${flk ? '<em title="Flanked">!</em>' : ''}</button>` };
+        });
+        patchList(el, html);
     }
     /** Phoenix Point free-aim tactical readout + physical recoil/trajectory telemetry + 5-part hitbox strip. */
     renderTarget(){
@@ -715,7 +813,7 @@ function modeText(m) {
         case 'throw': return `throw ${THROWABLES[m.itemId].name} — click a tile · Right-click or Esc to cancel`;
         case 'ability': return `${ABILITIES[m.abilityId]?.name} — click ${ABILITIES[m.abilityId]?.targeting === 'ally' ? 'an injured ally (self allowed)' : 'an empty visible tile'} · Right-click or Esc to cancel`;
         case 'overwatch': return 'overwatch — click the direction to watch · Right-click or Esc to cancel';
-        case 'mark': return `click a block to mark ${m.color} · click it again to clear · Esc exits`;
+        case 'mark': return `click a building/spot or visible enemy to mark ${m.color} · click again to clear · Esc exits`;
         default: return 'click a tile to move · click an enemy to aim · <span class="blue">blue</span> keeps an action · <span class="yellow">yellow</span> is a dash';
     }
 }

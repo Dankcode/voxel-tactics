@@ -21,6 +21,8 @@ const STAGES = {
     done: ['Battlefield ready', 1]
 };
 const STEP_ORDER = ['generate', 'art', 'world', 'squad'];
+/** PLAN-18: fade-out length of the loading card (matches .loading-screen transition in game.css). */
+export const LOADING_FADE_MS = 240;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nextPaint = () => new Promise(r => requestAnimationFrame(() => r()));
 
@@ -49,6 +51,9 @@ export class LoadingScreen {
             </div>`;
         }
         this.shown = !this.root.classList.contains('hidden');
+        // PLAN-18: reserve the preview slot from the start (see show()).
+        const slot = this.root.querySelector('.ld-preview-wrap');
+        if (slot && this.shown) { slot.hidden = false; slot.classList.add('empty'); }
         if (this.shown) this.root.querySelector('.ld-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
     }
 
@@ -58,10 +63,15 @@ export class LoadingScreen {
         this.lastStage = stage;
         const [text, frac] = STAGES[stage] || [stage, null];
         if (!this.shown) {
+            clearTimeout(this._hideTimer);
+            const wasGone = this.root.classList.contains('hidden');
             this.root.querySelector('.ld-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+            // PLAN-18: the preview slot keeps its size while empty (.ld-preview-wrap.empty) so the card does not jump
+            // when the map preview arrives, and a card coming back from hidden fades in instead of popping.
             const wrap = this.root.querySelector('.ld-preview-wrap');
-            if (wrap) wrap.hidden = true;
+            if (wrap) { wrap.hidden = false; wrap.classList.add('empty'); }
             this.root.classList.remove('hidden', 'out');
+            if (wasGone) { this.root.classList.remove('enter'); void this.root.offsetWidth; this.root.classList.add('enter'); }
             this.shown = true;
         }
         if (title !== null) this.root.querySelector('.ld-title').textContent = title || 'Preparing Operation';
@@ -78,6 +88,7 @@ export class LoadingScreen {
             const canvas = this.root.querySelector('.ld-preview');
             if (wrap && canvas) {
                 wrap.hidden = false;
+                wrap.classList.remove('empty');
                 try { drawOperationPreview(canvas, previewData); } catch {}
             }
         }
@@ -110,7 +121,8 @@ export class LoadingScreen {
         });
         this.root.classList.add('out');
         this.shown = false;
-        setTimeout(() => { if (!this.shown) this.root.classList.add('hidden'); }, 140);
+        clearTimeout(this._hideTimer);
+        this._hideTimer = setTimeout(() => { if (!this.shown) this.root.classList.add('hidden'); }, LOADING_FADE_MS);
     }
 }
 

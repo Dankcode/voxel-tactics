@@ -1,5 +1,5 @@
 import {MODERN_PIECES} from './ModernPieces.js';
-import { CONNECTED_PIECES } from './ConnectedPieces.js';
+import { CONNECTED_PIECES, RUNTIME_CONNECTED } from './ConnectedPieces.js';
 import { RAILING_PIECES } from './RailingPieces.js';
 // Loads the baked tile set (assets/kit/tileset.glb, optionally overridden by tileset-art.glb) and resolves the
 // pieces' material slots to lit, textured materials. Falls back to building the pieces in the browser.
@@ -112,6 +112,7 @@ export class KitLibrary {
         if (baseRes.status === 'fulfilled') { this.pieces = baseRes.value; this.source = 'tileset.glb'; }
         else { console.warn('[kit] baked tile set missing, building pieces in the browser:', baseRes.reason?.message || 'load failed'); this.pieces = buildAllPieces(); this.source = 'procedural'; }
         if (artRes.status === 'fulfilled' && artRes.value) { for (const [k, v] of artRes.value) this.pieces.set(k, v); this.source += ' + tileset-art.glb'; }
+        for (const id of RUNTIME_CONNECTED) this.pieces.set(id, CONNECTED_PIECES[id].build());   // PLAN-18 softened square walls
         this.pieces.set('stair_block',PIECES.stair_block.build());
         this.pieces.set('stair_step',PIECES.stair_step.build());
         this.pieces.set('road_ramp',PIECES.road_ramp.build());

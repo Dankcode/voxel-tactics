@@ -12,6 +12,9 @@ import { isBuildingSlab, slabWallInfo } from './kit/KitView.js';
 import { WALL_THICKNESS } from '../../../shared/voxel/ConnectedShapes.js';
 
 const SLAB_THICK = 0.2;
+/** PLAN-18 rounded terrain: default fillet radius on exposed edges and the largest a material may ask for. */
+export const DEFAULT_BEVEL = 0.07;
+export const MAX_BEVEL = 0.14;
 const WALL_INSET = (1 - WALL_THICKNESS) / 2;
 
 // faces: normal, 4 corners (offsets in voxel space x,y,z), uv axes (indices into [x, y, z])
@@ -63,7 +66,9 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
     const apron = !!options.apron;
     const straight = straightCells(store);       // old buildings: straight edges (BuildingEra.js)               // the map edge continues as an apron: no boundary side faces
     // PLAN-14: a slab broken by damage keeps a straight section with the building's finish (and its damage decals)
-    // instead of turning into filleted "pillow" tiles: rounding is for authored edges, never for blast holes.
+    // instead of turning into filleted "pillow" tiles (slabs are drawn by emitThinSlab before rounding is tried).
+    // PLAN-18: ground and solid masses next to a blast hole now round like any other exposed edge, so craters read as
+    // worn-in dips; options.roundBreaks === false restores the old straight-edged breaks.
     const scars = store.scars;
     let scarNear = null;
     if (scars?.size > 0) {
@@ -185,7 +190,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
         const live = topDrawn && !capped;
         const my = live ? dropOf(m.key) : 0;
         const T = z + 1 - my;
-        const R = Math.min(0.10, r0.bevel ?? 0.035);
+        const R = Math.min(MAX_BEVEL, r0.bevel ?? DEFAULT_BEVEL);   // PLAN-18: softer default edge (was 0.035, cap 0.10)
         const rT = live ? R : 0;
         const ex = [false, false, false, false], curb = [0, 0, 0, 0];
         SIDE.forEach(({ d: [dx, dy] }, i) => {
@@ -372,7 +377,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
                     continue;
                 }
                 if (g === 0 && isBuildingSlab(store, x, y, z, id)) { emitThinSlab(x, y, z, m, base, jitter * macro, t); continue; }
-                if (g === 0 && options.rounded !== false && !straight(x, y) && !brokenNear(x, y, z)) { emitRounded(x, y, z, m, base, jitter * macro, t); continue; }
+                if (g === 0 && options.rounded !== false && !straight(x, y) && (!brokenNear(x, y, z) || options.roundBreaks !== false)) { emitRounded(x, y, z, m, base, jitter * macro, t); continue; }
                 for (let f = 0; f < 6; f++) {
                     const face = FACES[f];
                     const nx = x + face.n[0], ny = y + face.n[1], nz = z + face.n[2];

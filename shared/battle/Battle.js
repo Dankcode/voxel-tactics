@@ -582,8 +582,9 @@ export class Battle {
             // Effects used during this turn survive their final duration tick until the side ends.
             u.statuses = u.statuses.filter(s => s.rounds > 0 || (!STATUS_DEFS[s.id]?.untilOwnTurn && (STATUS_DEFS[s.id]?.noAbilities || STATUS_DEFS[s.id]?.rooted || STATUS_DEFS[s.id]?.accuracyMult)));
         }
-        this.formations.onSideStart(side,side==='player'?this.refreshOwner:null);
-        if(side==='player')this.refreshOwner=null;
+        const refreshedOwner = side === 'player' ? this.refreshOwner : null;
+        this.formations.onSideStart(side, refreshedOwner);
+        if (side === 'player') this.refreshOwner = null;
         if (side === 'enemy' && !this.aiTuningLocked && this.round >= 2) {
             const live = blendLiveAdaptation(this.baseAiTuning, this, { biome: this.biome, biomeMemory: this.biomeMemory, side: 'player' });
             if (live.liveWeight > 0) {
@@ -599,7 +600,7 @@ export class Battle {
                 }
             }
         }
-        this.emit({ t: 'turn', side, round: this.round });
+        this.emit({ t: 'turn', side, round: this.round, ...(refreshedOwner ? { owner: refreshedOwner } : {}) });
     }
 
     endTurn(side) {
