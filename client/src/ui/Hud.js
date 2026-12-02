@@ -526,7 +526,7 @@ export class Hud {
         if (objEl) { objEl.textContent = objText; objEl.classList.toggle('hidden', !objText); }
         this.renderAiPosture(b);
         const seatTag = !g.session.local && g.session.playerId ? `${playerLabel(g.session.playerId).toUpperCase()} · ` : '';
-        this.el('.round').textContent = b.asyncCoop ? `${seatTag}ENEMY BEAT ${b.round} · TURN ${(b.personalTurns[g.session.local?'player':g.session.playerId]||0)+1}` : `${seatTag}ROUND ${b.round}`;
+        this.el('.round').textContent = b.asyncCoop ? `${seatTag}BEAT ${b.round} · TURN ${(b.personalTurns[g.session.local?'player':g.session.playerId]||0)+1}` : `${seatTag}ROUND ${b.round}`;
         this.el('.endturn').textContent=b.asyncCoop?'END MY TURN':'END TURN';
         const phase = this.el('.phase');
         phase.textContent = b.outcome ? 'MISSION OVER' : b.activeSide === 'player' ? (b.asyncCoop ? 'INDEPENDENT TURNS' : 'SQUAD PHASE') : 'ENEMY ACTIVITY';

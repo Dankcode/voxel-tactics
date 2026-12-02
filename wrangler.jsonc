@@ -1,14 +1,21 @@
 {
     "$schema": "node_modules/wrangler/config-schema.json",
     "name": "voxel-tactics",
+    "main": "cloudflare/coop-worker.js",
     "compatibility_date": "2026-10-20",
     "workers_dev": true,
     "build": {
-        "command": "npm run build:solo"
+        "command": "npm run build"
     },
     "assets": {
         "directory": "./client/dist",
+        "binding": "ASSETS",
         "html_handling": "auto-trailing-slash",
-        "not_found_handling": "none"
-    }
+        "not_found_handling": "none",
+        "run_worker_first": ["/api/*", "/ws/*", "/health", "/rooms"]
+    },
+    "durable_objects": {
+        "bindings": [{ "name": "COOP_HUB", "class_name": "CoopHub" }]
+    },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CoopHub"] }]
 }

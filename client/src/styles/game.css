@@ -855,6 +855,7 @@ body.cutin-active #hud{visibility:hidden}
 /* PLAN-18: long objective actions ("Take Syndicate intelligence") ran into the next slot; clip them to the slot. */
 .slots .slot .slot-label{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 /* Turn timer & online seat badges */
+.turnbox .round{white-space:nowrap;letter-spacing:.16em}
 .turnbox .turntimer{margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;color:#8ee8ff}
 .turnbox .turntimer.warn{color:#ffd859}
 .turnbox .turntimer.urgent{color:#ff6e6e;animation:phase-ready 1s ease-in-out infinite}

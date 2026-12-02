@@ -1,6 +1,6 @@
 import { InventoryPrep } from '../ui/InventoryPrep.js';
 import { SOLO_ONLY } from '../net/Hosting.js';
-import { Client } from 'colyseus.js';
+import { openStagingRoom } from '../net/CoopTransport.js';
 import { CONTENT_CONTRACT } from '../../../shared/session/ContentContract.js';
 import { SQUADS, CLASSES } from '../../../shared/content/units.js';
 import { THEMES, OPERATION_ID, plotForMap, sanitizeDesc, playerLabel } from '../../../shared/session/Scenarios.js';
@@ -117,8 +117,6 @@ async function connect(host, roomIdOverride = null) {
     try {
         stopPolling();
         const serverUrl = document.querySelector('#server').value;
-        const client = new Client(serverUrl);
-        const options = { contract: CONTENT_CONTRACT };
         const defaultDesc = draft?.desc || sanitizeDesc({
             scenario: OPERATION_ID,
             operation: { plot: 'downtown' },
@@ -128,9 +126,13 @@ async function connect(host, roomIdOverride = null) {
         });
         const targetId = (roomIdOverride ?? document.querySelector('#code').value).trim();
         if (!host && !targetId) { status('Select an open room or enter a room code.'); startPolling(); return; }
-        room = host
-            ? await client.create('staging', { ...options, desc: defaultDesc })
-            : await client.joinById(targetId, options);
+        room = await openStagingRoom({
+            serverUrl,
+            host,
+            roomId: targetId,
+            desc: defaultDesc,
+            contract: CONTENT_CONTRACT
+        });
         room.onMessage('state', m => { state = m; render(); });
         room.onMessage('seat', m => { myId = m.id; render(); });
         room.onMessage('error', m => status(m.message));
