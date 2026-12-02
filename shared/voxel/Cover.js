@@ -1,4 +1,4 @@
-// XCOM-style cover readout derived from the voxels themselves (Phoenix Point-style ballistics do the
+// Tactical cover readout derived from the voxels themselves (physical ballistics do the
 // real work; this is what the HUD shields and the AI's tile scoring read).
 import { collisionFootprint, intersectCellShape } from './ConnectedShapes.js';
 import { materialById, coverWeight } from './Materials.js';
@@ -90,7 +90,7 @@ export function hardCoverAgainst(store, x, y, z, sx, sy, sz = z, energy = STANDA
     return { level: best, soft };
 }
 
-/** True when no face toward the attacker has cover (XCOM "flanked"). */
+/** True when no face toward the attacker has cover ("flanked"). */
 export function isFlanked(store, x, y, z, sx, sy, sz = z) {
     return coverAgainst(store, x, y, z, sx, sy, sz) === COVER.NONE;
 }

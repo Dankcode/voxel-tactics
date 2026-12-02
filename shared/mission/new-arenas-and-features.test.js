@@ -159,7 +159,7 @@ test('Pillar 3 & 4: Procedural maps mix closed roofs, 3+ block elevation deltas,
         const { mission: m } = generateOperation({ plot, seed: 1 });
         assert.equal(m.metrics.pass, true, `${plot}#1 gates: ${JSON.stringify(m.metrics.gates)}`);
         const ov = m.meta.terrain?.overpass;
-        assert.ok(ov, `${plot} builds elevated XCOM highway overpass`);
+        assert.ok(ov, `${plot} builds elevated highway overpass`);
         assert.ok(ov.deckZ >= m.meta.streetDatum + 6, `${plot} deck is at least datum + 6`);
         assert.equal(ov.x0, 0, `${plot} spans from x=0`);
         assert.equal(ov.x1, m.store.width - 1, `${plot} spans to x=W-1`);

@@ -1,6 +1,6 @@
 // PLAN-13 — authored parcel layouts. Open lots and building yards no longer take a random scatter of bay pieces
 // (the "random boxes": lone dumpsters, vending machines, bins, rubble blocks, barrier stubs). Each lot kind has one designed layout
-// in frontage-local bay coordinates, the way XCOM 2 parcels and plot cover pieces are authored: cover comes from
+// in frontage-local bay coordinates, matching how parcels and plot cover pieces are authored: cover comes from
 // what the place is, laid out along its edges and its use (a fenced vacant lot with a gate, a container yard in
 // aisles, a plaza of planters, trees and benches, a park inside its hedge), and the rest of the lot stays open.
 //
@@ -271,7 +271,7 @@ function containerYard(pins, bayGrid, bx0, by0, F, seed = '1') {
     }
 }
 
-/** Street trees on a fixed rhythm (every fourth sidewalk bay), the XCOM 2 roadside cover strip. */
+/** Street trees on a fixed rhythm (every fourth sidewalk bay), forming a roadside cover strip. */
 export function planStreetTrees(bayGrid) {
     const pins = new Map();
     for (const b of bayGrid.bays) if (!b.blocked && b.cls === 'sidewalk' && !b.protected.length && (b.bx + b.by) % 4 === 2) pins.set(`${b.bx},${b.by}`, 'tree');

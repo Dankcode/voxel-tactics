@@ -14,7 +14,7 @@ export function critiqueMission(mission, layout) {
     const { store, spawns } = mission, G = mission.meta.streetDatum ?? 1;
     const search = reachable(store, spawns.player[0], Infinity, AGENT_PROFILES.player);
     const nodes = [...search.nodes.values()];
-    // Pocket rhythm along the line of play (XCOM's move → cover → push cadence): gaps of 8–12 cells score best.
+    // Pocket rhythm along the line of play (move → cover → push cadence): gaps of 8–12 cells score best.
     const main = layout.lineOfPlay?.main || [], pockets = (layout.pockets || []).slice().sort((a, b) => a.along - b.along);
     const gaps = pockets.slice(1).map((p, i) => (p.along - pockets[i].along) * main.length);
     const pocketSpacing = { count: pockets.length, mean: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : null, max: gaps.length ? Math.max(...gaps) : null };

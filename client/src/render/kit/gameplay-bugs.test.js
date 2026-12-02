@@ -1041,7 +1041,7 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     assert.match(log.toText(), /\[R2 · INTEL\] Movement spotted on the 2nd floor of Office A/);
 });
 
-test('unknown-direction friendly hits log incoming compass origin, side blasts emit directional 2D shards, and upper building slabs render slim flush XCOM walls', async () => {
+test('unknown-direction friendly hits log incoming compass origin, side blasts emit directional 2D shards, and upper building slabs render slim flush walls', async () => {
     const { TacticalLog } = await import('../../ui/TacticalLog.js');
     const { isBuildingSlab, slabWallInfo, KitView } = await import('./KitView.js');
     const { meshChunk } = await import('../ChunkMesher.js');
@@ -1104,7 +1104,7 @@ test('unknown-direction friendly hits log incoming compass origin, side blasts e
         globalThis.document = prevDoc;
     }
 
-    // 3. Slim XCOM walls & inset 0.2-thick architectural slabs (no blocky 1x1x1 building tiles)
+    // 3. Slim architectural walls & inset 0.2-thick architectural slabs (no blocky 1x1x1 building tiles)
     const s = new VoxelStore(16, 16, 10);
     for (let y = 4; y <= 7; y++) for (let x = 4; x <= 7; x++) {
         s.set(x, y, 1, MAT.oak_floor);
@@ -1125,7 +1125,7 @@ test('unknown-direction friendly hits log incoming compass origin, side blasts e
     for (let i = 0; i < conc.positions.length; i += 3) {
         const px = conc.positions[i], py = conc.positions[i + 1], pz = conc.positions[i + 2];
         assert.ok(py >= 4.79 && py <= 5.01, `upper slab at z=4 has slim 0.2 height, got y=${py}`);
-        assert.ok(px >= 4.29 && px <= 7.71 && pz >= 4.29 && pz <= 7.71, `exterior roof deck is flush-inset inside XCOM wall instead of poking out (${px}, ${pz})`);
+        assert.ok(px >= 4.29 && px <= 7.71 && pz >= 4.29 && pz <= 7.71, `exterior roof deck is flush-inset inside flush wall instead of poking out (${px}, ${pz})`);
     }
     const { buildAllPieces } = await import('./KitPieces.js');
     const pieces = buildAllPieces();

@@ -97,6 +97,7 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
                     s.set(x, y, z, MAT.grate);
                     if (Math.abs(w) === halfW) {
                         s.set(x, y, z + 1, MAT.railing);
+                        m.ctx.hints[`${x},${y},${z + 1}`] = { railType: 'industrial' };
                     } else {
                         walkCells.push([x, y]);
                     }

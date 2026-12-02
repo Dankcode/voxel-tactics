@@ -31,7 +31,7 @@ export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng
         }
         return best;
     };
-    // PLAN-15 + XCOM 2 tactical spawn selection: members spread over their post and pick role-appropriate cover
+    // PLAN-15 tactical spawn selection: members spread over their post and pick role-appropriate cover
     // and height facing the squad's insertion axis.
     const threat = player[0] || { x: Math.floor(store.width / 2), y: Math.floor(store.depth / 2), z: 1 };
     const podCells = new Map();

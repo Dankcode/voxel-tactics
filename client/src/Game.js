@@ -24,7 +24,7 @@ import { toolTeardown, autoEndReady, peekStep, migrateSettings } from './ui/Tool
 // player and the HUD. Local sessions apply intents directly; online sessions apply the server-ordered
 // intent stream (lockstep) — the Game code is the same.
 //
-// Turn flow (XCOM 2 idiom, Phoenix Point AP underneath):
+// Turn flow (two-action tactical idiom, Phoenix Point AP underneath):
 //   select soldier → blue zone (move and still act) / yellow zone (dash) → hover shows path, cost and cover →
 //   click moves → action bar (fire / throw / overwatch / abilities) → free-aim reticle, confirm fires →
 //   when a soldier is out of AP the next ready soldier is selected → when the
@@ -896,7 +896,7 @@ export class Game {
             return r;
         } finally { this.actionPending=false; }
     }
-    /** XCOM flow: a spent soldier hands over to the next ready one; a spent squad prompts the player to end the phase. */
+    /** Squad flow: a spent soldier hands over to the next ready one; a spent squad prompts the player to end the phase. */
     async afterUnitAction(u) {
         if (this.battle.outcome || !this.options.autoNext) return;
         const side = this.battle.activeSide;
@@ -1586,7 +1586,7 @@ export class Game {
     aimMuzzle(u,p){const s=this.shooterOf(u);return this.battle?.store?chooseMuzzle(this.battle.store,s,p,{occupied:occupiedBy(this.battle,u),allowStepOut:!this.peek}):{x:s.x+.5,y:s.y+.5,h:s.z+2.35};}
     /**
      * Frame the aiming shoulder camera for a shot at `p`: from the step-out tile when the angle is blocked, so the view
-     * (and the reticle) look past the wall at the target, as in XCOM 2. The camera keeps the same shoulder and the
+     * (and the reticle) look past the wall at the target during step-out. The camera keeps the same shoulder and the
      * character stays on its occupied cell. Its world sprite flips toward the reticle.
      */
     overwatchToward(u, px, py, p = null, unit = null) {

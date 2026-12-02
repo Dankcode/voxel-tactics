@@ -137,7 +137,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
     const roomOn = (b, floor, prefer) => { const p = programs.find(q => q.building === b.id && q.floor === floor); const g = p.rooms.filter(r => r.gameplay); return prefer && g.find(r => r.id === prefer) ? prefer : g[Math.floor(unit(`${seed}:${b.id}:${floor}:pod`) * g.length)]?.id || 'hall'; };
     // The objective is held on every floor; the top floor's command room is the last fight.
     // PLAN-15 (B.podSpacing > 0): the objective building holds two pods at most (the door and the last fight); the
-    // rest of the force spreads along the line of play (addPocketPods), XCOM 2-style, so pods activate one at a time.
+    // rest of the force spreads along the line of play (addPocketPods), so pods activate one at a time.
     const fl = clampForce(forceLevel);
     const spread = spreadPods && (B.podSpacing ?? 0) > 0;
     const groundTypes = fl <= 1 ? ['warden_foe', 'cultist'] : fl === 2 ? ['breacher', 'warden_foe'] : fl === 3 ? ['breacher', 'officer', 'cultist'] : ['breacher', 'heavy_gunner', 'warden_foe'];
@@ -159,7 +159,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
 }
 
 /**
- * Outdoor pods at the engagement pockets. PLAN-15 (B.podSpacing > 0): XCOM 2 encounter zones — pods at about 30 %,
+ * Outdoor pods at the engagement pockets. PLAN-15 (B.podSpacing > 0): encounter zones — pods at about 30 %,
  * 55 % and 78 % of the line of play, at least `spacing` tiles from each other and from the objective building's pods,
  * plus an overwatch picket in a side building near the middle of the route.
  */

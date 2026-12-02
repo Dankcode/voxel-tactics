@@ -1,5 +1,5 @@
 // PLAN-04 §5.3 steps 2–3 — the exterior as a hierarchical, field-guided WFC (Alaka & Bidarra-style meta-tiles over
-// XCOM 2's plot → parcel → piece hierarchy):
+// plot → parcel → piece hierarchy):
 //
 //   district  per 16 × 16 block quad      commercial / residential / industrial / park / plaza / yard
 //   lot       per 8 × 8 lot               parcel templates; multi-lot parcels are meta-tiles whose parts must assemble,

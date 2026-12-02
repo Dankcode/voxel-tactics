@@ -13,7 +13,7 @@ import { solveDressing } from '../../mapgen/DressingSolver.js';
 //          toilets … Drawn only while the cell is empty and the floor under it still exists.
 //
 // Doors: a spanning tree over room adjacency from the entry room, then extra doors until most rooms have two ways
-// in (XCOM breaching). Open-plan pairs (living ↔ kitchen) get a 2-wide opening instead of a door. Furniture is
+// in (tactical breaching). Open-plan pairs (living ↔ kitchen) get a 2-wide opening instead of a door. Furniture is
 // placed with a connectivity guard: every floor cell stays reachable from the entry.
 import { hashString } from '../../util/Rng.js';
 import { MAT, AIR } from '../../voxel/Materials.js';

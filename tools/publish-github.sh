@@ -26,7 +26,7 @@ if git ls-remote --exit-code origin >/dev/null 2>&1 || git ls-remote origin >/de
 else
   command -v gh >/dev/null || { echo "Repo $REPO not found and the GitHub CLI isn't installed; create it on github.com first."; exit 1; }
   gh repo create "$REPO" $VISIBILITY \
-    --description "Fireteam: present-day XCOM 2-style co-op tactics in three.js on a destructible voxel grid. Spun off from Dankcode/vibe-game."
+    --description "Fireteam: present-day tactical co-op skirmish in three.js on a destructible voxel grid. Spun off from Dankcode/vibe-game."
 fi
 git push -u origin main
 for b in $(git for-each-ref --format='%(refname:short)' refs/heads/); do [[ "$b" == main ]] || git push origin "$b"; done

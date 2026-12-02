@@ -131,7 +131,7 @@ export function stepOutTiles(store, u, aimPoint, { occupied = null } = {}) {
 
 /**
  * Shoulder point for a shot at `aimPoint`. Evaluates direct line first, then elevated leans over low half-cover,
- * lateral leans from the shooter's tile, XCOM-style step-out (including 90° corner wraps and ±1 slopes), and a
+ * lateral leans from the shooter's tile, tactical step-out (including 90° corner wraps and ±1 slopes), and a
  * best-clearance fallback when the target itself sits partially behind distant cover.
  */
 export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut = true } = {}) {
@@ -542,7 +542,7 @@ export function traceCenterTrajectory(battle, shooter, muzzle, aimPoint, weapon,
 }
 
 /**
- * Deterministic physical recoil & trajectory telemetry estimate (replaces XCOM hit-chance formula).
+ * Deterministic physical recoil & trajectory telemetry estimate (replaces legacy hit-chance formula).
  */
 export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = null, fireMode: requestedMode = null, samples = 96, muzzle = null, allowStepOut = true, suppress = false } = {}) {
     const built = weaponBuild(shooter, weapon);
@@ -706,7 +706,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
 }
 export const estimateShotTelemetry = estimateShot;
 
-/** Cached physical trajectory evaluator for AI scoring & tactical previews (replaces legacy XCOM accuracy formula). */
+/** Cached physical trajectory evaluator for AI scoring & tactical previews (replaces legacy accuracy formula). */
 export function evaluateBallisticShot(battle, shooter, target, weapon, { from = shooter, at = target, reaction = false, breach = false, fireMode = null, samples = 16, part = 'torso' } = {}) {
     const wObj = typeof weapon === 'string' ? weapon : weapon;
     if (!wObj || !shooter || !target) return { hitRate: 0, directHitRate: 0, effectiveHitRate: 0, expectedDamage: 0, coverBlocked: 1, throughCover: 0, flanked: false, recoil: null, dropMeters: 0, spread: 0, fireMode: 'single', rounds: 1 };

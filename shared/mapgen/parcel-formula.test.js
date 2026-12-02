@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import reference from './reference/more-maps-pack.json' with {type:'json'};
-import {parseXcomMapDefinitions,selectParcel,solveReferenceParcels} from './ParcelFormula.js';
+import {parseMapDefinitions,selectParcel,solveReferenceParcels} from './ParcelFormula.js';
 import {BURGER_DISTRICT_SITE} from '../mission/generated/BurgerDistrict.js';
 import {solveSite} from './SiteSolver.js';
 import {rasterRoadNetwork} from './RoadGeometry.js';
@@ -12,7 +12,7 @@ test('the supplied pack contains eight active parcels, three plots and one cover
     assert.ok(!reference.coverPieces.some(p=>p.id.includes('AdventWall')),'commented cancelled entries stay excluded');
 });
 test('INI continuation and comments cannot create active definitions or change indexed entrance sockets',()=>{
-    const parsed=parseXcomMapDefinitions({'test.ini':';+arrAllParcelDefinitions=(MapName="bad")\n+arrAllParcelDefinitions=(MapName="ok",eSize=eParcelSizeType_Medium,\\\narrPlotTypes[0]=(strPlotType="SmallTown"),arrZoneTypes[0]="Retail",bHasEntranceN2=true,eFacing=EParcelFacingType_S)'});
+    const parsed=parseMapDefinitions({'test.ini':';+arrAllParcelDefinitions=(MapName="bad")\n+arrAllParcelDefinitions=(MapName="ok",eSize=eParcelSizeType_Medium,\\\narrPlotTypes[0]=(strPlotType="SmallTown"),arrZoneTypes[0]="Retail",bHasEntranceN2=true,eFacing=EParcelFacingType_S)'});
     assert.equal(parsed.parcels.length,1);assert.equal(parsed.parcels[0].id,'ok');assert.deepEqual(parsed.parcels[0].entrances,[{side:'n',socket:2}]);
 });
 test('parcel filtering enforces size, zone, mission tags and entrance contracts before seeded selection',()=>{

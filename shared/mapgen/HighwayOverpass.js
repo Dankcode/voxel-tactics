@@ -1,4 +1,4 @@
-// XCOM-style high full-span Highway Overpass generator & compiler for `highway_overpass` and `highway_viaduct`.
+// High full-span Highway Overpass generator & compiler for `highway_overpass` and `highway_viaduct`.
 // Builds a towering multi-lane concrete highway deck (z = G + 6) stretching cleanly across the entire map (x = 0 .. W - 1)
 // with open underpass headroom underneath, widely spaced heavy concrete Y-scaffolds grounded cleanly on the street/earth,
 // steel cover guardrails, occasional vertical climbable pier pipes, overhead gantry lights, simplified highway signs,
@@ -78,7 +78,7 @@ export function planHighwayOverpass(plot) {
 }
 
 /**
- * Compile the towering end-to-end XCOM highway overpass onto `m.store` after terrain base and bay pieces.
+ * Compile the towering end-to-end highway overpass onto `m.store` after terrain base and bay pieces.
  * Uses widely spaced large concrete Y-scaffolds grounded cleanly on the surface (never digging through earth)
  * and occasional vertical climbing pipes along the central piers.
  */
@@ -149,10 +149,11 @@ export function compileHighwayOverpass(m, overpass, layout) {
             for (let z = deckZ + 1; z <= deckZ + 4 && z < s.height; z++) s.set(x, y, z, AIR);
         }
 
-        // Outer guardrails: continuous steel cover railings (with solid map-edge anchors).
+        // Outer guardrails: continuous highway W-beam cover railings (with solid map-edge anchors).
         for (const ey of [y0, y1]) {
             const mat = x === x0 || x === x1 ? MAT.concrete_wall : MAT.railing;
             s.set(x, ey, deckZ + 1, mat);
+            if (mat === MAT.railing) m.ctx.hints[`${x},${ey},${deckZ + 1}`] = { railType: 'highway' };
         }
 
         // Divided interstate concrete median barrier down center of wide `highway_overpass` (with clean crossover gaps).

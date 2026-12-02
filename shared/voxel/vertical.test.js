@@ -20,7 +20,8 @@ test('hand-built maps preserve their datum and deterministic hashes with walk-th
 import { reachable, nodeKey } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { settleUnsupported } from './Destruction.js';
-import { coverAt, COVER } from './Cover.js';
+import { coverAt, softToward, DIRS4, COVER } from './Cover.js';
+import { railingMask, railingEdgeOffset } from './ConnectedShapes.js';
 test('the ladder fire escape reaches every floor and roof, with supported platforms',()=>{
  const m=MAPS.find(m=>m.id==='signal-house').build({seed:1}),b=m.buildings[0];
  const reach=reachable(m.store,m.spawns.player[0],Infinity,AGENT_PROFILES.player,{jump:false,blocked:p=>b.stairs.some(r=>r.cells.some(c=>nodeKey(c)===nodeKey(p)))});
@@ -46,4 +47,41 @@ test('a floor charge consumes one item/AP and opens a 2×2 controlled drop',()=>
  u.x=x-1;u.y=y;u.z=7;for(let z=8;z<=9;z++)b.store.set(u.x,u.y,z,0);b.store.set(u.x,u.y,7,MAT.oak_floor);
  const intent={type:'breach',unitId:u.id,unitIds:[u.id],door:{x,y,z:7},entry:'floor'};assert.equal(b.validate(intent),null);b.doBreach(intent);
  assert.equal(u.items.breach_charge,undefined);assert.equal(u.ap,3);assert.deepEqual(canJumpDown(b.store,u,1,0),{x,y,z:4});assert.ok(b.store.isSolid(b.mission.buildings[0].x0+8,b.mission.buildings[0].y0+2,10));
+});
+test('railings attach inline to walls/barriers, align to drop edges, and grant hard half cover', () => {
+    const m = createMap({ id: 'railing-cover-test', width: 14, depth: 14, height: 8 });
+    // Build an elevated ledge at y = 2..5 (south drop at y = 6) with railings at z = 3 (on z = 2 floor)
+    m.store.fill(2, 2, 1, 11, 5, 2, 'concrete');
+    m.store.set(3, 5, 3, MAT.concrete_wall);
+    m.store.set(4, 5, 3, MAT.railing);
+    m.store.set(5, 5, 3, MAT.railing);
+    m.store.set(6, 5, 3, MAT.jersey);
+    // Parallel wall beside a railing run must NOT force a T-stub branch into the north wall
+    m.store.set(5, 4, 3, MAT.brick);
+    assert.equal(railingMask(m.store, 4, 5, 3), 1 | 4, 'E-W railing joins neighbor railing (E) and concrete wall (W) inline');
+    assert.equal(railingMask(m.store, 5, 5, 3), 1 | 4, 'railing skips perpendicular side-branch into parallel brick wall');
+    assert.deepEqual(railingEdgeOffset(m.store, 4, 5, 3), [0, 0.22], 'edge railing shifts cleanly toward open south drop');
+
+    // L-corner at (8, 5) turning north along the east drop (x = 8, y = 3..5)
+    m.store.set(7, 5, 3, MAT.railing);
+    m.store.set(8, 5, 3, MAT.railing);
+    m.store.set(8, 4, 3, MAT.railing);
+    m.store.set(8, 3, 3, MAT.railing);
+    // Excavate east of x = 8 to create the east drop
+    for (let y = 2; y <= 5; y++) for (let x = 9; x <= 11; x++) { m.store.set(x, y, 2, 0); }
+    assert.deepEqual(railingEdgeOffset(m.store, 8, 5, 3), [0.22, 0.22], 'corner railing inherits both edge offsets for continuous miter');
+    assert.deepEqual(railingEdgeOffset(m.store, 8, 4, 3), [0.22, 0], 'N-S edge railing shifts toward east drop');
+
+    // Flat-ground freestanding 1-cell railing (no drop, no neighbor)
+    m.store.fill(2, 8, 1, 8, 11, 2, 'concrete');
+    m.store.set(5, 10, 3, MAT.railing);
+    assert.deepEqual(railingEdgeOffset(m.store, 5, 10, 3), [0, 0], 'flat ground railing stays centered');
+
+    const sDir = DIRS4.find(d => d.id === 's');
+    const eDir = DIRS4.find(d => d.id === 'e');
+    assert.equal(coverAt(m.store, 4, 4, 2).s, COVER.HALF, 'drop-edge railing provides half cover');
+    assert.equal(softToward(m.store, 4, 4, 2, sDir), false, 'grounded steel railing resists 5.56 rifle rounds (hard half cover)');
+    assert.equal(coverAt(m.store, 7, 4, 2).e, COVER.HALF, 'east-drop edge railing provides half cover');
+    assert.equal(softToward(m.store, 7, 4, 2, eDir), false, 'east-drop railing is hard half cover');
+    assert.equal(coverAt(m.store, 5, 9, 2).s, COVER.HALF, 'isolated 1-cell railing still grants half cover');
 });

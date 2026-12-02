@@ -45,6 +45,7 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
             store.set(x, y, G + 2, MAT.glass);
         } else {
             store.set(x, y, G + 1, MAT.railing);
+            m.ctx.hints[`${x},${y},${G + 1}`] = { railType: 'transit' };
         }
     }
 
@@ -53,13 +54,19 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
         store.set(x, y, 0, MAT.bedrock);
         store.set(x, y, 1, MAT.concrete);
         for (let z = 2; z <= G + 3; z++) store.set(x, y, z, AIR);
-        if (y === 36) store.set(x, y, 2, MAT.railing);
+        if (y === 36) {
+            store.set(x, y, 2, MAT.railing);
+            m.ctx.hints[`${x},${y},2`] = { railType: 'industrial' };
+        }
     }
     // Retaining north wall between upper deck (y = 30) and lower ledge (y = 31..36).
     for (let x = 13; x <= 39; x++) {
         for (let z = 1; z <= G; z++) store.set(x, 30, z, MAT.concrete);
         store.set(x, 30, G, MAT.cobble);
-        if (x !== 19 && x !== 33 && x % 3 !== 0) store.set(x, 30, G + 1, MAT.railing);
+        if (x !== 19 && x !== 33) {
+            store.set(x, 30, G + 1, MAT.railing);
+            m.ctx.hints[`${x},30,${G + 1}`] = { railType: 'industrial' };
+        }
     }
     // 3-step steel service stairs descending East at west end (x = 15..17, y = 32) from upper deck (x = 14 -> x = 13 wall is open).
     for (let z = 1; z <= G; z++) store.set(14, 32, z, MAT.concrete);

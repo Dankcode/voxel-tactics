@@ -103,6 +103,7 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         for (let x = 16; x <= 36; x++) {
             if (x === 21 || x === 30) continue; // Keep ladder & stair openings clear
             store.set(x, railY, 5, MAT.railing);
+            m.ctx.hints[`${x},${railY},5`] = { railType: 'industrial' };
         }
         for (const px of [16, 23, 30, 37]) {
             store.set(px, railY, 0, MAT.bedrock);

@@ -1,5 +1,5 @@
-// Flush AI (2026-10-20): enemies break the cover a dug-in squad member hides behind, the way XCOM 2 and Phoenix
-// Point pods dig players out instead of trading 20 % shots or parking on overwatch.
+// Flush AI (2026-10-20): enemies break the cover a dug-in squad member hides behind, the way tactical squad pods
+// dig players out instead of trading 20 % shots or parking on overwatch.
 //
 // No new rule: a flush is an ordinary free-aim shot (`aim.point`) at the cover voxel, so the same ballistics,
 // penetration and voxel damage apply (an AR round does `voxel` damage to every voxel it hits or goes through), and

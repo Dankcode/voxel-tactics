@@ -28,7 +28,7 @@ export const RESISTANCE = Object.freeze({
     sandbag: 6,
     planter: 9,
     jersey: 14,
-    railing: 4
+    railing: 6
 });
 export const SOLID_WALL_KEYS = new Set(['stone', 'plaster', 'timber', 'stucco', 'brick', 'concrete_wall', 'siding', 'city_wall', 'roof', 'roof_metal']);
 export const isSolidWallMaterial = key => SOLID_WALL_KEYS.has(key);
@@ -64,8 +64,8 @@ def('timber', { label: 'Timber wall', element: ELEMENTS.STRUCTURE, color: 0x9a6a
 def('plank', { label: 'Wood floor', element: ELEMENTS.STRUCTURE, color: 0xb0814f, hp: 4, flammable: true, burnTo: 'ash', family: 'wood' });
 def('stone_floor', { label: 'Stone floor', element: ELEMENTS.STRUCTURE, color: 0xb9b2a6, hp: 8, family: 'stone' });
 // Walls and low cover are not walkable: they are drawn as thin, connected modules (ConnectedShapes.js), so a unit
-// can't stand on them. It vaults low ones (PathSearch canVault) and goes round tall ones, as in XCOM.
-// Pitched roofs are not walkable (XCOM rule: flat roofs are terrain, pitched roofs are scenery you can shoot through).
+// can't stand on them. It vaults low ones (PathSearch canVault) and goes round tall ones.
+// Pitched roofs are not walkable (flat roofs are terrain, pitched roofs are scenery you can shoot through).
 def('roof', { label: 'Roof tiles', element: ELEMENTS.STRUCTURE, color: 0xb4553f, hp: 3, family: 'wood', flammable: true, burnTo: 'ash', walkable: false });
 def('glass', { solid: false, walkable: false, label: 'Glass pane', element: ELEMENTS.STRUCTURE, color: 0xbfe6f2, hp: 1, opaque: false, projectile: 'pass', shatters: true, render: 'glass', family: 'glass', structural: false });
 def('door', { label: 'Door', element: ELEMENTS.STRUCTURE, color: 0x6f4526, hp: 4, solid: false, opaque: true, projectile: 'block', render: 'solid', flammable: true, part: 2, family: 'wood', structural: false, walkable: false });
@@ -153,7 +153,7 @@ def('door_locked', { label: 'Locked service-room door', color: 0x666b70, hp: Inf
 def('grate', { label:'Steel grate',color:0x667680,hp:4,opaque:false,projectile:'pass',family:'metal',structural:true });
 def('steel_stair', { label:'Steel stairs',color:0x667680,hp:6,part:4,opaque:false,projectile:'pass',family:'metal' });
 def('steel_post', { label:'Steel post',color:0x53636f,hp:12,family:'metal',walkable:false });
-def('railing', { label:'Steel railing',color:0x8999a2,hp:5,opaque:false,projectile:'block',concealment:2,family:'metal',walkable:false,structural:false });
+def('railing', { label:'Steel railing',color:0x8999a2,hp:7,opaque:false,projectile:'block',concealment:2,family:'metal',walkable:false,structural:false });
 
 def('emergency_light',{label:'Emergency light',color:0xff493e,hp:1,light:3,family:'metal',structural:false,walkable:false});
 // Sloped roadways and San Francisco stepped street sidewalks (part: 4 keeps stair traversal cost; appended so existing IDs stay unchanged).

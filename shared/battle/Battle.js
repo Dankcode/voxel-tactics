@@ -16,7 +16,7 @@ import { LightField } from '../lighting/LightField.js';
 // reaches the same state hash. AI, the balance sim and tests drive the same `apply()`.
 //
 // Phoenix Point: 4 AP, free aim at body parts, ballistic projectiles, part damage and disabling, Will.
-// XCOM 2: side phases, cover readout, flanking, overwatch, grenades, concealed pods.
+// Turn rules: side phases, cover readout, flanking, overwatch, grenades, concealed pods.
 // Chaos Zero Nightmare: Stress and Breakdown, and the "back shot" cut-in event on every committed action.
 import { createRng, hashString } from '../util/Rng.js';
 import { reachable, pathTo, nodeKey, stepKind, isWindowVault } from '../world/PathSearch.js';
@@ -39,7 +39,7 @@ import { isPeekCell } from './Peek.js';
 export const REJECT = Object.freeze(['not_your_turn', 'not_your_unit', 'unit_down', 'no_ap', 'unreachable', 'occupied', 'no_ammo', 'out_of_range',
     'no_item', 'no_target', 'bad_intent', 'no_will', 'battle_over', 'no_door', 'not_adjacent', 'formation_invalid', 'not_in_zone', 'formation_blocked', 'arms_disabled', 'legs_disabled']);
 
-/** Detection distance of an enemy against a squad soldier while the squad is concealed (XCOM 2 ambush radius). */
+/** Detection distance of an enemy against a squad soldier while the squad is concealed (ambush radius). */
 export function detectionRadiusFor(battle, enemy, target = null) {
     if (!battle?.squadConcealed || enemy?.alerted) return B.sightRange;
     if (!target) return Math.ceil(B.sightRange * (B.concealSightMult || 0.6));
@@ -160,7 +160,7 @@ export class Battle {
         return look(this.eye(a)) || this.peekEyes(a, b).some(look);
     }
     /**
-     * PLAN-10, XCOM 2 / Phoenix Point step-out: a soldier tucked against full cover sees round its edge from the free
+     * PLAN-10, tactical step-out: a soldier tucked against full cover sees round its edge from the free
      * side tile it would step out to (the same tiles `chooseMuzzle` fires from), so targets past a full-cover corner
      * can be seen, selected and shot. Walkers and units in the open do not peek.
      */

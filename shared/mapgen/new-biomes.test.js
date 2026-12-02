@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLOT_IDS } from './PlotCatalogue.js';
+import fs from 'node:fs';
+import { PLOT_IDS, PLOT_FAMILIES } from './PlotCatalogue.js';
 import { generateOperation } from './Generator.js';
 import { solveInteriorPlan } from './InteriorPlanSolver.js';
-import { buildMission, sanitizeDesc } from '../session/Scenarios.js';
+import { SCENARIOS, buildMission, sanitizeDesc } from '../session/Scenarios.js';
+import { TEST_PRESETS } from '../session/TestGround.js';
 import { MAT } from '../voxel/Materials.js';
 
 const NEW_BIOMES = ['harbor', 'winter_outpost', 'old_quarter', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'metro_line', 'arid_compound', 'canal_district', 'hillside_avenue'];
@@ -98,4 +100,48 @@ test('Scenarios.buildMission LRU cache returns isolated mission store clones', (
     m1.store.set(x, y, z, sentinel);
     const m2 = buildMission(desc);
     assert.equal(m2.store.get(x, y, z), before, 'mutating one mission clone must not pollute cached clones');
+});
+
+test('canal rims carry continuous guard rails across ditch spans and user-facing data omits XCOM branding', () => {
+    for (const plot of ['canal_district', 'highway_viaduct']) {
+        const { mission: m, layout } = generateOperation({ plot, seed: 1 });
+        const canals = (layout.terrain?.features || []).filter(f => f.kind === 'canal');
+        assert.ok(canals.length >= 1, `${plot} has canal features`);
+        for (const c of canals) {
+            const zRim = m.meta.streetDatum + 1;
+            const zDeck = m.meta.streetDatum;
+            let railCells = 0, unguardedEdge = 0;
+            if (c.axis === 'y') {
+                for (let y = c.y0; y <= c.y1; y++) {
+                    for (const [rx, ditchX] of [[c.x0 - 1, c.x0], [c.x0 + c.width, c.x0 + c.width - 1]]) {
+                        if (rx < 1 || rx >= m.store.width - 1) continue;
+                        if (m.store.get(rx, y, zDeck) === MAT.cobble && m.store.get(ditchX, y, zDeck) === MAT.air) {
+                            const rim = m.store.get(rx, y, zRim);
+                            if (rim === MAT.railing) railCells++;
+                            else if (rim === MAT.air) unguardedEdge++;
+                        }
+                    }
+                }
+            } else {
+                for (let x = c.x0; x <= c.x1; x++) {
+                    for (const [ry, ditchY] of [[c.y0 - 1, c.y0], [c.y0 + c.width, c.y0 + c.width - 1]]) {
+                        if (ry < 1 || ry >= m.store.depth - 1) continue;
+                        if (m.store.get(x, ry, zDeck) === MAT.cobble && m.store.get(x, ditchY, zDeck) === MAT.air) {
+                            const rim = m.store.get(x, ry, zRim);
+                            if (rim === MAT.railing) railCells++;
+                            else if (rim === MAT.air) unguardedEdge++;
+                        }
+                    }
+                }
+            }
+            assert.ok(railCells >= 8, `${plot} expects continuous canal guard rails (found ${railCells})`);
+            assert.equal(unguardedEdge, 0, `${plot} must have zero sporadic unguarded cobble rim drops`);
+        }
+    }
+
+    const pkg = fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8');
+    assert.equal(/xcom/i.test(pkg), false, 'package.json has zero XCOM branding');
+    assert.equal(/xcom/i.test(JSON.stringify(PLOT_FAMILIES)), false, 'PLOT_FAMILIES has zero XCOM branding');
+    assert.equal(/xcom/i.test(JSON.stringify(TEST_PRESETS)), false, 'TEST_PRESETS has zero XCOM branding');
+    assert.equal(/xcom/i.test(JSON.stringify(SCENARIOS)), false, 'SCENARIOS has zero XCOM branding');
 });

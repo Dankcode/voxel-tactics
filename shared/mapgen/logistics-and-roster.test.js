@@ -103,7 +103,7 @@ test('San Francisco hillside slopes, towering full-span highway overpasses witho
     assert.ok(canalLadders >= 4, 'canal sheer walls provide vertical maintenance ladders');
 });
 
-test('new calibers, weapons, marked/shield/stun/blast mechanics and 7 XCOM 2 enemies work cleanly', () => {
+test('new calibers, weapons, marked/shield/stun/blast mechanics and 7 tactical enemy classes work cleanly', () => {
     assert.ok(CALIBERS['45acp'] && CALIBERS['40mm'] && CALIBERS['50bmg']);
     for (const id of ['smg', 'lmg', 'auto_shotgun', 'anti_materiel', 'grenade_launcher', 'shock_baton']) {
         assert.ok(WEAPONS[id], `missing weapon ${id}`);
@@ -155,11 +155,11 @@ test('new calibers, weapons, marked/shield/stun/blast mechanics and 7 XCOM 2 ene
     assert.ok(decideEnemy(b, medic) !== undefined);
 });
 
-test('Force Level 1 vs Force Level 4 escalates XCOM 2 pod complexity cleanly', () => {
+test('Force Level 1 vs Force Level 4 escalates pod complexity cleanly', () => {
     const op1 = generateOperation({ plot: 'downtown', seed: 5, forceLevel: 1, compile: false });
     const op4 = generateOperation({ plot: 'downtown', seed: 5, forceLevel: 4, compile: false });
     const count = op => op.design.encounters.reduce((n, e) => n + e.types.length, 0);
     const hasHeavy4 = op4.design.encounters.flatMap(e => e.types).some(t => ['heavy_gunner', 'demolisher', 'medic', 'sniper'].includes(t));
     assert.ok(count(op4) > count(op1), `expected FL 4 (${count(op4)}) > FL 1 (${count(op1)}) hostiles`);
-    assert.ok(hasHeavy4, 'FL 4 includes late-game XCOM 2 enemy classes');
+    assert.ok(hasHeavy4, 'FL 4 includes late-game heavy enemy classes');
 });

@@ -209,7 +209,7 @@ export class EventPlayer {
                 const group = (e.group || [e.unitId]).map(id => g.battle.unit(id)).filter(Boolean);
                 const target = e.targetIds?.[0] ? g.battle.unit(e.targetIds[0]) : null;
                 if (u?.side === 'enemy') {
-                    // XCOM 2 overview style: never switch camera angle or play 2D cut-ins during enemy actions.
+                    // Tactical overview style: never switch camera angle or play 2D cut-ins during enemy actions.
                     if (g.cameraDirector?.active) g.cameraDirector.end();
                     if (!g.isVisible?.(u)) {
                         if (target?.side === 'player' && g.options?.followCamera) { g.focusUnit?.(target); g.focusFloor?.(target); }

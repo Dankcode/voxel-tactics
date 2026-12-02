@@ -1,4 +1,4 @@
-// Physical recoil & trajectory ballistics regression tests (no XCOM hit-chance formula).
+// Physical recoil & trajectory ballistics regression tests (no legacy hit-chance formula).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from './Battle.js';
@@ -52,8 +52,8 @@ test('salvo recoil climbs vertically, drifts laterally, blooms spread, and recoi
     const s1 = r1.events.find(e => e.t === 'shot');
     assert.ok(u.recoilHeat > 0, `firing accumulates recoilHeat (got ${u.recoilHeat})`);
     assert.ok(s1.recoilClimb >= 0 && s1.heat === u.recoilHeat && s1.fireMode === 'burst');
-    assert.equal(s1.chance, undefined, 'shot event must not carry XCOM hit chance');
-    assert.equal(s1.rolls, undefined, 'shot event must not carry XCOM RNG rolls');
+    assert.equal(s1.chance, undefined, 'shot event must not carry hit chance');
+    assert.equal(s1.rolls, undefined, 'shot event must not carry RNG rolls');
 
     const profBefore = ballisticProfile(u, w, partCentre(foe, 'torso'), { spread: 1.5, rounds: 3 });
     assert.ok(profBefore.finalSpread > 1.5 && profBefore.totalClimbDeg > 0);

@@ -1,4 +1,4 @@
-// PLAN-11: where enemies were seen. XCOM-style contact feedback, presentation only (never changes battle state).
+// PLAN-11: where enemies were seen. Tactical contact feedback, presentation only (never changes battle state).
 //
 //  - Spotted: when a hostile comes into the squad's view, a red "!" and an expanding ring flash on its tile for a moment.
 //  - Last seen: when a hostile drops out of view, a red "?" ghost marker stays where it was last seen, labelled with how

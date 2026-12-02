@@ -25,4 +25,10 @@ test('continuous streets and paving have deterministic wear and non-uniform phys
     }
     assert.ok(shaderFor('asphalt').includes('oil'));
     assert.ok(shaderFor('paving').includes('edgeWear'));
+    for (const key of ['concrete', 'stucco']) {
+        const s = shaderFor(key);
+        assert.ok(s.includes('vFinishNormal'), `${key} uses stable vertex normal`);
+        assert.ok(s.includes('hiFade'), `${key} attenuates high-frequency shimmer`);
+        assert.equal(s.includes('dFdx(grain)'), false, `${key} avoids noisy normal derivative shimmer`);
+    }
 });

@@ -1,5 +1,5 @@
 import { buildWatchPreview, WATCH_COLORS } from '../../../shared/battle/WatchPreview.js';
-// Tactical overlays in the XCOM idiom: blue (move and still act) and yellow (dash) zones drawn as glowing
+// Tactical overlays in the two-band idiom: blue (move and still act) and yellow (dash) zones drawn as glowing
 // outlines with a faint fill, a path ribbon to the hovered tile with a destination marker, cover shields on the
 // destination's faces, aim cone, blast radius, throw arc, overwatch cones, plus debug layers.
 import * as THREE from 'three';
@@ -68,7 +68,7 @@ function hoverTileTexture() {
     g.lineWidth = 4;
     rrect(p, p, w, r);
     g.stroke();
-    // Crisp bright corner brackets for XCOM-style tactical readability
+    // Crisp bright corner brackets for tactical readability
     const b = 22, cp = 4;
     g.strokeStyle = '#ffffff';
     g.lineWidth = 6;
@@ -86,8 +86,8 @@ function hoverTileTexture() {
     return t;
 }
 
-/** Canvas-drawn XCOM-style shield icon: full (solid) or half (lower half filled). */
-/** XCOM 2-style alert diamond with a "!" (PLAN-07): red for overwatch fire, white for objectives. */
+/** Canvas-drawn cover shield icon: full (solid) or half (lower half filled). */
+/** Alert diamond with a "!" (PLAN-07): red for overwatch fire, white for objectives. */
 export function alertTexture(color = '#ff4a3d') {
     if (typeof document === 'undefined') {
         const t = new THREE.DataTexture(new Uint8Array([255, 74, 61, 220]), 1, 1, THREE.RGBAFormat);
@@ -298,7 +298,7 @@ export class Overlays {
         }
         this._hoverTarget = target;
     }
-    /** XCOM shield icons on the four faces of a standing position; flankedBy: list of {dx, dy} threats. */
+    /** Cover shield icons on the four faces of a standing position; flankedBy: list of {dx, dy} threats. */
     showCover(store, cell, { flanked = false, dark=false } = {}) {
         for (const c of [...this.shields.children]) { this.shields.remove(c); c.material.dispose(); }
         if (!cell) return;

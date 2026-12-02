@@ -1,4 +1,4 @@
-// PLAN-09: XCOM-style hit chance, chill/freeze, the enemy brain (intel, hiding, overwatch, gadgets), walker
+// PLAN-09: directional cover, chill/freeze, the enemy brain (intel, hiding, overwatch, gadgets), walker
 // monsters and the playstyle cache that tunes the AI.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,7 +49,7 @@ test('ballistic evaluation: cover, flanking, high ground stability and overwatch
     assert.ok(evaluateBallisticShot(open, s, t, w, { samples: 64 }).hitRate >= 0);
 });
 
-test('NPC shots resolve via physical recoil/trajectory deterministically without XCOM hit-chance rolls', () => {
+test('NPC shots resolve via physical recoil/trajectory deterministically without legacy hit-chance rolls', () => {
     const run = () => {
         const b = arena({ seed: 3 });
         b.apply({ type: 'endTurn', side: 'player' });
@@ -60,9 +60,9 @@ test('NPC shots resolve via physical recoil/trajectory deterministically without
         return { b, shot: r.events.find(e => e.t === 'shot'), cut: r.events.find(e => e.t === 'cutin') };
     };
     const a = run(), c = run();
-    assert.equal(a.shot.chance, undefined, 'no XCOM shot chance field');
-    assert.equal(a.shot.rolls, undefined, 'no XCOM RNG roll table');
-    assert.equal(a.cut.chance, undefined, 'no XCOM cut-in chance field');
+    assert.equal(a.shot.chance, undefined, 'no legacy shot chance field');
+    assert.equal(a.shot.rolls, undefined, 'no legacy RNG roll table');
+    assert.equal(a.cut.chance, undefined, 'no legacy cut-in chance field');
     assert.ok(a.shot.spread > 0 && a.shot.fireMode, 'shot reports physical spread and fire mode');
     assert.equal(a.b.hash(), c.b.hash());
 });

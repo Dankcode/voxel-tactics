@@ -294,10 +294,10 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                             stairs.push({ x: sx, y: sy, dz: zHigh - step, yaw });
                             markSlope(sx, sy);
                         }
-                    } else if (!ladderOffsets.has(t) && !nearBuilding(edgeX, edgeY, 1) && !roadMask[edgeX + edgeY * W]
+                    } else if (!ladderOffsets.has(t) && !nearBuilding(edgeX, edgeY, 0) && !roadMask[edgeX + edgeY * W]
                         && ground?.cls?.[edgeX + edgeY * W] !== 'driveway' && !layerBlocked(edgeX, edgeY, 1)) {
-                        // Leave middle corners clear when lowLot is a road so street entrances stay open.
-                        if (lowLot.road && t >= 2 && t <= 5) continue;
+                        // Leave mild 1-step road edges open; guard steep drops >= 2 continuously along the entire edge.
+                        if (lowLot.road && (zHigh - zLow) < 2 && t >= 2 && t <= 5) continue;
                         rails.push({ x: edgeX, y: edgeY, dz: zHigh });
                     }
                 }
@@ -625,11 +625,21 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 }
             }
             for (let y = y0; y <= y1; y++) {
-                if (bridgeSet.has(y) || inOverpassBand(y) || (y - y0) % 5 === 2) continue;
+                if (bridgeSet.has(y)) continue;
                 for (const ex of [x0 - 1, x0 + width]) {
                     if (ladderTops.has(`${ex},${y}`)) continue;
                     if (s.inBounds(ex, y, G + 2) && isFootprintFree(ex, y) && s.isSolid(ex, y, G) && s.get(ex, y, G + 1) === AIR) {
                         s.set(ex, y, G + 1, MAT.railing);
+                    }
+                }
+            }
+            // Guard short north/south ditch end-caps too (including corners at x0-1 and x0+width) so the entire basin perimeter closes cleanly.
+            for (const ey of [y0 - 1, y1 + 1]) {
+                for (let dx = -1; dx <= width; dx++) {
+                    const x = x0 + dx;
+                    if (ladderTops.has(`${x},${ey}`)) continue;
+                    if (s.inBounds(x, ey, G + 2) && isFootprintFree(x, ey) && s.isSolid(x, ey, G) && s.get(x, ey, G + 1) === AIR) {
+                        s.set(x, ey, G + 1, MAT.railing);
                     }
                 }
             }
@@ -702,13 +712,23 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     kindMap[x + qy * W] = 'ladder';
                 }
             }
-            // Steep drop rims get steel cover railings (leaving bridge entries & ladder landings unobstructed).
+            // Steep drop rims get continuous steel cover railings along the entire ditch (open only at bridges & ladders).
             for (let x = x0; x <= x1; x++) {
                 if (bridgeSet.has(x)) continue;
                 for (const ey of [y0 - 1, y0 + width]) {
                     if (ladderTops.has(`${x},${ey}`)) continue;
                     if (s.inBounds(x, ey, G + 2) && isFootprintFree(x, ey) && s.isSolid(x, ey, G) && s.get(x, ey, G + 1) === AIR) {
                         s.set(x, ey, G + 1, MAT.railing);
+                    }
+                }
+            }
+            // Guard short west/east ditch end-caps (including corners at y0-1 and y0+width) so the full channel perimeter closes cleanly.
+            for (const ex of [x0 - 1, x1 + 1]) {
+                for (let dy = -1; dy <= width; dy++) {
+                    const y = y0 + dy;
+                    if (ladderTops.has(`${ex},${y}`)) continue;
+                    if (s.inBounds(ex, y, G + 2) && isFootprintFree(ex, y) && s.isSolid(ex, y, G) && s.get(ex, y, G + 1) === AIR) {
+                        s.set(ex, y, G + 1, MAT.railing);
                     }
                 }
             }

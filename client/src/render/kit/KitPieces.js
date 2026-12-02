@@ -106,9 +106,15 @@ export const PIECES = {
         { slot: 'plinth', geometry: merge([cyl(0.08, 0.09, 0.72, 10, -0.26), cyl(0.08, 0.09, 0.72, 10, 0.26)]) },
         { slot: 'chrome', geometry: merge([cyl(0.082, 0.082, 0.06, 10, -0.26, 0.72), cyl(0.082, 0.082, 0.06, 10, 0.26, 0.72)]) }
     ] },
-    stair_rail: { meta: { group: 'stairs', text: 'Handrail on the open side (+Z)' }, build: () => {
-        const rail = new THREE.BoxGeometry(1.42, 0.06, 0.06).rotateZ(Math.PI / 4).translate(0, 1.15, 0.44);
-        return [{ slot: 'trim', geometry: merge([rail, box(0.06, 1.1, 0.06, -0.42, 0.3, 0.44), box(0.06, 0.8, 0.06, 0.42, 1, 0.44)]) }];
+    stair_rail: { meta: { group: 'stairs', overhang: true, text: 'Anchored sloped steel handrail on the open stair side (+Z)' }, build: () => {
+        const topRail = new THREE.BoxGeometry(1.42, 0.055, 0.065).rotateZ(Math.PI / 4).translate(0, 1.15, 0.44);
+        const midRail = new THREE.BoxGeometry(1.40, 0.032, 0.045).rotateZ(Math.PI / 4).translate(0, 0.80, 0.44);
+        return [{ slot: 'iron', geometry: merge([
+            topRail, midRail,
+            box(0.12, 0.06, 0.12, -0.42, 0.02, 0.44), box(0.055, 1.10, 0.055, -0.42, 0.04, 0.44),
+            box(0.036, 0.82, 0.036, -0.14, 0.18, 0.44), box(0.036, 0.82, 0.036, 0.14, 0.46, 0.44),
+            box(0.12, 0.06, 0.12, 0.42, 0.88, 0.44), box(0.055, 0.72, 0.055, 0.42, 0.90, 0.44)
+        ]) }];
     } },
 
     // --- cover props (see shared/mission/PropCatalog.js for their gameplay)

@@ -41,7 +41,7 @@ test('blasts and fire leave soot: burn marks on floors and soot on walls; meshes
     const out = d.collect(s, 0, 0, 0);
     assert.ok(out.some(x => x.kind === 'scorch'), 'the floor is burnt');
     assert.ok(out.some(x => x.kind === 'soot'), 'the wall is sooty');
-    // PLAN-09: every sooty side face also gets chipped, broken edges (XCOM-style blast wear), never the floor.
+    // PLAN-09: every sooty side face also gets chipped, broken edges (blast wear), never the floor.
     const sootFaces = out.filter(x => x.kind === 'soot').length, edges = out.filter(x => x.kind === 'edge');
     assert.equal(edges.length, sootFaces);
     assert.ok(edges.every(x => x.opacity > 0 && x.tint !== 0xffffff), 'tinted by material, faded by soot level');

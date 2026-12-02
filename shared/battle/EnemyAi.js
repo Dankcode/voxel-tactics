@@ -1,7 +1,7 @@
 // PLAN-09: the enemy brain. Health is low and intel decides fights, so NPCs play for information and position:
 //
 //  - they hunt from what their side knows (battle.enemyIntel: last seen / last heard), never from hidden positions;
-//  - they score tiles by XCOM-style hit chance both ways (their chance on you vs. yours on them), stay out of known
+//  - they score tiles by mutual hit chance both ways (their chance on you vs. yours on them), stay out of known
 //    overwatch cones, and break line of sight when they have no good shot;
 //  - wounded or outnumbered NPCs fall back into rooms and corners and set an overwatch ambush instead of charging;
 //  - each pod splits into roles: an anchor that holds cover, a flanker that works around, a support that throws;
@@ -154,7 +154,7 @@ function decideEnemyCore(battle, u, policy) {
     if (u.ap + u.moveOnlyAp > (ammoOk && !hide ? shotAp : 0) && !u.movedThisTurn) {
         const budgetAp = Math.max(1, u.ap + u.moveOnlyAp - (ammoOk ? (hide ? ranged.ap : shotAp) : 0));
         const best = enemyTile(battle, u, ranged, threats, budgetAp, { role, hide, T, ammoOk, detail: true });
-        // PLAN-10, XCOM dash: no worthwhile shot from anywhere this turn → spend everything closing in on the target.
+        // PLAN-10, full dash: no worthwhile shot from anywhere this turn → spend everything closing in on the target.
         const fullAp = u.ap + u.moveOnlyAp;
         if (!hide && target && fullAp > budgetAp && (!best || best.offense < B.aiDashIfOffenseBelow) && !(shot && shot.hitRate >= 0.28)) {
             const dash = enemyTile(battle, u, ranged, threats, fullAp, { role, hide: false, T, ammoOk, pursue: target, detail: true });
@@ -486,7 +486,7 @@ export function gadget(battle, u, known, T = DEFAULT_TUNING, role = 'anchor') {
         const burning = friends.find(o => hasStatus(o, 'burning') && dist2(o, u) <= THROWABLES.water_flask.range);
         if (burning) plays.push({ score: 3.5, intent: { type: 'throw', unitId: u.id, itemId: 'water_flask', to: { x: burning.x, y: burning.y, z: burning.z } } });
     }
-    // Specialized XCOM 2 unit abilities: mark targets, shield podmates, mend wounded, rally stressed, suppress, or focus aim.
+    // Specialized tactical unit abilities: mark targets, shield podmates, mend wounded, rally stressed, suppress, or focus aim.
     if (u.abilities?.includes('water_mend') && u.ap >= ABILITIES.water_mend.ap && u.will >= ABILITIES.water_mend.wp) {
         const injured = friends.filter(o => alive(o) && o.id !== u.id && (o.hp <= o.maxHp - 6 || hasStatus(o, 'burning')) && dist2(o, u) <= ABILITIES.water_mend.range && battle.sees(u, o))
             .sort((a, b) => a.hp - b.hp)[0];

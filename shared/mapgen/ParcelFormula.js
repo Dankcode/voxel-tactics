@@ -1,7 +1,7 @@
 import reference from './reference/more-maps-pack.json' with {type:'json'};
-// Adapt the exposed XCOM 2 plot/parcel/PCP selection contracts, using this game's own assets.
+// Adapt the exposed plot/parcel/PCP selection contracts using this game's own assets.
 import { hashString } from '../util/Rng.js';
-export function parseXcomMapDefinitions(files) {
+export function parseMapDefinitions(files) {
     const parcels=[],plots=[],coverPieces=[];
     for(const [file,text] of Object.entries(files)) {
         const active=text.split(/\r?\n/).filter(line=>!/^\s*;/.test(line)).join('\n').replace(/\\\s*\n/g,' ');

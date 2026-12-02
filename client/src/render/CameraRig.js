@@ -1,4 +1,4 @@
-// XCOM 2-style tactical camera rig. Owns a perspective camera (default) and an orthographic one (the old
+// Tactical 3D camera rig. Owns a perspective camera (default) and an orthographic one (the old
 // isometric look, toggled with V) that share one state: a ground target, a yaw (45° + 90° steps, eased; free
 // while orbiting with the middle mouse), an eased zoom distance with a stable tactical pitch, smooth
 // key / edge panning with momentum, grab-the-ground drag panning, the follow glide and the hit shake.
@@ -21,7 +21,7 @@ export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 export class CameraRig {
     constructor(aspect = 1) {
         this.aspect = aspect;
-        this.persp = new THREE.PerspectiveCamera(FOV, aspect, 0.5, 900);
+        this.persp = new THREE.PerspectiveCamera(FOV, aspect, 0.85, 450);
         this.ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -200, 400);
         this.mode = 'perspective';
         this.target = new THREE.Vector3();

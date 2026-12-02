@@ -7,7 +7,8 @@ import { missionBackdrop } from '../MissionBackdrop.js';
 import { BuildingView } from '../BuildingView.js';
 import { planRoadPaint } from '../RoadMarkings.js';
 import { PIECES } from './KitPieces.js';
-import { MODERN_PIECES, DECOR_LIGHTS } from './ModernPieces.js';
+import { MODERN_PIECES, MODERN_OVERHANG, DECOR_LIGHTS } from './ModernPieces.js';
+import { RAILING_STYLES } from './RailingPieces.js';
 import { SLOTS } from './KitLibrary.js';
 import { LightField } from '../../../../shared/lighting/LightField.js';
 import { OPERATION_TIMES, generateOperation } from '../../../../shared/mapgen/Generator.js';
@@ -151,4 +152,63 @@ test('highway overpass builds Y-struts, hides on zoom, and draws straight lines 
     bv.update({ cutZ: m.meta.streetDatum + 3, mode: 'auto', zoomFloor: 1 });
     assert.equal(bv.isOverpassHidden(), true, 'overpass hides cleanly when zooming into floor level');
     assert.equal(bv.hiddenAt(10, ov.y0 + 1, ov.deckZ), true, 'overpass deck cells hidden when zoomed in');
+});
+
+test('ladder and climb pipe segments ground into floors, brace into slim walls, and stay noticeable yet low-profile', () => {
+    const bounds = parts => {
+        const box = new THREE.Box3();
+        for (const p of parts) {
+            p.geometry.computeBoundingBox();
+            box.union(p.geometry.boundingBox);
+        }
+        return box;
+    };
+    for (const id of [
+        'ladder', 'ladder_bottom', 'ladder_top', 'ladder_foot', 'ladder_wall_brace',
+        'climb_pipe', 'climb_pipe_bottom', 'climb_pipe_top', 'climb_pipe_foot'
+    ]) {
+        assert.ok(MODERN_PIECES[id], `missing MODERN_PIECES.${id}`);
+        assert.ok(PIECES[id], `missing PIECES.${id}`);
+        assert.equal(MODERN_OVERHANG.has(id), true, `${id} registered in MODERN_OVERHANG`);
+    }
+    for (const id of ['ladder_foot', 'climb_pipe_foot']) {
+        const box = bounds(PIECES[id].build());
+        assert.ok(box.min.y < 0, `${id} footplate/collar extends down into floor top (${box.min.y})`);
+        assert.ok(box.max.y >= 0.45, `${id} extension reaches cleanly through ground drops (${box.max.y})`);
+    }
+    for (const id of ['ladder_top', 'climb_pipe_top']) {
+        const parts = PIECES[id].build();
+        const box = bounds(parts);
+        assert.ok(box.min.z <= -0.70, `${id} top plate/flange anchors into deck (${box.min.z})`);
+        assert.ok(box.max.y >= 1.15 && box.max.y <= 1.40, `${id} low-profile grab return stays anchored to floor (${box.max.y})`);
+        assert.ok(parts.some(p => p.slot === 'steel_yellow'), `${id} includes high-visibility safety-yellow accent`);
+    }
+    const braceBox = bounds(PIECES.ladder_wall_brace.build());
+    assert.ok(braceBox.min.z <= -0.82, `ladder_wall_brace embeds into slim walls (${braceBox.min.z})`);
+});
+
+test('all four modular railing styles and escape_rail anchor cleanly below y = 0 and stay within bounds', () => {
+    const bounds = parts => {
+        const box = new THREE.Box3();
+        for (const p of parts) {
+            p.geometry.computeBoundingBox();
+            box.union(p.geometry.boundingBox);
+        }
+        return box;
+    };
+    for (const style of RAILING_STYLES) {
+        for (const kind of ['post', 'span']) {
+            const id = `rail_${style}_${kind}`;
+            assert.ok(MODERN_PIECES[id], `missing MODERN_PIECES.${id}`);
+            assert.ok(PIECES[id], `missing PIECES.${id}`);
+            assert.equal(MODERN_OVERHANG.has(id), true, `${id} registered in MODERN_OVERHANG`);
+            const box = bounds(PIECES[id].build());
+            assert.ok(box.min.y < 0, `${id} anchors cleanly into ground/slab (min.y=${box.min.y})`);
+            assert.ok(box.max.y <= 0.98 && box.max.y >= 0.85, `${id} railing height within ergonomic band (${box.max.y})`);
+        }
+    }
+    assert.equal(MODERN_OVERHANG.has('escape_rail'), true, 'escape_rail registered in MODERN_OVERHANG');
+    const escBox = bounds(PIECES.escape_rail.build());
+    assert.ok(escBox.min.y < 0, `escape_rail base shoes anchor into grate rim (${escBox.min.y})`);
+    assert.ok(escBox.max.z <= 0.5, `escape_rail stays within outer cell edge (${escBox.max.z})`);
 });

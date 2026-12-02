@@ -45,7 +45,7 @@ test('estimateShotTelemetry reports bounded probabilities, damage forecasts, and
     for (const k of ['hit', 'innerHit', 'partHit', 'expectedDamage', 'dropMeters', 'distance', 'spread', 'rounds', 'totalProjectiles']) {
         assert.ok(Number.isFinite(clearTel[k]), `telemetry field ${k} must be finite`);
     }
-    assert.equal(clearTel.critChance, undefined, 'no XCOM critChance in ballistic telemetry');
+    assert.equal(clearTel.critChance, undefined, 'no legacy critChance in ballistic telemetry');
     assert.ok(clearTel.recoil && Number.isFinite(clearTel.recoil.totalClimbDeg) && Number.isFinite(clearTel.recoil.stabilityMult));
     assert.ok(clearTel.innerHit <= clearTel.hit + 1e-9);
     assert.ok(clearTel.hit > 0.5 && clearTel.expectedDamage > 0);

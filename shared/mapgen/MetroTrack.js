@@ -133,14 +133,17 @@ export function compileMetroTrack(m, metro, layout) {
                 }
                 s.set(x, py, trackZ, MAT.tile_dark);
                 for (let z = trackZ + 1; z <= trackZ + 4 && z < s.height; z++) s.set(x, py, z, AIR);
-                // Platform outer safety railings (leaving ends slightly stepped for cover variety).
+                // Continuous station platform outer safety railings along the elevated drop edge.
                 if (x !== x0 && x !== x1) {
-                    s.set(x, py, trackZ + 1, (x - platX0) % 5 === 2 ? MAT.bench : MAT.railing);
+                    s.set(x, py, trackZ + 1, MAT.railing);
+                    m.ctx.hints[`${x},${py},${trackZ + 1}`] = { railType: 'transit' };
                 }
             }
         } else {
             for (const ey of [y0, y1]) {
-                s.set(x, ey, trackZ + 1, x === x0 || x === x1 ? MAT.concrete_wall : MAT.railing);
+                const mat = x === x0 || x === x1 ? MAT.concrete_wall : MAT.railing;
+                s.set(x, ey, trackZ + 1, mat);
+                if (mat === MAT.railing) m.ctx.hints[`${x},${ey},${trackZ + 1}`] = { railType: 'transit' };
             }
         }
     }

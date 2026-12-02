@@ -20,7 +20,8 @@ import { straightCells } from '../../../../shared/mission/BuildingEra.js';
 import * as THREE from 'three';
 import { MATERIALS, MAT, AIR } from '../../../../shared/voxel/Materials.js';
 import { CHUNK } from '../../../../shared/voxel/VoxelStore.js';
-import { wallMask, openingAxis, bandMask, BANDS } from '../../../../shared/voxel/ConnectedShapes.js';
+import { wallMask, openingAxis, bandMask, BANDS, WALL_KEYS, CONNECTION_DIRS, railingMask, railingEdgeOffset } from '../../../../shared/voxel/ConnectedShapes.js';
+import { renderFor } from '../RenderTable.js';
 import { buildRoofGeometry } from './RoofBuilder.js';
 
 export const MODERN_WALLS = new Set(['stucco', 'brick', 'concrete_wall', 'siding']);
@@ -31,6 +32,7 @@ const UNDER_SLAB_INTERIOR = new Set(['furniture', 'desk', 'sofa', 'bed', 'cabine
 const FURNITURE = new Set(['sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelving', 'pallet']);
 const PROPS = new Set(['planter', 'privacy_fence', 'chainlink', 'railing', 'jersey', 'bench', 'bin', 'pump']);
 const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
+const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
 // Outdoor objects taller than a storey are not sliced by the storey cutaway (trees, street lights, signs).
 const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign']);
 const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]];   // dx, dy, yaw (+X arm → dir)
@@ -53,7 +55,7 @@ export function isBuildingSlab(store, x, y, z, id = store.get(x, y, z)) {
 
 /**
  * When a floor/roof slab sits directly along a wall column (between storeys or parapet cap), return
- * the wall material & connected mask so the slim XCOM wall continues seamlessly across the slab band.
+ * the wall material & connected mask so the slim architectural wall continues seamlessly across the slab band.
  */
 export function slabWallInfo(store, x, y, z) {
     const pickWall = zz => {
@@ -213,8 +215,15 @@ export class KitView {
         for (const d of this.decorByChunk.get(`${cx},${cy},${cz}`) || []) {
             const x = Math.floor(d.x + 0.5), y = Math.floor(d.y + 0.5);
             const accent = d.tint ? { tint: d.tint, tintSlots: ['canvas_white', 'red'] } : {};
-            if(opts.hidden?.(x,y,d.z))continue;
-            if (d.free) { add(d.kind, d.x, d.y, d.z, d.yaw || 0, 'stone', { sx: d.w || 1, sz: d.d || 1, ...accent }); continue; }   // free-standing (canopies, signs)
+            if (opts.hidden?.(x, y, d.z)) continue;
+            const underKey = store.inBounds(x, y, d.z - 1) ? keyOf(store.get(x, y, d.z - 1)) : null;
+            const flushDz = underKey && !FREE_CANTILEVER_DECOR.has(d.kind) ? -(renderFor(underKey).drop || 0) : 0;
+            if (d.free) {
+                // Ground-standing free decor (signs, lights, poles) still requires solid non-water ground underneath so nothing floats.
+                if (!FREE_CANTILEVER_DECOR.has(d.kind) && (!store.inBounds(x, y, d.z - 1) || !store.isSolid(x, y, d.z - 1) || underKey === 'water' || underKey === 'deep_water')) continue;
+                add(d.kind, d.x, d.y, d.z, d.yaw || 0, 'stone', { sx: d.w || 1, sz: d.d || 1, dz: flushDz, ...accent });
+                continue;
+            }
             if (d.z >= cut) continue;
             if (store.get(x, y, d.z) !== AIR) continue;
             if (d.kind === 'wall_art') {
@@ -224,7 +233,7 @@ export class KitView {
                 continue;
             }
             if (!store.isSolid(x, y, d.z - 1)) continue;
-            add(d.kind, d.x, d.y, d.z, d.yaw || 0, 'stone', { sx: d.w || 1, sz: d.d || 1, ...accent });
+            add(d.kind, d.x, d.y, d.z, d.yaw || 0, 'stone', { sx: d.w || 1, sz: d.d || 1, dz: flushDz, ...accent });
         }
         const out = [];
         for (const e of inst.values()) {
@@ -233,6 +242,7 @@ export class KitView {
             mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(e.cols.flat()), 3);
             mesh.castShadow = !['glass', 'glow', 'cap', 'mesh', 'lamp', 'lamp_cool', 'lamp_red', 'lamp_amber', 'rug'].includes(e.part.slot);
             mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
             mesh.computeBoundingSphere();
             mesh.userData.kit = true;
             out.push(mesh);
@@ -264,6 +274,61 @@ export class KitView {
             const [ccx,ccy]=hint.centre;
             add(this.vehicle(hint.piece,ccx,ccy),x,y,z,hint.yaw||0,k,{dx:ccx-x-.5,dy:ccy-y-.5,tint:hint.tint,tintSlots:['carpaint','self']});return;
         }
+        // Grounded multi-type railings anchored to surface drop, edge rim, and adjacent walls/abutments.
+        const emitRailing = (rx, ry, rz) => {
+            const underKey = store.inBounds(rx, ry, rz - 1) ? keyOf(store.get(rx, ry, rz - 1)) : null;
+            const style = hint?.railType || (
+                ['grate', 'steel_stair', 'metal', 'roof_metal', 'siding', 'plank', 'deck', 'gravel'].includes(underKey)
+                    ? 'industrial'
+                    : ['tile_dark', 'ceramic'].includes(underKey)
+                        ? 'transit'
+                        : ((underKey === 'concrete' || underKey === 'asphalt') && rz >= 9)
+                            ? 'highway'
+                            : 'canal'
+            );
+            const dz = underKey ? -(renderFor(underKey).drop || 0) : 0;
+            const mask = railingMask(store, rx, ry, rz);
+            const [ox, oy] = railingEdgeOffset(store, rx, ry, rz);
+            const postId = `rail_${style}_post`;
+            const spanId = `rail_${style}_span`;
+            if (mask === 0) {
+                const alongY = ox !== 0 && oy === 0;
+                const [hx, hy] = alongY ? [0, 0.42] : [0.42, 0];
+                const postYaw = alongY ? Math.PI / 2 : 0;
+                add(postId, rx, ry, rz, postYaw, k, { dx: ox - hx, dy: oy - hy, dz });
+                add(postId, rx, ry, rz, postYaw, k, { dx: ox + hx, dy: oy + hy, dz });
+                add(spanId, rx, ry, rz, alongY ? -Math.PI / 2 : 0, k, { dx: ox - hx, dy: oy - hy, dz, sx: 0.84 });
+                return;
+            }
+            const postYaw = (mask & 5) && !(mask & 10) ? 0 : Math.PI / 2;
+            add(postId, rx, ry, rz, postYaw, k, { dx: ox, dy: oy, dz });
+            for (let i = 0; i < 4; i++) {
+                if (!(mask & (1 << i))) continue;
+                const [dx, dy] = CONNECTION_DIRS[i];
+                const nx = rx + dx, ny = ry + dy;
+                const nk = keyOf(get(nx, ny, rz));
+                if (nk === 'railing') {
+                    const [nox, noy] = railingEdgeOffset(store, nx, ny, rz);
+                    const vx = (dx + nox - ox) * 0.5, vy = (dy + noy - oy) * 0.5;
+                    const len = Math.hypot(vx, vy);
+                    if (len > 0.01) add(spanId, rx, ry, rz, Math.atan2(-vy, vx), k, { dx: ox, dy: oy, dz, sx: len });
+                } else {
+                    let reach = 0.58;
+                    if (WALL_KEYS.has(nk) || ['glass', 'door', 'door_locked'].includes(nk)) {
+                        const opp = 1 << ((i + 2) & 3);
+                        reach = (wallMask(store, nx, ny, rz) & opp) ? 0.56 : 0.84;
+                    } else if (nk === 'jersey' || nk === 'drystone') {
+                        reach = 0.72;
+                    } else if (['steel_post', 'chainlink', 'privacy_fence', 'fence'].includes(nk)) {
+                        reach = 0.96;
+                    }
+                    const tx = dx ? dx * reach : ox, ty = dy ? dy * reach : oy;
+                    const vx = tx - ox, vy = ty - oy;
+                    const len = Math.hypot(vx, vy);
+                    if (len > 0.01) add(spanId, rx, ry, rz, Math.atan2(-vy, vx), k, { dx: ox, dy: oy, dz, sx: len });
+                }
+            }
+        };
         // Grouped cover: one connected module per cell, chosen from the family's face neighbours (same rule as collision).
         const grouped = () => {
             const m2 = bandMask(store, x, y, z, BANDS[k].family);
@@ -368,8 +433,21 @@ export class KitView {
                 const attachment=ladderAttachment(store,x,y,z);
                 if(attachment)yaw=yawToward(...attachment);
                 const top = keyOf(get(x, y, z + 1)) !== 'ladder';
-                const id = hint?.piece === 'climb_pipe' ? (top ? 'climb_pipe_top' : 'climb_pipe') : (top ? 'ladder_top' : 'ladder');
+                const bottom = keyOf(get(x, y, z - 1)) !== 'ladder';
+                const isPipe = hint?.piece === 'climb_pipe';
+                const id = isPipe
+                    ? (top ? 'climb_pipe_top' : bottom ? 'climb_pipe_bottom' : 'climb_pipe')
+                    : (top ? 'ladder_top' : bottom ? 'ladder_bottom' : 'ladder');
                 add(id, x, y, z, yaw, k);
+                if (bottom) {
+                    const underKey = store.inBounds(x, y, z - 1) ? keyOf(store.get(x, y, z - 1)) : null;
+                    const bottomDrop = underKey ? (renderFor(underKey).drop || 0) : 0;
+                    add(isPipe ? 'climb_pipe_foot' : 'ladder_foot', x, y, z, yaw, k, { dz: -bottomDrop });
+                }
+                if (!isPipe && attachment) {
+                    const backKey = keyOf(store.get(x + attachment[0], y + attachment[1], z));
+                    if (WALL_KEYS.has(backKey)) add('ladder_wall_brace', x, y, z, yaw, k);
+                }
                 const mount=(store.supportGroups||[]).find(g=>g.ladder?.x===x&&g.ladder.y===y&&g.ladder.hi===z)?.ladder;
                 if(mount&&attachment)add('escape_rail',x,y,z+1,Math.atan2(-mount.backing[0],-mount.backing[1]),'railing');
                 break;
@@ -412,7 +490,7 @@ export class KitView {
                 const below = keyOf(store.get(x, y, z - 1)) === k;
                 switch (k) {
                     case 'privacy_fence': add(below ? 'privacy_fence_top' : 'privacy_fence', x, y, z, lineYaw(sameKey), k); break;
-                    case 'railing': grouped(); break;
+                    case 'railing': emitRailing(x, y, z); break;
                     case 'chainlink': add(below ? 'chainlink_top' : 'chainlink', x, y, z, lineYaw(sameKey), k); break;
                     case 'bench': add('bench', x, y, z, lineYaw(sameKey) + (hash(x >> 1, y >> 1, 5) < 0.5 ? 0 : Math.PI), k); break;
                     case 'bin': add('bin', x, y, z, (hash(x, y, z) - 0.5) * 0.6 + (hash(x, y, 9) < 0.5 ? 0 : Math.PI), k); break;

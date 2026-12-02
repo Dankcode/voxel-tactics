@@ -29,7 +29,7 @@ export function districtPods(far, { fallback = [], street = null } = {}) {
 }
 
 /**
- * PLAN-15: XCOM 2 encounter zones for districts and real places. Instead of every pod holding the buildings farthest
+ * PLAN-15: Tactical encounter zones for districts and real places. Instead of every pod holding the buildings farthest
  * from the insertion (which piles the whole force into one corner), the pods are posted along the line from the
  * insertion to the objective: the main pod holds the objective building, a second pod a building around two thirds
  * of the way, the street pod about 40 % of the way out, the walker beside the street near the objective — each at

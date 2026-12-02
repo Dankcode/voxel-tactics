@@ -3,7 +3,7 @@
 //   scars    a surviving voxel next to a shot-out / blown-out cell (store.scars) shows broken material on the face
 //            toward the hole, and a frayed, chipped band along the edge of its faces nearest the hole
 //   scorch   cells in store.scorch get soot: a burn mark on an exposed top, a soot gradient on exposed sides, and
-//            (PLAN-09) chipped, broken edges on those side faces like XCOM's blast-worn walls
+//            (PLAN-09) chipped, broken edges on those side faces like blast-worn walls
 //
 // Decals are quads laid on the voxel's real collision footprint (thin walls and bands included), batched as one
 // InstancedMesh per decal kind per render chunk, so a chunk rebuild replaces its decals with its geometry.
@@ -98,7 +98,7 @@ export function sootTexture() {
 }
 
 /**
- * XCOM-style blast wear on a side face: a jagged, chipped border on all four edges (broken material showing through,
+ * Tactical blast wear on a side face: a jagged, chipped border on all four edges (broken material showing through,
  * deeper chips at the corners, hairline cracks running in). Transparent in the middle so the brick/plaster shows.
  */
 export function edgeTexture() {
@@ -177,7 +177,7 @@ export class DamageDecals {
                 if (dz > 0 && z + 1 >= cutZ) continue;                  // PLAN-12: the cut cap of a wall carries no damage marks
                 if (soot) out.push(dz > 0 ? { kind: 'scorch', tint: 0xffffff, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { scale: 1.08, spin: hashSpin(x, y, z) }) }
                     : { kind: 'soot', tint: 0xffffff, opacity: [0, 0.45, 0.7, 0.9][soot], matrix: faceMatrix(box, z, d) });
-                // The blast-facing side of a burned voxel is chipped along its edges (XCOM-style wear), heavier with more soot.
+                // The blast-facing side of a burned voxel is chipped along its edges (blast wear), heavier with more soot.
                 if (soot && dz === 0) out.push({ kind: 'edge', tint, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { inset: -0.002 }) });
                 if (nearScar) {
                     const toward = DIRS.find(([ax, ay, az]) => seenScar(x + ax, y + ay, z + az) && (ax !== dx || ay !== dy || az !== dz) && (ax !== -dx || ay !== -dy || az !== -dz));

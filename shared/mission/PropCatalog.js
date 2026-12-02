@@ -4,7 +4,7 @@
 // draws each material with its tile-set piece (client/public/assets/kit/tileset.json), so a sandbag voxel looks
 // like sandbags, a cart voxel like a cart, and so on.
 //
-//   cover     'half' (1 voxel high) | 'full' (2 high) — what XCOM's shields will read
+//   cover     'half' (1 voxel high) | 'full' (2 high) — what tactical shields read
 //   layout    'line' (cells along a row, perpendicular to the side it protects) | 'single'
 //   len       [min, max] cells
 //   stack(i, n, rng) → material keys bottom-up for cell i of n

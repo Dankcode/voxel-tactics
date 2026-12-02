@@ -5,7 +5,7 @@ import { materialById, MAT } from '../voxel/Materials.js';
 
 const CARDINAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-/** XCOM vault: over a one-voxel-high obstacle you can't stand on (low wall, sandbags, hedge, planter, barrier …). */
+/** Vault: over a one-voxel-high obstacle you can't stand on (low wall, sandbags, hedge, planter, barrier …). */
 export const VAULT_COST = 2.6;
 export function isWindowVault(world,from,to) {
     if(from.z!==to.z||Math.abs(to.x-from.x)+Math.abs(to.y-from.y)!==2)return false;

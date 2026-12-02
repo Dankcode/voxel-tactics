@@ -1,5 +1,6 @@
 import {MODERN_PIECES} from './ModernPieces.js';
 import { CONNECTED_PIECES } from './ConnectedPieces.js';
+import { RAILING_PIECES } from './RailingPieces.js';
 // Loads the baked tile set (assets/kit/tileset.glb, optionally overridden by tileset-art.glb) and resolves the
 // pieces' material slots to lit, textured materials. Falls back to building the pieces in the browser.
 //
@@ -123,7 +124,10 @@ export class KitLibrary {
             'traffic_signal', 'signal_post', 'stop_sign', 'street_sign',
             'speed_sign', 'no_entry_sign', 'roundabout_sign', 'metro_roundel',
             'highway_gantry_sign', 'highway_exit_sign',
-            'climb_pipe', 'climb_pipe_top', 'highway_y_strut', 'metro_track_tie', 'metro_catenary', 'metro_car'
+            'climb_pipe', 'climb_pipe_bottom', 'climb_pipe_top', 'climb_pipe_foot',
+            'ladder', 'ladder_bottom', 'ladder_top', 'ladder_foot', 'ladder_wall_brace',
+            'highway_y_strut', 'metro_track_tie', 'metro_catenary', 'metro_car',
+            'escape_rail', 'stair_rail', ...Object.keys(RAILING_PIECES)
         ]) {
             if (PIECES[id]) this.pieces.set(id, PIECES[id].build());
         }
@@ -139,11 +143,23 @@ export class KitLibrary {
         if (!this.pieces.has(key)) {
             const def = MODERN_PIECES[id] || PIECES[id];
             const built = def ? withSharpEdges(() => def.build()) : null;
+            if (built?.softened && built.value) for (const p of built.value) p.geometry?.computeBoundingSphere();
             this.pieces.set(key, built?.softened ? built.value : null);
         }
         return this.pieces.get(key) || this.piece(id);
     }
-    piece(id) { if(id.endsWith('@sharp'))return this.sharpPiece(id.slice(0,-6)); if(!this.pieces.has(id)&&MODERN_PIECES[id])this.pieces.set(id,MODERN_PIECES[id].build()); if(!this.pieces.has(id)&&CONNECTED_PIECES[id])this.pieces.set(id,CONNECTED_PIECES[id].build()); if(!this.pieces.has(id)&&PIECES[id])this.pieces.set(id,PIECES[id].build()); return this.pieces.get(id) || this.pieces.get(`${id}#0`) || null; }
+    piece(id) {
+        if (id.endsWith('@sharp')) return this.sharpPiece(id.slice(0, -6));
+        if (!this.pieces.has(id)) {
+            const def = MODERN_PIECES[id] || CONNECTED_PIECES[id] || PIECES[id];
+            if (def) {
+                const parts = def.build();
+                for (const p of parts) p.geometry?.computeBoundingSphere();
+                this.pieces.set(id, parts);
+            }
+        }
+        return this.pieces.get(id) || this.pieces.get(`${id}#0`) || null;
+    }
     /** Material for a slot; `selfKey` is the voxel material that 'self' (and barrels) resolve to. */
     material(slot, selfKey, clipping) {
         const def = SLOTS[slot] || SLOTS.self;
@@ -155,11 +171,13 @@ export class KitLibrary {
         const continuous = def.tex === 'self' && CONTINUOUS_SURFACES.has(selfKey);
         const map = !continuous && texName ? this.mats.tex(texName, false) : null, normalMap = !continuous && texName ? this.mats.tex(texName, true) : null;
         const opacity = def.opacity ?? 1;
+        const liftOverlay = slot === 'cap' || slot === 'soil';
         m = new THREE.MeshStandardMaterial({
             map, normalMap, color: continuous ? materialByKey(selfKey).color : def.color ?? r.tint ?? 0xffffff,
             roughness: def.rough ?? r.rough ?? 0.9, metalness: def.metal ?? r.metal ?? 0,
             emissive: def.emissive ?? 0x000000, emissiveIntensity: def.emissiveIntensity ?? 0,
             transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
+            polygonOffset: liftOverlay, polygonOffsetFactor: liftOverlay ? -1 : 0, polygonOffsetUnits: liftOverlay ? -1 : 0,
             side: def.side === 'double' || opacity < 1 ? THREE.DoubleSide : THREE.FrontSide,
             clippingPlanes: clipping
         });

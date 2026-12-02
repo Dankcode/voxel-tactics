@@ -1,6 +1,6 @@
 // PLAN-15 peek. While aiming, the shooter may lean out up to `range` tiles (B.peekRange) from the tile it stands on
 // to find an angle. The shot then fires from the peek tile: the soldier is exposed there (known overwatch fires at
-// it, reaction shots use the peek tile's cover) and steps back home afterwards, like an XCOM 2 step-out.
+// it, reaction shots use the peek tile's cover) and steps back home afterwards, like a tactical step-out.
 //
 // Shared by client (preview, WASD stepping) and Battle (validation), so lockstep stays deterministic.
 import { reachable, nodeKey } from '../world/PathSearch.js';

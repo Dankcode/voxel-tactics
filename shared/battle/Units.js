@@ -1,6 +1,6 @@
 import { initializeEquipment, loadPenalty, gearMove } from '../inventory/Equipment.js';
 import { packItems } from '../inventory/Inventory.js';
-// Units: Phoenix Point body parts on an XCOM-style squad member, plus Will and Stress.
+// Units: segmented body parts on a tactical squad member, plus Will and Stress.
 import { CLASSES, ENEMIES, PARTS, BODY } from '../content/units.js';
 import { ARMOR, WEAPONS, THROWABLES } from '../content/weapons.js';
 import { STATUS_DEFS } from '../elements/Elements.js';

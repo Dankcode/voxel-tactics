@@ -1,5 +1,6 @@
 import {TRAFFIC_PIECES} from './TrafficPieces.js';
 import {STREET_PROP_PIECES} from './StreetPropPieces.js';
+import {RAILING_PIECES} from './RailingPieces.js';
 // Present-day tile-set pieces. Same contract as KitPieces.js (cell x, z ∈ [-0.5, 0.5], y ∈ [0, 1], pivot at the
 // cell-floor centre, runs along +X) plus two conventions for furniture and vehicles:
 //   * FRONT is +Z, the BACK (against a wall) is −Z — the builder's hints rotate pieces so the back meets the wall;
@@ -77,27 +78,95 @@ const wallTrims = {
         { slot: 'shutter', geometry: disc(0.12, 0.94, 12, 0, 0.88, -0.02).rotateY(Math.PI / 2) }
     ]),
     column: P({ group: 'structure', text: 'Square steel column (canopies)' }, () => [{ slot: 'iron', geometry: merge([box(0.26, 1, 0.26), box(0.34, 0.08, 0.34)]) }]),
-    // Fixed steel ladder against a wall or container side; its back (−Z) meets the wall. One piece per ladder voxel.
-    ladder: P({ group: 'structure', text: 'Steel ladder segment (rails and rungs, back against the wall)' }, () => [{ slot: 'iron', geometry: merge([
-        box(0.05, 1, 0.05, -0.22, 0, -0.36), box(0.05, 1, 0.05, 0.22, 0, -0.36),
-        ...[0.12, 0.37, 0.62, 0.87].map(y => box(0.44, 0.035, 0.035, 0, y, -0.36)),
-        box(0.05, 0.05, 0.12, -0.22, 0.45, -0.46), box(0.05, 0.05, 0.12, 0.22, 0.45, -0.46)]) }]),
-    ladder_top: P({ group: 'structure', overhang: true, text: 'Top ladder segment: rails curve over the ledge as grab handles' }, () => [{ slot: 'iron', geometry: merge([
-        box(0.05, 1, 0.05, -0.22, 0, -0.36), box(0.05, 1, 0.05, 0.22, 0, -0.36),
-        ...[0.12, 0.37, 0.62, 0.87].map(y => box(0.44, 0.035, 0.035, 0, y, -0.36)),
-        box(0.05, 0.9, 0.05, -0.22, 1, -0.36), box(0.05, 0.9, 0.05, 0.22, 1, -0.36),
-        box(0.05, 0.05, 0.42, -0.22, 1.85, -0.57), box(0.05, 0.05, 0.42, 0.22, 1.85, -0.57)]) }]),
-    climb_pipe: P({ group: 'structure', text: 'Climbable steel pier utility pipe bolted to a wall (−Z)' }, () => [
-        { slot: 'chrome', geometry: merge([cyl(0.105, 0.105, 1.0, 12, 0, 0, -0.34), cyl(0.135, 0.135, 0.06, 12, 0, 0.22, -0.34), cyl(0.135, 0.135, 0.06, 12, 0, 0.78, -0.34)]) },
-        { slot: 'iron', geometry: merge([box(0.24, 0.05, 0.14, 0, 0.25, -0.42), box(0.24, 0.05, 0.14, 0, 0.81, -0.42)]) }
-    ]),
-    climb_pipe_top: P({ group: 'structure', overhang: true, text: 'Top climbing pipe elbow curving over the overpass/viaduct rim' }, () => [
+    // Fixed steel ladder against a wall or container side; its back (−Z) meets the wall.
+    ladder: P({ group: 'structure', overhang: true, text: 'Steel ladder middle segment (rails and high-vis rungs embedded against wall)' }, () => [
         { slot: 'chrome', geometry: merge([
-            cyl(0.105, 0.105, 1.0, 12, 0, 0, -0.34),
-            cyl(0.135, 0.135, 0.06, 12, 0, 0.72, -0.34),
-            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.96, -0.34), new THREE.Vector3(0, 1.38, -0.34), new THREE.Vector3(0, 1.38, -0.64)]), 10, 0.102, 10, false)
+            box(0.055, 1.04, 0.055, -0.22, -0.02, -0.36), box(0.055, 1.04, 0.055, 0.22, -0.02, -0.36)
         ]) },
-        { slot: 'iron', geometry: box(0.24, 0.05, 0.14, 0, 0.75, -0.42) }
+        { slot: 'steel_yellow', geometry: merge(
+            [0.12, 0.37, 0.62, 0.87].map(y => box(0.44, 0.044, 0.044, 0, y, -0.36))
+        ) },
+        { slot: 'iron', geometry: merge([
+            box(0.06, 0.06, 0.22, -0.22, 0.45, -0.45), box(0.06, 0.06, 0.22, 0.22, 0.45, -0.45)
+        ]) }
+    ]),
+    ladder_bottom: P({ group: 'structure', overhang: true, text: 'Bottom ladder segment with twin wall standoffs (anchored to floor via ladder_foot)' }, () => [
+        { slot: 'chrome', geometry: merge([
+            box(0.055, 1.06, 0.055, -0.22, -0.04, -0.36), box(0.055, 1.06, 0.055, 0.22, -0.04, -0.36)
+        ]) },
+        { slot: 'steel_yellow', geometry: merge(
+            [0.12, 0.37, 0.62, 0.87].map(y => box(0.44, 0.044, 0.044, 0, y, -0.36))
+        ) },
+        { slot: 'iron', geometry: merge([
+            box(0.06, 0.06, 0.22, -0.22, 0.22, -0.45), box(0.06, 0.06, 0.22, 0.22, 0.22, -0.45),
+            box(0.06, 0.06, 0.22, -0.22, 0.72, -0.45), box(0.06, 0.06, 0.22, 0.22, 0.72, -0.45)
+        ]) }
+    ]),
+    ladder_foot: P({ group: 'structure', overhang: true, text: 'Grounded bolted floor baseplate and extension rails reaching into ladder_bottom' }, () => [
+        { slot: 'iron', geometry: box(0.62, 0.06, 0.28, 0, -0.02, -0.36) },
+        { slot: 'steel_yellow', geometry: box(0.58, 0.035, 0.08, 0, 0.02, -0.24) },
+        { slot: 'chrome', geometry: merge([
+            box(0.055, 0.56, 0.055, -0.22, -0.06, -0.36), box(0.055, 0.56, 0.055, 0.22, -0.06, -0.36)
+        ]) }
+    ]),
+    ladder_top: P({ group: 'structure', overhang: true, text: 'Top ladder segment: low-profile grab arches returning flush into bolted upper-floor plate' }, () => [
+        { slot: 'chrome', geometry: merge([
+            box(0.055, 1.04, 0.055, -0.22, -0.02, -0.36), box(0.055, 1.04, 0.055, 0.22, -0.02, -0.36),
+            box(0.055, 0.26, 0.055, -0.22, 0.98, -0.36), box(0.055, 0.26, 0.055, 0.22, 0.98, -0.36),
+            box(0.055, 0.055, 0.38, -0.22, 1.185, -0.53), box(0.055, 0.055, 0.38, 0.22, 1.185, -0.53),
+            box(0.055, 0.38, 0.055, -0.22, 0.84, -0.70), box(0.055, 0.38, 0.055, 0.22, 0.84, -0.70)
+        ]) },
+        { slot: 'steel_yellow', geometry: merge([
+            ...[0.12, 0.37, 0.62, 0.87].map(y => box(0.44, 0.044, 0.044, 0, y, -0.36)),
+            box(0.62, 0.045, 0.10, 0, 1.00, -0.54)
+        ]) },
+        { slot: 'iron', geometry: merge([
+            box(0.66, 0.08, 0.32, 0, 0.96, -0.64),
+            box(0.06, 0.06, 0.22, -0.22, 0.45, -0.45), box(0.06, 0.06, 0.22, 0.22, 0.45, -0.45)
+        ]) }
+    ]),
+    ladder_wall_brace: P({ group: 'structure', overhang: true, text: 'Extended steel wall standoff struts anchoring ladders into slim walls' }, () => [
+        { slot: 'iron', geometry: merge([
+            box(0.055, 0.055, 0.48, -0.22, 0.45, -0.60), box(0.055, 0.055, 0.48, 0.22, 0.45, -0.60)
+        ]) }
+    ]),
+    climb_pipe: P({ group: 'structure', overhang: true, text: 'Climbable steel pier utility pipe bolted to a wall (−Z)' }, () => [
+        { slot: 'chrome', geometry: merge([cyl(0.105, 0.105, 1.04, 12, 0, -0.02, -0.34), cyl(0.135, 0.135, 0.06, 12, 0, 0.22, -0.34), cyl(0.135, 0.135, 0.06, 12, 0, 0.78, -0.34)]) },
+        { slot: 'steel_yellow', geometry: merge([cyl(0.142, 0.142, 0.045, 12, 0, 0.23, -0.34), cyl(0.142, 0.142, 0.045, 12, 0, 0.79, -0.34)]) },
+        { slot: 'iron', geometry: merge([box(0.24, 0.055, 0.22, 0, 0.25, -0.45), box(0.24, 0.055, 0.22, 0, 0.81, -0.45)]) }
+    ]),
+    climb_pipe_bottom: P({ group: 'structure', overhang: true, text: 'Bottom climbing pipe anchored into ground flange via climb_pipe_foot' }, () => [
+        { slot: 'chrome', geometry: merge([cyl(0.105, 0.105, 1.06, 12, 0, -0.04, -0.34), cyl(0.135, 0.135, 0.06, 12, 0, 0.78, -0.34)]) },
+        { slot: 'steel_yellow', geometry: cyl(0.142, 0.142, 0.045, 12, 0, 0.79, -0.34) },
+        { slot: 'iron', geometry: merge([
+            box(0.26, 0.06, 0.24, 0, 0.28, -0.46),
+            box(0.26, 0.06, 0.24, 0, 0.78, -0.46)
+        ]) }
+    ]),
+    climb_pipe_foot: P({ group: 'structure', overhang: true, text: 'Grounded bolted floor collar flange and extension leg reaching into climb_pipe_bottom' }, () => [
+        { slot: 'iron', geometry: cyl(0.20, 0.23, 0.12, 12, 0, -0.04, -0.34) },
+        { slot: 'steel_yellow', geometry: cyl(0.17, 0.18, 0.045, 12, 0, 0.06, -0.34) },
+        { slot: 'chrome', geometry: cyl(0.105, 0.105, 0.56, 12, 0, -0.06, -0.34) }
+    ]),
+    climb_pipe_top: P({ group: 'structure', overhang: true, text: 'Top climbing pipe elbow curving compactly over the rim and bolting flush into the floor deck' }, () => [
+        { slot: 'chrome', geometry: merge([
+            cyl(0.105, 0.105, 1.04, 12, 0, -0.02, -0.34),
+            cyl(0.135, 0.135, 0.06, 12, 0, 0.72, -0.34),
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0, 0.96, -0.34),
+                new THREE.Vector3(0, 1.24, -0.34),
+                new THREE.Vector3(0, 1.24, -0.68),
+                new THREE.Vector3(0, 0.84, -0.72)
+            ]), 14, 0.102, 10, false)
+        ]) },
+        { slot: 'steel_yellow', geometry: merge([
+            cyl(0.142, 0.142, 0.045, 12, 0, 0.73, -0.34),
+            cyl(0.145, 0.145, 0.04, 12, 0, 1.03, -0.72)
+        ]) },
+        { slot: 'iron', geometry: merge([
+            box(0.26, 0.06, 0.24, 0, 0.72, -0.46),
+            cyl(0.20, 0.22, 0.09, 12, 0, 0.96, -0.72)
+        ]) }
     ]),
     highway_y_strut: P({ group: 'decor', overhang: true, text: 'Diagonal concrete Y-pier strut flaring from central stem (+Z)' }, () => [
         { slot: 'plinth', geometry: merge([
@@ -627,10 +696,15 @@ const decor = {
 };
 
 const circulation={
-    escape_rail:P({group:'circulation'},()=>[{slot:'self',geometry:merge([
-        box(.045,.9,.045,-.47,0,.47),box(.045,.9,.045,.47,0,.47),
-        box(.98,.045,.045,0,.87,.47),box(.98,.035,.045,0,.42,.47)
-    ])}]),
+    escape_rail:P({group:'circulation',overhang:true,text:'Fire-escape perimeter guardrail anchored with toe-board and balusters'},()=>[
+        {slot:'self',geometry:merge([
+            box(.13,.08,.11,-.46,-.06,.44),box(.13,.08,.11,.46,-.06,.44),
+            box(1,.16,.05,0,0,.45),box(.96,.035,.045,0,.50,.45),
+            box(.035,.72,.035,-.24,.16,.45),box(.035,.72,.035,0,.16,.45),box(.035,.72,.035,.24,.16,.45),
+            box(.055,.92,.055,-.46,0,.45),box(.055,.92,.055,.46,0,.45),
+            box(1,.05,.07,0,.865,.45)
+        ])}
+    ]),
     steel_post:P({group:'circulation'},()=>[{slot:'self',geometry:box(.15,1,.15)}]),
     grate:P({group:'circulation'},()=>[{slot:'self',geometry:merge([box(1,.1,.08,0,.9,-.45),box(1,.1,.08,0,.9,.45),...Array.from({length:7},(_,i)=>box(.035,.055,1,-.45+i*.15,.945,0))])}]),
 };
@@ -651,7 +725,7 @@ const tacticalFurniture = {
         {slot:'screen',geometry:merge([.15,.4,.65,.9].map(y=>box(.62,.14,.02,0,y-.07,.36)))},
         {slot:'lamp',geometry:merge([.15,.4,.65,.9].map(y=>box(.03,.025,.025,.24,y,.375)))}]),
 };
-export const MODERN_PIECES = { ...TRAFFIC_PIECES, ...STREET_PROP_PIECES, ...tacticalFurniture, ...circulation, ...wallTrims, ...furniture, ...outdoor, ...objects, ...decor };
+export const MODERN_PIECES = { ...TRAFFIC_PIECES, ...STREET_PROP_PIECES, ...RAILING_PIECES, ...tacticalFurniture, ...circulation, ...wallTrims, ...furniture, ...outdoor, ...objects, ...decor };
 /** Pieces allowed to leave their cell (whole objects, tall decor, wall cupboards). */
 export const MODERN_OVERHANG = new Set(Object.entries(MODERN_PIECES).filter(([, p]) => p.meta.overhang || p.meta.group === 'decor').map(([id]) => id));
 /** Decor kinds that carry a light (LanternLights can follow them). */

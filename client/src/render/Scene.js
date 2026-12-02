@@ -1,4 +1,4 @@
-// Renderer, the XCOM-style tactical camera rig (perspective by default, orthographic on V; see CameraRig.js), lighting (sun with soft shadows, sky fill,
+// Renderer, the tactical camera rig (perspective by default, orthographic on V; see CameraRig.js), lighting (sun with soft shadows, sky fill,
 // image-based reflections), tone mapping and the storey cutaway plane.
 import * as THREE from 'three';
 import { QUALITY } from './Quality.js';
@@ -179,7 +179,7 @@ export class Scene {
     zoom(f, anchor = null) { this.rig.zoom(f, anchor); }
     pan(dx, dz) { this.rig.pan(dx, dz); }
     focus(x, y, z) { this.rig.target.set(x, y, z); this.rig.clamp(); }
-    /** Smoothly move the camera target (XCOM camera follow). */
+    /** Smoothly move the camera target (tactical camera follow). */
     glideTo(v, speed = 6) { this.rig.glideTo(v, speed); }
     /** Screen-relative facing: world direction (dx, dy) seen from this camera. Returns radians, 0 = toward camera. */
     screenAngle(dx, dy) {

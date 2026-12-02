@@ -306,7 +306,7 @@ function finishPlan(b, floor, region, rooms, core, repairs, seed) {
         repairs.push({ kind: 'unreachable-room-to-hall', floor, room: r.id });
         return finishPlan(b, floor, region, rooms.filter(x => x !== r), core, repairs, seed);
     }
-    // Second ways in (XCOM breaching): gameplay rooms get another door on a different joint where one exists.
+    // Second ways in (tactical breaching): gameplay rooms get another door on a different joint where one exists.
     for (const r of rooms.filter(r => r.gameplay !== false)) {
         if ((doorCount.get(r.id) || 0) >= 2) continue;
         const own = doors.filter(d => d.room === r.id || d.other === r.id);

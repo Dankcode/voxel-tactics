@@ -1,5 +1,5 @@
 // PLAN-04 §5.3 step 1 — plots: the backbone of a map (roads, blocks, the street datum, map edges, insertion and the
-// objective block), like XCOM 2's plot-and-parcel maps. A plot is an authored family with sockets; the seed picks a
+// objective block), organized as a plot-and-parcel layout. A plot is an authored family with sockets; the seed picks a
 // variant (which row the main road runs on, where the cross street meets it, which end the squad drops in), and the
 // picture read picks the family. Everything snaps to the kit metric: roads and blocks are whole 8-cell lots.
 import { LOT } from './KitMetric.js';
@@ -109,7 +109,7 @@ export const PLOT_FAMILIES = Object.freeze({
     highway_overpass: {
         name: 'Highway Overpass', theme: 'Overpass', size: [48, 40], overpass: 'urban', times: ['noir', 'dusk', 'overcast', 'night-ops', 'night'],
         districts: { commercial: 2.8, industrial: 1.8, plaza: 1.0 },
-        text: 'Towering XCOM-style multi-lane concrete highway overpass spanning end-to-end above city blocks and cross streets.',
+        text: 'Towering multi-lane concrete highway overpass spanning end-to-end above city blocks and cross streets.',
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, 1]), col = rng.pick([1, 2, LW - 3, LW - 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "XCOM 2-style present-day co-op tactics on a voxel battlefield (gameplay grid) drawn with a modern pre-baked tile set.",
+  "description": "Tactical turn-based co-op combat on a destructible voxel battlefield drawn with a modern pre-baked tile set.",
   "workspaces": [
     "client",
     "server"

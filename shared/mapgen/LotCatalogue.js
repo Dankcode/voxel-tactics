@@ -34,7 +34,7 @@ export const LOT_KINDS = Object.freeze({
     fire_station: { size: [2, 2], districts: ['commercial', 'industrial', 'transit', 'hillside'], w: 0.35, building: { program: 'fire_station', along: 13, deep: 9, front: 1, storeys: [2, 2], variants: [[13, 9], [11, 9]] }, ground: 'concrete', pool: 'yard_paved' },
     police_precinct: { size: [2, 2], districts: ['commercial', 'transit', 'historic', 'hillside'], w: 0.35, building: { program: 'police_precinct', along: 13, deep: 9, front: 1, storeys: [2, 3], variants: [[13, 9], [11, 9]] }, ground: 'concrete', pool: 'yard_paved' },
     pharmacy: { size: [2, 1], districts: ['commercial', 'residential', 'transit', 'hillside', 'canal'], w: 0.55, building: { program: 'pharmacy', along: 13, deep: 7, front: 1, storeys: [1, 2], variants: [[13, 7], [11, 7]] }, ground: 'paving', pool: 'yard_paved' },
-    // ---------------------------------------------------------------- objective parcels (a separate pool, as in XCOM 2)
+    // ---------------------------------------------------------------- objective parcels (a separate pool)
     objective_office: { size: [2, 2], objective: true, families: ['downtown'], building: { program: 'office', along: 13, deep: 9, front: 1, storeys: [4, 4] }, ground: 'concrete', pool: 'yard_paved' },
     objective_depot: { size: [2, 2], objective: true, families: ['industrial'], building: { program: 'office', along: 13, deep: 9, front: 1, storeys: [3, 3] }, ground: 'concrete', pool: 'yard_industrial' },
     objective_safehouse: { size: [2, 2], objective: true, families: ['suburb'], building: { program: 'house', along: 13, deep: 9, front: 2, storeys: [2, 2] }, ground: 'lawn', pool: 'yard_garden' },
@@ -113,7 +113,7 @@ export const DISTRICT_PALETTE = Object.freeze({
 // ------------------------------------------------------------------------------------------------ bay pieces
 // A bay is 2 × 2 cells. `cells` are [dx, dy, stack] in bay coordinates (stack: material keys bottom-up); `make` builds
 // a multi-cell object through MapKit instead (cars, containers, dumpsters, trees). `solid` cells are what the
-// no-touch socket rule looks at; `cover` is what XCOM's shields will read; `surfaces` are where the piece may stand.
+// no-touch socket rule looks at; `cover` is what tactical shields read; `surfaces` are where the piece may stand.
 // Line pieces come in four facings: the line sits on that side of the bay, so the other row is the firing position.
 const FACING_CELLS = { n: [[0, 0], [1, 0]], s: [[0, 1], [1, 1]], w: [[0, 0], [0, 1]], e: [[1, 0], [1, 1]] };
 const line = (id, stack, { cover = 'half', surfaces, w = 1, hazard = null, decor = null } = {}) => Object.fromEntries(Object.entries(FACING_CELLS).map(([f, cells]) =>

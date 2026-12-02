@@ -33,16 +33,15 @@ export function prismGeometry(poly, bottom = 0, top = 1, sides = true, closeSeam
 export const CONNECTED_PIECES={};
 for(let mask=0;mask<16;mask++) {
     CONNECTED_PIECES[`square_wall_${mask}`]={meta:{group:'square-wall'},build:()=>[{slot:'self',geometry:prismGeometry(wallFootprint(mask,false))}]};
-    CONNECTED_PIECES[`square_cap_${mask}`]={meta:{group:'square-wall'},build:()=>[{slot:'cap',geometry:prismGeometry(wallFootprint(mask,false),1,1.008,false)}]};
+    CONNECTED_PIECES[`square_cap_${mask}`]={meta:{group:'square-wall'},build:()=>[{slot:'cap',geometry:prismGeometry(wallFootprint(mask,false),1,1.016,false)}]};
     CONNECTED_PIECES[`joined_wall_${mask}`]={meta:{group:'connected-wall',text:'Rounded connected wall; shared collision silhouette'},build:()=>[{slot:'self',geometry:prismGeometry(wallFootprint(mask))}]};
-    CONNECTED_PIECES[`joined_cap_${mask}`]={meta:{group:'connected-wall'},build:()=>[{slot:'cap',geometry:prismGeometry(wallFootprint(mask),1,1.008,false)}]};
+    CONNECTED_PIECES[`joined_cap_${mask}`]={meta:{group:'connected-wall'},build:()=>[{slot:'cap',geometry:prismGeometry(wallFootprint(mask),1,1.016,false)}]};
 }
 
 // Grouped cover: the same post-and-arm silhouette as its collision footprint (ConnectedShapes BANDS). A lone piece is a
 // rounded post; touching pieces of the same family merge into one run with rounded outside corners. Each mask has a
 // "top" module (the visible height of the cover) and a "full" one used under another piece of the same family.
 export const GROUPED = {
-    railing:{slot:'self',top:0.9},
     hedge: { slot: 'hedge', top: 0.86 },
     planter: { slot: 'self', top: 0.6, soil: true },
     sandbag: { slot: 'sandbag', top: 0.9 },
@@ -54,7 +53,7 @@ for (const [family, def] of Object.entries(GROUPED)) {
         const poly = bandFootprint(mask, band.thickness, band.radius);
         CONNECTED_PIECES[`joined_${family}_${mask}_top`] = { meta: { group: 'connected-cover', text: `Connected ${family} run, top module` }, build: () => {
             const parts = [{ slot: def.slot, geometry: prismGeometry(poly, 0, def.top) }];
-            if (def.soil) parts.push({ slot: 'soil', geometry: prismGeometry(bandFootprint(mask, band.thickness - 0.14, band.radius * 0.6), def.top - 0.04, def.top + 0.005, false) });
+            if (def.soil) parts.push({ slot: 'soil', geometry: prismGeometry(bandFootprint(mask, band.thickness - 0.14, band.radius * 0.6), def.top - 0.04, def.top + 0.014, false) });
             return parts;
         } };
         CONNECTED_PIECES[`joined_${family}_${mask}_full`] = { meta: { group: 'connected-cover' }, build: () => [{ slot: def.slot, geometry: prismGeometry(poly, 0, 1) }] };

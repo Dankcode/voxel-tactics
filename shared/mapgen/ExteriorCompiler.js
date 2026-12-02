@@ -87,7 +87,7 @@ export function compileEdges(m, edges, zAt = () => m.G, layout = null) {
             if (e.kind === 'barricade' && matKey === 'jersey' && i % 3 === 1) m.decorAt('cordon', x, y, { z: G + 2, yaw: e.side === 'n' || e.side === 's' ? 0 : Math.PI / 2, free: true });
             if (e.kind === 'facade' && i % 4 === 2) {
                 const [ox, oy] = { w: [1, 0], e: [-1, 0], n: [0, 1], s: [0, -1] }[e.side];        // the face looks into the map
-                m.decorAt(i % 8 === 2 ? 'wall_sign' : 'wall_vent', x + ox * 0.55, y + oy * 0.55, { z: G + 2 + (i % 8 === 2 ? 1 : 0), yaw: Math.atan2(ox, oy), free: true });
+                m.decorAt(i % 8 === 2 ? 'wall_sign' : 'wall_vent', x + ox * 0.24, y + oy * 0.24, { z: G + 2 + (i % 8 === 2 ? 1 : 0), yaw: Math.atan2(ox, oy), free: true });
             }
         });
     }
@@ -143,18 +143,18 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     if (terrainMeta && metroMeta) terrainMeta.metroBuilt = metroMeta;
     dressBiomeFeatures(m, layout, mats, family);
     // Street dressing that never blocks: street lights along sidewalks every ~10 cells, drains on the carriageway.
+    // Street dressing using actual local ground height so props never float or sink on sloped/terraced ground.
     const ins = layout.insertion, [sx, sy] = [ins.x, ins.y];
-    // Visual-only dressing from the authored packages: checkpoint signs either side of the insertion, cable spools
-    // inside industrial edges.
+    const propBaseZ = (x, y) => surfaceZAt(m.store, x, y, zAt(x, y));
     for (const [x, y] of [[sx - 3, sy], [sx + 3, sy]]) {
-        const cz = zAt(x, y);
-        if (m.store.inBounds(x, y, cz + 1) && mats[x+y*width] !== 'asphalt' && !onSlope(x, y) && !m.keep.has(`${x},${y}`) && !m.store.isSolid(x, y, cz + 1)) m.decorAt('checkpoint_sign', x, y, { z: cz + 1 });
+        const cz = propBaseZ(x, y);
+        if (m.store.inBounds(x, y, cz + 1) && mats[x+y*width] !== 'asphalt' && !onSlope(x, y) && !m.keep.has(`${x},${y}`) && !m.store.isSolid(x, y, cz + 1)) m.decorAt('checkpoint_sign', x, y, { z: cz + 1, free: true });
     }
     if (layout.plot?.family === 'industrial') {
         const spots = (layout.edges || []).filter(e => e.kind === 'chainlink').flatMap(e => e.cells.filter((_, i) => i % 9 === 4).map(([x, y]) => [x + Math.sign(width / 2 - x) * (x === 0 || x === width - 1), y + Math.sign(depth / 2 - y) * (y === 0 || y === depth - 1)]));
         for (const [x, y] of spots.slice(0, 4)) {
-            const cz = zAt(x, y);
-            if (mats[x+y*width] !== 'asphalt' && !m.keep.has(`${x},${y}`) && !m.store.isSolid(x, y, cz + 1)) m.decorAt('cable_spool', x, y, { z: cz + 1 });
+            const cz = propBaseZ(x, y);
+            if (m.store.inBounds(x, y, cz + 1) && mats[x+y*width] !== 'asphalt' && !onSlope(x, y) && !m.keep.has(`${x},${y}`) && !m.store.isSolid(x, y, cz + 1)) m.decorAt('cable_spool', x, y, { z: cz + 1, free: true });
         }
     }
     // Spawns, pods and the objective.
@@ -305,21 +305,31 @@ function dressBiomeFeatures(m, layout, mats, family) {
         return true;
     };
     const isRoadMat = x => ['asphalt', 'cobble', 'road', 'road_mark'].includes(x);
+    const clearGroundZ = (cx, cy, minDist = 1.6) => {
+        const cz = surfaceZAt(s, cx, cy, G);
+        if (!s.inBounds(cx, cy, cz + 2)) return null;
+        if (!s.isSolid(cx, cy, cz) || s.get(cx, cy, cz) === MAT.water || s.get(cx, cy, cz) === MAT.deep_water) return null;
+        if (s.isSolid(cx, cy, cz + 1) || s.get(cx, cy, cz + 1) !== 0) return null;
+        if (m.terrainMeta?.slopeMask?.[cx + cy * W]) return null;
+        if (m.connectorFootprint?.has(`${cx},${cy}`) || m.keep.has(`${cx},${cy}`)) return null;
+        if (layout.buildings.some(b => cx >= b.x0 && cx < b.x0 + b.w && cy >= b.y0 && cy < b.y0 + b.d)) return null;
+        if (layout.buildings.some(b => (b.exits || []).some(d => Math.hypot(b.x0 + d.x - cx, b.y0 + d.y - cy) < 2.2))) return null;
+        if (m.ctx.decor.some(d => Math.hypot(d.x - cx, d.y - cy) < minDist)) return null;
+        return cz;
+    };
     const isSidewalkSpot = (cx, cy) => {
-        if (!s.inBounds(cx, cy, G + 1) || !s.isSolid(cx, cy, G)) return false;
-        if (s.isSolid(cx, cy, G + 1) || s.get(cx, cy, G + 1) !== 0) return false;
-        if (isRoadMat(mats[cx + cy * W]) || m.terrainMeta?.dz?.[cx + cy * W]) return false;
-        if (m.connectorFootprint?.has(`${cx},${cy}`) || m.keep.has(`${cx},${cy}`)) return false;
-        if (layout.buildings.some(b => cx >= b.x0 && cx < b.x0 + b.w && cy >= b.y0 && cy < b.y0 + b.d)) return false;
-        if (layout.buildings.some(b => (b.exits || []).some(d => Math.hypot(b.x0 + d.x - cx, b.y0 + d.y - cy) < 2.2))) return false;
-        if (m.ctx.decor.some(d => Math.hypot(d.x - cx, d.y - cy) < 1.5)) return false;
-        return true;
+        const cz = clearGroundZ(cx, cy, 1.8);
+        if (cz == null || isRoadMat(mats[cx + cy * W])) return null;
+        return cz;
     };
     const pickCorner = (coords, yaw) => {
-        for (const [cx, cy] of coords) if (isSidewalkSpot(cx, cy)) return [cx, cy, yaw];
+        for (const [cx, cy] of coords) {
+            const cz = isSidewalkSpot(cx, cy);
+            if (cz != null) return [cx, cy, cz, yaw];
+        }
         return null;
     };
-    // 1. Contextual street props (decor only): orthogonal corner signals/signs at road junctions + traffic-facing circular signs + awnings.
+    // 1. Contextual street props (decor only): elevation-grounded corner signals/signs, curb signs, & wall-flush sconces/awnings.
     for (const lot of layout.plot?.lots || []) {
         if (!lot.road) continue;
         const r = lot.road, lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
@@ -329,13 +339,13 @@ function dressBiomeFeatures(m, layout, mats, family) {
             const se = pickCorner([[lx0 + 6, ly0 + 6], [lx0 + 7, ly0 + 6], [lx0 + 6, ly0 + 7]], Math.PI);
             const chosen = nw || se;
             if (chosen) {
-                const [cx, cy, yaw] = chosen;
-                m.decorAt(urbanSig ? 'traffic_signal' : 'street_sign', cx, cy, { z: G + 1, yaw, free: true });
+                const [cx, cy, cz, yaw] = chosen;
+                m.decorAt(urbanSig ? 'traffic_signal' : 'street_sign', cx, cy, { z: cz + 1, yaw, free: true });
                 const ne = pickCorner([[lx0 + 6, ly0 + 1], [lx0 + 7, ly0 + 1], [lx0 + 6, ly0]], Math.PI);
                 const sw = pickCorner([[lx0 + 1, ly0 + 6], [lx0, ly0 + 6], [lx0 + 1, ly0 + 7]], 0);
                 const other = ne || sw;
                 if (other) {
-                    m.decorAt(urbanSig ? 'street_sign' : 'stop_sign', other[0], other[1], { z: G + 1, yaw: other[2], free: true });
+                    m.decorAt(urbanSig ? 'street_sign' : 'stop_sign', other[0], other[1], { z: other[2] + 1, yaw: other[3], free: true });
                 }
             }
         } else if ((r.e && r.w && !r.n && !r.s && lot.lx % 2 === 1) || (r.n && r.s && !r.e && !r.w && lot.ly % 2 === 1)) {
@@ -347,10 +357,13 @@ function dressBiomeFeatures(m, layout, mats, family) {
             const kind = industrial ? 'utility_pole'
                 : family === 'winter_outpost' ? 'floodlight'
                 : family === 'highway_viaduct' ? 'work_light'
-                : ((lot.lx + lot.ly) % 3 === 0 ? 'speed_sign' : (lot.lx + lot.ly) % 3 === 1 ? 'roundabout_sign' : 'no_entry_sign');
-            for (const [cx, cy, yaw] of candidates) if (isSidewalkSpot(cx, cy)) {
-                m.decorAt(kind, cx, cy, { z: G + 1, yaw: industrial ? 0 : yaw, free: true });
-                break;
+                : ((lot.lx + lot.ly) % 2 === 0 ? 'speed_sign' : 'street_sign');
+            for (const [cx, cy, yaw] of candidates) {
+                const cz = isSidewalkSpot(cx, cy);
+                if (cz != null) {
+                    m.decorAt(kind, cx, cy, { z: cz + 1, yaw: industrial ? 0 : yaw, free: true });
+                    break;
+                }
             }
         }
     }
@@ -359,17 +372,24 @@ function dressBiomeFeatures(m, layout, mats, family) {
         const lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
         if (['plaza', 'pocket_park', 'civic_green', 'canal_promenade', 'courtyard_park'].includes(lot.kind)) {
             for (const [bx, by] of [[lx0 + 1, ly0 + 1], [lx0 + 6, ly0 + 6]]) {
-                if (isClear(bx, by) && s.isSolid(bx, by, G)) m.decorAt('bollard_light', bx, by, { z: G + 1, free: true });
+                const cz = clearGroundZ(bx, by);
+                if (cz != null) m.decorAt('bollard_light', bx, by, { z: cz + 1, free: true });
             }
-            if (['pocket_park', 'civic_green', 'courtyard_park'].includes(lot.kind) && isClear(lx0 + 3, ly0 + 3) && s.isSolid(lx0 + 3, ly0 + 3, G)) {
-                m.decorAt('park_lamp', lx0 + 3, ly0 + 3, { z: G + 1, free: true });
+            if (['pocket_park', 'civic_green', 'courtyard_park'].includes(lot.kind)) {
+                const cz = clearGroundZ(lx0 + 3, ly0 + 3);
+                if (cz != null) m.decorAt('park_lamp', lx0 + 3, ly0 + 3, { z: cz + 1, free: true });
             }
         } else if (['industrial', 'harbor', 'winter_outpost', 'arid_compound', 'highway_viaduct'].includes(family)
             && ['depot_yard', 'loading_yard', 'motor_pool', 'checkpoint_yard', 'container_yard', 'alpine_outpost'].includes(lot.kind)) {
             const wx = lx0 + 2, wy = ly0 + 2;
-            if (isClear(wx, wy) && s.isSolid(wx, wy, G)) m.decorAt('work_light', wx, wy, { z: G + 1, yaw: Math.PI / 4, free: true });
+            const cz = clearGroundZ(wx, wy);
+            if (cz != null) m.decorAt('work_light', wx, wy, { z: cz + 1, yaw: Math.PI / 4, free: true });
         }
     }
+    const isOpaqueWall = (wx, wy, wz) => {
+        const id = s.get(wx, wy, wz);
+        return s.isSolid(wx, wy, wz) && id !== MAT.glass && id !== MAT.door && id !== MAT.door_locked && id !== MAT.door_open;
+    };
     for (const b of layout.buildings) if (['shop', 'diner', 'bar', 'corner_store', 'laundromat', 'pharmacy'].includes(b.program) && !b.wingOf) {
         const door = b.exits?.[0]; if (!door) continue;
         const bG = b.baseZ ?? G;
@@ -377,16 +397,17 @@ function dressBiomeFeatures(m, layout, mats, family) {
         const yaw = Math.atan2(outv[0], outv[1]);
         const along = door.side === 'n' || door.side === 's' ? [1, 0] : [0, 1];
         for (const k of [-1, 0, 1]) {
-            const ax = b.x0 + door.x + along[0] * k + outv[0], ay = b.y0 + door.y + along[1] * k + outv[1];
-            if (s.inBounds(ax, ay, bG + 2) && !s.isSolid(ax, ay, bG + 1) && !s.isSolid(ax, ay, bG + 2)) {
-                m.decorAt('storefront_awning', ax, ay, { z: bG + 1, yaw, free: true });
+            const wx = b.x0 + door.x + along[0] * k, wy = b.y0 + door.y + along[1] * k;
+            const ax = wx + outv[0], ay = wy + outv[1];
+            if (s.inBounds(ax, ay, bG + 2) && s.isSolid(wx, wy, bG + 1) && !s.isSolid(ax, ay, bG + 1) && !s.isSolid(ax, ay, bG + 2)) {
+                m.decorAt('storefront_awning', wx + outv[0] * 0.72, wy + outv[1] * 0.72, { z: bG + 1, yaw, free: true });
             }
         }
         for (const k of [-2, 2]) {
             const wx = b.x0 + door.x + along[0] * k, wy = b.y0 + door.y + along[1] * k;
             const sx = wx + outv[0], sy = wy + outv[1];
-            if (s.inBounds(sx, sy, bG + 2) && s.isSolid(wx, wy, bG + 2) && !s.isSolid(sx, sy, bG + 1) && !s.isSolid(sx, sy, bG + 2)) {
-                m.decorAt('wall_sconce', sx, sy, { z: bG + 2, yaw, free: true });
+            if (s.inBounds(sx, sy, bG + 2) && isOpaqueWall(wx, wy, bG + 2) && !s.isSolid(sx, sy, bG + 1) && !s.isSolid(sx, sy, bG + 2)) {
+                m.decorAt('wall_sconce', wx + outv[0] * 0.42, wy + outv[1] * 0.42, { z: bG + 2, yaw, free: true });
                 break;
             }
         }
@@ -399,8 +420,8 @@ function dressBiomeFeatures(m, layout, mats, family) {
         const along = door.side === 'n' || door.side === 's' ? [1, 0] : [0, 1];
         const wx = b.x0 + door.x + along[0], wy = b.y0 + door.y + along[1];
         const sx = wx + outv[0], sy = wy + outv[1];
-        if (s.inBounds(sx, sy, bG + 2) && s.isSolid(wx, wy, bG + 2) && !s.isSolid(sx, sy, bG + 1) && !s.isSolid(sx, sy, bG + 2)) {
-            m.decorAt('wall_sconce', sx, sy, { z: bG + 2, yaw, free: true });
+        if (s.inBounds(sx, sy, bG + 2) && isOpaqueWall(wx, wy, bG + 2) && !s.isSolid(sx, sy, bG + 1) && !s.isSolid(sx, sy, bG + 2)) {
+            m.decorAt('wall_sconce', wx + outv[0] * 0.42, wy + outv[1] * 0.42, { z: bG + 2, yaw, free: true });
         }
     }
     // 2. Waterfront canal basins in `harbor` dock lots (wadeable shallow water over solid stone base).

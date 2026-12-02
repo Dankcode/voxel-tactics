@@ -54,7 +54,7 @@ export function wallFootprint(mask,rounded=true) { return rounded?curvedCornerFo
  */
 export const BANDS = {
     steel_post:{thickness:.15,radius:.02,family:new Set(['steel_post'])},
-    railing: { thickness:0.08,radius:0.03,family:new Set(['railing']) },
+    railing: { thickness:0.18,radius:0.03,family:new Set(['railing']) },
     hedge: { thickness: 0.86, radius: 0.3, family: new Set(['hedge']) },
     planter: { thickness: 0.8, radius: 0.16, family: new Set(['planter']) },
     sandbag: { thickness: 0.62, radius: 0.22, family: new Set(['sandbag']) },
@@ -66,6 +66,99 @@ export const BANDS = {
 };
 export function bandMask(store, x, y, z, family) {
     return CONNECTION_DIRS.reduce((mask, [dx, dy], i) => mask | (family.has(keyAt(store, x + dx, y + dy, z)) ? 1 << i : 0), 0);
+}
+export const RAILING_ANCHOR_KEYS = new Set([
+    ...WALL_KEYS, 'concrete', 'stone', 'cobble', 'paving', 'jersey', 'steel_post',
+    'drystone', 'planter', 'privacy_fence', 'fence', 'chainlink', 'door', 'door_locked', 'glass'
+]);
+/**
+ * Railing connection mask: joins neighbouring railings and attaches inline to adjacent walls,
+ * jersey barriers, concrete abutments, posts, and fences without side-branching into parallel walls.
+ */
+export function railingMask(store, x, y, z) {
+    const railMask = bandMask(store, x, y, z, BANDS.railing.family);
+    const attachMask = CONNECTION_DIRS.reduce(
+        (m, [dx, dy], i) => m | (RAILING_ANCHOR_KEYS.has(keyAt(store, x + dx, y + dy, z)) ? 1 << i : 0),
+        0
+    );
+    if (railMask === 0) return attachMask;
+    if ((railMask & 5) && !(railMask & 10)) return railMask | (attachMask & 5);
+    if ((railMask & 10) && !(railMask & 5)) return railMask | (attachMask & 10);
+    let inlineAttach = 0;
+    for (let i = 0; i < 4; i++) {
+        if ((attachMask & (1 << i)) && (railMask & (1 << ((i + 2) & 3)))) inlineAttach |= 1 << i;
+    }
+    return railMask | inlineAttach;
+}
+/**
+ * Edge shift `[ox, oy]` toward open drop-offs so edge railings sit along the slab rim rather than mid-tile,
+ * while 90° corners and T-junctions inherit perpendicular offsets for continuous alignment.
+ */
+export function railingEdgeOffset(store, x, y, z) {
+    const EDGE = 0.22;
+    const dropAxes = (ax, ay) => {
+        const wDrop = !store.isSolid(ax - 1, ay, z - 1);
+        const eDrop = !store.isSolid(ax + 1, ay, z - 1);
+        const nDrop = !store.isSolid(ax, ay - 1, z - 1);
+        const sDrop = !store.isSolid(ax, ay + 1, z - 1);
+        return [
+            eDrop && !wDrop ? 1 : wDrop && !eDrop ? -1 : 0,
+            sDrop && !nDrop ? 1 : nDrop && !sDrop ? -1 : 0
+        ];
+    };
+    let [dx, dy] = dropAxes(x, y);
+    const rMask = bandMask(store, x, y, z, BANDS.railing.family);
+    if ((rMask & 5) && (rMask & 10)) {
+        if (dx === 0) {
+            for (const oy of [-1, 1]) {
+                if (keyAt(store, x, y + oy, z) !== 'railing') continue;
+                const [ndx] = dropAxes(x, y + oy);
+                if (ndx !== 0) { dx = ndx; break; }
+            }
+        }
+        if (dy === 0) {
+            for (const ox of [-1, 1]) {
+                if (keyAt(store, x + ox, y, z) !== 'railing') continue;
+                const [, ndy] = dropAxes(x + ox, y);
+                if (ndy !== 0) { dy = ndy; break; }
+            }
+        }
+    } else if ((rMask & 5) && !(rMask & 10)) {
+        dx = 0;
+    } else if ((rMask & 10) && !(rMask & 5)) {
+        dy = 0;
+    }
+    return [dx * EDGE, dy * EDGE];
+}
+/** Exact collision polygon for a railing cell (matching its edge-shifted span for cover & ballistics). */
+export function railingFootprint(store, x, y, z) {
+    const mask = railingMask(store, x, y, z);
+    const [ox, oy] = railingEdgeOffset(store, x, y, z);
+    const m = mask || (ox !== 0 && oy === 0 ? 10 : 5);
+    const r = BANDS.railing.thickness / 2;
+    const cx = 0.5 + ox, cy = 0.5 + oy;
+    const vx = [0, cx - r, cx + r, 1];
+    const vy = [0, cy - r, cy + r, 1];
+    const occupied = (gx, gy) =>
+        (gx === 1 && gy === 1) ||
+        (gy === 1 && ((gx === 2 && (m & 1)) || (gx === 0 && (m & 4)))) ||
+        (gx === 1 && ((gy === 2 && (m & 2)) || (gy === 0 && (m & 8))));
+    const edges = new Map();
+    for (let gy = 0; gy < 3; gy++) for (let gx = 0; gx < 3; gx++) {
+        if (!occupied(gx, gy)) continue;
+        const cs = [[vx[gx], vy[gy]], [vx[gx + 1], vy[gy]], [vx[gx + 1], vy[gy + 1]], [vx[gx], vy[gy + 1]]];
+        [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([ddx, ddy], i) => {
+            if (occupied(gx + ddx, gy + ddy)) return;
+            edges.set(cs[i].join(','), cs[(i + 1) % 4]);
+        });
+    }
+    const start = edges.keys().next().value, points = [];
+    let k = start;
+    do { points.push(k.split(',').map(Number)); k = edges.get(k).join(','); } while (k !== start);
+    return points.filter((p, i) => {
+        const a = points[(i + points.length - 1) % points.length], b = points[(i + 1) % points.length];
+        return Math.abs((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) > 1e-8;
+    });
 }
 export function bandFootprint(mask, thickness, radius = 0.12) {
     const cacheKey = `${mask}|${thickness}|${radius}`;
@@ -105,6 +198,7 @@ export function collisionFootprint(store, x, y, z) {
     const curve=curveCell(store,x,y,z);if(curve)return curve.underlay!=null?null:doubleCurveFootprint(curve);
     const key = keyAt(store, x, y, z);
     if (key === 'ice' || key === 'deep_ice') return liquidFootprint(store,x,y,z);
+    if (key === 'railing') return railingFootprint(store, x, y, z);
     const band = BANDS[key];
     if (band) return bandFootprint(bandMask(store, x, y, z, band.family), band.thickness, band.radius);
     if (WALL_KEYS.has(key)) return wallFootprint(wallMask(store, x, y, z),!store.squareCorners?.has(`${x},${y}`));

@@ -42,7 +42,7 @@ DENIM = (64, 84, 118)
 # Character kits. head / torso / legs / weapon select drawing routines below; colours are the costume.
 #   bulk widens the build; big=True also makes the unit taller in the world (manifest worldHeight).
 CHARS = {
-    # --- player squad: XCOM-style operators ---------------------------------------------------------------
+    # --- player squad: tactical operators ---------------------------------------------------------------
     'vanguard':   dict(team='player', letter='V', rank=2, bulk=1.0, skin=(214, 168, 132), hair=(58, 44, 34),
                        top=(92, 100, 90), pants=(84, 90, 78), boots=(62, 52, 42), gloves=(54, 52, 48),
                        gear=(140, 122, 92), helm=(126, 112, 86),

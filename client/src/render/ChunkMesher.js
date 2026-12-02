@@ -303,7 +303,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
     }
     /**
      * Render building floor/roof slabs as slim 0.20-voxel architectural decks flush-inset inside exterior
-     * XCOM walls (removing chunky 1×1×1 blocky ledges around perimeter and storey lines).
+     * slim walls (removing chunky 1×1×1 blocky ledges around perimeter and storey lines).
      */
     function emitThinSlab(x, y, z, m, base, var0, t) {
         const sw = slabWallInfo(store, x, y, z);
@@ -379,7 +379,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
                     const nid = nz >= cut || options.hidden?.(nx,ny,nz) ? AIR : store.get(nx, ny, nz);
                     if (g === 0) { if (hides(nx, ny, nz)) continue; }
                     else if (nid === id || hides(nx, ny, nz)) continue;
-                    // A top face exposed only by the cutaway is a section cap: drawn dark, like XCOM's cut walls.
+                    // A top face exposed only by the cutaway is a section cap: drawn dark, like cutaway walls.
                     const capped = face.top && nz >= cut && store.get(nx, ny, nz) !== AIR && opaqueAt(store, nx, ny, nz) && !kit(store, nx, ny, nz);
                     if (m.liquid && f !== 0 && nid !== AIR) continue;
                     // Side faces of grass under open sky get the fringe texture; buried grass sides are soil.
