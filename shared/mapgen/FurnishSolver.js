@@ -119,7 +119,7 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
                 report.push({ kind: 'beat', beat: beat.id, item: 'decor', room: room.name });
             }
             const recipe = furnitureForRoom(room, `${seed}:${b.id}`);
-            const pool = [...new Set([...recipe, ...(beatItem ? [beatItem] : [])])];
+            const pool = [...new Set([...recipe.slice(0, 2), ...(beatItem ? [beatItem] : [])])];
             const order = new Map([...new Set(recipe)].map((id, i) => [id, i]));
             const geo = new Map(), domains = new Map(), fixed = new Map();
             for (const slot of slots) {
@@ -155,7 +155,7 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
             try { pick = solveWaveFunctionCollapse({ nodes, tiles: [...new Set([...domains.values()].flat())].map(id => ({ id, weight: 1 })), domains, fixed, nodeWeights: weight, compatible: (a, c, _d, src, dst) => !clash(g(src, a), g(dst, c)), seed: `${seed}:${b.id}:${f.floor}:${room.name}:furnish` }); }
             catch { pick = new Map(slots.map(sl => [sl.id, fixed.get(sl.id) || 'empty'])); }
 
-            const cap = Math.ceil(room.cells.length * (0.25 + 0.2 * clutter));
+            const cap = Math.ceil(room.cells.length * (0.16 + 0.08 * clutter));
             let used = 0;
             const chosen = slots.map(sl => ({ sl, t: pick.get(sl.id) })).filter(x => x.t && x.t !== 'empty')
                 .sort((a, c) => (a.t.startsWith(`${beatItem}@`) ? -1 : 0) - (c.t.startsWith(`${beatItem}@`) ? -1 : 0) || (order.get(a.t.split('@')[0]) ?? 9) - (order.get(c.t.split('@')[0]) ?? 9));
@@ -186,12 +186,8 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
 
             const isFree = (x, y) => free.has(k2(x, y)) && !blocked.has(k2(x, y)) && s.get(x, y, fz + 1) === AIR;
             const wallSides = (x, y) => Object.entries(SIDE).filter(([, [dx, dy]]) => !room.cells.some(c => c[0] === x + dx && c[1] === y + dy) && s.isSolid(x + dx, y + dy, fz + 1));
-            if (PLANT_ROOMS.has(room.kind)) for (const [x, y] of room.cells.filter(([x, y]) => isFree(x, y) && wallSides(x, y).length >= 2).slice(0, 1 + (clutter < 0.5 ? 1 : 0)))
-                decor.push({ kind: unit(`${seed}:${room.id}:${x},${y}`) < 0.5 ? 'plant' : 'plant_tall', x, y, z: fz + 1, yaw: unit(`${room.id}:${x}:${y}`) * 6.28, room: room.id });
-            if (['living', 'bedroom', 'lobby', 'unit', 'office', 'meeting'].includes(room.kind)) {
-                const wc = room.cells.filter(([x, y]) => wallSides(x, y).length)[Math.floor(unit(`${seed}:${room.id}:art`) * 4)];
-                if (wc) { const [side] = wallSides(...wc)[0]; decor.push({ kind: 'wall_art', x: wc[0], y: wc[1], z: fz + 2, yaw: YAW_OF[side] + Math.PI / 2, side, room: room.id }); }
-            }
+            if (['living', 'lobby'].includes(room.kind)) for (const [x, y] of room.cells.filter(([x, y]) => isFree(x, y) && wallSides(x, y).length >= 2).slice(0, 1))
+                decor.push({ kind: 'plant', x, y, z: fz + 1, yaw: unit(`${room.id}:${x}:${y}`) * 6.28, room: room.id });
             if (room.gameplay !== false && !['restroom', 'bathroom', 'utility', 'bath'].includes(room.kind) && fz + 2 < s.height) {
                 const commercial = ['office', 'meeting', 'shop', 'lobby', 'diner', 'warehouse', 'garage', 'pharmacy', 'laundromat', 'clinic', 'hall'].includes(room.kind);
                 const centerCell = room.cells.find(([x, y]) => isFree(x, y) && wallSides(x, y).length === 0);
@@ -208,9 +204,6 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
                     }
                 }
             }
-            const mess = clutter > 0.62 ? Math.round((clutter - 0.55) * 10) : 0;
-            for (const [x, y] of room.cells.filter(([x, y]) => isFree(x, y)).sort((a, c) => unit(`${room.id}:${a}`) - unit(`${room.id}:${c}`)).slice(0, mess))
-                decor.push({ kind: clutter > 0.78 && unit(`${room.id}:d:${x},${y}`) < 0.4 ? 'debris' : 'papers', x, y, z: fz + 1, yaw: unit(`${room.id}:p:${x},${y}`) * 6.28, room: room.id });
             room.clutter = Math.round(clutter * 100) / 100;
         }
     }

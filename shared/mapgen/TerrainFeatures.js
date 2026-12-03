@@ -80,7 +80,7 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
         const leftToRight = insLx < LW / 2;
         for (let lx = 0; lx < LW; lx++) {
             const pos = leftToRight ? lx : (LW - 1 - lx);
-            const band = pos === 0 ? -2 : pos === 1 ? 0 : pos === 2 ? 2 : (pos < LW - 1 ? 3 : (LW >= 6 ? 1 : 3));
+            const band = pos === 0 ? -2 : pos === 1 ? 0 : pos === 2 ? 2 : (pos < LW - 1 ? 3 : (LW >= 6 ? 2 : 3));
             for (let ly = 0; ly < LD; ly++) lotDz[lx + ly * LW] = band;
         }
     } else if (family === 'hillside_avenue' || effectiveFlow !== 'auto') {
@@ -91,19 +91,24 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
             const leftToRight = insLx <= objLx ? !reverse : reverse;
             for (let lx = 0; lx < LW; lx++) {
                 const pos = leftToRight ? lx : (LW - 1 - lx);
-                const band = Math.min(maxStep, pos < 2 ? 0 : pos === 2 ? 1 : pos < LW - 1 ? 2 : 3);
+                const band = family === 'hillside_avenue'
+                    ? (pos === 0 ? -1 : pos <= 2 ? 1 : 3)
+                    : (effectiveFlow === 'low_to_high_to_low' && minDz <= -2
+                        ? (pos === 0 ? -2 : pos < LW - 1 ? 0 : -2)
+                        : (pos < 2 ? 0 : Math.min(maxStep, 2)));
                 for (let ly = 0; ly < LD; ly++) lotDz[lx + ly * LW] = band;
             }
         } else {
             const topToBottom = insLy <= objLy ? !reverse : reverse;
             for (let ly = 0; ly < LD; ly++) {
                 const pos = topToBottom ? ly : (LD - 1 - ly);
-                const band = Math.min(maxStep, pos === 0 ? 0 : pos === 1 ? 1 : pos < LD - 1 ? 2 : 3);
+                const band = family === 'hillside_avenue'
+                    ? (pos === 0 ? -1 : pos <= 2 ? 1 : 3)
+                    : (effectiveFlow === 'low_to_high_to_low' && minDz <= -2
+                        ? (pos === 0 ? -2 : pos < LD - 1 ? 0 : -2)
+                        : (pos < 2 ? 0 : Math.min(maxStep, 2)));
                 for (let lx = 0; lx < LW; lx++) lotDz[lx + ly * LW] = band;
             }
-        }
-        if (effectiveFlow === 'low_to_high_to_low' && minDz <= -1 && family !== 'hillside_avenue') {
-            for (let i = 0; i < lotDz.length; i++) lotDz[i] = Math.max(minDz, lotDz[i] - 1);
         }
     }
 
@@ -129,16 +134,6 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
         }
     }
 
-    if (family === 'hillside_avenue') {
-        const maxV = Math.max(...lotDz);
-        if (maxV < 2 && LW >= 4) {
-            for (let ly = 0; ly < LD; ly++) for (let lx = Math.max(0, LW - 2); lx < LW; lx++) {
-                if (!buildings.some(b => lx * 8 < b.x0 + b.w && (lx + 1) * 8 > b.x0 && ly * 8 < b.y0 + b.d && (ly + 1) * 8 > b.y0)) {
-                    lotDz[lx + ly * LW] = 2;
-                }
-            }
-        }
-    }
     void W; void D;
     return lotDz;
 }
@@ -152,7 +147,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
     const roadDz = family === 'tunnel_pass'
         ? 0
         : family === 'hillside_avenue'
-            ? (effectiveFlow === 'high_to_low' || effectiveFlow === 'top_to_bottom' ? 2 : 1)
+            ? 1
             : (lots?.[insLx + insLy * LW]?.road ? terraces[insLx + insLy * LW] : 0);
 
     const baseDz = new Int8Array(W * D);
@@ -196,6 +191,16 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
             flankSet.add(`${fx},${fy}`);
         }
     }
+    const routeScore = (x, y) => {
+        if (playRouteSet.has(`${x},${y}`)) return 10;
+        let best = 999;
+        for (const k of playRouteSet) {
+            const [rx, ry] = k.split(',').map(Number);
+            const d = Math.abs(rx - x) + Math.abs(ry - y);
+            if (d < best) best = d;
+        }
+        return -best;
+    };
     const overpass = planHighwayOverpass(plot);
     if (overpass) {
         for (const [ox, oy] of overpass.protectedCoords || []) { markSlope(ox, oy); markProtect(ox, oy); }
@@ -212,15 +217,63 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
         if (!lot.road) return nat;
         return nat - roadDz >= 3 ? nat : roadDz;
     };
+    const overpassRows = overpass ? [overpass.y0, overpass.y1] : null;
+    const inSpanY = y => (overpassRows && y >= overpassRows[0] - 1 && y <= overpassRows[1] + 1)
+        || (metro && y >= metro.y0 - 1 && y <= metro.y1 + 1);
+    const stairSolid = new Set();
+    const stairApproach = new Set();
+    const climbTops = new Set();
+    const climbFeet = new Set();
 
     for (const lot of lots || []) {
         if (!lot.road) continue;
         const natDz = terraces[lot.lx + lot.ly * LW];
+        const road = lot.road;
+        const straightX = (road.e || road.w) && !road.n && !road.s;
+        const straightY = (road.n || road.s) && !road.e && !road.w;
         if (natDz < roadDz) {
+            const climbs = [];
+            if (roadDz - natDz >= 2) {
+                const pierCoords = straightX
+                    ? [[1, 1], [1, 6], [5, 1], [5, 6]]
+                    : straightY
+                        ? [[1, 1], [6, 1], [1, 5], [6, 5]]
+                        : [[1, 1], [6, 1], [1, 6], [6, 6]];
+                const bySide = new Map();
+                for (const [cx, cy] of pierCoords) {
+                    const bx = lot.x0 + cx, by = lot.y0 + cy;
+                    if (bx < 1 || by < 1 || bx >= W - 1 || by >= D - 1) continue;
+                    for (const [dx, dy, tag] of [[0, -1, 'n'], [0, 1, 's'], [-1, 0, 'w'], [1, 0, 'e']]) {
+                        const ncx = cx + dx, ncy = cy + dy;
+                        if (ncx < 0 || ncy < 0 || ncx >= 8 || ncy >= 8) continue;
+                        if (isAsphaltCell(road, ncx, ncy) || isShoulderCell(road, ncx, ncy)) continue;
+                        const lx2 = lot.x0 + ncx, ly2 = lot.y0 + ncy;
+                        if (lx2 < 1 || ly2 < 1 || lx2 >= W - 1 || ly2 >= D - 1) continue;
+                        if (nearBuilding(lx2, ly2, 0) || nearBuilding(bx, by, 0) || layerBlocked(lx2, ly2, 1)) continue;
+                        if (inSpanY(ly2) || inSpanY(by)) continue;
+                        const adjLot = (ncx === 0 && !road.w) ? lotAt(lot.lx - 1, lot.ly)
+                            : (ncx === 7 && !road.e) ? lotAt(lot.lx + 1, lot.ly)
+                            : (ncy === 0 && !road.n) ? lotAt(lot.lx, lot.ly - 1)
+                            : (ncy === 7 && !road.s) ? lotAt(lot.lx, lot.ly + 1) : null;
+                        if (adjLot?.road) continue;
+                        const cand = { x: lx2, y: ly2, backX: bx, backY: by, dzLow: natDz, dzHigh: roadDz, score: routeScore(lx2, ly2) };
+                        if (!bySide.has(tag) || cand.score > bySide.get(tag).score) bySide.set(tag, cand);
+                    }
+                }
+                for (const c of bySide.values()) {
+                    if (climbTops.has(`${c.backX},${c.backY}`) || climbFeet.has(`${c.x},${c.y}`)) continue;
+                    climbs.push({ x: c.x, y: c.y, backX: c.backX, backY: c.backY, dzLow: c.dzLow, dzHigh: c.dzHigh });
+                    climbTops.add(`${c.backX},${c.backY}`);
+                    climbFeet.add(`${c.x},${c.y}`);
+                    markSlope(c.x, c.y);
+                    markProtect(c.x, c.y);
+                    markProtect(c.backX, c.backY);
+                }
+            }
             features.push({
                 kind: 'road_scaffold',
                 lx: lot.lx, ly: lot.ly, x0: lot.x0, y0: lot.y0,
-                roadDz, groundDz: natDz, road: lot.road
+                roadDz, groundDz: natDz, road: lot.road, climbs
             });
             for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
                 if (!isAsphaltCell(lot.road, cx, cy) && !isShoulderCell(lot.road, cx, cy)) markSlope(lot.x0 + cx, lot.y0 + cy);
@@ -243,10 +296,57 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
                 }
             }
         } else if (natDz > roadDz) {
+            const climbs = [];
+            if (natDz - roadDz >= 2) {
+                const pickSide = (specs) => {
+                    let best = null;
+                    for (const [cx, cy, bx, by, ox, oy] of specs) {
+                        const lx2 = lot.x0 + cx, ly2 = lot.y0 + cy;
+                        const rx = lot.x0 + bx, ry = lot.y0 + by;
+                        const gx = lot.x0 + ox, gy = lot.y0 + oy;
+                        if (lx2 < 1 || ly2 < 1 || lx2 >= W - 1 || ly2 >= D - 1) continue;
+                        if (rx < 1 || ry < 1 || rx >= W - 1 || ry >= D - 1) continue;
+                        if (gx < 1 || gy < 1 || gx >= W - 1 || gy >= D - 1) continue;
+                        if (nearBuilding(rx, ry, 0) || nearBuilding(gx, gy, 0) || nearBuilding(lx2, ly2, 0)) continue;
+                        if (layerBlocked(lx2, ly2, 1) || inSpanY(ly2) || inSpanY(ry)) continue;
+                        const nLot = lotAt(Math.floor(gx / 8), Math.floor(gy / 8));
+                        if (!nLot || nLot.road || lotEffectiveDz(nLot) < natDz - 1) continue;
+                        const sc = routeScore(lx2, ly2) + (cx === 2 || cx === 5 || cy === 2 || cy === 5 ? 0.5 : 0);
+                        if (!best || sc > best.score) best = { x: lx2, y: ly2, backX: rx, backY: ry, dzLow: roadDz, dzHigh: natDz, score: sc };
+                    }
+                    if (best && !climbTops.has(`${best.backX},${best.backY}`) && !climbFeet.has(`${best.x},${best.y}`)) {
+                        climbs.push({ x: best.x, y: best.y, backX: best.backX, backY: best.backY, dzLow: best.dzLow, dzHigh: best.dzHigh });
+                        climbTops.add(`${best.backX},${best.backY}`);
+                        climbFeet.add(`${best.x},${best.y}`);
+                        markSlope(best.x, best.y);
+                        markProtect(best.x, best.y);
+                        markProtect(best.backX, best.backY);
+                    }
+                };
+                if (straightX) {
+                    pickSide([2, 5, 3, 4, 1, 6].map(cx => [cx, 1, cx, 0, cx, -1]));
+                    pickSide([2, 5, 3, 4, 1, 6].map(cx => [cx, 6, cx, 7, cx, 8]));
+                } else if (straightY) {
+                    pickSide([2, 5, 3, 4, 1, 6].map(cy => [1, cy, 0, cy, -1, cy]));
+                    pickSide([2, 5, 3, 4, 1, 6].map(cy => [6, cy, 7, cy, 8, cy]));
+                } else {
+                    const jSpecs = [];
+                    for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+                        if (!isShoulderCell(road, cx, cy)) continue;
+                        for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+                            const bx = cx + dx, by = cy + dy;
+                            if (bx < 0 || by < 0 || bx >= 8 || by >= 8) continue;
+                            if (isAsphaltCell(road, bx, by) || isShoulderCell(road, bx, by)) continue;
+                            jSpecs.push([cx, cy, bx, by, bx + dx, by + dy]);
+                        }
+                    }
+                    pickSide(jSpecs);
+                }
+            }
             features.push({
                 kind: 'road_cutout',
                 lx: lot.lx, ly: lot.ly, x0: lot.x0, y0: lot.y0,
-                roadDz, bankDz: natDz, road: lot.road
+                roadDz, bankDz: natDz, road: lot.road, climbs
             });
             for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
                 if (!isAsphaltCell(lot.road, cx, cy) && !isShoulderCell(lot.road, cx, cy)) markSlope(lot.x0 + cx, lot.y0 + cy);
@@ -261,7 +361,9 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
         for (const [dx, dy, axis] of [[1, 0, 'x'], [0, 1, 'y']]) {
             const bx = lx + dx, by = ly + dy;
             const b = lotAt(bx, by); if (!b) continue;
-            if ((a.road && b.road) || isTunnelLot(a) || isTunnelLot(b)) continue;
+            if ((a.road && b.road) || isTunnelLot(a) || isTunnelLot(b)
+                || (a.road && terraces[a.lx + a.ly * LW] !== roadDz)
+                || (b.road && terraces[b.lx + b.ly * LW] !== roadDz)) continue;
             const zb = lotEffectiveDz(b);
             if (za === zb) continue;
             const seamKey = `${lx},${ly}->${bx},${by}`;
@@ -279,7 +381,41 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
             const yaw = stairYawFor(ux, uy);
 
             const stairs = [], rails = [], ladders = [], landings = [];
-            let widthStair = 3;
+            if (highLot.road || lowLot.road) {
+                if (zHigh - zLow >= 2) {
+                    for (const t of [2, 5, 1, 6]) {
+                        const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
+                        const edgeY = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : highLot.y0 + t;
+                        const lx2 = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 : highLot.x0 + 8) : highLot.x0 + t;
+                        const ly2 = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 : highLot.y0 + 8) : highLot.y0 + t;
+                        if (nearBuilding(edgeX, edgeY, 0) || nearBuilding(lx2, ly2, 0) || layerBlocked(lx2, ly2, 1)) continue;
+                        if (highLot.road && isAsphaltCell(highLot.road, edgeX - highLot.x0, edgeY - highLot.y0)) continue;
+                        if (lowLot.road && isAsphaltCell(lowLot.road, lx2 - lowLot.x0, ly2 - lowLot.y0)) continue;
+                        if (climbTops.has(`${edgeX},${edgeY}`) || climbFeet.has(`${lx2},${ly2}`)) continue;
+                        ladders.push({ x: lx2, y: ly2, backX: edgeX, backY: edgeY, dzLow: zLow, dzHigh: zHigh });
+                        climbTops.add(`${edgeX},${edgeY}`);
+                        climbFeet.add(`${lx2},${ly2}`);
+                        markSlope(lx2, ly2);
+                        markProtect(lx2, ly2);
+                        markProtect(edgeX, edgeY);
+                        break;
+                    }
+                }
+                if (!highLot.road) {
+                    for (let t = 0; t < 8; t++) {
+                        const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
+                        const edgeY = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : highLot.y0 + t;
+                        if (climbTops.has(`${edgeX},${edgeY}`) || nearBuilding(edgeX, edgeY, 0) || roadMask[edgeX + edgeY * W] || layerBlocked(edgeX, edgeY, 1)) continue;
+                        rails.push({ x: edgeX, y: edgeY, dz: zHigh });
+                    }
+                }
+                if (rails.length || ladders.length) {
+                    features.push({ kind: 'terrace_edge', zLow, zHigh, yaw, stairs, rails, ladders, landings });
+                }
+                continue;
+            }
+
+            let widthStair = 2;
             let candidates = [];
             const searchStairs = (widths, tMin, tMaxFn, allowDriveway) => {
                 for (const wCand of widths) {
@@ -289,11 +425,21 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
                         for (let k = 0; k < wCand && ok; k++) {
                             const tx = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : lowLot.x0 + t + k;
                             const ty = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : lowLot.y0 + t + k;
-                            if (nearBuilding(tx, ty, 0) || layerBlocked(tx, ty, 1) || (!allowDriveway && ground?.cls?.[tx + ty * W] === 'driveway')) { ok = false; break; }
-                            for (let step = 0; step < steps && ok; step++) {
+                            const txIn = tx + ux, tyIn = ty + uy;
+                            if (tx < 1 || ty < 1 || tx >= W - 1 || ty >= D - 1 || txIn < 1 || tyIn < 1 || txIn >= W - 1 || tyIn >= D - 1) { ok = false; break; }
+                            if (nearBuilding(tx, ty, 0) || nearBuilding(txIn, tyIn, 0) || layerBlocked(tx, ty, 1)
+                                || roadMask[tx + ty * W] || roadMask[txIn + tyIn * W]
+                                || stairSolid.has(`${tx},${ty}`) || stairSolid.has(`${txIn},${tyIn}`)
+                                || stairApproach.has(`${tx},${ty}`) || (!allowDriveway && ground?.cls?.[tx + ty * W] === 'driveway')) { ok = false; break; }
+                            for (let step = 0; step < steps + 2 && ok; step++) {
                                 const sx = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 - step : highLot.x0 + 8 + step) : lowLot.x0 + t + k;
                                 const sy = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 - step : highLot.y0 + 8 + step) : lowLot.y0 + t + k;
-                                if (nearBuilding(sx, sy, 0) || layerBlocked(sx, sy, 1) || (!allowDriveway && ground?.cls?.[sx + sy * W] === 'driveway')) ok = false;
+                                if (sx < 1 || sy < 1 || sx >= W - 1 || sy >= D - 1) { ok = false; break; }
+                                if (nearBuilding(sx, sy, 0) || layerBlocked(sx, sy, 1) || roadMask[sx + sy * W] || stairSolid.has(`${sx},${sy}`)) ok = false;
+                                if (step < steps && stairApproach.has(`${sx},${sy}`)) ok = false;
+                                const aLot = lotAt(Math.floor(sx / 8), Math.floor(sy / 8));
+                                if (!aLot || aLot.road || lotEffectiveDz(aLot) !== zLow) ok = false;
+                                if (!allowDriveway && step < steps && ground?.cls?.[sx + sy * W] === 'driveway') ok = false;
                             }
                         }
                         if (ok) found.push(t);
@@ -302,8 +448,10 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
                 }
                 return false;
             };
-            if (!searchStairs([3, 2], 1, wCand => 6 - wCand, false)) {
-                searchStairs([2, 1], 0, wCand => 7 - wCand, true);
+            if (!searchStairs([2, 3], 2, wCand => 6 - wCand, false)) {
+                if (!searchStairs([2, 3], 1, wCand => 7 - wCand, false)) {
+                    searchStairs([2, 1], 0, wCand => 8 - wCand, true);
+                }
             }
             const candidateScore = t => {
                 let hits = 0;
@@ -328,7 +476,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
             const stairOffsets = new Set(stairStart != null ? Array.from({ length: widthStair }, (_, k) => stairStart + k) : []);
 
             const ladderOffsets = new Set();
-            if (zHigh - zLow >= 2 && !highLot.road && !lowLot.road) {
+            if (zHigh - zLow >= 2) {
                 for (const t of [1, 6]) {
                     if (stairOffsets.has(t) || stairOffsets.has(t - 1) || stairOffsets.has(t + 1)) continue;
                     const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
@@ -336,11 +484,16 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
                     const lx2 = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 : highLot.x0 + 8) : highLot.x0 + t;
                     const ly2 = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 : highLot.y0 + 8) : highLot.y0 + t;
                     if (!nearBuilding(edgeX, edgeY, 1) && !nearBuilding(lx2, ly2, 1) && !roadMask[lx2 + ly2 * W] && !roadMask[edgeX + edgeY * W]
+                        && !stairSolid.has(`${lx2},${ly2}`) && !stairApproach.has(`${lx2},${ly2}`) && !stairApproach.has(`${edgeX},${edgeY}`)
+                        && !climbTops.has(`${edgeX},${edgeY}`) && !climbFeet.has(`${lx2},${ly2}`)
                         && !layerBlocked(lx2, ly2, 1) && !layerBlocked(edgeX, edgeY, 1) && ground?.cls?.[lx2 + ly2 * W] !== 'driveway') {
                         ladderOffsets.add(t);
                         ladders.push({ x: lx2, y: ly2, backX: edgeX, backY: edgeY, dzLow: zLow, dzHigh: zHigh });
+                        climbTops.add(`${edgeX},${edgeY}`);
+                        climbFeet.add(`${lx2},${ly2}`);
                         markSlope(lx2, ly2);
                         markProtect(lx2, ly2);
+                        markProtect(edgeX, edgeY);
                         if (ladderOffsets.size >= 1) break;
                     }
                 }
@@ -349,18 +502,27 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
                 const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
                 const edgeY = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : highLot.y0 + t;
                 if (stairOffsets.has(t)) {
-                    if (highLot.road) landings.push({ x: edgeX, y: edgeY, dz: zHigh, ux, uy });
+                    stairApproach.add(`${edgeX},${edgeY}`);
+                    stairApproach.add(`${edgeX + ux},${edgeY + uy}`);
+                    markProtect(edgeX, edgeY);
+                    markProtect(edgeX + ux, edgeY + uy);
                     for (let step = 0; step < steps; step++) {
                         const sx = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 - step : highLot.x0 + 8 + step) : highLot.x0 + t;
                         const sy = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 - step : highLot.y0 + 8 + step) : highLot.y0 + t;
                         stairs.push({ x: sx, y: sy, dz: zHigh - step, yaw });
+                        stairSolid.add(`${sx},${sy}`);
                         markSlope(sx, sy);
                         markProtect(sx, sy);
                     }
-                } else if (!ladderOffsets.has(t) && !nearBuilding(edgeX, edgeY, 0) && !roadMask[edgeX + edgeY * W]
+                    for (let aStep = steps; aStep < steps + 2; aStep++) {
+                        const ax = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 - aStep : highLot.x0 + 8 + aStep) : highLot.x0 + t;
+                        const ay = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 - aStep : highLot.y0 + 8 + aStep) : highLot.y0 + t;
+                        stairApproach.add(`${ax},${ay}`);
+                        markProtect(ax, ay);
+                    }
+                } else if (!ladderOffsets.has(t) && !stairSolid.has(`${edgeX},${edgeY}`) && !stairApproach.has(`${edgeX},${edgeY}`)
+                    && !climbTops.has(`${edgeX},${edgeY}`) && !nearBuilding(edgeX, edgeY, 0) && !roadMask[edgeX + edgeY * W]
                     && ground?.cls?.[edgeX + edgeY * W] !== 'driveway' && !layerBlocked(edgeX, edgeY, 1)) {
-                    if (lowLot.road && (zHigh - zLow) < 2 && t >= 2 && t <= 5) continue;
-                    if (flankSet.has(`${edgeX},${edgeY}`)) continue;
                     rails.push({ x: edgeX, y: edgeY, dz: zHigh });
                 }
             }
@@ -471,7 +633,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
                     bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null, sewer: false
                 });
                 for (let cy = y0; cy <= y1; cy++) {
-                    for (let dx = 0; dx < dW; dx++) { markSlope(cx0 + dx, cy); markProtect(cx0 + dx, cy); }
+                    for (let dx = -1; dx <= dW; dx++) { markSlope(cx0 + dx, cy); markProtect(cx0 + dx, cy); }
                 }
             }
         }
@@ -520,6 +682,10 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
         highPad,
         lowerPad,
         flankSet,
+        stairSolid,
+        stairApproach,
+        climbTops,
+        climbFeet,
         protectedCoords
     };
 }
@@ -607,22 +773,16 @@ export function compileTerrainFeatures(m, terrain, layout) {
     const tunnels = [];
     const terrainLadders = [];
     const stairCellSet = new Set();
+    const climbTops = new Set(terrain.climbTops || []);
 
     for (const f of terrain.features || []) {
         if (f.kind === 'road_scaffold') {
-            const { lx, ly, x0, y0, roadDz, groundDz, road } = f;
+            const { lx, ly, x0, y0, roadDz, groundDz, road, climbs = [] } = f;
             const roadZ = Math.max(2, G + roadDz);
             const gZ = Math.max(1, G + groundDz);
             if (!s.inBounds(x0, y0, roadZ + 3)) continue;
 
             const deckLocal = (cx, cy) => isAsphaltCell(road, cx, cy) || isShoulderCell(road, cx, cy);
-            const isBridgeEnd = (cx, cy) => {
-                if (cx === 0 && road.w) return true;
-                if (cx === 7 && road.e) return true;
-                if (cy === 0 && road.n) return true;
-                if (cy === 7 && road.s) return true;
-                return false;
-            };
 
             for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
                 const x = x0 + cx, y = y0 + cy;
@@ -669,10 +829,29 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 }
             }
 
+            for (const cl of climbs) {
+                if (!s.inBounds(cl.x, cl.y, roadZ + 2) || !s.inBounds(cl.backX, cl.backY, roadZ + 2)) continue;
+                if (!isFootprintFree(cl.x, cl.y) || !isFootprintFree(cl.backX, cl.backY)) continue;
+                s.set(cl.x, cl.y, 0, MAT.bedrock);
+                for (let z = 1; z <= gZ; z++) s.set(cl.x, cl.y, z, MAT.concrete);
+                s.set(cl.backX, cl.backY, 0, MAT.bedrock);
+                for (let z = 1; z < roadZ; z++) s.set(cl.backX, cl.backY, z, MAT.concrete_wall);
+                s.set(cl.backX, cl.backY, roadZ, curbMatId);
+                clearAbove(cl.backX, cl.backY, roadZ + 1, roadZ + 3);
+                clearAbove(cl.x, cl.y, gZ + 1, roadZ + 3);
+                for (let z = gZ + 1; z <= roadZ; z++) {
+                    s.set(cl.x, cl.y, z, MAT.ladder);
+                    m.ctx.hints[`${cl.x},${cl.y},${z}`] = { piece: 'climb_pipe' };
+                    terrainLadders.push({ x: cl.x, y: cl.y, z, pipe: true });
+                }
+                climbTops.add(`${cl.backX},${cl.backY}`);
+                kindMap[cl.x + cl.y * W] = 'ladder';
+            }
+
             for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
                 if (!isShoulderCell(road, cx, cy)) continue;
-                if (isBridgeEnd(cx, cy)) continue;
                 const x = x0 + cx, y = y0 + cy;
+                if (climbTops.has(`${x},${y}`)) continue;
                 let exposedRim = false;
                 for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
                     const ncx = cx + dx, ncy = cy + dy;
@@ -690,13 +869,13 @@ export function compileTerrainFeatures(m, terrain, layout) {
                         exposedRim = true;
                     }
                 }
-                if (exposedRim && !terrain.flankSet?.has(`${x},${y}`) && s.inBounds(x, y, roadZ + 1) && s.get(x, y, roadZ + 1) === AIR) {
+                if (exposedRim && s.inBounds(x, y, roadZ + 1) && s.get(x, y, roadZ + 1) === AIR) {
                     s.set(x, y, roadZ + 1, MAT.railing);
                     m.ctx.hints[`${x},${y},${roadZ + 1}`] = { railType: 'highway' };
                 }
             }
         } else if (f.kind === 'road_cutout') {
-            const { x0, y0, roadDz, bankDz, road } = f;
+            const { x0, y0, roadDz, bankDz, road, climbs = [] } = f;
             const roadZ = Math.max(1, G + roadDz);
             const bankZ = Math.min(s.height - 3, Math.max(roadZ + 1, G + bankDz));
 
@@ -719,6 +898,23 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     dzMap[x + y * W] = bankZ - G;
                 }
             }
+
+            for (const cl of climbs) {
+                if (bankZ - roadZ < 2 || !s.inBounds(cl.x, cl.y, bankZ + 2) || !s.inBounds(cl.backX, cl.backY, bankZ + 2)) continue;
+                if (!isFootprintFree(cl.x, cl.y) || !isFootprintFree(cl.backX, cl.backY)) continue;
+                s.set(cl.backX, cl.backY, 0, MAT.bedrock);
+                for (let z = 1; z < bankZ; z++) s.set(cl.backX, cl.backY, z, MAT.concrete_wall);
+                s.set(cl.backX, cl.backY, bankZ, MAT.concrete);
+                clearAbove(cl.backX, cl.backY, bankZ + 1, bankZ + 3);
+                clearAbove(cl.x, cl.y, roadZ + 1, bankZ + 3);
+                for (let z = roadZ + 1; z <= bankZ; z++) {
+                    s.set(cl.x, cl.y, z, MAT.ladder);
+                    terrainLadders.push({ x: cl.x, y: cl.y, z });
+                }
+                climbTops.add(`${cl.backX},${cl.backY}`);
+                kindMap[cl.x + cl.y * W] = 'ladder';
+            }
+
             for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
                 if (isAsphaltCell(road, cx, cy) || isShoulderCell(road, cx, cy)) continue;
                 const touchesShoulder = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
@@ -726,7 +922,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     return nx >= 0 && ny >= 0 && nx < 8 && ny < 8 && isShoulderCell(road, nx, ny);
                 });
                 const x = x0 + cx, y = y0 + cy;
-                if (touchesShoulder && !terrain.flankSet?.has(`${x},${y}`) && s.inBounds(x, y, bankZ + 1) && isFootprintFree(x, y) && !stairCellsForEdge.has(`${x},${y}`) && s.get(x, y, bankZ + 1) === AIR) {
+                if (touchesShoulder && !climbTops.has(`${x},${y}`) && s.inBounds(x, y, bankZ + 1) && isFootprintFree(x, y) && !stairCellsForEdge.has(`${x},${y}`) && s.get(x, y, bankZ + 1) === AIR) {
                     s.set(x, y, bankZ + 1, MAT.railing);
                     m.ctx.hints[`${x},${y},${bankZ + 1}`] = { railType: 'highway' };
                 }
@@ -799,8 +995,10 @@ export function compileTerrainFeatures(m, terrain, layout) {
             }
             for (const st of f.stairs || []) {
                 placeRamp(st.x, st.y, Math.max(1, G + st.dz), MAT.sidewalk_stair, st.yaw, 'stair');
+                stairCellSet.add(`${st.x},${st.y}`);
             }
             for (const r of f.rails || []) {
+                if (climbTops.has(`${r.x},${r.y}`) || terrain.stairApproach?.has(`${r.x},${r.y}`) || terrain.stairSolid?.has(`${r.x},${r.y}`)) continue;
                 const rz = Math.max(1, G + r.dz);
                 if (!s.inBounds(r.x, r.y, rz + 2) || !isFootprintFree(r.x, r.y)) continue;
                 if (s.isSolid(r.x, r.y, rz) && s.get(r.x, r.y, rz + 1) === AIR) {

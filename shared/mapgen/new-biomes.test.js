@@ -37,12 +37,22 @@ test('dynamic elevation biomes produce real height variation, flat roads, tunnel
             assert.equal(m.metrics.pass, true, `${plot}:${seed} failed: ${JSON.stringify(m.metrics.gates)}`);
             const dz = layout.terrain?.dz || [];
             assert.ok(dz.length > 0, `${plot}:${seed} missing terrain dz map`);
-            let roadSlopes = 0;
+            let roadSlopes = 0, roadStairs = 0, boulders = 0;
+            const roadSet = new Set((layout.plot?.lots || []).filter(l => l.road).map(l => `${l.lx},${l.ly}`));
             for (let z = 0; z < m.store.height; z++) for (let y = 0; y < m.store.depth; y++) for (let x = 0; x < m.store.width; x++) {
                 const mat = m.store.get(x, y, z);
                 if (mat === MAT.road_slope || mat === MAT.cobble_slope) roadSlopes++;
+                if (mat === MAT.rock || mat === MAT.rubble) boulders++;
+                if (mat === MAT.sidewalk_stair && roadSet.has(`${Math.floor(x / 8)},${Math.floor(y / 8)}`)) roadStairs++;
             }
             assert.equal(roadSlopes, 0, `${plot}:${seed} must keep all roads flat with zero road_slope/cobble_slope tiles`);
+            assert.equal(roadStairs, 0, `${plot}:${seed} must remove all stairs on roads (vertical climbs only)`);
+            assert.equal(boulders, 0, `${plot}:${seed} must contain zero random boulders or rubble`);
+            assert.equal(m.visual?.props?.pieces?.breaks?.length || 0, 0, `${plot}:${seed} prop piece placement must have zero breaks`);
+            assert.equal((m.visual?.decor || []).some(d => d.room != null && (d.kind === 'debris' || d.kind === 'papers')), false, `${plot}:${seed} keeps interiors clean of debris/papers scatter`);
+            for (const b of m.buildings) for (let fl = 0; fl < b.storeys; fl++) {
+                assert.ok(m.rooms.filter(r => r.buildingId === b.id && r.storey === fl && r.kind !== 'hall').length <= 3, `${plot}:${seed} caps rooms per floor`);
+            }
             if (plot === 'canal_district' || plot === 'highway_viaduct' || plot === 'sewer_works') {
                 assert.ok(dz.some(v => v < 0), `${plot}:${seed} has sheer recessed drainage canal`);
                 const canals = (layout.terrain?.features || []).filter(f => f.kind === 'canal');
@@ -52,6 +62,7 @@ test('dynamic elevation biomes produce real height variation, flat roads, tunnel
                 const feats = layout.terrain?.features || [];
                 assert.ok(feats.some(f => f.kind === 'road_scaffold'), `${plot}:${seed} builds road_scaffold piers over lower ground`);
                 assert.ok(feats.some(f => f.kind === 'road_cutout' || f.kind === 'road_tunnel'), `${plot}:${seed} builds road_cutout/tunnel through higher ground`);
+                assert.ok((m.meta.terrainLadders || []).length >= 2, `${plot}:${seed} builds vertical ladders/pipes onto elevated/cutout roads`);
                 if (plot === 'tunnel_pass') {
                     assert.ok((m.meta.terrain?.tunnels || []).length >= 1, `${plot}:${seed} exposes tunnel metadata for roof cutaway`);
                 }
@@ -79,6 +90,26 @@ test('open-horizon plots omit outer perimeter walls while enclosed plots retain 
     for (const plot of ['downtown', 'sewer_works', 'industrial']) {
         const { layout } = generateOperation({ plot, seed: 1 });
         assert.ok(layout.edges.length >= 1, `${plot} enclosed plot retains perimeter edges`);
+    }
+});
+
+test('road scaffolds and cutouts carry continuous guardrails broken only at vertical climb exits', () => {
+    for (const plot of ['hillside_avenue', 'tunnel_pass']) {
+        const { mission: m, layout } = generateOperation({ plot, seed: 1 });
+        const s = m.store, G = m.meta.streetDatum;
+        for (const f of layout.terrain?.features || []) {
+            if (f.kind !== 'road_scaffold' && f.kind !== 'road_cutout') continue;
+            const { road } = f;
+            const straightX = (road.e || road.w) && !road.n && !road.s;
+            if (!straightX) continue;
+            const zRim = (f.kind === 'road_scaffold' ? G + f.roadDz : G + f.bankDz) + 1;
+            const ys = f.kind === 'road_scaffold' ? [f.y0 + 1, f.y0 + 6] : [f.y0, f.y0 + 7];
+            let rails = 0;
+            for (const ry of ys) for (let cx = 0; cx < 8; cx++) {
+                if (s.get(f.x0 + cx, ry, zRim) === MAT.railing) rails++;
+            }
+            assert.ok(rails >= 6, `${plot} (${f.kind}) expects continuous guardrails across lot span (got ${rails})`);
+        }
     }
 });
 

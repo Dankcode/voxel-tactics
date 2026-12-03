@@ -16,8 +16,15 @@ export async function installedPropIds() {
 
 export async function cleanPublishedReferences() {
     const installed=await installedPropIds();
-    const root='art/props';
-    const inventory=JSON.parse(await fs.readFile(root+'/queue.json','utf8'));
+    const root='output/prop-jobs/art';
+    await fs.mkdir(root,{recursive:true});
+    const inventory=JSON.parse(await fs.readFile('art/props/queue.json','utf8'));
+    for (const {id} of inventory) {
+        try {
+            await fs.access('output/prop-jobs/jobs/'+id+'/redesign.pending');
+            installed.delete(id);
+        } catch (error) { if (error.code!=='ENOENT') throw error; }
+    }
     const jobs=inventory.filter(j=>!installed.has(j.id));
     let removed=0;
     for (const {id} of inventory) {

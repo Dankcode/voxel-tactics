@@ -1,3 +1,5 @@
+import { VEHICLE_PIECES } from './VehiclePieces.js';
+import { wreckFragment } from './RoadVehicles.js';
 import {TRAFFIC_PIECES} from './TrafficPieces.js';
 import {STREET_PROP_PIECES} from './StreetPropPieces.js';
 import {RAILING_PIECES} from './RailingPieces.js';
@@ -461,21 +463,6 @@ const outdoor = {
     ])
 };
 
-function carBody() {
-
-    const lower = profileX([[-1.95, 0.22], [1.88, 0.22], [1.96, 0.36], [1.92, 0.62], [1.2, 0.74], [-1.6, 0.78], [-1.94, 0.72], [-1.98, 0.4]], 1.72, 0.06);
-    const cabin = profileX([[-1.55, 0.74], [0.95, 0.74], [0.25, 1.3], [-1.25, 1.32], [-1.6, 1.0]], 1.5, 0.05);
-    const wheels = [[-1.25, -0.8], [1.25, -0.8], [-1.25, 0.8], [1.25, 0.8]];
-    return [
-        { slot: 'carpaint', geometry: merge([lower, box(0.3, 0.04, 1.4, -0.55, 1.33)]) },
-        { slot: 'glass_dark', geometry: cabin },
-        { slot: 'tyre', geometry: merge(wheels.map(([x, z]) => disc(0.31, 0.22, 16, x, 0.31, z))) },
-        { slot: 'chrome', geometry: merge(wheels.map(([x, z]) => disc(0.18, 0.24, 12, x, 0.31, z))) },
-        { slot: 'frame', geometry: merge([box(0.12, 0.16, 1.7, 1.94, 0.2), box(0.12, 0.16, 1.7, -1.98, 0.22), box(3.4, 0.06, 0.04, 0, 0.27, 0.87), box(3.4, 0.06, 0.04, 0, 0.27, -0.87)]) },
-        { slot: 'lamp', geometry: merge([box(0.05, 0.08, 0.3, 1.95, 0.52, 0.6), box(0.05, 0.08, 0.3, 1.95, 0.52, -0.6)]) },
-        { slot: 'tail', geometry: merge([box(0.05, 0.1, 0.24, -1.97, 0.56, 0.66), box(0.05, 0.1, 0.24, -1.97, 0.56, -0.66)]) }
-    ];
-}
 function container() {
 
     const ribs = [];
@@ -546,10 +533,14 @@ function treeCypress(seed) {
 }
 
 const objects = {
-    car: P({ group: 'vehicle', text: 'Parked car, whole object (4 × 2 cells, front +X)', footprint: [4, 2], overhang: true }, () => carBody()),
+    car: P({ group: 'vehicle', text: 'Parked car, whole object (4 × 2 cells, front +X)', footprint: [4, 2], overhang: true }, VEHICLE_PIECES.car_sedan.build),
     container: P({ group: 'vehicle', text: 'Shipping container (5 × 2 × 2 cells)', footprint: [5, 2], overhang: true }, () => container()),
     dumpster: P({ group: 'cover', text: 'Dumpster (2 × 1 cells)', footprint: [2, 1], overhang: true }, () => dumpster()),
-    wreck: P({ group: 'vehicle', text: 'Burnt-out wreck fragment (a damaged vehicle cell)' }, () => [{ slot: 'wreck', geometry: merge([sb(0.94, 0.6, 0.9, 0.08, 0, 0.12), blob(0.2, 0, 3).translate(0.2, 0.75, 0.1)]) }]),
+    wreck_cabin: P({ group:'vehicle', text:'Collapsed window frame and folded roof panel' }, () => [
+        {slot:'wreck',geometry:profileX([[-.43,.23],[-.21,.39],[.16,.33],[.43,.15],[.36,.13],[-.20,.33]],.76)},
+        {slot:'frame',geometry:merge([box(.055,.30,.055).rotateZ(-.42).translate(-.35,.025,.34),box(.055,.22,.055).rotateZ(.44).translate(.32,.025,-.34)])}
+    ]),
+    wreck: P({ group: 'vehicle', text: 'Burnt-out wreck fragment (a damaged vehicle cell)' }, wreckFragment),
     tree_round: P({ group: 'foliage', text: 'Deciduous street tree (whole object)', overhang: true }, () => treeRound(17)),
     tree_conifer: P({ group: 'foliage', text: 'Conifer (whole object)', overhang: true }, () => treeConifer(29)),
     tree_oak: P({ group: 'foliage', text: 'Broad oak, wide low crown (whole object)', overhang: true }, () => treeOak(41)),

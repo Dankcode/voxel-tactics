@@ -18,6 +18,7 @@ export const SLAB_KEYS = new Set(['concrete', 'oak_floor', 'ceramic', 'carpet', 
 const UNDER_SLAB_INTERIOR = new Set(['furniture', 'desk', 'sofa', 'bed', 'cabinet', 'appliance', 'shelving', 'door', 'door_open', 'door_locked', 'glass', 'stairs_stone', 'stairs_wood', 'steel_stair', 'grate']);
 const FURNITURE = new Set(['sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelving', 'pallet']);
 const PROPS = new Set(['planter', 'privacy_fence', 'chainlink', 'railing', 'jersey', 'bench', 'bin', 'pump']);
+const CAR_COLORS = [[.74,.80,.78],[.13,.27,.32],[.47,.16,.12],[.22,.29,.22],[.40,.44,.48]];
 const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
 const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
 
@@ -115,12 +116,12 @@ export class KitView {
         const deps = new Map();
         for (const [ak, h] of Object.entries(this.hints)) {
             if (!h.cells) continue;
-            const [ax, ay, az] = ak.split(',').map(Number), a = chunkKeyOf(ax, ay, az);
-            for (const c of h.cells) {
-                const [x, y, z] = c.split(',').map(Number), m = chunkKeyOf(x, y, z);
-                if (m === a) continue;
-                if (!deps.has(m)) deps.set(m, new Set());
-                deps.get(m).add(a);
+            const chunks=new Set([chunkKeyOf(...ak.split(',').map(Number))]);
+            for (const cell of h.cells) chunks.add(chunkKeyOf(...cell.split(',').map(Number)));
+            for (const from of chunks) for (const to of chunks) {
+                if (from===to) continue;
+                if (!deps.has(from)) deps.set(from,new Set());
+                deps.get(from).add(to);
             }
         }
         return deps;
@@ -262,7 +263,7 @@ export class KitView {
         if(hint?.member&&intact(hint.member))return;
         if(hint?.cells&&hint?.centre&&intact(`${x},${y},${z}`)){
             const [ccx,ccy]=hint.centre;
-            add(this.vehicle(hint.piece,ccx,ccy),x,y,z,hint.yaw||0,k,{dx:ccx-x-.5,dy:ccy-y-.5,dz:groundDzAt(ccx,ccy,z),tint:hint.tint,tintSlots:['carpaint','self']});return;
+            add(this.vehicle(hint.piece,ccx,ccy),x,y,z,hint.yaw||0,k,{dx:ccx-x-.5,dy:ccy-y-.5,dz:groundDzAt(ccx,ccy,z),tint:hint.tint || (hint.piece==='car' ? CAR_COLORS[Math.floor(hash(ccx,ccy,19)*CAR_COLORS.length)%CAR_COLORS.length] : null),tintSlots:['carpaint','self']});return;
         }
 
         const emitRailing = (rx, ry, rz) => {
@@ -489,13 +490,14 @@ export class KitView {
                 break;
             }
             case 'object': {
-                if (hint?.member) { if (intact(hint.member)) break; }
-                else if (hint?.piece && intact(`${x},${y},${z}`)) {
-                    const [ccx, ccy] = hint.centre;
-                    add(this.vehicle(hint.piece, ccx, ccy), x, y, z, hint.yaw || 0, k, { dx: ccx - x - 0.5, dy: ccy - y - 0.5, dz: groundDzAt(ccx, ccy, z), tint: hint.tint, tintSlots: ['carpaint', 'self'] });
-                    break;
-                }
-                add('wreck', x, y, z, hash(x, y, z) * 6.28, k, { dz: groundDzAt(x + 0.5, y + 0.5, z), tint: k === 'container' ? hint?.tint || null : null });
+                const anchor=hint?.member ? this.hints[hint.member] : hint;
+                const cabin=k==='car_cabin';
+                const baseZ=cabin ? z-1 : z;
+                const drop=groundDzAt(x+.5,y+.5,baseZ);
+                const yaw=anchor?.yaw ?? (Math.floor(hash(x,y,0)*4)*Math.PI/2);
+                add(cabin?'wreck_cabin':'wreck',x,y,z,yaw,k,{
+                    dz:drop-(cabin ? (keyOf(get(x,y,baseZ))==='car_body' ? .72 : 1) : 0)
+                });
                 break;
             }
             case 'crate': add('crate', x, y, z, (hash(x, y, z) - 0.5) * (keyOf(get(x, y, z - 1)) === 'crate' ? 0.5 : 0.18), k, { dz: keyOf(store.get(x, y, z - 1)) === 'crate' ? 0 : groundDzAt(x + 0.5, y + 0.5, z) }); break;

@@ -191,7 +191,15 @@ export function auditPieceRules(m, pieces = []) {
     const out = { checked: list.length, ok: 0, breaks: [] };
     if (!list.length) return out;
 
-    const zOf = ([x, y, stack]) => (store.topSolid?.(x, y) ?? 0) - (stack?.length || 1) + 1;
+    const zOf = ([x, y, stack]) => {
+        const key = stack?.[0];
+        if (key && store.height) {
+            for (let z = 1; z < store.height; z++) {
+                if (materialById(store.get(x, y, z)).key === key && store.isSolid(x, y, z - 1)) return z;
+            }
+        }
+        return (store.topSolid?.(x, y) ?? 0) - (stack?.length || 1) + 1;
+    };
     const zs = list.map(p => zOf(p.cells[0]));
     const aprons = doorAprons(store, Math.min(...zs) - 1, Math.max(...zs) + 2);
     const FACE = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };

@@ -1,21 +1,21 @@
 # Map-First Architecture
 
-The game models the map as a continuous 3D sculpted environment first and adapts the tactical grid, units, overlays, road markings, destruction geometry, and placed props to follow that continuous map surface.
+The game models maps around clean, flat voxel terrain blocks and straight architectural road corridors while keeping 3D rounded destruction craters, articulated tileset pieces, and voxel-accurate traversal.
 
-## Continuous Surface Field (`shared/world/MapSurface.js`)
+## Flat Voxel Surface Field (`shared/world/MapSurface.js`)
 
-`buildMapSurface(store)` / `ensureMapSurface(store)` derives a `(W + 1) × (D + 1)` heightfield from `store` without altering `store.mat` or `store.hash()`:
+`buildMapSurface(store)` / `ensureMapSurface(store)` exposes the `(W + 1) × (D + 1)` ground heightfield (`groundZ`) without warping or waving flat grounds:
 
-- **Ground Layer Discovery (`groundZ`)**: Scans upward from `z = 1` per `(x, y)` column until leaving contiguous solid terrain (`TERRAIN_KEYS`). Upper building slabs, bridges, elevated overpasses (`deckZ = G + 6`), and elevated metro viaducts (`trackZ = G + 5`) sit above open-air underpasses and remain distinct from ground topography.
-- **Boundary & Feature Pinning (`pinned`)**: Vertices are pinned at map perimeters, steep drops (`maxZ - minZ >= 2`), water/ice/canal walls, building walls/interiors (`roomAt >= 0`), doors/windows, stairs, ladders, railings, `curveCells`, and `scars` craters so structural foundations, retaining walls, canals, and breached rims stay crisp and flush. All road surfaces (`ROAD_KEYS`: `asphalt`, `road_mark`, `road`, `road_slope`, `cobble_slope`) are force-pinned (`terrainFlags = 2`, `forcePin = true`) at `z + 1` so roads stay strictly flat across every elevation band.
-- **Terrace & Pad Grading**: Multi-tile non-road terraces (`hillside_avenue`, `tunnel_pass`), and elevated pads smooth across 4 iterative neighbor passes so 1-voxel steps become continuous flowing grades without pulling flat road decks into reversed slopes.
-- **Organic Natural Relief**: Unpinned vertices bordered exclusively by natural materials (`NATURAL_KEYS`: `lawn`, `grass`, `forest_floor`, `soil`, `sand`, `snow`, `gravel`) receive subtle deterministic value-noise relief (`±0.11`) away from roads and structures.
-- **Flat-Grade Roads, Scaffolds, Cutouts & Tunnels (`shared/mapgen/TerrainFeatures.js`)**: Generated maps keep roads flat at a constant `roadDz` height. Lower surrounding terrain carries `road_scaffold` decks supported by concrete piers, crossbeams, and highway railings; higher terrain cuts `road_cutout` retaining banks along the shoulder; deep terrain (`bankDz - roadDz >= 3`, as in `tunnel_pass`) forms roofed `road_tunnel` segments with portal headers, interior `MAT.lantern` lighting, multi-surface lane paint (`RoadMarkings`), and automatic `BuildingView` roof cutaway when inspecting or entering the tunnel.
+- **Ground Layer Discovery (`groundZ`)**: Scans upward from `z = 1` per `(x, y)` column until leaving contiguous solid terrain (`TERRAIN_KEYS`), keeping upper building slabs, bridges, elevated overpasses (`deckZ = G + 6`), and elevated metro viaducts (`trackZ = G + 5`) distinct from ground topography.
+- **Crisp Block Ground (`isTerrainCell() => false`)**: Ground tiles render flat on level voxel planes at exact `z + 1 - drop` without sinusoidal organic bumps or smoothed slope distortion across roads, lawns, or plazas.
+- **Flat-Grade Roads, Scaffolds, Cutouts & Tunnels (`shared/mapgen/TerrainFeatures.js`)**:
+  - Generated maps keep every road strictly flat at a constant `roadDz` height. Lower surrounding terrain carries `road_scaffold` decks on concrete piers and crossbeams; higher terrain cuts `road_cutout` retaining walls (`concrete_wall`); deep terrain (`bankDz - roadDz >= 3`, as in `tunnel_pass`) forms roofed `road_tunnel` segments with portals, interior `MAT.lantern` lighting, multi-surface lane paint (`RoadMarkings`), and `BuildingView` tunnel roof cutaway.
+  - Road access uses vertical climbing columns (`climb_pipe` on `road_scaffold` piers and `ladder` on `road_cutout` retaining walls) with zero road staircases.
+  - Continuous `highway` guardrails run unbroken along road scaffolds and retaining banks, opening only for vertical climb exits, perpendicular cross-streets, and building footprints.
+  - Non-road terrace staircases reserve both stair treads (`stairSolid`) and walk-up/walk-off buffers (`stairApproach`) so adjacent stairs never block each other's approaches.
 - **Queries**:
-  - `isTerrainCell(x, y, z)`: True for open-sky outdoor ground tiles using the continuous surface.
-  - `cornerHeight(vx, vy, z, drop)`: Returns corner height including `RenderTable` recess `drop`; force-pinned road/boundary vertices return `Math.abs(raw - (z + 1)) <= 0.01 ? raw - drop : z + 1 - drop` to prevent adjacent lower/higher cells from inverting road/cliff corners.
-  - `heightAt(wx, wy, z, dropFn)`: Bilinearly interpolates exact continuous height at any `(wx, wy)` world coordinate.
-  - `cornerNormal(vx, vy, z)`: Central-difference normal for smooth hill shading.
+  - `cornerHeight(vx, vy, z, drop)` and `heightAt(wx, wy, z, dropFn)`: Return crisp flat height `z + 1 - drop`.
+  - `cornerNormal(vx, vy, z)`: Returns upright `[0, 0, 1]`.
 
 ## Contoured Terrain & True 3D Rounded Destruction (`client/src/render/ChunkMesher.js`)
 
@@ -35,8 +35,8 @@ The game models the map as a continuous 3D sculpted environment first and adapts
   - `RoadMarkings` projects lane dashes and crosswalk vertices vertically onto `surfaceHeightAt(px, py, z) + 0.015`.
   - `KitView` grounds outdoor props, vehicles, trees, lamps, railings (`emitRailing`), and ladder/pipe footplates (`ladder_foot`/`climb_pipe_foot`) via `groundDzAt(...)` against `MapSurface`.
 
-## Rounded Maps, Curves & Sculpted Assets
+## Straight Roads, Crisply Blocked Buildings & Sculpted Assets
 
-- **Circular Cul-de-Sacs & Multi-Elevation Road Rounding**: `roadLotCells` in `shared/mapgen/ExteriorSolver.js` shapes dead-end turnarounds as circular loops (`(cx - 3.5)² + (cy - 3.5)² <= 3.15²`). `roundRoadCorners(..., { allLevels: true })` in `shared/voxel/DoubleTileCurves.js` applies two-tile road junction curves across every terrace height in generated maps (`ExteriorCompiler.js`).
-- **Curved Modern Buildings**: Eligible modern non-wing buildings (`w >= 7 && d >= 7`) opt into `rounded: true` (`curveBuildingCorners`), with door, stair, roof ladder, and fire-escape cells protected in `DoubleTileCurves.js`.
+- **Straight Carriageways & Block Architecture**: `roadLotCells` in `shared/mapgen/ExteriorSolver.js` keeps streets and dead-end road lots as straight carriageways without circular asphalt blobs. Generated operations compile crisp rectangular buildings without random `roundRoadCorners` or corner warping in `ExteriorCompiler.js`. (`DoubleTileCurves.js` remains available for authored fixtures like `ArchitectureYard`.)
+- **Architectural Prop Placement & Interiors**: Generated maps exclude random `boulder`/`rubble`/sidewalk scatter; `ExteriorCompiler.compilePiece` and `dressBiomeFeatures` enforce uniform flat ground, clear door aprons, non-road stair approach reservations (`stairSolid`/`stairApproach`), and `PropRules`-matching architectural edge anchors (`kerb`, `wall`, `edge`). `OperationDesigner` and `FurnishSolver` cap rooms to `<= 3` per floor and `<= 2` furniture types per room with zero indoor debris/papers clutter.
 - **Sculpted Geometry**: Non-blocky pieces in `client/src/render/kit/ModernPieces.js` and `KitPieces.js` (`column`, `crate`, `jersey`, `dumpster`, `hvac`, `escape_rail`, `stair_rail`, `ladder*`, `climb_pipe*`, `RailingPieces.js`) are explicitly preloaded in `KitLibrary.js`.

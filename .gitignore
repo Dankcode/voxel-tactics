@@ -9,3 +9,9 @@ __pycache__/
 .dev.vars*
 .env
 .env.*
+
+# Hunyuan reference art lives in ignored output/prop-jobs/.
+/art/props/concepts/
+/art/props/turnarounds-640/
+/art/props/inputs/
+/art/props/index.html

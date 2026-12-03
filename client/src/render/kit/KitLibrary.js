@@ -1,3 +1,4 @@
+import { usesNativeProp } from './NativeProps.js';
 import {MODERN_PIECES} from './ModernPieces.js';
 import { CONNECTED_PIECES, RUNTIME_CONNECTED } from './ConnectedPieces.js';
 import { RAILING_PIECES } from './RailingPieces.js';
@@ -54,6 +55,7 @@ export const SLOTS = {
     pot: { tex: null, color: 0xd9d4ca, rough: 0.7 },
     needles: { tex: 'leaves', uv: 'world', scale: 1.2, color: 0x7f9f78, rough: 0.9 },
     shutter: { tex: 'siding', uv: 'world', scale: 1, color: 0xc9cdd0, rough: 0.5, metal: 0.5 },
+    oxidized_metal: { color: 0x89604b, rough: 0.93, metal: 0.12 },
     wreck: { tex: 'metal', uv: 'world', scale: 1, color: 0x3a3330, rough: 0.9, metal: 0.4 },
     books: { tex: null, color: 0x8a5a44, rough: 0.8 },
 
@@ -127,8 +129,19 @@ export class KitLibrary {
         ]) {
             if (PIECES[id]) this.pieces.set(id, PIECES[id].build());
         }
-        if (artRes.status === 'fulfilled' && artRes.value) { for (const [k, v] of artRes.value) this.pieces.set(k, v); this.source += ' + tileset-art.glb'; }
-        this.artIds = new Set(artRes.value?.keys());
+        const art=artRes.value || new Map();
+        for (const [base,def] of Object.entries(PIECES)) {
+            if (!usesNativeProp(base,def.meta.group)) continue;
+            const count=def.meta.variants || 1;
+            for (let i=0;i<count;i++) {
+                const key=count===1?base:base+'#'+i;
+                this.pieces.set(key,def.build(i));
+                art.delete(key);
+            }
+        }
+        for (const [id,parts] of art) this.pieces.set(id,parts);
+        if (art.size) this.source += ' + tileset-art.glb';
+        this.artIds = new Set(art.keys());
         for (const parts of this.pieces.values()) for (const p of parts) { p.geometry.computeBoundingSphere(); }
         return this;
     }

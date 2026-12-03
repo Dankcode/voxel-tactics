@@ -438,7 +438,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         layout.repairs.push(...plot.site.repairs);
     }
 
-    const context = { plot, bayGrid, bays, fields, pins: new Map(pins), solveArgs };
+    const context = { plot, bayGrid, bays, fields, pins: new Map(pins), solveArgs, ground };
     return { layout, design, context };
 }
 

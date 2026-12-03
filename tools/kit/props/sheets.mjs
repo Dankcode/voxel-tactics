@@ -1,3 +1,4 @@
+import { usesNativeProp } from '../../../client/src/render/kit/NativeProps.js';
 import { installedPropIds, cleanPublishedReferences } from './references.mjs';
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
@@ -5,13 +6,23 @@ import { Box3, Vector3 } from 'three';
 import { PIECES, buildAllPieces } from '../../../client/src/render/kit/KitPieces.js';
 import { SLOTS } from '../../../client/src/render/kit/KitLibrary.js';
 
-const root = 'art/props', work = 'output/prop-jobs';
+const work = 'output/prop-jobs', root = work+'/art';
 const groups = new Set(['light','decor','cover','foliage','interior','vehicle','street-cover','railing','furniture','circulation','structure','connected-cover']);
 const colors = { wood:0xba895a, crate:0xae815c, foliage:0x668459, leaves:0x739165, hedge:0x527756,
     hay:0xd5b66f, bark:0x896449, drystone:0x918c7d, sandbag:0xb3a181, upholstery:0x56848a,
     barrel:0x936646, linen:0xc5b6a1, carpaint:0x728b92, worktop:0xa5a09a, cloth:0xba6554, self:0x99978b };
 const size = 64;
 const palette = slot => colors[slot] ?? SLOTS[slot]?.color ?? 0x9a9890;
+
+// Sample the kit’s own surface textures so timber, fabric and steel read differently at sprite scale.
+const textures=new Map();
+for (const tex of new Set(Object.values(SLOTS).map(slot=>slot.tex).filter(tex=>tex && tex!=='self'))) {
+    const file='client/public/assets/textures/pbr/'+tex+'.jpg';
+    try { await fs.access(file); } catch (error) { if(error.code==='ENOENT') continue; throw error; }
+    const data=await sharp(file).resize(32,32).greyscale().raw().toBuffer();
+    const mean=data.reduce((sum,value)=>sum+value,0)/data.length;
+    textures.set(tex,{data,mean});
+}
 
 function raster(parts, box, yaw, tilt, scale) {
     const image = Buffer.alloc(size * size * 4);
@@ -21,10 +32,12 @@ function raster(parts, box, yaw, tilt, scale) {
     const c = Math.cos(yaw), s = Math.sin(yaw), u = Math.cos(tilt), v = Math.sin(tilt);
     for (const { slot, geometry } of parts) {
         const p = geometry.attributes.position, indices = geometry.index;
+        const uv=geometry.attributes.uv;
+        const texture=textures.get(SLOTS[slot]?.tex);
         const vertices = Array.from({length:p.count}, (_,i) => {
             const x=p.getX(i)-center.x, y=p.getY(i)-center.y, z=p.getZ(i)-center.z;
             const d=x*s+z*c;
-            return [32+(x*c-z*s)*scale,32-(y*u-d*v)*scale,y*v+d*u];
+            return [32+(x*c-z*s)*scale,32-(y*u-d*v)*scale,y*v+d*u,uv?.getX(i)??0,uv?.getY(i)??0];
         });
         for(let i=0;i<(indices?.count ?? p.count);i+=3) {
             const [a,b,d] = [0,1,2].map(k=>vertices[indices ? indices.getX(i+k) : i+k]);
@@ -44,7 +57,13 @@ function raster(parts, box, yaw, tilt, scale) {
                     const z=a[2]+f*(b[2]-a[2])+g*(d[2]-a[2]), j=y*64+x;
                     if(z<depth[j]) continue;
                     depth[j]=z;
-                    for(let k=0;k<3;k++) image[4*j+k]=Math.min(255,Math.round(((color>>(16-8*k))&255)*light/8)*8);
+                    let surface=1;
+                    if(texture && uv){
+                        const tx=Math.floor(32*(a[3]+f*(b[3]-a[3])+g*(d[3]-a[3]))) & 31;
+                        const ty=Math.floor(32*(1-a[4]-f*(b[4]-a[4])-g*(d[4]-a[4]))) & 31;
+                        surface=Math.max(.68,Math.min(1.25,1+(texture.data[ty*32+tx]-texture.mean)/160));
+                    }
+                    for(let k=0;k<3;k++) image[4*j+k]=Math.min(255,Math.round(((color>>(16-8*k))&255)*light*surface/8)*8);
                     image[4*j+3]=255;
                 }
         }
@@ -64,7 +83,7 @@ function raster(parts, box, yaw, tilt, scale) {
     return sharp(image,{raw:{width:size,height:size,channels:4}}).png().toBuffer();
 }
 
-const authored = new Set(['sandbags','utility_cabinet']);
+const authored = new Set(['sandbags','utility_cabinet','workbench','parts_bin','packing_table']);
 await fs.mkdir(root+'/turnarounds-640',{recursive:true});
 await fs.mkdir(root+'/concepts',{recursive:true});
 await fs.mkdir(work+'/inputs',{recursive:true});
@@ -73,7 +92,7 @@ const installed=await installedPropIds();
 const jobs=[];
 for(const [id,parts] of buildAllPieces()) {
     const meta=PIECES[id.split('#')[0]].meta;
-    if(!groups.has(meta.group) && id!=='stair_rail') continue;
+    if(usesNativeProp(id,meta.group) || (!groups.has(meta.group) && id!=='stair_rail')) continue;
     const box=new Box3();
     const faces=[];
     for(const {slot,geometry} of parts) {
@@ -90,7 +109,8 @@ for(const [id,parts] of buildAllPieces()) {
         const dims=box.getSize(new Vector3());
         const scale=58/Math.max(dims.x,dims.y,dims.z);
         const views=await Promise.all([0,Math.PI,Math.PI/2].map(angle=>raster(parts,box,yaw+angle,0,scale)));
-        if (!authored.has(id)) await sharp({create:{width:192,height:64,channels:4,background:'#00000000'}})
+        const hasAuthoredSheet=authored.has(id) && await fs.access(root+'/'+sheet).then(()=>true,()=>false);
+        if (!hasAuthoredSheet) await sharp({create:{width:192,height:64,channels:4,background:'#00000000'}})
             .composite(views.map((input,i)=>({input,left:i*64,top:0}))).png().toFile(root+'/'+sheet);
 
         await sharp(root+'/'+sheet).resize(576,192,{kernel:'nearest'})
@@ -99,7 +119,7 @@ for(const [id,parts] of buildAllPieces()) {
         const angle=0.36, tilt=0.19;
         const w=dims.x*Math.abs(Math.cos(yaw+angle))+dims.z*Math.abs(Math.sin(yaw+angle));
         const h=dims.y*Math.cos(tilt)+(dims.x*Math.abs(Math.sin(yaw+angle))+dims.z*Math.abs(Math.cos(yaw+angle)))*Math.sin(tilt);
-        const input=authored.has(id)
+        const input=hasAuthoredSheet
             ? await sharp(root+'/'+sheet).extract({left:0,top:0,width:64,height:64}).png().toBuffer()
             : await raster(parts,box,yaw+angle,tilt,56/Math.max(w,h));
         await sharp(input).flatten({background:'#ffffff'}).resize(640,640,{kernel:'nearest'}).png().toFile(work+'/inputs/'+id+'.png');
@@ -110,6 +130,6 @@ for(const [id,parts] of buildAllPieces()) {
 const first=['tv','office_chair','desk_mid','streetlight','climb_pipe','ladder'];
 const order=id=>first.includes(id)?first.indexOf(id):first.length;
 jobs.sort((a,b)=>order(a.id)-order(b.id));
-await fs.writeFile(root+'/queue.json',JSON.stringify(jobs,null,1)+'\n');
+await fs.writeFile('art/props/queue.json',JSON.stringify(jobs,null,1)+'\n');
 await cleanPublishedReferences();
 

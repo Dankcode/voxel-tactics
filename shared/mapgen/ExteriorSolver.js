@@ -14,13 +14,13 @@ const noiseAt = (seed, layer, x, y) => fbm(`${seed}:${layer}`, x, y, NOISE_LAYER
 const noisePref = (kind, n) => 0.35 + 1.3 * Math.max(0, 1 - 2.2 * Math.abs(n - unit(`pref:${kind}`)));
 
 export function roadLotCells(c) {
-    const any = c.n || c.e || c.s || c.w, conn = SIDES.filter(s => c[s]).length, dead = conn === 1;
+    const any = c.n || c.e || c.s || c.w;
     const cells = [];
     for (let cy = 0; cy < LOT; cy++) for (let cx = 0; cx < LOT; cx++) {
         const bx = cy >= 2 && cy <= 5, by = cx >= 2 && cx <= 5;
-        let asph = any && ((bx && ((cx < 2 && c.w) || (cx > 5 && c.e) || by)) || (by && ((cy < 2 && c.n) || (cy > 5 && c.s) || bx)));
-        if (dead && (cx - 3.5) ** 2 + (cy - 3.5) ** 2 <= 3.15 ** 2) asph = true;
-        let mat = asph ? 'asphalt' : 'concrete', cls = asph ? 'carriageway' : 'sidewalk';
+        const asph = any && ((bx && ((cx < 2 && c.w) || (cx > 5 && c.e) || by)) || (by && ((cy < 2 && c.n) || (cy > 5 && c.s) || bx)));
+        const mat = asph ? 'asphalt' : 'concrete';
+        let cls = asph ? 'carriageway' : 'sidewalk';
         const straightX = (c.e || c.w) && !c.n && !c.s, straightY = (c.n || c.s) && !c.e && !c.w;
         if (asph && c.e && c.w && straightX && cy >= 2 && cy <= 3) cls = 'lane_x';
         if (asph && c.n && c.s && straightY && cx >= 2 && cx <= 3) cls = 'lane_y';
@@ -452,16 +452,21 @@ export function piecesFromBays(bays, bayGrid) {
 
 const POCKET_COVER = Object.freeze({
     lawn: ['low_wall', 'hedge', 'planter', 'bench'], grass: ['low_wall', 'hedge', 'planter', 'bench'],
-    forest_floor: ['boulder', 'low_wall', 'hedge'], yard: ['low_wall', 'planter', 'bench'],
+    forest_floor: ['drystone', 'low_wall', 'hedge'], yard: ['low_wall', 'planter', 'bench'],
     sidewalk: ['planter', 'tall_planter', 'low_wall', 'bench'], paving: ['planter', 'tall_planter', 'low_wall', 'bench'],
     cobble: ['planter', 'tall_planter', 'low_wall', 'bench'], stone_floor: ['planter', 'low_wall', 'bench'],
-    concrete: ['low_wall', 'planter', 'bollard'], gravel: ['low_wall', 'planter', 'bollard'],
-    deck: ['low_wall', 'planter', 'bench'], snow: ['boulder', 'low_wall', 'planter'],
-    sand: ['drystone', 'boulder', 'low_wall'], road: ['bollard', 'low_wall', 'planter'], asphalt: ['bollard', 'planter']
+    concrete: ['low_wall', 'drystone', 'planter', 'bollard'], gravel: ['low_wall', 'drystone', 'planter', 'bollard'],
+    deck: ['low_wall', 'planter', 'bench'], snow: ['drystone', 'low_wall', 'planter'],
+    sand: ['drystone', 'low_wall'], road: ['bollard', 'low_wall', 'planter'], asphalt: ['bollard', 'planter']
 });
 const bayCls = b => b.cls.startsWith('parking_') || b.cls === 'carriageway' ? 'asphalt' : b.cls.startsWith('lane_') ? 'lane' : b.cls;
 const onRoad = b => b.cls === 'carriageway' || b.cls.startsWith('lane_') || b.cls.startsWith('parking_');
 const pocketCover = b => POCKET_COVER[bayCls(b)] || [];
+const EDGE_ANCHOR_BASES = new Set(['planter', 'tall_planter', 'bench', 'bollard']);
+const hasBayEdgeAnchor = (bay, bayGrid) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ox, oy]) => {
+    const nb = bayGrid.at(bay.bx + ox, bay.by + oy);
+    return nb && (onRoad(nb) || nb.blocked);
+});
 export function planPockets(main, bayGrid, { seed, spacing = null } = {}) {
     const pins = new Map(), pockets = [];
     if (!main?.length) return { pins, pockets };
@@ -472,25 +477,35 @@ export function planPockets(main, bayGrid, { seed, spacing = null } = {}) {
         const p = main[i], q = main[Math.min(main.length - 1, i + 3)], dx = q.x - p.x, dy = q.y - p.y;
         const len = Math.hypot(dx, dy) || 1;
         const toward = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
+        const fits = (base, b, anchored = hasBayEdgeAnchor(b, bayGrid)) => {
+            if (!anchored && EDGE_ANCHOR_BASES.has(base)) return false;
+            const id = `${base}_${toward}`, piece = BAY_PIECES[id];
+            return piece && piece.surfaces?.includes(bayCls(b)) && !piece.cells.some(([x, y]) => b.protected.some(([px, py]) => px === x && py === y));
+        };
         let centre = null;
-        for (const sd of [side, -side]) for (const r of [3, 2, 4]) {
+        for (const sd of [side, -side]) for (const r of [2, 3, 4, 5, 6]) {
             if (centre) break;
             const cx = Math.round(p.x - dy / len * sd * r), cy = Math.round(p.y + dx / len * sd * r), c = bayGrid.at(Math.floor(cx / BAY), Math.floor(cy / BAY));
-            if (c && !c.blocked && !onRoad(c)) centre = c;
+            if (c && !c.blocked && !onRoad(c) && !pins.has(`${c.bx},${c.by}`) && pocketCover(c).some(base => fits(base, c))) centre = c;
         }
+        let placed = false;
         if (centre) {
 
             const along = toward === 'n' || toward === 's' ? [1, 0] : [0, 1];
-            const run = [[0, 0], along, [-along[0], -along[1]]].map(([ox, oy]) => bayGrid.at(centre.bx + ox, centre.by + oy)).filter(b => b && !b.blocked && !onRoad(b));
-            const fits = (base, b) => { const id = `${base}_${toward}`, p = BAY_PIECES[id]; return p && p.surfaces?.includes(bayCls(b)) && !p.cells.some(([x, y]) => b.protected.some(([px, py]) => px === x && py === y)); };
-            const options = pocketCover(run[0]).filter(base => fits(base, run[0]));
+            const run = [[0, 0], along, [-along[0], -along[1]]].map(([ox, oy]) => bayGrid.at(centre.bx + ox, centre.by + oy)).filter(b => b && !b.blocked && !onRoad(b) && !pins.has(`${b.bx},${b.by}`));
+            const anchored = run.length ? hasBayEdgeAnchor(run[0], bayGrid) : false;
+            const options = run.length ? pocketCover(run[0]).filter(base => fits(base, run[0], anchored)) : [];
             const base = options.length ? options[Math.floor(unit(`${seed}:pocket:${k}`) * Math.min(options.length, 3))] : null;
-            const members = base ? run.filter(b => fits(base, b)) : [];
+            const members = base ? run.filter(b => fits(base, b, anchored)) : [];
             for (const b of members) pins.set(`${b.bx},${b.by}`, `${base}_${toward}`);
-            if (members.length) pockets.push({ id: k, x: centre.x + 1, y: centre.y + 1, facing: toward, along: i / Math.max(1, main.length - 1), bays: members.map(b => [b.bx, b.by]) });
+            if (members.length) { pockets.push({ id: k, x: centre.x + 1, y: centre.y + 1, facing: toward, along: i / Math.max(1, main.length - 1), bays: members.map(b => [b.bx, b.by]) }); placed = true; }
         }
-        k++; side = -side;
-        i += gap[0] + Math.floor(unit(`${seed}:pocket-gap:${k}`) * (gap[1] - gap[0] + 1));
+        if (placed) {
+            k++; side = -side;
+            i += gap[0] + Math.floor(unit(`${seed}:pocket-gap:${k}`) * (gap[1] - gap[0] + 1));
+        } else {
+            i += 2;
+        }
     }
     return { pins, pockets };
 }

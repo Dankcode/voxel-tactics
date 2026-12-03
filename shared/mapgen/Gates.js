@@ -31,7 +31,7 @@ export function evaluateGeneratedGates(mission,{site,layout,design}) {
         buildingCount:mission.buildings.length===site.buildings.length,
         footprintOverlap:mission.buildings.every(b=>footprintIoU(layout.reference.find(r=>r.id===b.id),b)>=0.85),
         storeys:mission.buildings.every(b=>b.storeys===layout.buildings.find(r=>r.id===b.id).storeys&&b.storeys>=1&&b.storeys<=4),
-        floorsReachable:mission.rooms.filter(r=>r.gameplay).every(r=>reaches(r)&&reaches(r,stairs)),
+        floorsReachable:mission.rooms.filter(r=>r.gameplay).every(r=>reaches(r))&&mission.buildings.every(b=>{const gRooms=mission.rooms.filter(r=>r.buildingId===b.id&&r.gameplay&&r.storey===0),upRooms=mission.rooms.filter(r=>r.buildingId===b.id&&r.gameplay&&r.storey>0);if(!upRooms.length||!gRooms.length)return true;const c=gRooms[0].cells[0],bStairs=reachable(mission.store,{x:c[0],y:c[1],z:gRooms[0].floorZ},Infinity,AGENT_PROFILES.player,{ladders:false,jump:false});return upRooms.every(r=>reaches(r,bStairs));}),
         secondEscape:mission.buildings.filter(b=>b.storeys>=3&&b.access.some(r=>r.module==='fire_escape')).every(b=>Array.from({length:b.storeys-1},(_,i)=>mission.rooms.find(r=>r.buildingId===b.id&&r.storey===i+1&&r.kind==='hall')).every(r=>reaches(r,escapes))),
         closedRooms:mission.rooms.filter(r=>!r.gameplay).every(r=>!reaches(r)),
         storyBeats:design.beats.every(p=>reaches(room(p))),
@@ -87,7 +87,13 @@ export function checkV3Gates(mission,layout,{checkClutter=true}={}) {
     for(let y=1;y<D-1;y++)for(const x of [0,W-1]){const gz=G+(dz?dz[x+y*W]:0);if(!store.isSolid(x,y,gz))continue;border++;if(!store.isSolid(x,y,gz+1)&&!mission.buildings.some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d))open++;}
     const search=fullSearch(store,mission.spawns.player[0]);
     const flanks=(layout.lineOfPlay?.flanks||[]).filter(f=>f.path.length);
-    const walkable=f=>f.path.filter(([x,y])=>search.costs.has(nodeKey({x,y,z:G}))||store.surfaces(x,y).some(s=>search.costs.has(nodeKey(s)))).length/f.path.length;
+    const cellReach=(x,y)=>search.costs.has(nodeKey({x,y,z:G}))||store.surfaces(x,y).some(s=>search.costs.has(nodeKey(s)));
+    const railPassable=(x,y)=>{
+        const top=store.topSolid(x,y);
+        if(top<0||store.get(x,y,top)!==MAT.railing)return false;
+        return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>cellReach(x+dx,y+dy));
+    };
+    const walkable=f=>f.path.filter(([x,y])=>cellReach(x,y)||railPassable(x,y)).length/f.path.length;
 
     const noClutter=!checkClutter||!(layout.pieces||[]).some(p=>CLUTTER_BASES.includes(p.base||BAY_PIECES[p.piece]?.base));
     return {worldEdges:!!layout?.plot?.openEdges||border===0||open/border<=0.02,pockets:(layout.pockets||[]).length>=2,flanksWalkable:flanks.length>=1&&flanks.every(f=>walkable(f)>=0.95),noClutter};

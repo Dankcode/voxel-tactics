@@ -113,7 +113,7 @@ export const BAY_PIECES = Object.freeze({
     ...line('bench', ['bench'], { surfaces: [...WALK, ...GREEN], w: 0.8 }),
     ...line('bins', ['bin'], { surfaces: [...WALK, 'asphalt'], w: 0.7 }),
     ...line('jersey', ['jersey'], { surfaces: ['asphalt', 'concrete', 'gravel', 'sidewalk', 'paving', 'cobble', 'deck', 'sand', 'snow'], w: 1 }),
-    ...line('low_wall', ['brick'], { surfaces: [...GREEN, 'paving', 'cobble', 'sand'], w: 1 }),
+    ...line('low_wall', ['brick'], { surfaces: [...GREEN, ...WALK, 'gravel', 'sand'], w: 1 }),
     ...line('hedge', ['hedge'], { surfaces: GREEN, w: 1, cover: 'half' }),
     ...line('fence', ['privacy_fence', 'privacy_fence'], { surfaces: GREEN, w: 0.8, cover: 'full' }),
     ...line('sandbags', ['sandbag'], { surfaces: ['gravel', 'concrete', 'asphalt', 'sand', 'snow', 'cobble', 'deck'], w: 0.6 }),
@@ -171,7 +171,7 @@ export const BAY_PIECES = Object.freeze({
 
 export const PIECE_POOLS = Object.freeze({
 
-    sidewalk: { open: 9, bus_stop: 0.25 },
+    sidewalk: { open: 1 },
     lane: { open: 8, car: 1.3 },
     parking: { open: 4, car: 2.4 },
     plaza: { open: 1 }, park: { open: 1 }, vacant: { open: 1 }, depot: { open: 1 }, construction: { open: 1 },

@@ -6,28 +6,26 @@ const unit = s => (hashString(s) >>> 0) / 4294967296;
 const pick = (list, key) => list[Math.floor(unit(key) * list.length) % list.length];
 
 const PROGRAMMES = {
-    office: { ground: ['lobby', 'office', 'meeting', 'restroom*'], upper: ['open_office', 'office', 'meeting', 'restroom*'], top: ['office', 'meeting', 'open_office', 'restroom*'] },
-    apartment: { ground: ['lobby', 'unit', 'storeroom', 'utility*'], upper: ['unit', 'bedroom', 'kitchen', 'bathroom*'], top: ['unit', 'bedroom', 'study', 'bathroom*'] },
-    house: { ground: ['living', 'kitchen', 'study', 'bathroom*'], upper: ['bedroom', 'study', 'bedroom', 'bathroom*'], top: ['bedroom', 'study', 'bedroom', 'bathroom*'] },
-    shop: { ground: ['sales', 'storeroom', 'office', 'restroom*'], upper: ['storeroom', 'office', 'unit', 'restroom*'], top: ['office', 'storeroom', 'unit', 'restroom*'] },
-    diner: { ground: ['dining', 'galley', 'office', 'restroom*'], upper: ['office', 'storeroom', 'unit'], top: ['office', 'storeroom'] },
-    warehouse: { ground: ['warehouse', 'loading', 'office', 'utility*'], upper: ['office', 'storeroom', 'meeting', 'utility*'], top: ['office', 'meeting', 'storeroom'] },
-    garage: { ground: ['workshop', 'storeroom', 'office', 'utility*'], upper: ['office', 'storeroom'], top: ['office', 'storeroom'] },
-
-    motel: { ground: ['lobby', 'unit', 'unit', 'utility*'], upper: ['unit', 'unit', 'bathroom*'], top: ['unit', 'unit', 'bathroom*'] },
-    bar: { ground: ['barroom', 'galley', 'storeroom', 'restroom*'], upper: ['office', 'storeroom', 'unit'], top: ['office', 'unit'] },
-
-    duplex: { ground: ['living', 'living', 'kitchen', 'bathroom*'], upper: ['bedroom', 'bedroom', 'study', 'bathroom*'], top: ['bedroom', 'bedroom', 'bathroom*'] },
-    walkup: { ground: ['lobby', 'unit', 'unit', 'utility*'], upper: ['unit', 'unit', 'kitchen', 'bathroom*'], top: ['unit', 'unit', 'living', 'bathroom*'] },
-    trailer: { ground: ['living', 'bedroom', 'kitchen', 'bathroom*'], upper: ['bedroom'], top: ['bedroom'] },
-    corner_store: { ground: ['convenience', 'storeroom', 'office', 'restroom*'], upper: ['living', 'bedroom', 'kitchen', 'bathroom*'], top: ['living', 'bedroom', 'bathroom*'] },
-    laundromat: { ground: ['laundry', 'office', 'storeroom', 'utility*'], upper: ['office', 'storeroom'], top: ['office', 'storeroom'] },
+    office: { ground: ['lobby', 'office', 'restroom*'], upper: ['office', 'meeting', 'restroom*'], top: ['office', 'meeting', 'restroom*'] },
+    apartment: { ground: ['lobby', 'living', 'utility*'], upper: ['living', 'bedroom', 'bathroom*'], top: ['bedroom', 'study', 'bathroom*'] },
+    house: { ground: ['living', 'kitchen', 'bathroom*'], upper: ['bedroom', 'study', 'bathroom*'], top: ['bedroom', 'study', 'bathroom*'] },
+    shop: { ground: ['sales', 'storeroom', 'restroom*'], upper: ['storeroom', 'office', 'restroom*'], top: ['office', 'storeroom', 'restroom*'] },
+    diner: { ground: ['dining', 'galley', 'restroom*'], upper: ['office', 'storeroom'], top: ['office', 'storeroom'] },
+    warehouse: { ground: ['warehouse', 'storeroom', 'utility*'], upper: ['warehouse', 'office', 'utility*'], top: ['office', 'storeroom'] },
+    garage: { ground: ['workshop', 'storeroom', 'utility*'], upper: ['office', 'storeroom'], top: ['office', 'storeroom'] },
+    motel: { ground: ['lobby', 'unit', 'bathroom*'], upper: ['unit', 'unit', 'bathroom*'], top: ['unit', 'unit', 'bathroom*'] },
+    bar: { ground: ['barroom', 'galley', 'restroom*'], upper: ['office', 'storeroom'], top: ['office', 'storeroom'] },
+    duplex: { ground: ['living', 'kitchen', 'bathroom*'], upper: ['bedroom', 'study', 'bathroom*'], top: ['bedroom', 'bathroom*'] },
+    walkup: { ground: ['lobby', 'living', 'utility*'], upper: ['living', 'bedroom', 'bathroom*'], top: ['bedroom', 'living', 'bathroom*'] },
+    trailer: { ground: ['living', 'bedroom', 'bathroom*'], upper: ['bedroom'], top: ['bedroom'] },
+    corner_store: { ground: ['convenience', 'storeroom', 'restroom*'], upper: ['living', 'bedroom', 'bathroom*'], top: ['living', 'bedroom', 'bathroom*'] },
+    laundromat: { ground: ['laundry', 'storeroom', 'utility*'], upper: ['office', 'storeroom'], top: ['office', 'storeroom'] },
     lockup: { ground: ['garage_bay', 'storeroom', 'utility*'], upper: ['storeroom'], top: ['storeroom'] },
-    clinic: { ground: ['lobby', 'ward', 'office', 'restroom*'], upper: ['ward', 'office', 'ward', 'restroom*'], top: ['ward', 'office', 'meeting', 'restroom*'] },
-    library: { ground: ['lobby', 'reading', 'office', 'restroom*'], upper: ['reading', 'study', 'office', 'restroom*'], top: ['reading', 'study', 'meeting', 'restroom*'] },
-    fire_station: { ground: ['garage_bay', 'lobby', 'office', 'restroom*'], upper: ['barracks', 'galley', 'office', 'restroom*'], top: ['barracks', 'galley', 'office', 'restroom*'] },
-    police_precinct: { ground: ['lobby', 'office', 'armory', 'restroom*'], upper: ['office', 'meeting', 'barracks', 'restroom*'], top: ['office', 'meeting', 'barracks', 'restroom*'] },
-    pharmacy: { ground: ['convenience', 'ward', 'storeroom', 'restroom*'], upper: ['office', 'storeroom', 'unit', 'restroom*'], top: ['office', 'storeroom', 'unit'] }
+    clinic: { ground: ['lobby', 'ward', 'restroom*'], upper: ['ward', 'office', 'restroom*'], top: ['ward', 'office', 'restroom*'] },
+    library: { ground: ['lobby', 'reading', 'restroom*'], upper: ['reading', 'study', 'restroom*'], top: ['reading', 'office', 'restroom*'] },
+    fire_station: { ground: ['garage_bay', 'lobby', 'restroom*'], upper: ['office', 'galley', 'restroom*'], top: ['office', 'galley', 'restroom*'] },
+    police_precinct: { ground: ['lobby', 'office', 'restroom*'], upper: ['office', 'meeting', 'restroom*'], top: ['office', 'meeting', 'restroom*'] },
+    pharmacy: { ground: ['sales', 'storeroom', 'restroom*'], upper: ['office', 'storeroom', 'restroom*'], top: ['office', 'storeroom'] }
 };
 const CODE_A = ['Iron', 'Silent', 'Grey', 'Night', 'Glass', 'Cold', 'Black', 'Copper', 'Ashen', 'Low', 'Broken', 'Last'];
 const CODE_B = ['Ledger', 'Harbor', 'Lantern', 'Viaduct', 'Canopy', 'Signal', 'Gutter', 'Spire', 'Ward', 'Switchyard', 'Crossing', 'Furnace'];
@@ -36,7 +34,7 @@ const ORDINAL = ['ground', 'first', 'second', 'third'];
 export function roomsFor(b) {
     const { nbx, nby } = bayGridOf(b.w, b.d), core = b.storeys >= 2 ? 6 : 0, rest = nbx * nby - core;
     const corridor = rest > 12 ? Math.max(nbx, nby) - 1 : 0;
-    return Math.max(1, Math.min(4, Math.round((rest - corridor) / 6)));
+    return Math.max(1, Math.min(3, Math.round((rest - corridor) / 7)));
 }
 
 const FORCE_PODS = Object.freeze({
@@ -74,12 +72,9 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
     const programs = [];
     for (const b of buildings) {
         const table = PROGRAMMES[b.program] || PROGRAMMES.office, count = roomsFor(b);
-
-        const trade = pick(b.program === 'shop' ? ['grocery', 'hardware', 'market'] : ['warehouse', 'packing', 'cold_storage'], `${seed}:${b.id}:trade`);
         for (let floor = 0; floor < b.storeys; floor++) {
             const list = floor === 0 ? table.ground : floor === b.storeys - 1 ? table.top : table.upper;
-            let kinds = list.slice(0, count).map(k => k === 'sales' ? trade : k === 'warehouse' ? trade : k);
-            if (b.program === 'warehouse' && count >= 3) kinds[1] = trade === 'packing' ? 'dispatch' : 'packing';
+            let kinds = list.slice(0, count);
             if (count < 3) kinds = kinds.filter(k => !k.endsWith('*'));
             if (!kinds.length) kinds = [list[0]];
             const seen = new Map();
@@ -170,25 +165,46 @@ export function addPocketPods(design, pockets, seed, { buildings = [], target = 
         return design;
     }
     const centre = b => ({ x: b.x0 + b.w / 2, y: b.y0 + b.d / 2 });
-    const posts = [centre(target)];
+    const tc = centre(target);
+    const total = insertion ? Math.hypot(tc.x - insertion.x, tc.y - insertion.y) : 0;
+    const beforeObj = q => !insertion || total <= 0 || Math.hypot(q.x - insertion.x, q.y - insertion.y) < total * 0.7;
+    const posts = [tc];
     const far = (q, min) => posts.every(o => Math.hypot(o.x - q.x, o.y - q.y) >= min);
     const chosen = [];
     for (const zone of [0.3, 0.55, 0.78]) {
         for (const min of [spacing, spacing * 0.75]) {
-            const p = pockets.filter(q => !chosen.includes(q) && Math.abs(q.along - zone) <= 0.2 && far(q, min)).sort((a, c) => Math.abs(a.along - zone) - Math.abs(c.along - zone))[0];
+            const p = pockets.filter(q => !chosen.includes(q) && Math.abs(q.along - zone) <= 0.2 && far(q, min) && (zone !== 0.3 || beforeObj(q))).sort((a, c) => Math.abs(a.along - zone) - Math.abs(c.along - zone))[0];
             if (p) { chosen.push(p); posts.push({ x: p.x, y: p.y }); break; }
         }
         if (chosen.length && Math.abs(chosen.at(-1).along - zone) <= 0.2 && posts.length > chosen.length) continue;
 
         if (route?.length > 4 && !chosen.some(q => Math.abs(q.along - zone) <= 0.12)) {
-            for (let k = 0; k <= 8; k++) for (const sgn of [1, -1]) {
+            const prefSide = unit(`${seed}:zone-side:${zone}`) < 0.5 ? 1 : -1;
+            let placed = false;
+            for (let k = 0; k <= 10 && !placed; k++) for (const sgn of [1, -1]) {
+                if (placed) break;
                 const i = Math.round((zone + sgn * k * 0.02) * (route.length - 1)); if (i < 1 || i >= route.length - 1) continue;
-                const a = route[i - 1], b = route[i + 1], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, side = unit(`${seed}:zone-side:${zone}`) < 0.5 ? 1 : -1;
-                const q = { id: `route-${zone}`, x: Math.round(route[i].x - dy / len * side * 3), y: Math.round(route[i].y + dx / len * side * 3), along: i / (route.length - 1) };
-                if (insertion && Math.hypot(q.x - insertion.x, q.y - insertion.y) < 16) continue;
+                const a = route[i - 1], b = route[i + 1], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+                for (const side of [prefSide, -prefSide]) {
+                    const q = { id: `route-${zone}`, x: Math.round(route[i].x - dy / len * side * 3), y: Math.round(route[i].y + dx / len * side * 3), along: i / (route.length - 1) };
+                    if (insertion && Math.hypot(q.x - insertion.x, q.y - insertion.y) < 16) continue;
+                    if (zone === 0.3 && !beforeObj(q)) continue;
+                    if (buildings.some(bd => q.x >= bd.x0 && q.y >= bd.y0 && q.x < bd.x0 + bd.w && q.y < bd.y0 + bd.d)) continue;
+                    if (!far(q, spacing * 0.75)) continue;
+                    chosen.push(q); posts.push({ x: q.x, y: q.y }); placed = true; break;
+                }
+            }
+        }
+    }
+    if (insertion && total > 0 && route?.length > 4 && !chosen.some(beforeObj)) {
+        outer: for (let i = 1; i < route.length - 1; i++) {
+            const a = route[i - 1], b = route[i + 1], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+            for (const side of [1, -1, 0]) {
+                const q = { id: 'route-early', x: Math.round(route[i].x - dy / len * side * 3), y: Math.round(route[i].y + dx / len * side * 3), along: i / (route.length - 1) };
+                if (Math.hypot(q.x - insertion.x, q.y - insertion.y) < 16 || !beforeObj(q)) continue;
                 if (buildings.some(bd => q.x >= bd.x0 && q.y >= bd.y0 && q.x < bd.x0 + bd.w && q.y < bd.y0 + bd.d)) continue;
                 if (!far(q, spacing * 0.75)) continue;
-                chosen.push(q); posts.push({ x: q.x, y: q.y }); k = 99; break;
+                chosen.push(q); posts.push({ x: q.x, y: q.y }); break outer;
             }
         }
     }

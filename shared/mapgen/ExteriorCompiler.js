@@ -1,6 +1,5 @@
 import { createMap } from '../mission/modern/MapKit.js';
 import { MAT } from '../voxel/Materials.js';
-import { roundRoadCorners } from '../voxel/DoubleTileCurves.js';
 import { compileBuilding } from './StoreyCompiler.js';
 import { compileUnderground } from './UndergroundCompiler.js';
 import { checkGeneratedGates, evaluateGeneratedGates, secureStreetDrops } from './Gates.js';
@@ -40,27 +39,29 @@ const TREE_BIOME = {
     sewer_works: []
 };
 
-export function compilePiece(m, p, district = 'commercial', family = 'downtown', zAt = () => m.G, onSlope = () => false) {
-    if (m.connectorFootprint?.has(`${Math.floor(p.x)},${Math.floor(p.y)}`)) return;
-    if (onSlope(p.x, p.y) || p.cells?.some(([x, y]) => onSlope(x, y))) return;
-    const G = zAt(p.x, p.y), s = m.store;
-    if (p.base === 'car') { m.car(p.x, p.y, p.axis, unit(`${m.id}:${p.x},${p.y}:car`) < 0.5 ? 1 : -1, null, G); return; }
-    if (['truck', 'bus', 'abandoned_car'].includes(p.base)) { m.vehicle(p.base, p.x, p.y, p.axis || 'x', unit(`${m.id}:${p.x},${p.y}:veh`) < 0.5 ? 1 : -1, null, G); return; }
-    if (p.base === 'container') { m.container(p.x, p.y, p.axis || 'x', null, G, unit(`${m.id}:${p.x},${p.y}:stack`) < 0.25); return; }
-    if (p.base === 'dumpster') { m.dumpster(p.cells[0][0], p.cells[0][1], p.axis, G); return; }
+const VEH_LEN = { car: 4, abandoned_car: 4, truck: 6, bus: 8, container: 6 };
+const EDGE_BACK_KEYS = new Set(['hedge', 'privacy_fence', 'fence', 'chainlink', 'drystone']);
+const FACE_DIR = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+
+function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
+    const s = m.store, W = s.width, D = s.depth, baseG = zAt(p.x, p.y);
     if (p.base === 'tree') {
         const list = TREE_BIOME[family] || (district === 'residential' || district === 'park' ? TREE_BIOME.suburb : TREE_BIOME.downtown);
-        if (!list.length) return;
-        const [tx, ty] = p.cells[0];
-        const tz = zAt(tx, ty);
+        if (!list.length) return false;
+        const [tx, ty] = p.cells[0], tz = zAt(tx, ty);
         for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-            if (onSlope(tx + dx, ty + dy) || zAt(tx + dx, ty + dy) !== tz) return;
+            const cx = tx + dx, cy = ty + dy;
+            if (cx < 0 || cy < 0 || cx >= W || cy >= D) return false;
+            if (onSlope(cx, cy) || zAt(cx, cy) !== tz) return false;
         }
         const kind = list[Math.floor(unit(`${m.id}:${p.x},${p.y}:tree`) * list.length) % list.length];
         m.tree(tx, ty, kind, tz);
-        return;
+        return true;
     }
-    if (p.base === 'lamp') return;
+    if (p.base === 'car') { m.car(p.x, p.y, p.axis, unit(`${m.id}:${p.x},${p.y}:car`) < 0.5 ? 1 : -1, null, baseG); return true; }
+    if (['truck', 'bus', 'abandoned_car'].includes(p.base)) { m.vehicle(p.base, p.x, p.y, p.axis || 'x', unit(`${m.id}:${p.x},${p.y}:veh`) < 0.5 ? 1 : -1, null, baseG); return true; }
+    if (p.base === 'container') { m.container(p.x, p.y, p.axis || 'x', null, baseG, unit(`${m.id}:${p.x},${p.y}:stack`) < 0.25); return true; }
+    if (p.base === 'dumpster') { m.dumpster(p.cells[0][0], p.cells[0][1], p.axis, baseG); return true; }
     for (const [x, y, stack] of p.cells) {
         const cG = zAt(x, y);
         stack.forEach((key, k) => {
@@ -70,10 +71,77 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
             }
         });
     }
-    if (p.base === 'bus_stop') m.decorAt('bus_stop', p.x + 1, p.y + 0.5, { z: G + 1, yaw: 0, free: true });
+    if (p.base === 'bus_stop') m.decorAt('bus_stop', p.x + 1, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
     if (p.base === 'planter' && unit(`${m.id}:${p.x},${p.y}:flowers`) < 0.4) m.decorAt('flowers', p.cells[0][0], p.cells[0][1], { z: zAt(p.cells[0][0], p.cells[0][1]) + 2, free: true });
-    if (p.base === 'market_stall') m.decorAt('storefront_awning', p.x + 0.5, p.y + 0.5, { z: G + 1, yaw: 0, free: true });
-    if (p.base === 'fountain') m.decorAt('flowers', p.x + 0.5, p.y + 0.5, { z: G + 2, free: true });
+    if (p.base === 'market_stall') m.decorAt('storefront_awning', p.x + 0.5, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
+    if (p.base === 'fountain') m.decorAt('flowers', p.x + 0.5, p.y + 0.5, { z: baseG + 2, free: true });
+    return true;
+}
+
+export function compilePiece(m, p, district = 'commercial', family = 'downtown', zAt = () => m.G, onSlope = () => false, pieceCtx = null) {
+    if (p.base === 'boulder' || p.base === 'rubble' || p.base === 'lamp') return false;
+    const isPicture = !!pieceCtx?.isPicture;
+    if (m.connectorFootprint?.has(`${Math.floor(p.x)},${Math.floor(p.y)}`)) return false;
+    if (isPicture) {
+        if (onSlope(p.x, p.y) || p.cells?.some(([x, y]) => onSlope(x, y))) return false;
+        return placeCompiledPiece(m, p, district, family, zAt, onSlope);
+    }
+    const s = m.store, W = s.width, D = s.depth;
+    const layout = pieceCtx?.layout, mats = pieceCtx?.mats, terrain = pieceCtx?.terrain, aprons = pieceCtx?.aprons;
+    const roadMats = new Set(['asphalt', 'cobble', 'road', 'road_mark']);
+    const isVeh = p.base === 'car' || ['truck', 'bus', 'abandoned_car', 'container'].includes(p.base);
+    let checkCells = p.cells?.map(([x, y]) => [x, y]) || [[Math.floor(p.x), Math.floor(p.y)]];
+    if (isVeh) {
+        const len = VEH_LEN[p.base] || 4, ax = p.axis || 'x';
+        checkCells = [];
+        for (let i = 0; i < len; i++) for (let j = 0; j < 2; j++) {
+            checkCells.push([p.x + (ax === 'x' ? i : j), p.y + (ax === 'x' ? j : i)]);
+        }
+    }
+    const baseG = zAt(checkCells[0][0], checkCells[0][1]);
+    for (const [x, y] of checkCells) {
+        if (x < 0 || y < 0 || x >= W || y >= D) return false;
+        if (onSlope(x, y) || zAt(x, y) !== baseG) return false;
+        if (terrain?.stairSolid?.has(`${x},${y}`) || terrain?.stairApproach?.has(`${x},${y}`)) return false;
+        if (terrain?.climbTops?.has(`${x},${y}`) || terrain?.climbFeet?.has(`${x},${y}`)) return false;
+        if (m.keep?.has(`${x},${y}`) || m.connectorFootprint?.has(`${x},${y}`) || aprons?.has(`${x},${y}`)) return false;
+        if (layout?.buildings?.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d)) return false;
+        if (!s.isSolid(x, y, baseG) || s.material(x, y, baseG).liquid || s.isSolid(x, y, baseG + 1)) return false;
+        if (isVeh && layout?.plot?.lots) {
+            const lot = layout.plot.lots.find(l => l.lx === Math.floor(x / 8) && l.ly === Math.floor(y / 8));
+            if (lot?.road) {
+                const nat = terrain?.lotDz?.[lot.lx + lot.ly * layout.plot.LW] ?? 0;
+                if (nat !== (terrain?.roadDz ?? 0)) return false;
+                if ((lot.road.n || lot.road.s) && (lot.road.e || lot.road.w)) return false;
+            }
+        }
+    }
+    if (p.base === 'tree') {
+        const [tx, ty] = p.cells[0];
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const cx = tx + dx, cy = ty + dy;
+            if (layout?.buildings?.some(b => cx >= b.x0 && cx < b.x0 + b.w && cy >= b.y0 && cy < b.y0 + b.d)) return false;
+        }
+        return placeCompiledPiece(m, p, district, family, zAt, onSlope);
+    }
+    const ownSet = new Set(checkCells.map(([x, y]) => `${x},${y}`));
+    const adjCells = checkCells.flatMap(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]))
+        .filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < D && !ownSet.has(`${x},${y}`));
+    const roadEdgeMats = new Set(['asphalt', 'road_mark', 'road']);
+    const isRoadEdge = (x, y) => mats && roadEdgeMats.has(mats[x + y * W]) && zAt(x, y) === baseG;
+    const isWallAt = (x, y) => s.isSolid(x, y, baseG + 1) && s.get(x, y, baseG + 1) !== MAT.door && s.get(x, y, baseG + 1) !== MAT.glass;
+    const isEdgeBackAt = (x, y) => EDGE_BACK_KEYS.has(s.material(x, y, baseG + 1)?.key)
+        || (pieceCtx?.edgeSet?.has(`${x},${y}`) ?? false);
+    if (p.base === 'bollard' && !adjCells.some(([x, y]) => isRoadEdge(x, y))) return false;
+    if (p.base === 'cafe_patio' && !adjCells.some(([x, y]) => isWallAt(x, y))) return false;
+    if (['bench', 'planter', 'tall_planter'].includes(p.base)) {
+        if (!adjCells.some(([x, y]) => isRoadEdge(x, y) || isWallAt(x, y) || isEdgeBackAt(x, y))) return false;
+        if (p.base === 'bench' && p.facing && FACE_DIR[p.facing]) {
+            const [fx, fy] = FACE_DIR[p.facing];
+            if (checkCells.some(([x, y]) => isWallAt(x + fx, y + fy) || s.isSolid(x + fx, y + fy, baseG + 1) || isRoadEdge(x + fx, y + fy))) return false;
+        }
+    }
+    return placeCompiledPiece(m, p, district, family, zAt, onSlope);
 }
 
 const CLEAN_EDGE_LOTS = new Set(['pocket_park', 'plaza', 'civic_green', 'courtyard_park', 'backyard']);
@@ -119,20 +187,33 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     m.escapeBlocked = () => false;
     m.lightRoutes=layout.roads||[];
     m.beats = design.beats;
-    const fam = layout.plot?.family || 'downtown';
-    const modernCurved = new Set(['downtown', 'highrise_corridors', 'highrise_plaza', 'metro_line', 'highway_overpass', 'canal_district']);
-    for (const b of layout.buildings) {
-        const hasSeam = layout.buildings.some(o => o !== b && seamBetween(b, o));
-        const allowCurve = modernCurved.has(fam) && b.w >= 7 && b.d >= 7 && !b.wingOf && !b.wing && !hasSeam && (hashString(`${site.id}:${b.id}:${seed}`) & 1) === 0;
-        compileBuilding(m, allowCurve ? { ...b, rounded: true } : b);
-    }
+    for (const b of layout.buildings) compileBuilding(m, b);
 
     meldAdjacentBuildings(m);
     m.connectorPaths=new Set([...(layout.lineOfPlay?.main||[]),...(layout.lineOfPlay?.flanks||[]).flatMap(f=>f.path)].map(([x,y])=>`${x},${y}`));
     const underground = compileUnderground(m, layout.layers);
     const family = layout.plot?.family || 'downtown';
     const district = (x, y) => layout.plot?.lots?.find(l => l.lx === x >> 3 && l.ly === y >> 3)?.district || 'commercial';
-    for (const p of layout.pieces) compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope);
+    const aprons = new Set();
+    for (const b of layout.buildings) for (const d of b.exits || []) {
+        const out = FACE_DIR[d.side];
+        if (!out) continue;
+        const sideVec = [out[1], out[0]];
+        for (let depth = 1; depth <= 2; depth++) for (let sd = -1; sd <= 1; sd++) {
+            aprons.add(`${b.x0 + d.x + out[0] * depth + sideVec[0] * sd},${b.y0 + d.y + out[1] * depth + sideVec[1] * sd}`);
+        }
+    }
+    const edgeSet = new Set();
+    for (const p of layout.pieces) if (EDGE_BACK_KEYS.has(p.base)) {
+        for (const [x, y] of p.cells || []) edgeSet.add(`${x},${y}`);
+    }
+    const isPicture = !!layout.plot?.picture;
+    const pieceCtx = { layout, mats, terrain: layout.terrain, aprons, edgeSet, isPicture };
+    const pieceOrder = p => (EDGE_BACK_KEYS.has(p.base) ? 0 : 1);
+    const orderedPieces = layout.pieces.slice().sort((a, b) => pieceOrder(a) - pieceOrder(b));
+    const compiledPieces = [];
+    for (const p of orderedPieces) if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) compiledPieces.push(p);
+    if (!isPicture) layout.pieces = compiledPieces;
     compileEdges(m, layout.edges || [], zAt, layout);
     const terrainMeta = compileTerrainFeatures(m, layout.terrain, layout);
     m.terrainMeta = terrainMeta;
@@ -140,25 +221,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     if (terrainMeta && overpassMeta) terrainMeta.overpassBuilt = overpassMeta;
     const metroMeta = compileMetroTrack(m, layout.terrain?.metro, layout);
     if (terrainMeta && metroMeta) terrainMeta.metroBuilt = metroMeta;
-    roundRoadCorners(m.store, {
-        allLevels: true,
-        blocked: (x, y) => m.buildings.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d) || onSlope(x, y) || m.keep?.has(`${x},${y}`)
-    });
-    dressBiomeFeatures(m, layout, mats, family);
-
-    const ins = layout.insertion, [sx, sy] = [ins.x, ins.y];
-    const propBaseZ = (x, y) => surfaceZAt(m.store, x, y, zAt(x, y));
-    for (const [x, y] of [[sx - 3, sy], [sx + 3, sy]]) {
-        const cz = propBaseZ(x, y);
-        if (m.store.inBounds(x, y, cz + 1) && mats[x+y*width] !== 'asphalt' && !onSlope(x, y) && !m.keep.has(`${x},${y}`) && !m.store.isSolid(x, y, cz + 1)) m.decorAt('checkpoint_sign', x, y, { z: cz + 1, free: true });
-    }
-    if (layout.plot?.family === 'industrial') {
-        const spots = (layout.edges || []).filter(e => e.kind === 'chainlink').flatMap(e => e.cells.filter((_, i) => i % 9 === 4).map(([x, y]) => [x + Math.sign(width / 2 - x) * (x === 0 || x === width - 1), y + Math.sign(depth / 2 - y) * (y === 0 || y === depth - 1)]));
-        for (const [x, y] of spots.slice(0, 4)) {
-            const cz = propBaseZ(x, y);
-            if (m.store.inBounds(x, y, cz + 1) && mats[x+y*width] !== 'asphalt' && !onSlope(x, y) && !m.keep.has(`${x},${y}`) && !m.store.isSolid(x, y, cz + 1)) m.decorAt('cable_spool', x, y, { z: cz + 1, free: true });
-        }
-    }
+    dressBiomeFeatures(m, layout, mats, family, aprons);
 
     const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
     if (placementRules.length) runPlacementPass(m, { layout, mats, ruleIds: placementRules, seed });
@@ -212,6 +275,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         if (pts.length >= 6) playerSpawns = pts;
     }
     const roadSpawnZ = G + (terrainMeta?.roadDz ?? 0);
+    const ins = layout.insertion, [sx, sy] = [ins.x, ins.y];
     if (!playerSpawns) playerSpawns = pickPadSpawns(sx, sy, roadSpawnZ);
     if (playerSpawns.length < 6) {
         playerSpawns = [[-1, 0], [1, 0], [0, 0], [-1, 1], [1, 1], [0, 1]].map(([dx, dy]) => ({ x: sx + dx, y: sy + dy, z: surfaceZAt(m.store, sx + dx, sy + dy, roadSpawnZ) }));
@@ -290,12 +354,13 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     mission.visual.slate = designSlate(mission);
     mission.visual.wear = wearOf(layout);
 
-    if (mission.visual.props) mission.visual.props.pieces = auditPieceRules(mission, layout.pieces);
+    if (mission.visual.props) mission.visual.props.pieces = auditPieceRules(mission, compiledPieces);
     return mission;
 }
 
-function dressBiomeFeatures(m, layout, mats, family) {
+function dressBiomeFeatures(m, layout, mats, family, aprons = null) {
     const s = m.store, G = m.G, W = layout.width, D = layout.depth;
+    const t = layout.terrain;
     const isClear = (x, y, margin = 0) => {
         for (let dy = -margin; dy <= margin; dy++) for (let dx = -margin; dx <= margin; dx++) {
             const cx = x + dx, cy = y + dy;
@@ -308,21 +373,31 @@ function dressBiomeFeatures(m, layout, mats, family) {
         return true;
     };
     const isRoadMat = x => ['asphalt', 'cobble', 'road', 'road_mark'].includes(x);
+    const lotDZ = (x, y) => t?.lotDz?.[Math.floor(x / 8) + Math.floor(y / 8) * (layout.plot?.LW || 6)] ?? 0;
     const clearGroundZ = (cx, cy, minDist = 1.6) => {
+        if (cx < 1 || cy < 1 || cx >= W - 1 || cy >= D - 1) return null;
+        if (aprons?.has(`${cx},${cy}`)) return null;
         const cz = surfaceZAt(s, cx, cy, G);
         if (!s.inBounds(cx, cy, cz + 2)) return null;
         if (!s.isSolid(cx, cy, cz) || s.get(cx, cy, cz) === MAT.water || s.get(cx, cy, cz) === MAT.deep_water) return null;
         if (s.isSolid(cx, cy, cz + 1) || s.get(cx, cy, cz + 1) !== 0) return null;
-        if (m.terrainMeta?.slopeMask?.[cx + cy * W]) return null;
+        if (m.terrainMeta?.slopeMask?.[cx + cy * W] || t?.slopeMask?.[cx + cy * W]) return null;
+        if (t?.stairSolid?.has(`${cx},${cy}`) || t?.stairApproach?.has(`${cx},${cy}`)) return null;
+        if (t?.climbTops?.has(`${cx},${cy}`) || t?.climbFeet?.has(`${cx},${cy}`)) return null;
         if (m.connectorFootprint?.has(`${cx},${cy}`) || m.keep.has(`${cx},${cy}`)) return null;
         if (layout.buildings.some(b => cx >= b.x0 && cx < b.x0 + b.w && cy >= b.y0 && cy < b.y0 + b.d)) return null;
-        if (layout.buildings.some(b => (b.exits || []).some(d => Math.hypot(b.x0 + d.x - cx, b.y0 + d.y - cy) < 2.2))) return null;
+        if (layout.buildings.some(b => (b.exits || []).some(d => Math.hypot(b.x0 + d.x - cx, b.y0 + d.y - cy) < 2.5))) return null;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = cx + dx, ny = cy + dy;
+            if (!s.inBounds(nx, ny, cz) || surfaceZAt(s, nx, ny, G) !== cz) return null;
+        }
         if (m.ctx.decor.some(d => Math.hypot(d.x - cx, d.y - cy) < minDist)) return null;
         return cz;
     };
     const isSidewalkSpot = (cx, cy) => {
-        const cz = clearGroundZ(cx, cy, 1.8);
+        const cz = clearGroundZ(cx, cy, 2.0);
         if (cz == null || isRoadMat(mats[cx + cy * W])) return null;
+        if (t && lotDZ(cx, cy) !== (t.roadDz ?? 0)) return null;
         return cz;
     };
     const pickCorner = (coords, yaw) => {

@@ -80,23 +80,23 @@ function hasCssComment(src) {
     return false;
 }
 
-test('MapSurface smooths hillslopes & natural relief while pinning building/canal edges and driving Ground heights', () => {
+test('MapSurface keeps ground crisp and flat on voxel planes while driving Ground heights', () => {
     const { mission: m } = generateOperation({ plot: 'hillside_avenue', seed: 1 });
     const surface = ensureMapSurface(m.store);
     assert.ok(surface, 'MapSurface built');
-    let slopesFound = 0;
     for (let y = 1; y < m.store.depth - 1; y++) {
         for (let x = 1; x < m.store.width - 1; x++) {
             const gz = surface.groundZ[x + y * m.store.width];
-            if (gz < 1 || !surface.isTerrainCell(x, y, gz)) continue;
-            const n = surface.cornerNormal(x, y, gz);
-            if (n[2] < 0.995) slopesFound++;
+            if (gz < 1) continue;
+            assert.equal(surface.isTerrainCell(x, y, gz), false, 'flat block ground disables wavy terrain contouring');
+            assert.deepEqual(surface.cornerNormal(x, y, gz), [0, 0, 1]);
+            assert.equal(surface.cornerHeight(x, y, gz, 0), gz + 1);
         }
     }
-    assert.ok(slopesFound > 10, `expected smooth hill normals across hillside_avenue (${slopesFound})`);
     setGroundStore(m.store);
-    const hCenter = surfaceHeightAt(10.5, 10.5, surface.groundZ[10 + 10 * m.store.width]);
-    const oCenter = overlayHeightAt(10.5, 10.5, surface.groundZ[10 + 10 * m.store.width]);
+    const gz10 = surface.groundZ[10 + 10 * m.store.width];
+    const hCenter = surfaceHeightAt(10.5, 10.5, gz10);
+    const oCenter = overlayHeightAt(10.5, 10.5, gz10);
     assert.ok(Number.isFinite(hCenter) && Number.isFinite(oCenter));
     setGroundStore(null);
 });
@@ -139,15 +139,15 @@ test('destroying a ground tile or building floor slab creates 3D rounded hole sp
     assert.ok(slabHoleVerts >= 16, `expected rounded upper-slab hole vertices (got ${slabHoleVerts})`);
 });
 
-test('dead-end road lots form circular cul-de-sacs and roundRoadCorners rounds multi-level terraces', () => {
+test('dead-end road lots stay straight rectangular carriageways while roundRoadCorners remains available for authored fixtures', () => {
     const dead = roadLotCells({ n: false, e: false, s: false, w: true });
     const at = (cx, cy) => dead.find(c => c.cx === cx && c.cy === cy)?.mat;
-    assert.equal(at(1, 1), 'concrete', 'corner trimmed to curved sidewalk');
-    assert.equal(at(6, 1), 'concrete', 'corner trimmed to curved sidewalk');
-    assert.equal(at(1, 6), 'concrete', 'corner trimmed to curved sidewalk');
-    assert.equal(at(6, 6), 'concrete', 'corner trimmed to curved sidewalk');
-    assert.equal(at(3, 1), 'asphalt', 'turning circle arc remains asphalt');
-    assert.equal(at(1, 3), 'asphalt', 'turning circle arc remains asphalt');
+    assert.equal(at(1, 1), 'concrete');
+    assert.equal(at(6, 1), 'concrete');
+    assert.equal(at(3, 1), 'concrete', 'straight sidewalk flank stays concrete');
+    assert.equal(at(1, 3), 'asphalt', 'straight west carriageway stays asphalt');
+    assert.equal(at(5, 3), 'asphalt', 'terminus stays crisp carriageway block');
+    assert.equal(at(6, 3), 'concrete', 'terminus end sidewalk stays concrete');
 
     const s = new VoxelStore(24, 24, 10);
     s.datum = 2;

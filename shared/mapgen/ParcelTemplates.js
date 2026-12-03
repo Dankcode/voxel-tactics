@@ -51,7 +51,7 @@ export const PARCEL_LAYOUTS = Object.freeze({
 export const PARCEL_VARIANTS = Object.freeze({
     vacant_lot: [
         PARCEL_LAYOUTS.vacant_lot,
-        [[0, 0, 'chainlink', 'front'], [2, 0, 'chainlink', 'front'], [3, 0, 'chainlink', 'front'], [1, 2, 'boulder', null]],
+        [[0, 0, 'chainlink', 'front'], [2, 0, 'chainlink', 'front'], [3, 0, 'chainlink', 'front'], [1, 2, 'drystone', 'front']],
         [[0, 0, 'drystone', 'front'], [3, 0, 'drystone', 'front'], [2, 2, 'tree', null]]
     ],
     construction_site: [
@@ -108,7 +108,7 @@ export const PARCEL_VARIANTS = Object.freeze({
         [[1, 1, 'fuel_pump', 'front'], [2, 1, 'fuel_pump', 'front'], { vehicle: 'abandoned_car', u: 1, v: 2, dir: 'front' }]
     ],
     checkpoint_yard: [
-        [[0, 0, 'checkpoint', 'front'], [3, 0, 'checkpoint', 'front'], [0, 2, 'drystone', 'left'], [3, 2, 'drystone', 'right'], [2, 3, 'boulder', null]],
+        [[0, 0, 'checkpoint', 'front'], [3, 0, 'checkpoint', 'front'], [0, 2, 'drystone', 'left'], [3, 2, 'drystone', 'right'], [2, 3, 'drystone', 'back']],
         [[1, 0, 'checkpoint', 'front'], [2, 0, 'checkpoint', 'front'], { vehicle: 'truck', u: 0, v: 2, dir: 'front' }]
     ],
     canal_dock: [
@@ -116,8 +116,8 @@ export const PARCEL_VARIANTS = Object.freeze({
         [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], { vehicle: 'truck', u: 0, v: 2, dir: 'front' }]
     ],
     frozen_pond: [
-        [[0, 0, 'boulder', null], [3, 0, 'tree', null], [0, 3, 'tree', null], [3, 3, 'drystone', 'back']],
-        [[0, 1, 'boulder', null], [3, 1, 'boulder', null], [1, 3, 'drystone', 'back'], [2, 3, 'tree', null]]
+        [[0, 0, 'drystone', 'front'], [3, 0, 'tree', null], [0, 3, 'tree', null], [3, 3, 'drystone', 'back']],
+        [[0, 1, 'drystone', 'left'], [3, 1, 'drystone', 'right'], [1, 3, 'drystone', 'back'], [2, 3, 'tree', null]]
     ],
     courtyard_park: [
         PARCEL_LAYOUTS.courtyard_park,
@@ -253,6 +253,13 @@ function containerYard(pins, bayGrid, bx0, by0, F, seed = '1') {
 
 export function planStreetTrees(bayGrid) {
     const pins = new Map();
-    for (const b of bayGrid.bays) if (!b.blocked && b.cls === 'sidewalk' && !b.protected.length && (b.bx + b.by) % 4 === 2) pins.set(`${b.bx},${b.by}`, 'tree');
+    const isRoad = b => b && (b.cls === 'carriageway' || b.cls.startsWith('lane_') || b.cls.startsWith('parking_'));
+    for (const b of bayGrid.bays) {
+        if (b.blocked || b.cls !== 'sidewalk' || b.protected.length || (b.bx + b.by) % 4 !== 2) continue;
+        const nbs = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([ox, oy]) => bayGrid.at(b.bx + ox, b.by + oy));
+        if (nbs.some(n => !n || n.blocked)) continue;
+        if (nbs.filter(isRoad).length > 1) continue;
+        pins.set(`${b.bx},${b.by}`, 'tree');
+    }
     return pins;
 }

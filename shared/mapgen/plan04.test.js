@@ -84,7 +84,7 @@ test('P3–P8 operations: sockets hold, routes stay clear, pockets sit on the li
         assert.ok(layout.pockets.length >= 2 && layout.pockets.every(p => p.along >= 0.2 && p.along <= 0.95));
         assert.ok(m.metrics.gates.worldEdges && m.metrics.gates.flanksWalkable);
 
-        assert.ok(layout.buildings.every(b => b.wall !== 'stucco' || b.district === 'residential' || b.district === 'park'));
+        assert.ok(layout.buildings.every(b => b.wall !== 'stucco' || b.district === 'residential' || b.district === 'park' || b.district === 'desert'));
         assert.ok(layout.buildings.every(b => b.exits[0].side === b.front));
 
         for (const b of layout.buildings) {

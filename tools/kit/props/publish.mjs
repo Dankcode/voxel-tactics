@@ -1,3 +1,5 @@
+import { usesNativeProp } from '../../../client/src/render/kit/NativeProps.js';
+import { PIECES } from '../../../client/src/render/kit/KitPieces.js';
 import { cleanPublishedReferences } from './references.mjs';
 import fs from 'node:fs/promises';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
@@ -16,6 +18,7 @@ if (JSON.parse(status).accepted) {
         const gltf=await new GLTFLoader().parseAsync(previous.buffer.slice(previous.byteOffset,previous.byteOffset+previous.length),'');
         gltf.scene.updateMatrixWorld();
         for(const node of gltf.scene.children) {
+            if (usesNativeProp(node.name,PIECES[node.name.split('#')[0]]?.meta.group)) continue;
             const parts=[];
             node.traverse(o=>{ if(o.isMesh) parts.push({slot:o.material.name,geometry:o.geometry.clone().applyMatrix4(o.matrixWorld)}); });
             pieces.set(node.name,parts);
@@ -42,4 +45,7 @@ if (JSON.parse(status).accepted) {
 }
 await fs.writeFile(work+'/review.tmp',status);
 await fs.rename(work+'/review.tmp',work+'/review.json');
-if (JSON.parse(status).accepted) await cleanPublishedReferences();
+if (JSON.parse(status).accepted) {
+    await fs.rm(work+'/redesign.pending',{force:true});
+    await cleanPublishedReferences();
+}
