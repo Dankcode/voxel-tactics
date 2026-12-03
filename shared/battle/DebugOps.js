@@ -1,12 +1,7 @@
 import { WALKERS, walkerFits } from './Walker.js';
 import { findSpace } from '../inventory/Inventory.js';
 import { STORAGE_ROOTS, storageOf, allCargo, itemCount, syncItems } from '../inventory/Equipment.js';
-// Debug intents: `{ type: 'debug', op, ... }`. They go through Battle.apply like every other intent, so the
-// event player animates them and lockstep peers stay in sync, but Battle only accepts them when it was
-// created with `debug: true` (local sessions with ?debug=1, or an online room created in debug mode).
-//
-// ops: ap, heal, kill, god, stress, status, refill, teleport, spawn, destroy, place, explode, element, smoke,
-//      reveal, alert, endSide, controlSide
+
 import { MAT, AIR, materialByKey } from '../voxel/Materials.js';
 import { destroyVoxel } from '../voxel/Destruction.js';
 import { createUnit, alive, addStatus } from './Units.js';
@@ -17,7 +12,6 @@ import { STATUS_DEFS } from '../elements/Elements.js';
 export const DEBUG_OPS = ['ap', 'heal', 'kill', 'god', 'stress', 'status', 'refill', 'teleport', 'spawn', 'destroy', 'place', 'explode', 'element', 'smoke', 'reveal', 'alert', 'endSide', 'controlSide'];
 const ELEMENTS = ['pyro', 'cryo', 'hydro', 'anemo', 'geo'];
 
-/** Nearest free standing spot to a requested tile (debug spawns/teleports shouldn't need pixel-perfect clicks). */
 export function freeSpotNear(b, to, ignoreId = null, radius = 3) {
     let best = null, bd = Infinity;
     for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
@@ -72,7 +66,7 @@ export function applyDebug(b, i) {
         case 'status': b.giveStatus(u, i.status, i.rounds ?? 2); break;
         case 'refill':
             for (const w of u.weapons) if (WEAPONS[w]?.ammo) u.ammo[w] = WEAPONS[w].ammo;
-            // Refill actual containers without repacking or discarding equipment and nested storage.
+
             for(const [itemId,count] of Object.entries({...((CLASSES[u.type]||ENEMIES[u.type])?.items||{}),...u.items})){
                 while(itemCount(u,itemId)<Math.max(2,count)){
                     const ids=new Set(allCargo(u).map(s=>s.id));let serial=0;while(ids.has(`refill-${itemId}-${serial}`))serial++;

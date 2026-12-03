@@ -1,4 +1,3 @@
-// PLAN-17: cue registry, mix buses and the environmental sound director.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -97,7 +96,7 @@ test('every cue is triggered somewhere in the client (no orphan slots)', async (
     const root = new URL('../', import.meta.url);
     const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(d => d.isDirectory() ? walk(new URL(`${d.name}/`, dir)) : d.name.endsWith('.js') && !d.name.endsWith('.test.js') && d.name !== 'SoundCues.js' ? [readFileSync(new URL(d.name, dir), 'utf8')] : []);
     const src = walk(root).join('\n');
-    const dynamic = name => /^step[A-Z]/.test(name) && src.includes("'stepWood'");   // footsteps resolve by surface
+    const dynamic = name => /^step[A-Z]/.test(name) && src.includes("'stepWood'");
     const orphans = Object.keys(CUES).filter(n => !src.includes(`'${n}'`) && !dynamic(n));
     assert.deepEqual(orphans, []);
 });

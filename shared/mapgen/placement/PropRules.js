@@ -1,32 +1,7 @@
-// PLAN-18 prop placement rules. One table says where every outdoor prop kind may stand, which way it faces and how much
-// room it needs; one pass (enforcePropRules) checks every outdoor decor prop a map placed against that table, nudges a
-// prop that is nearly right onto the closest spot that satisfies its rule, turns it to face what it serves, and drops
-// what cannot be placed sensibly. The rules are written out for people in docs/PROP-PLACEMENT-RULES.md.
-//
-// Anchors (what a prop is placed against):
-//   kerb      on the sidewalk row touching the carriageway (poles, lamps, signs, bus stops)
-//   corner    on the kerb at a junction corner, road on two sides (traffic signals, street-name blades)
-//   wall      flush on an opaque facade, never on a door or window (sconces, signs, vents, awnings)
-//   open      on clear walkable ground off the road (park lamps, bollard lights, work lights, yard kit)
-//   attached  belongs to another object (flowers in a planter, cordon tape on a barrier): left alone
-//
-// Facing (yaw follows the kit convention: yaw = atan2(dx, dy), the piece's +Z):
-//   road      toward the carriageway (lamp arms and signal masts reach over the road)
-//   traffic   along the road, toward approaching traffic (stop and speed signs face away from the junction ahead)
-//   junction  diagonally into the junction (street-name blades, signals)
-//   out       away from the wall it hangs on
-//   centre    toward the open area it lights (work lights, floodlights)
-//   any       keep the yaw it was given
-//
-// Shared constraints for standing props: solid, dry, level ground that is not road; headroom for the prop's height;
-// never in a door apron (the two cells in front of a door and one either side); never on a reserved path (m.keep);
-// at least `spacing` cells from another prop of the same kind and 1.5 from any other standing prop.
-// Decor only: no voxels change, so cover, paths and the tactical gates cannot.
 import { materialById } from '../../voxel/Materials.js';
 
 const R = (anchor, spacing, height, faces, extra = {}) => Object.freeze({ anchor, spacing, height, faces, ...extra });
 
-/** kind → { anchor, spacing (cells, same kind), height (cells of headroom), faces, search (cells to look for a better spot) } */
 export const PROP_RULES = Object.freeze({
     traffic_signal: R('corner', 6, 4, 'junction', { search: 3 }),
     street_sign: R('corner', 6, 3, 'junction', { search: 3, fallback: 'kerb' }),
@@ -47,7 +22,7 @@ export const PROP_RULES = Object.freeze({
     wall_sign: R('wall', 3, 1, 'out'),
     wall_vent: R('wall', 2, 1, 'out'),
     storefront_awning: R('wall', 0, 1, 'out'),
-    bus_stop: R('attached', 0, 0, 'any'),           // the decor of a voxel bus shelter: moves only with it
+    bus_stop: R('attached', 0, 0, 'any'),
     flowers: R('attached', 0, 0, 'any'),
     cordon: R('attached', 0, 0, 'any'),
     rooftop_vent: R('attached', 0, 0, 'any')
@@ -61,7 +36,6 @@ const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const k2 = (x, y) => `${x},${y}`;
 const yawOf = (dx, dy) => Math.atan2(dx, dy);
 
-/** Surface helpers over a voxel store (z is the cell a standing prop occupies; its ground is z - 1). */
 export function propSurface(store) {
     const key = (x, y, z) => store.inBounds(x, y, z) ? materialById(store.get(x, y, z)).key : null;
     const isRoad = (x, y, z) => ROAD_KEYS.has(key(x, y, z - 1)) && !store.isSolid(x, y, z);
@@ -77,7 +51,6 @@ export function propSurface(store) {
     return { key, isRoad, ground, headroom, level, roadDirs, opaqueWall };
 }
 
-/** Cells in front of exterior doors (two deep, one either side): props never stand there. */
 export function doorAprons(store, zLo, zHi) {
     const out = new Set();
     for (let z = Math.max(0, zLo); z <= Math.min(store.height - 1, zHi); z++) for (let y = 0; y < store.depth; y++) for (let x = 0; x < store.width; x++) {
@@ -90,14 +63,9 @@ export function doorAprons(store, zLo, zHi) {
     return out;
 }
 
-/**
- * Check, nudge and orient every outdoor decor prop of map `m` (ctx.decor items with no room). Returns a report:
- * { checked, kept, moved, turned, dropped, byKind: { kind: { kept, moved, dropped } }, violations: [...] }.
- * `apply: false` only reports (the audit tool uses it to measure a map as generated).
- */
 export function enforcePropRules(m, { apply = true, rules = PROP_RULES } = {}) {
     const store = m.store, decor = m.ctx?.decor || [], S = propSurface(store);
-    // `mounted` props are fixed to a structure on purpose (deck-parapet signs, gantries): treated like attached ones.
+
     const outdoor = decor.filter(d => d.room == null && !d.mounted && rules[d.kind]);
     const report = { checked: outdoor.length, kept: 0, moved: 0, turned: 0, dropped: 0, byKind: {}, violations: [] };
     if (!outdoor.length) return report;
@@ -107,7 +75,6 @@ export function enforcePropRules(m, { apply = true, rules = PROP_RULES } = {}) {
     const standing = [];
     const bump = (kind, what) => { const b = report.byKind[kind] ||= { kept: 0, moved: 0, dropped: 0 }; b[what]++; report[what]++; };
 
-    // Junction finder along a kerb: walking the sidewalk row parallel to the road, a junction is where road appears on it.
     const junctionDir = (x, y, z, [rx, ry], reach = 20) => {
         const t = [Math.abs(ry), Math.abs(rx)];
         let best = null;
@@ -129,13 +96,12 @@ export function enforcePropRules(m, { apply = true, rules = PROP_RULES } = {}) {
         return dist >= 1.2 && (o.kind !== d.kind || dist >= rule.spacing);
     });
 
-    /** A spot's verdict for prop d: null when it breaks the rule, else { yaw } (yaw null = keep the current one). */
     const judge = (d, rule, x, y, z, anchor = rule.anchor) => {
         if (!S.ground(x, y, z) || !S.headroom(x, y, z, rule.height) || !S.level(x, y, z)) return null;
         if (aprons.has(k2(x, y)) || keep.has(k2(x, y)) || !spacedOk(d, x, y, rule)) return null;
         const roads = S.roadDirs(x, y, z);
         if (anchor === 'kerb') {
-            if (roads.length !== 1) return null;                               // straight kerb only, not a corner apex
+            if (roads.length !== 1) return null;
             const [rx, ry] = roads[0], j = junctionDir(x + 0, y + 0, z, roads[0]);
             if (rule.junctionClear && j && j.k <= rule.junctionClear) return null;
             if (rule.junctionWithin && (!j || j.k > rule.junctionWithin)) return null;
@@ -149,7 +115,7 @@ export function enforcePropRules(m, { apply = true, rules = PROP_RULES } = {}) {
             return { yaw: rule.faces === 'junction' ? yawOf(c[0], c[1]) : null };
         }
         if (anchor === 'open') {
-            if (roads.length) return null;                                     // off the kerb: the kerb row is for poles
+            if (roads.length) return null;
             if (rule.preferBack) {
                 const back = DIRS.find(([dx, dy]) => S.opaqueWall(x + dx, y + dy, z) || store.isSolid(x + dx, y + dy, z));
                 if (rule.faces === 'centre') return { yaw: back ? yawOf(-back[0], -back[1]) : null };
@@ -163,16 +129,16 @@ export function enforcePropRules(m, { apply = true, rules = PROP_RULES } = {}) {
     };
 
     const drop = new Set();
-    // Kerb and corner furniture first (they define the street), then open-ground kit, then wall-hung pieces.
+
     const order = { corner: 0, kerb: 1, open: 2, wall: 3, attached: 4 };
-    // Within a group, planned street lights (StreetLighting.js spaces them as a network) keep their place first.
+
     const queue = outdoor.slice().sort((a, b) => order[rules[a.kind].anchor] - order[rules[b.kind].anchor] || (b.planned ? 1 : 0) - (a.planned ? 1 : 0) || a.x - b.x || a.y - b.y);
     for (const d of queue) {
         const rule = rules[d.kind];
         if (rule.anchor === 'attached') { bump(d.kind, 'kept'); continue; }
         if (rule.anchor === 'wall') {
             const back = [-Math.sin(d.yaw || 0), -Math.cos(d.yaw || 0)];
-            // Decor x/y are cell indices with an offset from the cell centre; a wall piece sits up to ~0.75 out from its wall cell.
+
             const wx = Math.round(d.x + back[0] * 0.5), wy = Math.round(d.y + back[1] * 0.5), z = Math.round(d.z);
             const onWall = S.opaqueWall(wx, wy, z) || S.opaqueWall(wx, wy, z - 1);
             const crowded = rule.spacing && decor.some(o => o !== d && o.kind === d.kind && !drop.has(o) && o.room == null && Math.abs(o.z - d.z) < 0.5 && Math.hypot(o.x - d.x, o.y - d.y) < rule.spacing && (o.x < d.x || (o.x === d.x && o.y < d.y)));
@@ -208,13 +174,6 @@ export function enforcePropRules(m, { apply = true, rules = PROP_RULES } = {}) {
     return report;
 }
 
-/**
- * Rules for voxel street furniture (parcel pieces that are also cover). These are AUDITED, not enforced: moving cover
- * changes balance, which is tuned by hand, so the audit reports breaks for a designer to fix in the parcel templates
- * (or for a later, approved enforcement pass).
- *   against  what one long side must touch: 'kerb' (road next to it), 'wall', 'edge' (kerb, wall, hedge or fence)
- *   facing   for benches: the seat faces the walkway, never a wall and never straight onto the carriageway
- */
 export const PIECE_RULES = Object.freeze({
     bench: { against: 'edge', seatClear: true },
     planter: { against: 'edge' },
@@ -226,13 +185,12 @@ export const PIECE_RULES = Object.freeze({
     fuel_pump: { against: 'any' }
 });
 
-/** Audit parcel street furniture against PIECE_RULES. Returns { checked, ok, breaks: [{ base, x, y, why }] }. */
 export function auditPieceRules(m, pieces = []) {
     const store = m.store, S = propSurface(store);
     const list = pieces.filter(p => PIECE_RULES[p.base] && p.cells?.length);
     const out = { checked: list.length, ok: 0, breaks: [] };
     if (!list.length) return out;
-    // The level a piece stands on = its first voxel: the column top minus the rest of its stack.
+
     const zOf = ([x, y, stack]) => (store.topSolid?.(x, y) ?? 0) - (stack?.length || 1) + 1;
     const zs = list.map(p => zOf(p.cells[0]));
     const aprons = doorAprons(store, Math.min(...zs) - 1, Math.max(...zs) + 2);

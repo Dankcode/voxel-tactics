@@ -1,4 +1,3 @@
-/** Discrete interior floors across the tactical zoom range. Far zoom shows roofs. */
 export const ROOF_CUT_DIST = 31;
 export const MIN_CUT_DIST = 9;
 
@@ -22,11 +21,6 @@ export function navigationFloors(mission) {
     return floorCutLevels(mission).map(cut=>({cut,label:Number.isFinite(cut)?mission.meta?.floorNames?.[cut]||(cut<=base?'Lower street':`Floor ${Math.round((cut-base)/3)}`):'Roof'}));
 }
 
-/**
- * PLAN-10: the storey cut that shows a unit standing at `z` (the lowest cut above its floor), or null for a unit
- * outdoors at street level, where the zoom-driven cut stays in charge. Underground cells use the street datum cut;
- * anyone above the highest storey (a roof) gets the full view.
- */
 export function unitCutLevel(mission,{x,y,z}) {
     const base=mission.meta?.streetDatum??1,levels=floorCutLevels(mission);
     const inside=(mission.buildings||[]).some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d);

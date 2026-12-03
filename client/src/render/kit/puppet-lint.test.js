@@ -18,7 +18,7 @@ test('contact, flip and trigger-elbow side rules fire on broken samples',()=>{
  const n=sample(),bad=clone(n);
  bad.pose.joints.trigger.palm.x+=3;assert.ok(rules(lintGeometry(art,'rifle',bad,n)).has('contact'));
  const j=n.pose.joints.trigger,flip=clone(n),fj=flip.pose.joints.trigger;
- // Reflect the elbow across the shoulder→wrist line.
+
  const dx=j.wrist.x-j.shoulder.x,dy=j.wrist.y-j.shoulder.y,t=((j.elbow.x-j.shoulder.x)*dx+(j.elbow.y-j.shoulder.y)*dy)/(dx*dx+dy*dy);
  const fx=j.shoulder.x+dx*t,fy=j.shoulder.y+dy*t;fj.elbow={x:2*fx-j.elbow.x,y:2*fy-j.elbow.y};
  const r=rules(lintGeometry(art,'rifle',flip,n));assert.ok(r.has('elbow-flip'));

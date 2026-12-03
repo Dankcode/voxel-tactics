@@ -5,6 +5,7 @@ import { loadCharacterArt } from './units/UnitView.js';
 import { Game } from './Game.js';
 import { LocalSession } from './net/LocalSession.js';
 import { OnlineSession } from './net/OnlineSession.js';
+import { getViewerId, notifyLobbyLeave } from './net/CoopTransport.js';
 import { SOLO_ONLY } from './net/Hosting.js';
 import { SQUADS, CLASSES } from '../../shared/content/units.js';
 import { SCENARIOS, OPERATION_ID, operationFor, hasOperation, plotForMap, sanitizeDesc } from '../../shared/session/Scenarios.js';
@@ -19,14 +20,14 @@ import { loading } from './ui/LoadingScreen.js';
 import { ensureOperation, prefetchOperation } from './net/MapGeneration.js';
 
 const $ = s => document.querySelector(s);
-/** PLAN-17 load timeline: performance marks per loading stage; window.__vtLoad holds ms since 'start' for each. */
+
 function loadMark(stage, reset = false) {
     try {
         if (reset) { window.__vtLoad = {}; for (const m of performance.getEntriesByType('mark')) if (m.name.startsWith('vt:')) performance.clearMarks(m.name); }
         performance.mark(`vt:${stage}`);
         const t0 = performance.getEntriesByName('vt:start').at(-1)?.startTime ?? 0;
         (window.__vtLoad ||= {})[stage] = Math.round(performance.now() - t0);
-    } catch { /* timing is diagnostic only */ }
+    } catch {  }
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const params = new URLSearchParams(location.search);
@@ -312,7 +313,7 @@ async function showMenu(opts = {}) {
             try {
                 const t0 = performance.now();
                 const d = buildLaunchDescriptor(activeOp, { squad: $('#m-squad').value, seed: theaterSeed() });
-                const data = await ensureOperation(d);   // PLAN-17: generated in the map worker, menu stays live
+                const data = await ensureOperation(d);
                 if (myReq !== theaterReq) return;
                 drawOperationPreview(thCanvas, data);
                 const { layout, design } = data;
@@ -417,6 +418,7 @@ async function showMenu(opts = {}) {
     $('#m-preview').onclick = preview;
 
     const setTab = next => {
+        const prevTab = tab;
         tab = validTabs.includes(next) ? next : 'campaign';
         menu.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
         menu.querySelectorAll('[data-tab-panel]').forEach(p => { p.hidden = p.dataset.tabPanel !== tab; });
@@ -425,10 +427,11 @@ async function showMenu(opts = {}) {
         if (tab === 'campaign') renderTheaterDetail();
         if (tab === 'play') preview();
         if (tab === 'coop') refreshCoopLobbies?.();
+        else if (prevTab === 'coop' && !SOLO_ONLY) notifyLobbyLeave($('#m-server')?.value || defaultServer);
     };
     let refreshCoopLobbies = null;
     if (!SOLO_ONLY) {
-        const coopViewer = `m-${Math.random().toString(36).slice(2, 10)}`;
+        const coopViewer = getViewerId();
         refreshCoopLobbies = async () => {
             const box = $('#m-coop-list');
             if (!box) return;
@@ -537,18 +540,16 @@ async function showMenu(opts = {}) {
         $('#m-join').onclick = () => launch(() => OnlineSession.connect({ url: $('#m-server').value, roomId: $('#m-room').value.trim(), support: $('#m-support').value }), { generating: false, debug: false, skipReview: true });
     }
 
-    // Quietly pre-warm default soldier sprite atlases while sitting on the start screen.
     const warm = () => { for (const art of [...new Set(Object.values(CLASSES).map(c => c.art).filter(Boolean))]) loadCharacterArt(art).catch(() => {}); };
     if (typeof requestIdleCallback === 'function') requestIdleCallback(warm, { timeout: 1200 });
     else setTimeout(warm, 350);
 }
 
-/** Build a session, hide the menu and start the battle (Play and saved deep links). */
 async function startBattle(make, { generating = false, debug = false, autopilot = false, skipReview = true, status = () => {}, loadingInfo = null } = {}) {
     try {
         status(generating ? 'Generating the operation…' : 'Building the battlefield…');
         loadMark('start', true);
-        // Overlap WebGL + tileset/texture preloading with session/map generation so initial boot is fast.
+
         ensureGame();
         await loading.show(generating ? 'generate' : 'world', loadingInfo || {});
         const session = await make();
@@ -560,8 +561,7 @@ async function startBattle(make, { generating = false, debug = false, autopilot 
                 await showMenu({ desc: session.desc }); return;
             }
         }
-        // PLAN-17: only draw the preview when the operation is already generated here (local play); co-op clients get the
-        // mission from the server and used to regenerate the whole map on the main thread just for this picture.
+
         const previewData = session.desc?.scenario === OPERATION_ID && hasOperation(session.desc) ? (() => { try { return operationFor(session.desc); } catch { return null; } })() : null;
         if (previewData?.layout || loadingInfo?.briefing) {
             await loading.show('art', {
@@ -588,7 +588,6 @@ async function startBattle(make, { generating = false, debug = false, autopilot 
     } catch (err) { console.error(err); loading.hide(); status(`Failed: ${err.message}`); if (menu.classList.contains('hidden')) showMenu(); }
 }
 
-// PLAN-10: ?play=operation&plot=downtown is the generated game; &fixture=1 loads curated/fixed test maps directly; ?play=tutorial launches Field Training.
 const playId = params.get('play'), isTutorialLink = playId === 'tutorial' || params.get('tutorial') === '1', fixture = !isTutorialLink && params.has('fixture') && playId !== OPERATION_ID;
 const playOperation = () => (fixture || isTutorialLink) ? undefined : {
     plot: playId === OPERATION_ID ? params.get('plot') : plotForMap(playId),
@@ -631,7 +630,7 @@ if (isTutorialLink) {
     const operation = playOperation();
     const loadingBadges = fixture ? ['Curated Fixture'] : [PLOT_FAMILIES[operation?.plot]?.name || operation?.plot || 'Operation', FLOW_LABELS[operation?.verticalFlow] || null].filter(Boolean);
     loadMark('start', true);
-    // PLAN-17: start the map worker before the renderer spins up, so generation overlaps WebGL and asset loading.
+
     if (!fixture) prefetchOperation({ scenario: OPERATION_ID, seed: Number(params.get('seed')) || 1, operation });
     ensureGame();
     loading.show('generate', { title: PLOT_FAMILIES[operation?.plot]?.name || playId, badges: loadingBadges }).then(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, seed: Number(params.get('seed')) || 1, squad: params.get('squad') || 'standard', debug: !!params.get('debug'), operation, ...(params.get('intel') ? { intel: true, asyncCoop: true, support: params.get('support') === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' } : {}) }).then(async session => {

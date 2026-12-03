@@ -1,7 +1,3 @@
-// PLAN-17: run a theme's placement rules on a generated map (ExteriorCompiler calls this after the biome dressing).
-// This is the adapter between map data and the pure engine in Placement.js: it finds the candidate cells for each
-// rule's `where`, rejects cells near existing decor, doors and reserved cells, and appends the results to the
-// map's decor (visual only — no voxel writes, so cover, paths and the tactical gates are untouched).
 import { planPlacements } from './Placement.js';
 import { PLACEMENT_RULES } from './PlacementRules.js';
 import { surfaceZAt } from '../TerrainFeatures.js';
@@ -9,11 +5,6 @@ import { surfaceZAt } from '../TerrainFeatures.js';
 const ROAD = new Set(['asphalt', 'road', 'road_mark']);
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-/**
- * @param m       the MapKit map being compiled (store, buildings, keep, ctx.decor, G)
- * @param opts    { layout, mats, ruleIds, seed }
- * @returns       the decor entries added
- */
 export function runPlacementPass(m, { layout, mats, ruleIds = [], seed = 1 }) {
     const rules = ruleIds.map(id => PLACEMENT_RULES[id]).filter(r => r && (r.layer ?? 'decor') === 'decor');
     if (!rules.length) return [];

@@ -1,8 +1,6 @@
 import { organizeStreetLights } from '../../mapgen/StreetLighting.js';
 import { enforcePropRules } from '../../mapgen/placement/PropRules.js';
-// Map-authoring toolkit for the present-day themes: ground, roads, buildings, vehicles, trees, hedges, decor, the
-// theme cover pass and the finishing step. Every map is still a voxel grid (the gameplay truth); vehicles, trees and
-// furniture also leave render hints so the tile set can draw them as whole objects, and decor is visual only.
+
 import { ladderAttachment, validateLadders } from '../../world/LadderAttachment.js';
 import { stampDoubleCurve, roundRoadCorners } from '../../voxel/DoubleTileCurves.js';
 import { VoxelStore } from '../../voxel/VoxelStore.js';
@@ -32,9 +30,9 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
         curbGround(x0,y0,x1,y1,key){
             for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(store.inBounds(x,y,datum)&&![MAT.asphalt,MAT.road_mark].includes(store.get(x,y,datum)))store.set(x,y,datum,MAT[key]);
         },
-        /** Keep these cells free of scattered cover (approaches, spawns, driveways). */
+
         reserve(x0, y0, x1, y1) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.keep.add(`${x},${y}`); },
-        /** Road along x (rows y0..y1) with a dashed centre line. */
+
         roadX(y0, y1, x0 = 0, x1 = width - 1, { dash = true, curb = 'concrete' } = {}) {
             m.ground(x0, y0, x1, y1, 'asphalt');
             if (dash) { const yc = Math.floor((y0 + y1) / 2); for (let x = x0 + 1; x <= x1; x += 4) m.ground(x, yc, Math.min(x1, x + 1), yc, 'road_mark'); }
@@ -45,7 +43,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             if (dash) { const xc = Math.floor((x0 + x1) / 2); for (let y = y0 + 1; y <= y1; y += 4) m.ground(xc, y, xc, Math.min(y1, y + 1), 'road_mark'); }
             if (curb) { m.curbGround(x0 - 1, y0, x0 - 1, y1, curb); m.curbGround(x1 + 1, y0, x1 + 1, y1, curb); }
         },
-        /** Zebra crossing across a road running along x, at column x. */
+
         crossingX(x, y0, y1) { for (let y = y0; y <= y1; y++) for (let dx = 0; dx < 3; dx += 2) store.set(x + dx, y, 1, MAT.road_mark); },
         building(spec) {
             const b = buildModern(store, { baseZ: 1, ...spec }, ctx);
@@ -54,18 +52,14 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             for (const e of b.exits) { const k = `${e.x},${e.y}`; m.keep.add(k); }
             return b;
         },
-        /** A line of `key` voxels h tall. axis 'x' | 'y'. */
+
         line(x, y, len, axis, key, h = 1, z = datum) {
             for (let i = 0; i < len; i++) for (let k = 1; k <= h; k++) store.set(x + (axis === 'x' ? i : 0), y + (axis === 'y' ? i : 0), z + k, MAT[key]);
         },
         roadCurve(spec) { stampDoubleCurve(store,{z:datum,height:0,floor:'paving',underlay:MAT.asphalt,...spec});m.reserve(spec.x,spec.y,spec.x+1,spec.y+1); },
         curve(spec) { stampDoubleCurve(store,{z:datum,...spec});m.reserve(spec.x,spec.y,spec.x+1,spec.y+1); },
         hedge(x, y, len, axis, z = 1) { m.line(x, y, len, axis, 'hedge', 1, z); },
-        /**
-         * Steel ladder in cell (x, y) leaning on its neighbour in direction (dx, dy): rungs from the ground up to the
-         * neighbour's top, so units climb from (x, y) onto that ledge (PathSearch.ladderMoves). Fails loudly when the
-         * top is not a standable ledge or the ladder cell is not open ground.
-         */
+
         ladder(x, y, dx, dy) {
             const foot = store.topSolid(x, y), top = store.topSolid(x + dx, y + dy);
             const land = store.surfaces(x + dx, y + dy).find(s => s.z === top);
@@ -76,10 +70,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             m.reserve(x - 2, y - 2, x + 2, y + 2);
             return { x, y, foot, top };
         },
-        /**
-         * Parked car: 2 wide × 4 long, body voxels (half cover) with a cabin over the middle two rows (full cover there).
-         * axis: the long axis; dir +1 / −1: which end is the front.
-         */
+
         car(x, y, axis = 'x', dir = 1, color = null, z = 1) {
             const L = 4, Wd = 2, cells = [];
             for (let i = 0; i < L; i++) for (let j = 0; j < Wd; j++) {
@@ -95,7 +86,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             const placed = placeStreetVehicle(m, kind, x, y, { axis, z });
             if (!placed && kind === 'abandoned_car') m.car(x, y, axis, dir, color || [0.27, 0.25, 0.22], z);
         },
-        /** Shipping container: 2 wide × 5 long × 2 high (full cover, very tough). */
+
         container(x, y, axis = 'x', color = null, z = 1, stacked = false) {
             const L = 5, Wd = 2, cells = [];
             for (let i = 0; i < L; i++) for (let j = 0; j < Wd; j++) for (let h = 1; h <= 2; h++) {
@@ -110,7 +101,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             for (const [cx, cy, cz] of cells) store.set(cx, cy, cz, MAT.dumpster);
             m.object('dumpster', cells, { axis, dir: 1, size: [2, 1] });
         },
-        /** A multi-cell object drawn as one piece while it is intact (hints: anchor + members). */
+
         object(piece, cells, { axis, dir, size, tint = null }) {
             const anchor = cells.reduce((a, c) => (c[2] < a[2] || (c[2] === a[2] && (c[1] < a[1] || (c[1] === a[1] && c[0] < a[0]))) ? c : a));
             const ak = anchor.join(',');
@@ -122,7 +113,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             registerVehicleCollision(store,piece,cells.map(c=>c.join(',')),materials);
             for (const c of cells) if (c.join(',') !== ak) ctx.hints[c.join(',')] = { member: ak };
         },
-        /** Tree: trunk + canopy voxels (cover and sight); supports all 6 TREE_SPECIES plus 'round' alias. */
+
         tree(x, y, kind = 'round', z = 1) {
             const cells = [];
             const put = (cx, cy, cz, key) => { if (store.inBounds(cx, cy, cz) && store.get(cx, cy, cz) === 0) { store.set(cx, cy, cz, MAT[key]); cells.push([cx, cy, cz]); } };
@@ -153,14 +144,14 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             const z = extra.z ?? (store.topSolid(x, y) + 1);
             ctx.decor.push({ kind, x, y, z, yaw: extra.yaw ?? 0, ...extra });
         },
-        /** Theme cover pass over open ground, keeping reserved cells and building surrounds clear. */
+
         scatter(catalog, { maxGap = 4, targetShare = 0.3, budget, margin = 1, blocked = () => false } = {}) {
             const near = (x, y) => m.buildings.some(b => x >= b.x0 - 1 && y >= b.y0 - 1 && x <= b.x0 + b.w && y <= b.y0 + b.d);
             return scatterCover(store, { rng, props: catalog, maxGap, targetShare, budget, margin,
                 blocked: (x, y) => m.keep.has(`${x},${y}`) || near(x, y) || blocked(x, y) });
         },
         finish({ name, spawns, objective, meta = {} }) {
-            // Later building wings and door approaches can remove an earlier furnishing voxel.
+
             for(const [key,hint]of Object.entries(ctx.hints))if(!hint.roller&&!store.get(...key.split(',').map(Number)))delete ctx.hints[key];
             for(const [key,hint]of Object.entries(ctx.hints)){
                 if(hint.member&&!ctx.hints[hint.member])delete ctx.hints[key];
@@ -169,14 +160,13 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             roundRoadCorners(store,{blocked:(x,y)=>m.buildings.some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d)});
             validateLadders(store);
             const streetLights=organizeStreetLights(m,{roads:m.lightRoutes||[],spacing:meta.lightSpacing||12,family:meta.plot?.family||null});
-            // Decor that a later prop or the cover pass landed on is dropped.
+
             for (let i = ctx.decor.length - 1; i >= 0; i--) {
                 const d = ctx.decor[i];
                 if (d.free) continue;
                 if (store.get(Math.floor(d.x + 0.5), Math.floor(d.y + 0.5), d.z) !== 0) ctx.decor.splice(i, 1);
             }
-            // PLAN-18: every outdoor decor prop, street lights included, answers to the placement rules
-            // (mapgen/placement/PropRules.js, docs/PROP-PLACEMENT-RULES.md). Decor only: no voxel changes.
+
             const props = enforcePropRules(m);
             const lightCount = streetLights.filter(l => ctx.decor.includes(l)).length;
             return finalizeMission({ id, name, store, rooms: ctx.rooms, buildings: m.buildings, spawns, rng, objective,

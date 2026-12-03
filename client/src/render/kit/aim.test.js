@@ -1,4 +1,3 @@
-// PLAN-07: aim inertia, reticle size from the real cone, shoulder camera follows, back-view sprite faces the aim.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';

@@ -1,4 +1,3 @@
-// Analytic two-bone inverse kinematics; shared by the procedural mesh and ballistic leg capsules.
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,k)=>a.map(v=>v*k);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),len=a=>Math.hypot(...a),norm=a=>mul(a,1/(len(a)||1));
 export function solveLeg(hip,foot,upper=1.8,lower=1.8,bend=[0,0,1]) {
@@ -15,7 +14,7 @@ export function legPose(u,offset,foot,height) {
     return solveLeg([u.x+.5+Math.sign(dx)*.32,u.y+.5+Math.sign(dy)*.25,u.z+1+height],
         [foot.x,foot.y,foot.h],Math.abs(dx)>1?2.2:1.8,Math.abs(dx)>1?2.2:1.8,[dx,dy,1.2]);
 }
-/** First ray hit on a finite capsule, including both spherical end caps. */
+
 export function rayCapsule(origin,d,a,b,r) {
     const axis=norm(sub(b,a)),length=len(sub(b,a)),o=sub(origin,a),od=dot(o,axis),dd=dot(d,axis);
     const po=sub(o,mul(axis,od)),pd=sub(d,mul(axis,dd));

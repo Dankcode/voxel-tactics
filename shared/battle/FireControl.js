@@ -17,7 +17,7 @@ export function weaponBuild(u,w){
     BUILT_WEAPONS.add(built);
     return built;
 }
-/** Smooth range damage curve: 100% of bullet damage (balanced by gun multiplier) up to `range`, tapering to `minRangeMult` at `maxRange`. */
+
 export function projectileDamage(w,distance,index=0){
     const pellets=w.pellets||1;
     const bulletBase=w.shellDamage??((w.damage??0)*pellets);
@@ -28,7 +28,7 @@ export function projectileDamage(w,distance,index=0){
     const total=Math.max(pellets,Math.round(bulletBase*gunMult*(1-(1-minMult)*over)));
     return Math.floor((index%pellets+1)*total/pellets)-Math.floor((index%pellets)*total/pellets);
 }
-/** Caliber-driven bullet damage and weapon-balanced salvo summary at `distance`. */
+
 export function bulletDamageSummary(w,distance,{rounds=1,suppress=false,armor=0,headMult=1,flankMult=1}={}){
     const pellets=w.pellets||1;
     const dmgK=suppress?0.5:1;

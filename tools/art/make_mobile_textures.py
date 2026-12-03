@@ -16,7 +16,7 @@ SRC = os.path.join(ROOT, 'client', 'public', 'assets', 'textures', 'pbr')
 OUT = os.path.join(ROOT, 'client', 'public', 'assets', 'textures', 'mobile')
 os.makedirs(OUT, exist_ok=True)
 ALBEDO, NORMAL = 256, 128
-FLATTEN = 0.55            # how much of the normal map's tilt survives (0 = flat)
+FLATTEN = 0.55
 
 count = 0
 for name in sorted(os.listdir(SRC)):

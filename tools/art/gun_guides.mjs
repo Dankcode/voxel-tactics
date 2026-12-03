@@ -1,8 +1,7 @@
-// Gun guide points for tools/art/paint_gloves.py: projected part hulls, key points and axis units per pose and family.
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { fitGunPose, gunPoint } from '../../client/src/anim/SpriteWeapon.js';
-// Read authoring coordinates directly: guides must precede (not depend on) a new sprite bake.
+
 const formula=JSON.parse(readFileSync('tools/art/sprites/ranger-01/formula.json'));
 const cutin={...formula.poses.aim,width:formula.poses.aim.canvasWidth||768,height:768};
 const guns=JSON.parse(readFileSync('client/public/assets/weapons/ranger-preview/gun-kit.json'));

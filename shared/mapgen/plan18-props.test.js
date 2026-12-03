@@ -1,5 +1,3 @@
-// PLAN-18 prop placement rules: outdoor props are nudged onto a spot their rule allows, turned to what they serve, or
-// dropped; voxel street furniture is audited (cover is never moved automatically).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VoxelStore } from '../voxel/VoxelStore.js';
@@ -7,8 +5,6 @@ import { MAT } from '../voxel/Materials.js';
 import { PROP_RULES, enforcePropRules, auditPieceRules, doorAprons } from './placement/PropRules.js';
 import { buildMission, OPERATION_ID } from '../session/Scenarios.js';
 
-// 24 × 20 street block: road rows y 8..11 (asphalt), sidewalks y 6..7 and 12..13, a crossing road x 16..19,
-// a building wall along y = 4 (x 2..12) with a door at x 7.
 function street() {
     const s = new VoxelStore(24, 20, 8);
     s.fill(0, 0, 0, 23, 19, 0, 'concrete');
@@ -51,8 +47,8 @@ test('a stop sign near a junction faces traffic approaching it, a speed sign kee
 test('nothing stands in a door apron; a sconce needs a solid wall behind it', () => {
     const m = street();
     m.ctx.decor.push({ kind: 'park_lamp', x: 7, y: 5, z: 1, free: true });
-    m.ctx.decor.push({ kind: 'wall_sconce', x: 9 + 0, y: 4 + 0.42, z: 2, yaw: 0, free: true });   // on the brick, facing +y
-    m.ctx.decor.push({ kind: 'wall_sign', x: 20.5, y: 2, z: 2, yaw: 0, free: true });              // nothing behind it
+    m.ctx.decor.push({ kind: 'wall_sconce', x: 9 + 0, y: 4 + 0.42, z: 2, yaw: 0, free: true });
+    m.ctx.decor.push({ kind: 'wall_sign', x: 20.5, y: 2, z: 2, yaw: 0, free: true });
     enforcePropRules(m);
     const aprons = doorAprons(m.store, 0, 3);
     const lamp = m.ctx.decor.find(d => d.kind === 'park_lamp');
@@ -83,8 +79,8 @@ test('apply: false only reports', () => {
 
 test('the furniture audit flags a bench floating mid-pavement and passes one against the kerb', () => {
     const m = street();
-    m.store.set(3, 13, 1, MAT.bench); m.store.set(4, 13, 1, MAT.bench);     // kerb side
-    m.store.set(20, 2, 1, MAT.bench); m.store.set(21, 2, 1, MAT.bench);     // open pavement
+    m.store.set(3, 13, 1, MAT.bench); m.store.set(4, 13, 1, MAT.bench);
+    m.store.set(20, 2, 1, MAT.bench); m.store.set(21, 2, 1, MAT.bench);
     const r = auditPieceRules(m, [
         { base: 'bench', x: 3, y: 13, facing: 's', cells: [[3, 13, ['bench']], [4, 13, ['bench']]] },
         { base: 'bench', x: 20, y: 2, facing: 's', cells: [[20, 2, ['bench']], [21, 2, ['bench']]] }
@@ -98,7 +94,7 @@ test('generated maps carry a prop report, and outdoor decor ends up rule-clean',
     const mission = buildMission({ scenario: OPERATION_ID, seed: 1, operation: { plot: 'downtown' } });
     const r = mission.visual.props;
     assert.ok(r && r.checked > 0 && r.pieces?.checked > 0);
-    // Running the rules again on the result changes nothing.
+
     const again = enforcePropRules({ store: mission.store, ctx: { decor: mission.visual.decor }, keep: new Set() }, { apply: false });
     assert.equal(again.violations.filter(v => v.why === 'breaks its placement rule').length, 0);
 });

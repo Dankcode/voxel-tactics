@@ -1,4 +1,3 @@
-// PLAN-15 controls: one tool at a time, auto end turn, WASD peek stepping, settings migration, shotgun reticle.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toolTeardown, autoEndReady, peekStep, migrateSettings } from '../../ui/ToolState.js';
@@ -39,7 +38,7 @@ test('auto end turn waits until nobody can act (AP and move-only AP spent, or on
 test('WASD peek steps are camera-relative and stay inside the peek cells', () => {
     const b = arena();
     const u = b.unit('p0'), home = { x: u.x, y: u.y, z: u.z };
-    const north = { x: 0, y: -1 };                 // camera looking north (grid y decreases)
+    const north = { x: 0, y: -1 };
     assert.deepEqual(peekStep(b, u, home, 'd', north), { x: 11, y: 20, z: 1 }, 'D = screen right = east');
     assert.deepEqual(peekStep(b, u, home, 'w', north), { x: 10, y: 19, z: 1 });
     assert.deepEqual(peekStep(b, u, home, 'd', { x: 1, y: 0 }), { x: 10, y: 21, z: 1 }, 'looking east, right is south');

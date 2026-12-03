@@ -1,5 +1,3 @@
-// Loads the PBR voxel textures (albedo + normal) and builds one MeshStandardMaterial per render key.
-// Textures: client/public/assets/textures/pbr/ (tools/art/make_textures.py). Tuning lives in RenderTable.js.
 import * as THREE from 'three';
 import { materialByKey } from '../../../shared/voxel/Materials.js';
 import { RENDER, FALLBACK } from './RenderTable.js';
@@ -18,7 +16,7 @@ export class MaterialLibrary {
         this.aniso = Math.min(QUALITY.anisotropy, renderer.capabilities.getMaxAnisotropy());
         this.water = [];
     }
-    /** Preload needed PBR textures (skipping procedural-only CONTINUOUS_SURFACES unless shared by KitLibrary SLOTS). */
+
     async load() {
         const KIT_KEEP = new Set(['concrete', 'oak_floor', 'deck', 'carpet']);
         const names = new Set(Object.entries(RENDER)
@@ -41,7 +39,7 @@ export class MaterialLibrary {
         return entry.promise;
     }
     tex(name, normal) { return this.textures.get(`${name}${normal ? '_n' : ''}`)?.tex || null; }
-    /** Material for a render key (cached). */
+
     get(key) {
         let m = this.materials.get(key);
         if (m) return m;
@@ -63,7 +61,7 @@ export class MaterialLibrary {
         if (kind === 'opaque') { heightCues(m); if (continuous) surfaceFinish(m,key); }
         if (r.emissive && map) m.emissiveMap = map;
         if (kind === 'water') {
-            // Water scrolls its normal map; keep its own clone so other keys sharing the texture don't scroll.
+
             if (normalMap) { m.normalMap = normalMap.clone(); m.normalMap.needsUpdate = true; this.water.push(m); }
         }
         this.materials.set(key, m);
@@ -74,13 +72,8 @@ export class MaterialLibrary {
     }
 }
 
-/** Shared switches for the terrain height cues (Options / debug). */
 export const TERRAIN_CUES = { uGrid: { value: 0 }, uRim: { value: 0 } };
 
-/**
- * Tile grid on walkable tops and bright rims on ledge edges, drawn in the fragment shader from world position, so
- * they cost no geometry and stay ~1.5 px wide at any zoom. Driven by the mesher's aGrid / aRim attributes.
- */
 function heightCues(material) {
     material.onBeforeCompile = shader => {
         shader.uniforms.uGrid = TERRAIN_CUES.uGrid; shader.uniforms.uRim = TERRAIN_CUES.uRim;

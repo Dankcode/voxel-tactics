@@ -9,15 +9,7 @@ import { commanderStrike } from './Strikes.js';
 import { aiTuningFrom } from '../session/Playstyle.js';
 import { BIOME_PRIORS, blendLiveAdaptation, counterTuningFrom } from '../ai/AdaptivePolicy.js';
 import { LightField } from '../lighting/LightField.js';
-// The deterministic battle engine (PLAN-01 rev 2 §9–§14).
-//
-// Pure shared code: no DOM, no THREE, no Math.random, no Date.now. The client previews with it, the
-// server (lockstep room) orders intents, every peer applies the same intents in the same order and
-// reaches the same state hash. AI, the balance sim and tests drive the same `apply()`.
-//
-// Phoenix Point: 4 AP, free aim at body parts, ballistic projectiles, part damage and disabling, Will.
-// Turn rules: side phases, cover readout, flanking, overwatch, grenades, concealed pods.
-// Chaos Zero Nightmare: Stress and Breakdown, and the "back shot" cut-in event on every committed action.
+
 import { createRng, hashString } from '../util/Rng.js';
 import { reachable, pathTo, nodeKey, stepKind, isWindowVault } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
@@ -39,7 +31,6 @@ import { isPeekCell } from './Peek.js';
 export const REJECT = Object.freeze(['not_your_turn', 'not_your_unit', 'unit_down', 'no_ap', 'unreachable', 'occupied', 'no_ammo', 'out_of_range',
     'no_item', 'no_target', 'bad_intent', 'no_will', 'battle_over', 'no_door', 'not_adjacent', 'formation_invalid', 'not_in_zone', 'formation_blocked', 'arms_disabled', 'legs_disabled']);
 
-/** Detection distance of an enemy against a squad soldier while the squad is concealed (ambush radius). */
 export function detectionRadiusFor(battle, enemy, target = null) {
     if (!battle?.squadConcealed || enemy?.alerted) return B.sightRange;
     if (!target) return Math.ceil(B.sightRange * (B.concealSightMult || 0.6));
@@ -64,17 +55,14 @@ export function deploymentFacing(mission, pos, side = 'player') {
 }
 
 export class Battle {
-    /**
-     * @param {{ mission, squad: {type, owner?, name?}[], seed, controllers? }} o
-     * mission: { store, rooms, buildings, spawns: { player: pos[], enemy: {pos, type, group}[] }, name, id }
-     */
+
     constructor({ mission, squad, seed = 1, controllers = { player: 'human', enemy: 'ai' }, enemies = null, debug = false, intel = false, tutorial = false, asyncCoop = false, support = 'carpet_bomb', testArsenal = false, aiProfile = null, aiTuning = null, playerProfile = null, playerTuning = null, biomeMemory = null }) {
         this.intelMode=intel; this.tutorial=!!tutorial; this.asyncCoop=asyncCoop; this.personalTurns={}; this.supportReady={}; this.supportChoices={player:support || 'carpet_bomb'}; this.contacts={}; this.markers=[];this.supportUsed=0; this.strikeReadyAt=this.tutorial ? 1 : 2; this.drones={}; this.detected=false; this.refreshOwner=null;
         this.mission = mission;
         this.debugEnabled = !!debug;
         this.store = mission.store;
         this.grenadeGroundLevels = groundFloorLevels(mission);
-        // Ground can carry fire hazards, but secondary flames must not burn away the protected floor.
+
         this.field = new ElementField(this.store, { canBurn: (x, y, z) => z > this.grenadeGroundLevels[x + y * this.store.width] });
         this.light=new LightField(this.store,{timeOfDay:mission.meta?.timeOfDay||'day',decor:mission.visual?.decor||[],fires:this.field.fires});
         this.seed = seed;
@@ -111,7 +99,7 @@ export class Battle {
         this.playerTuning = playerTuning ? { ...aiTuningFrom(null), ...playerTuning }
             : (playerProfile ? counterTuningFrom(playerProfile, { biome: this.biome, biomeMemory: this.biomeMemory }) : aiTuningFrom(null));
         this.enemyIntel = {};
-        // Flank cells well off the main line of play (PLAN-04): the sim reports how often squads actually flank.
+
         const main=(mission.meta?.lineOfPlay?.main||[]);
         this.flankCells=new Set((mission.meta?.flanks||[]).flatMap(f=>f.cells).filter(([x,y])=>!main.some(([a,b])=>Math.max(Math.abs(a-x),Math.abs(b-y))<3)).map(([x,y])=>`${x},${y}`));
         const ps = mission.spawns.player;
@@ -124,12 +112,12 @@ export class Battle {
         });
         (enemies || mission.spawns.enemy).forEach((e, i) => {
             this.units.push(createUnit(e.type, 'enemy', e.pos, `e${i}`, { group: e.group ?? 0, facing: e.facing || deploymentFacing(mission,e.pos,'enemy'), extra: e.alerted ? { alerted: true, scattered: true } : undefined }));
-            this.units.at(-1).home = { x: e.pos.x, y: e.pos.y, z: e.pos.z };   // PLAN-10 patrol post
+            this.units.at(-1).home = { x: e.pos.x, y: e.pos.y, z: e.pos.z };
         });
-        // PLAN-14: a drone placed with a pod belongs to that pod's tech (the nearest one).
+
         for(const d of this.units)if(d.drone&&!d.techId){const t=this.units.filter(o=>o.type==='tech'&&o.group===d.group).sort((a,b)=>this.distance(a,d)-this.distance(b,d))[0];if(t)d.techId=t.id;}
         for(const u of [...this.units])if(WALKERS[u.type]){
-            // A monster that cannot stand anywhere near its spawn is left out rather than failing the mission.
+
             try{fitWalkerSpawn(this,u);u.footprint=occupiedCells(u,{x:u.x,y:u.y,z:u.z},this.store);}catch{this.units.splice(this.units.indexOf(u),1);}
         }
         this.squadConcealed = !this.unitsOf('enemy').some(e => e.alerted);
@@ -138,7 +126,6 @@ export class Battle {
         this.updateVisibility({initial:true});
     }
 
-    // ---------------------------------------------------------------- queries
     unit(id) { return this.units.find(u => u.id === id) || null; }
     unitsOf(side) { return this.units.filter(u => u.side === side && alive(u)); }
     enemiesOf(u) { return this.units.filter(o => o.side !== u.side && alive(o)); }
@@ -148,7 +135,6 @@ export class Battle {
     roomOf(u) { return this.store.roomAt(u.x, u.y, u.z + 1); }
     distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 0.8); }
 
-    /** Line of sight for spotting: opaque voxels and smoke block. */
     sightLine(from, to) {
         const r = castRay(this.store, from, to, { blocks: (s, x, y, z) => blocksSight(s, x, y, z) || this.field.isSmoke(x, y, z) });
         return !r.hit;
@@ -159,18 +145,14 @@ export class Battle {
         const look = e => this.sightLine(e, head) || this.sightLine(e, chest);
         return look(this.eye(a)) || this.peekEyes(a, b).some(look);
     }
-    /**
-     * PLAN-10, tactical step-out: a soldier tucked against full cover sees round its edge from the free
-     * side tile it would step out to (the same tiles `chooseMuzzle` fires from), so targets past a full-cover corner
-     * can be seen, selected and shot. Walkers and units in the open do not peek.
-     */
+
     peekEyes(a, b) {
         if (WALKERS[a.type] || !alive(a)) return [];
-        // Stepping out never reveals the inside of a room the squad has not opened yet (breaching does that).
+
         if (a.side === 'player') { const r = this.roomOf(b); if (r >= 0 && r !== this.roomOf(a) && !this.revealedRooms?.has(r)) return []; }
         const eyes = [];
         const eye = EYE;
-        // Lean slightly into adjacent window openings / sills in b's direction (matches chooseMuzzle Tier 1.5).
+
         const fx = (b.x ?? 0) - a.x, fy = (b.y ?? 0) - a.y;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             if (dx * fx + dy * fy <= 0) continue;
@@ -190,7 +172,7 @@ export class Battle {
         return eyes;
     }
     visibleEnemies(u) { return this.enemiesOf(u).filter(o => this.sees(u, o)); }
-    /** Enemies of `side` that any unit of `side` can see (fog of war). */
+
     visibleTo(side) {
         const out = new Set();
         for (const u of this.unitsOf(side)) for (const o of this.enemiesOf(u)) if (!out.has(o.id) && this.sees(u, o)) out.add(o.id);
@@ -199,7 +181,7 @@ export class Battle {
 
     protectedCoverTile(t) {
         const s=this.store;
-        // Grated landings and stair approaches are circulation, never combat cover sites.
+
         if(s.get(t.x,t.y,t.z)===MAT.grate)return true;
         for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=2;dz++) {
             const m=s.material(t.x+dx,t.y+dy,t.z+dz);
@@ -218,7 +200,6 @@ export class Battle {
     }
     apForCost(u, cost) { return cost <= 0 ? 0 : Math.ceil(cost / this.mobility(u) - 1e-9); }
 
-    /** Spread in degrees for a shot, with every modifier listed for the HUD. */
     spreadFor(shooter, weapon, aimPoint, { reaction = false, breach = false, target = null, fireMode: requestedMode = null, suppress = false } = {}) {
         if(this.intelMode)return intelSpread(shooter,weaponBuild(shooter,weapon),this,target);
         weapon=weaponBuild(shooter,weapon);
@@ -250,7 +231,6 @@ export class Battle {
         return { spread: s, mods };
     }
 
-    // ---------------------------------------------------------------- preview (no side effects)
     preview(intent) {
         const u = this.unit(intent.unitId);
         const why = this.validate(intent);
@@ -281,10 +261,7 @@ export class Battle {
         }
     }
     shotAp(u, w) { return Math.max(1, w.ap - (u.buffs.quickAim ? 1 : 0)); }
-    /**
-     * PLAN-07 ! alerts. Steps of a planned path that a *known* enemy overwatch would fire on: the watcher is visible to
-     * the mover's side, the cell is inside its sector and in its sight. Returns [{ index, x, y, z, watcherId }].
-     */
+
     overwatchThreats(u, path) {
         const out = [];
         const watchers = this.enemiesOf(u).filter(w => alive(w) && w.overwatch && !hasStatus(w, 'surprised') && (u.side !== 'player' || this.visible?.has(w.id)));
@@ -299,16 +276,13 @@ export class Battle {
         });
         return out;
     }
-    /** Visible enemies that have this unit flanked (no cover on any face toward them) and within their sight range. */
+
     flankedBy(u) {
         if (!alive(u)) return [];
         return this.enemiesOf(u).filter(e => alive(e) && (u.side !== 'player' || this.visible?.has(e.id)) && this.distance(e, u) <= B.sightRange
             && coverAgainst(this.store, u.x, u.y, u.z, e.x, e.y, e.z) === COVER.NONE && this.sees(e, u));
     }
-    /**
-     * AP a soldier must still have after a move for the tile to be blue: enough to fire the equipped gun or to put it
-     * on overwatch (PLAN-07 §4.5). A melee weapon in hand counts as itself; with no loaded gun, the cheapest action.
-     */
+
     blueAp(u) {
         const w = WEAPONS[u.weapon], ow = WEAPONS[watchWeapon(u)];
         if (w?.kind === 'melee') return w.ap;
@@ -340,7 +314,7 @@ export class Battle {
                 const group = intent.group && this.formations.of(u);
                 if (group && intent.by && intent.by !== '*' && this.formations.members(group).some(m => m.owner !== intent.by)) return 'not_your_unit';
                 const t = intent.to; if (!t) return 'bad_intent';
-                // A formation too wide for the destination (narrow corridor, doorway) must break or switch first.
+
                 if (group && group.leaderId === u.id && this.formations.blockedAt(group, t)) return 'formation_blocked';
                 const o = this.occupant(t.x, t.y, t.z); if (o && o.id !== u.id) return 'occupied';
                 if(WALKERS[u.type] && occupiedCells(u,t,this.store).some(c=>{const v=this.occupant(c.x,c.y,c.z);return v&&v.id!==u.id;}))return 'occupied';
@@ -356,13 +330,13 @@ export class Battle {
                 if (u.ap < this.shotAp(u, w)) return 'no_ap';
                 if ((u.ammo[w.id] ?? 0) < 1) return 'no_ammo';
                 if(intent.fireMode&&!fireModes(w).includes(intent.fireMode))return 'bad_intent';
-                if (intent.suppress) return 'bad_intent'; // Suppression is a paid ability, never a shot flag.
+                if (intent.suppress) return 'bad_intent';
                 if (!intent.aim || (!intent.aim.point && !this.unit(intent.aim.unitId))) return 'no_target';
                 if (intent.aim.unitId) {
                     const target = this.unit(intent.aim.unitId);
                     if (!target || !alive(target) || !this.visibleTo(u.side).has(target.id)) return 'no_target';
                 }
-                // PLAN-15 peek: a shot may leave from a tile the shooter leans out to (Peek.js).
+
                 if (intent.from && !isPeekCell(this, u, intent.from)) return 'bad_intent';
                 const p = aimPointOf(this, intent.aim), o = intent.from || u;
                 if(!p||![p.x,p.y,p.h].every(Number.isFinite))return 'bad_intent';
@@ -412,7 +386,7 @@ export class Battle {
             case 'ability': {
                 const a = ABILITIES[intent.abilityId];
                 if (!a || !(u.abilities.includes(a.id)||(a.support && this.intelMode)||(a.commander&&u.side==='player')||(a.squad&&u.side==='player'))) return 'bad_intent';
-                // PLAN-14: Recon Scan shares one squad cooldown; a tech launches a drone at most every few rounds.
+
                 if (a.squad && this.round < (this.scanReadyAt ?? 1)) return 'support_cooldown';
                 if (a.id === 'launch_drone') { if (this.round < (u.droneReadyAt ?? 0)) return 'support_cooldown'; if (this.dronesOf(u).length >= a.max) return 'occupied'; if (!this.droneSpot(u)) return 'unreachable'; }
                 if (u.will < a.wp) return 'no_will';
@@ -427,12 +401,12 @@ export class Battle {
                     if (this.distance(u, t) > a.range) return 'out_of_range';
                     if (this.occupant(t.x, t.y, t.z) || this.store.get(t.x,t.y,t.z+1) !== AIR || this.store.get(t.x,t.y,t.z+2) !== AIR) return 'occupied';
                     if (!this.store.surfaces(t.x,t.y).some(c => c.z === t.z && c.headroom >= 2) || this.store.material(t.x,t.y,t.z).liquid) return 'unreachable';
-                    // The block is non-walkable: vaulting needs two empty voxels above it.
+
                     if (this.store.get(t.x,t.y,t.z+3)!==AIR || this.protectedCoverTile(t)) return 'unreachable';
                     if (!this.sightLine(this.eye(u), {x:t.x+.5,y:t.y+.5,h:t.z+1.5})) return 'no_target';
                 }
                 if (a.id === 'smash') {
-                    // Walker monsters: any voxel within reach of the body, up to three levels above its feet.
+
                     const t = intent.to;
                     if (!t || ![t.x, t.y, t.z].every(Number.isInteger) || !this.store.inBounds(t.x, t.y, t.z)) return 'bad_intent';
                     if (Math.abs(t.z - u.z) > 3) return 'out_of_range';
@@ -494,8 +468,6 @@ export class Battle {
         }
     }
 
-    // ---------------------------------------------------------------- apply
-    /** Apply one intent. Returns { ok, reason?, events }. */
     apply(intent) {
         const why = this.validate(intent);
         if (why) return { ok: false, reason: why, events: [] };
@@ -542,7 +514,7 @@ export class Battle {
     emit(e) { e.seq = ++this.seq; e.round = this.round; this.log.push(e); return e; }
 
     afterAction() {
-        // A bolt-action chambers a newly supplied loose round without a separate reload action.
+
         for(const u of this.units)for(const id of u.weapons){const w=WEAPONS[id];if(w.boltAction&&!u.ammo[id]&&reserveAmmo(u,w)>0)u.ammo[id]=consumeAmmo(u,w,1);}
         for(const u of this.units)if(WALKERS[u.type])u.footprint=occupiedCells(u,{x:u.x,y:u.y,z:u.z},this.store);
         settleMarks(this);
@@ -553,19 +525,18 @@ export class Battle {
         this.checkOutcome();
     }
 
-    // ---------------------------------------------------------------- turn flow
     startSide(side, first = false) {
         this.activeSide = side;
         for (const u of this.unitsOf(side)) {
             if(side==='player' && this.refreshOwner && u.owner!==this.refreshOwner)continue;
-            // Start-of-turn statuses (burning and bleeding deal damage, durations tick).
+
             for (const s of [...u.statuses]) {
                 const def = STATUS_DEFS[s.id];
                 if (def?.dotPerRound) this.dealDamage(u, 'torso', s.id === 'burning' ? B.burningDamage : def.dotPerRound, { pierce: 99, element: s.id === 'burning' ? 'pyro' : null, source: s.id, applyStatuses: false });
             }
             if (!alive(u)) continue;
             let ap = u.maxAp;
-            if (hasStatus(u, 'frozen')) ap += STATUS_DEFS.frozen.apPenalty;   // chilled slows movement instead (mobilityPerAp)
+            if (hasStatus(u, 'frozen')) ap += STATUS_DEFS.frozen.apPenalty;
             if (hasStatus(u, 'stunned')) ap += STATUS_DEFS.stunned.apPenalty;
             if (hasStatus(u, 'surprised')) ap += STATUS_DEFS.surprised.apPenalty;
             if (hasStatus(u, 'panicked')) ap = Math.ceil(ap / 2);
@@ -579,7 +550,7 @@ export class Battle {
             if (!first) u.will = Math.min(u.maxWill, u.will + B.willRegen);
             u.movedThisTurn = 0;
             for (const s of u.statuses) s.rounds--;
-            // Effects used during this turn survive their final duration tick until the side ends.
+
             u.statuses = u.statuses.filter(s => s.rounds > 0 || (!STATUS_DEFS[s.id]?.untilOwnTurn && (STATUS_DEFS[s.id]?.noAbilities || STATUS_DEFS[s.id]?.rooted || STATUS_DEFS[s.id]?.accuracyMult)));
         }
         const refreshedOwner = side === 'player' ? this.refreshOwner : null;
@@ -614,7 +585,7 @@ export class Battle {
             this.formations.onSideEnd('enemy');
             this.roundEnd();
             this.objectiveRoundEnd();
-            // PLAN-14: a search point goes cold after three rounds (two once it has been reached and swept).
+
             for (const e of this.units) if (e.investigate && this.round - e.investigate.round >= (e.investigate.reached ? 2 : 3)) e.investigate = null;
             if (!this.outcome) { this.round++; this.startSide('player'); }
         }
@@ -630,7 +601,7 @@ export class Battle {
             if (burnedOut.length) this.settle();
         });
         if (changes.length) this.emit({ t: 'voxels', changes });
-        // Units standing in fire catch it.
+
         for (const u of this.units.filter(alive)) {
             if (this.field.surfaceAt(u.x, u.y, u.z) === 'burning' || this.field.isBurning(u.x, u.y, u.z)) this.giveStatus(u, 'burning');
         }
@@ -640,7 +611,7 @@ export class Battle {
     checkOutcome() {
         if (this.outcome) return;
         const o = this.objective;
-        const p = this.unitsOf('player').length, e = this.unitsOf('enemy').filter(u => !u.drone).length;   // PLAN-14: drones do not hold ground
+        const p = this.unitsOf('player').length, e = this.unitsOf('enemy').filter(u => !u.drone).length;
         let winner = null, reason = null;
         if (o.failed) { winner = 'enemy'; reason = 'timer'; }
         else if (o.kind === 'recover' && o.item.secured) { winner = 'player'; reason = 'recovered'; }
@@ -653,7 +624,6 @@ export class Battle {
         if (winner) { this.outcome = { winner, round: this.round, reason }; this.emit({ t: 'outcome', ...this.outcome }); }
     }
 
-    // ---------------------------------------------------------------- objectives
     doExtract(u) {
         const o = this.objective;
         u.ap = 0; u.moveOnlyAp = 0; u.overwatch = null; u.extracted = true;
@@ -671,7 +641,7 @@ export class Battle {
         this.emit({ t: 'recover', unitId: u.id, label: it.label, secured: it.secured });
         this.noise(u.x, u.y, u.z, 4, u);
     }
-    /** End of a full round: hold progress and the deadline. */
+
     objectiveRoundEnd() {
         const o = this.objective;
         if (o.kind === 'hold') {
@@ -684,7 +654,6 @@ export class Battle {
         this.checkOutcome();
     }
 
-    // ---------------------------------------------------------------- movement
     doMove(u, to) {
         const search = this.reach(u);
         const k = nodeKey(to);
@@ -694,7 +663,7 @@ export class Battle {
         const fromMoveOnly = Math.min(u.moveOnlyAp, ap);
         u.moveOnlyAp -= fromMoveOnly; ap -= fromMoveOnly;
         u.ap -= ap;
-        // Moving off the watched spot ends your own overwatch (PLAN-07 §4.5): the cone belonged to the old position.
+
         if (u.overwatch) { u.overwatch = null; this.emit({ t: 'overwatchCancel', unitId: u.id, reason: 'moved' }); }
         this.clearSuppression(u);
         const walked = [path[0]], kinds = [], windowVaults=[], reacted=new Set();
@@ -717,7 +686,7 @@ export class Battle {
             u.movedThisTurn = (u.movedThisTurn || 0) + 1;
             this.revealRoomOf(u);
             if(windowVaults.at(-1)&&u.side==='player')this.revealRoom(this.roomOf(u),u);
-            // Spotting: a unit that steps into view of an unalerted pod alerts it.
+
             this.updateVisibility({interior:false});
             const before = alive(u);
             this.checkReactions(u, walked, reacted);
@@ -732,12 +701,11 @@ export class Battle {
             if (surf === 'wet') this.giveStatus(u, 'wet');
         }
         this.formations.onMoved(u);
-        // PLAN-14: a searcher that reaches the sound's source sweeps around it next (EnemyAi.searchStep).
+
         if (u.investigate && !u.investigate.reached && Math.hypot(u.x - u.investigate.x, u.y - u.investigate.y) <= 2.5) { u.investigate.reached = true; u.investigate.round = this.round; }
         this.noise(u.x, u.y, u.z, 3, u);
     }
 
-    /** Sweep the body's actual movement, including the skipped tile in a vault. */
     breakGlassOnStep(u,from,to,kind='walk') {
         const steps=Math.max(1,Math.abs(to.x-from.x),Math.abs(to.y-from.y),Math.abs(to.z-from.z))*4;
         const changes=this.store.record(()=>{
@@ -763,7 +731,7 @@ export class Battle {
                     if (u.ap > 0) u.ap = Math.max(0, u.ap - 1);
                     this.noise(to.x, to.y, to.z, 6, u);
                 }
-                // The room on the far side is revealed.
+
                 const nx = to.x + Math.sign(to.x - from.x), ny = to.y + Math.sign(to.y - from.y);
                 this.revealRoom(this.store.roomAt(nx, ny, to.z + 1), u);
                 break;
@@ -781,15 +749,12 @@ export class Battle {
             if (u.side === 'player') this.breakConcealment(u, 'door');
         }
     }
-    /**
-     * A collapse must never strand the objective: a loose package drops to the floor that is left in its column (or the
-     * nearest one), and a hold/extract zone whose floor is gone moves down to the level that remains in its area.
-     */
+
     settleObjective() {
         const o = this.objective, s = this.store, ok = c => c.headroom >= 2;
         const it = o.item;
         if (it && !it.carrier && !it.secured && !s.surfaces(it.x, it.y).some(c => c.z === it.z && ok(c))) {
-            // Rubble can form a sealed ring. Prefer a landing the surviving squad can reach.
+
             const accessible=new Set();
             for(const u of this.units.filter(u=>u.side==='player'&&alive(u))) {
                 const floor=s.surfaces(u.x,u.y).filter(ok).sort((a,b)=>Math.abs(a.z-u.z)-Math.abs(b.z-u.z))[0];
@@ -821,14 +786,13 @@ export class Battle {
             }
         }
     }
-    revealRoomOf(u) { /* Interior discovery is explicit: kick/breach, not walking or window LOS. */ }
+    revealRoomOf(u) {  }
     revealRoom(id, by) {
         if (id == null || id < 0 || !by || by.side !== 'player' || this.revealedRooms.has(id)) return;
         this.revealedRooms.add(id);
         this.emit({ t: 'reveal', roomId: id });
     }
 
-    /** Overwatch: enemies of the mover whose cone contains its new position and who can see it (or its lean-out muzzle) shoot. */
     checkReactions(mover, walked, reacted = new Set(), { exposedPoint = null } = {}) {
         for (const w of this.enemiesOf(mover)) {
             if (!alive(mover)) return;
@@ -849,13 +813,11 @@ export class Battle {
         }
     }
 
-    // ---------------------------------------------------------------- shooting
     doShoot(u, intent) {
         const w = WEAPONS[intent.weaponId || u.weapon];
         u.ap -= this.shotAp(u, w);
         u.buffs.quickAim = false;
-        // PLAN-15 peek & cover step-out: shoot from explicit peek tile or automatically step out of cover to shoot,
-        // exposing the character to known/enemy overwatch cones before returning to cover after the shot.
+
         const home = { x: u.x, y: u.y, z: u.z };
         const aimPoint = aimPointOf(this, intent.aim);
         const explicitHome = !!intent.from && intent.from.x === home.x && intent.from.y === home.y && intent.from.z === home.z;
@@ -874,7 +836,7 @@ export class Battle {
             this.checkReactions(u, [home, from]);
             if (!alive(u)) { this.checkOutcome(); return; }
         } else if (!explicitHome && (autoMuzzle?.lean || coverAt(this.store, home).best !== COVER.NONE)) {
-            // Rising from or leaning out of cover exposes the firing stance to overwatch lines.
+
             this.checkReactions(u, [home], new Set(), { exposedPoint: autoMuzzle });
             if (!alive(u)) { this.checkOutcome(); return; }
         }
@@ -900,7 +862,6 @@ export class Battle {
         u.buffs.deadeye = false;
     }
 
-    /** Fire one shot of `w` at `aim`, resolving every projectile via physical recoil & ballistic trajectory. */
     fireWeapon(u, w, aim, { reaction = false, breach = false, fireMode: requestedMode = null, allowStepOut = true, suppress = false, stepFrom = null, stepSide = null, resolvedMuzzle = null } = {}) {
         const fm = fireMode(u, w, requestedMode);
         const rounds=roundsFor(u,w,fm);if(!rounds)return;
@@ -949,7 +910,7 @@ export class Battle {
                 for (const [gx, gy, gz] of res.glass) if (this.store.get(gx, gy, gz) === MAT.glass) { this.store.set(gx, gy, gz, AIR); this.stats.voxelsDestroyed++; }
                 const p = { to: res.point, kind: res.kind, ...(res.arc ? { arc: res.arc } : {}), ...(res.drop > 0.02 ? { drop: +res.drop.toFixed(2) } : {}) };
                 const mult = u.buffs.demolish ? 2 : 1;
-                // PLAN-07: every voxel the round went through takes its voxel damage too (and may give way).
+
                 if (res.pierced.length) {
                     p.pierced = res.pierced.map(q => ({ x: q.x, y: q.y, z: q.z, t: q.t }));
                     ws.pierced = (ws.pierced || 0) + 1;
@@ -1036,13 +997,12 @@ export class Battle {
         if (u.side === 'player') this.breakConcealment(u, 'melee');
     }
 
-    // ---------------------------------------------------------------- damage
     dealDamage(t, part, amount, { pierce = 0, shred = 0, element = null, source = null, applyStatuses = true } = {}) {
         if (!alive(t)) return 0;
         if (t.god) amount = 0;
         const p = t.parts[part] || t.parts.torso;
         const armor = Math.max(0, partArmor(t, part) - pierce);
-        // PLAN-15: armour reduces a projectile but never cancels it (B.armorMinDamage of the round always gets through).
+
         const markBonus = hasStatus(t, 'marked') && amount > 0 ? STATUS_DEFS.marked.damageBonus : 0;
         const raw = Math.round(amount + markBonus);
         let dmg = Math.max(0, raw - armor, raw > 0 ? Math.ceil(raw * (B.armorMinDamage || 0)) : 0);
@@ -1100,7 +1060,6 @@ export class Battle {
         this.emit({ t: 'stress', unitId: u.id, stress: u.stress, delta: amount, why, breakdown });
     }
 
-    // ---------------------------------------------------------------- explosions, throws, elements
     throwArc(u, to) {
         const hand = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + 1.6 };
         const surf = this.store.surfaceNear(to.x, to.y, to.z ?? Infinity);
@@ -1119,7 +1078,7 @@ export class Battle {
             centre = { x: intent.to.x + 0.5, y: intent.to.y + 0.5, h: (intent.to.z ?? u.z) + 1.5 };
             this.emit({ t: 'throw', unitId: u.id, itemId: t.id, points: [this.chest(u), centre] });
         } else {
-            // Scatter grows with distance and shrinks with accuracy.
+
             const dist = Math.hypot(intent.to.x - u.x, intent.to.y - u.y);
             const scatter = dist * Math.tan(3.2 * Math.PI / 180) / Math.max(0.3, accuracyMult(u));
             const a = this.rng.next() * Math.PI * 2, r = Math.sqrt(this.rng.next()) * scatter;
@@ -1162,7 +1121,7 @@ export class Battle {
         if (changes.length) this.emit({ t: 'voxels', changes });
         this.checkFalls();
     }
-    /** How a blast `e` reaches unit `u`: null when out of reach, else { dmg (before armour), shielded }. Pure. */
+
     blastHit(e, u) {
         const c = WALKERS[u.type]?occupiedCells(u).map(p=>({x:p.x+.5,y:p.y+.5,h:p.z+1.3})).concat([this.chest(u)]).sort((a,c)=>Math.hypot(a.x-e.x,a.y-e.y,a.h-e.h)-Math.hypot(c.x-e.x,c.y-e.y,c.h-e.h))[0]:this.chest(u);
         const clustered = this.formations.isClustered(u);
@@ -1173,10 +1132,7 @@ export class Battle {
         const dmg = Math.round((e.damage || 0) * Math.max(0.25, 1 - d / (r + 0.5)) * (clustered ? B.clusteredDamageMult : 1) * (shielded ? 0.5 : 1));
         return { dmg, shielded };
     }
-    /**
-     * PLAN-15 grenade preview (pure): where a throw at `to` really goes off (the wall it hits, if the arc is blocked),
-     * how far it may scatter, the floor tiles the blast reaches and the units it would hurt (after armour).
-     */
+
     throwPreview(u, itemId, to) {
         const t = THROWABLES[itemId]; if (!t || !to) return null;
         const arc = this.throwArc(u, to);
@@ -1228,7 +1184,7 @@ export class Battle {
         if (changes.length) this.emit({ t: 'voxels', changes });
     }
     knockback(u, dx, dy, tiles) {
-        if(WALKERS[u.type])return; // Anchored heavy constructs resist forced displacement.
+        if(WALKERS[u.type])return;
         const len = Math.hypot(dx, dy) || 1, sx = Math.round(dx / len), sy = Math.round(dy / len);
         const path = [{ x: u.x, y: u.y, z: u.z }];
         for (let i = 0; i < tiles; i++) {
@@ -1244,7 +1200,6 @@ export class Battle {
         if (path.length > 1) this.emit({ t: 'knockback', unitId: u.id, path });
     }
 
-    /** Structural support after destruction; units on vanished floors fall. */
     settle() {
         const { fallen, removed } = settleUnsupported(this.store);
         if (removed) { this.stats.voxelsDestroyed += removed; this.emit({ t: 'collapse', fallen, removed }); }
@@ -1271,7 +1226,7 @@ export class Battle {
                 if (levels > 1) this.dealDamage(u, 'legs', (levels - 1) * B.fallDamagePerLevel, { pierce: 99, source: 'fall' });
                 this.addStress(u, 8, 'fell');
             } else if (above) {
-                u.z = above.z;                         // rubble piled on them: climb out, bruised
+                u.z = above.z;
                 this.emit({ t: 'fall', unitId: u.id, from, to: u.z });
                 this.dealDamage(u, 'torso', B.crushDamage, { pierce: 99, source: 'crushed' });
             } else if (!here) {
@@ -1281,7 +1236,6 @@ export class Battle {
         }
     }
 
-    // ---------------------------------------------------------------- overwatch, abilities
     doOverwatch(u, intent) {
         const w = WEAPONS[intent.weaponId || u.weapon];
         u.overwatch = watchSector(u, intent.toward, w.id);
@@ -1294,7 +1248,7 @@ export class Battle {
     doAbility(u, intent) {
         const a = ABILITIES[intent.abilityId];
         u.will -= a.wp; u.ap -= a.ap;
-        // PLAN-12: strikes come from the sky — no soldier cut-in for them (the client animates the bombs instead).
+
         if (a.id !== 'suppress' && !a.commander && !a.support) this.emit({ t: 'cutin', unitId: u.id, kind: 'skill', abilityId: a.id, targetIds: intent.targetId ? [intent.targetId] : [] });
         this.emit({ t: 'ability', unitId: u.id, abilityId: a.id });
         if(a.intel){executeIntel(this,u,intent);return;}
@@ -1309,7 +1263,7 @@ export class Battle {
                 break;
             }
             case 'smash': {
-                // PLAN-09 monsters: a blunt blow through two storeys of wall (no scorch), battering anyone behind it.
+
                 const t = intent.to, floor = t.z;
                 this.stats.smashes = (this.stats.smashes || 0) + 1;
                 for (const [h, damage] of [[t.z + 1.6, 12], [t.z + 3.1, 0]])
@@ -1359,8 +1313,6 @@ export class Battle {
         }
     }
 
-    // ---------------------------------------------------------------- breach (PLAN-01 rev 2 §12.5)
-    /** Breach points for a unit: closed doors (and, with a charge, walls) of rooms it is not in. */
     breachPoints(u) {
         const out = [];
         for (const r of this.mission.buildings || []) for (const d of r.doors) {
@@ -1441,14 +1393,14 @@ export class Battle {
             this.noise(d.x, d.y, d.z, 12 * formationBonus, units[0]);
         }
         this.revealRoom(roomId, units[0]);
-        // Defenders: unalerted ones are surprised.
+
         const defenders = this.units.filter(e => alive(e) && e.side !== units[0].side && this.roomOf(e) === roomId);
         for (const e of defenders) {
             if (!e.alerted) { this.giveStatus(e, 'surprised', 1); e.overwatch = null; }
         }
         this.alertGroup(defenders.map(e => e.group), 'breach');
         this.emit({ t: 'breach', door: d, roomId, unitIds: units.map(u => u.id), entry: intent.entry || 'door', defenders: defenders.map(e => e.id) });
-        // Entrants move to the nearest free cells inside, then take one breach shot each.
+
         const cells = (room?.cells || []).map(([x, y]) => ({ x, y, z: room.floorZ }))
             .sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y));
         for (const u of units) {
@@ -1473,22 +1425,19 @@ export class Battle {
         this.formations.onBreach(units);
     }
 
-    // ---------------------------------------------------------------- awareness
     noise(x, y, z, radius, by) {
         if (!radius) return;
-        // Any NPC within earshot learns roughly where the squad member is (PLAN-09 enemy intel).
+
         if (by && by.side === 'player' && this.units.some(e => alive(e) && e.side === 'enemy' && Math.hypot(e.x - x, e.y - y, e.z - z) <= radius))
             this.enemyIntel[by.id] = { x, y, z, round: this.round, source: 'heard' };
         const groups = [], heard = new Set();
-        // PLAN-14: loud sounds (gunfire, blasts, breaches, smashes) carry further than they alert: within the radius a
-        // pod is alerted as before; out to 1.75× the radius it hears *something* and goes to search the source. Either
-        // way every member of a pod that heard it takes the source as its search point (the latest sound wins).
+
         const loud = radius >= 10, reach = loud ? radius * 1.75 : radius;
         for (const e of this.units) {
             if (!alive(e) || (by && e.side === by.side) || e.side !== 'enemy') continue;
             let r = 1;
             const room = this.store.roomAt(e.x, e.y, e.z + 1);
-            if (room >= 0 && room !== this.store.roomAt(x, y, z + 1)) r = 0.6;   // walls muffle
+            if (room >= 0 && room !== this.store.roomAt(x, y, z + 1)) r = 0.6;
             const d = Math.hypot(e.x - x, e.y - y, e.z - z);
             if (d <= radius * r && !e.alerted) groups.push(e.group);
             if (d <= reach * r && (loud || !e.alerted)) heard.add(e.group);
@@ -1500,9 +1449,9 @@ export class Battle {
         }
         if (groups.length) this.alertGroup(groups, 'noise');
     }
-    // ---------------------------------------------------------------- PLAN-14 drones and recon
+
     dronesOf(u) { return this.units.filter(d => d.drone && alive(d) && d.techId === u.id); }
-    /** A free standing tile next to the tech for a new drone (nearest first, deterministic), or null. */
+
     droneSpot(u) {
         for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
             const x = u.x + dx, y = u.y + dy;
@@ -1516,13 +1465,13 @@ export class Battle {
         const at = this.droneSpot(u); if (!at) return;
         const id = `d${this.units.length}`;
         const d = createUnit('search_drone', 'enemy', at, id, { group: u.group, facing: u.facing, extra: { alerted: u.alerted, techId: u.id, home: { x: u.x, y: u.y, z: u.z }, investigate: u.investigate ? { ...u.investigate } : null } });
-        d.ap = 0;   // airborne now, searching from the next enemy turn
+        d.ap = 0;
         this.units.push(d);
         u.droneReadyAt = this.round + (a.cooldown ?? 3);
         this.emit({ t: 'spawn', unitId: id, side: 'enemy', unitType: 'search_drone', by: u.id });
         this.noise(u.x, u.y, u.z, 3, u);
     }
-    /** Recon Scan: every hostile within range shows as a circle around a deterministic offset of its real tile. */
+
     reconScan(u, a) {
         this.scanReadyAt = this.round + (a.cooldown ?? 3);
         const contacts = [];
@@ -1545,7 +1494,7 @@ export class Battle {
         if(!enemies.length)return;
         enemies.forEach(e=>{e.scattered=true;e.alerted=true;e.overwatch=null;});
         this.emit({t:'discovery',group,unitIds:enemies.map(e=>e.id)});
-        // PLAN-15 scamper: cover against squad members visible to (or spotting) the pod.
+
         const seenPlayers=this.unitsOf('player').filter(p=>alive(p)&&enemies.some(e=>this.sees(e,p)||this.sees(p,e)));
         const fallbackPlayers=seenPlayers.length?seenPlayers:this.unitsOf('player').filter(p=>alive(p)&&enemies.some(e=>this.distance(e,p)<=B.sightRange));
         const taken=[];
@@ -1592,7 +1541,7 @@ export class Battle {
         const seen=this.visibleTo('player'),groups=[];
         let compromisedBy=null;
         for(const e of this.unitsOf('enemy'))if(!e.alerted&&this.unitsOf('player').some(p=>this.spotsPlayer(e,p))){groups.push(e.group);compromisedBy ||= e;}
-        // PLAN-14: a drone that has someone in view relays it: every pod within 14 tiles of the drone is alerted.
+
         for(const d of this.unitsOf('enemy'))if(d.drone&&this.unitsOf('player').some(p=>this.sees(d,p))){compromisedBy ||= d;for(const e of this.unitsOf('enemy'))if(!e.alerted&&this.distance(e,d)<=14)groups.push(e.group);}
         if(compromisedBy && this.squadConcealed){this.squadConcealed=false;this.emit({t:'concealBroken',unitId:compromisedBy.id,why:compromisedBy.drone?'drone':'spotted'});}
         for(const id of seen){const e=this.unit(id);if(e&&!e.alerted&&!this.intelMode&&!this.squadConcealed)groups.push(e.group);if(initial&&e)e.scattered=true;}
@@ -1614,19 +1563,18 @@ export class Battle {
         this.visibleInterior=seen;
     }
 
-    /** PLAN-09: alerted NPCs remember where they last saw each squad member. */
     recordSightings() {
         const watchers = this.unitsOf('enemy').filter(e => e.alerted);
         if (!watchers.length) return;
         for (const p of this.unitsOf('player')) {
             if (watchers.some(e => this.sees(e, p))) { this.enemyIntel[p.id] = { x: p.x, y: p.y, z: p.z, round: this.round, source: 'seen' }; continue; }
-            // Searched the spot and nobody is there: the lead goes cold.
+
             const m = this.enemyIntel[p.id];
             if (m && m.source !== 'lost' && watchers.some(e => Math.hypot(e.x - m.x, e.y - m.y) <= 2 && Math.abs(e.z - m.z) <= 1)) m.source = 'lost';
         }
         for (const id of Object.keys(this.enemyIntel)) { const p = this.unit(id); if (!p || !alive(p)) delete this.enemyIntel[id]; }
     }
-    /** Playstyle stats: does a side end its turns in cover, elevated, or indoors relative to visible hostiles? */
+
     recordTurnEnds(side = 'player') {
         const s = this.stats.sideTurnEnds?.[side] || this.stats.turnEnds;
         const datum = this.mission?.meta?.streetDatum ?? 1;
@@ -1652,7 +1600,6 @@ export class Battle {
     }
     weaponStats(id) { return this.stats.weapons[id] ||= { shots: 0, projectiles: 0, hits: 0, damage: 0, kills: 0, ap: 0, voxels: 0, headshots: 0 }; }
 
-    /** Hash of everything that matters for lockstep: map, units, field. */
     hash() {
         let voxelHp = 0x811c9dc5;
         for (const hp of this.store.hp) { voxelHp ^= hp; voxelHp = Math.imul(voxelHp, 0x01000193); }

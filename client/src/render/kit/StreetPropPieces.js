@@ -1,22 +1,9 @@
-// Real-street props (geo import maps, usable by any map). Same contract as ModernPieces: one cell ≈ 0.9 m, pivot at the
-// cell-floor centre, FRONT is +Z (the side facing the street / the viewer), multi-cell objects authored around their
-// footprint centre. Low-poly and rounded where it reads; slots come from KitLibrary.SLOTS.
-//
-//   traffic_signal     mast-arm signal: pole on the corner, arm out over the road along +Z, three signal heads
-//   signal_post        pedestal signal with a pedestrian head (median islands, narrow corners)
-//   stop_sign          octagonal stop sign on a post
-//   street_sign        twin street-name blades on a post (an intersection corner)
-//   utility_pole       wooden pole with a crossarm, insulators and a transformer can
-//   storefront_awning  fabric awning over a shop front, projecting toward +Z (1 cell; runs repeat it)
-//   shopping_cart      a cart left in a lot
-//   cart_corral        3-cell pipe-rail cart return with a sign (half cover; solid voxels under it)
-//   plaza_sign         shopping-centre pylon sign with tenant panels (tall, overhangs its cell)
 import * as THREE from 'three';
 import { box, softBox, merge, cyl, disc } from './Geo.js';
 
 const P = (meta, build) => ({ meta, build });
 const sb = (w, h, d, r, x = 0, y = 0, z = 0, seg = 1) => softBox(w, h, d, r, seg).translate(x, y + h / 2, z);
-// a three-lamp signal head facing +Z, its box centred at (x, y, z)
+
 const head = (x, y, z) => ({
     body: sb(0.3, 0.9, 0.24, 0.04, x, y - 0.45, z),
     visor: merge([0.28, 0, -0.28].map(o => box(0.26, 0.03, 0.16, x, y + o + 0.1, z + 0.18))),

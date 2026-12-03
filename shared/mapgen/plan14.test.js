@@ -1,5 +1,3 @@
-// PLAN-14: varied buildings — footprint variants, merged parcels (attached wings), new building types, and fewer
-// fire escapes (tall blocks without one take their stair core up to a railed roof hatch).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateOperation } from './Generator.js';

@@ -1,6 +1,3 @@
-// Voxel props: vibe-game decorations (tree, boulder, stall, fountain, lantern_cluster, banner, archway,
-// shrub, plant, resource_node) and tactical clutter, each with a cover class. `z` is the surface they
-// stand on (they occupy z+1 upward).
 import { MAT } from '../voxel/Materials.js';
 
 const put = (s, x, y, z, key) => { if (s.inBounds(x, y, z)) s.set(x, y, z, MAT[key]); };
@@ -15,7 +12,7 @@ export const PROPS = {
         }
     },
     boulder(s, x, y, z) { for (const [dx, dy, h] of [[0, 0, 2], [1, 0, 1], [0, 1, 1], [1, 1, 2]]) for (let k = 1; k <= h; k++) put(s, x + dx, y + dy, z + k, 'rock'); },
-    // Market stall: a two-cell counter; the client draws its posts and striped awning.
+
     stall(s, x, y, z) { put(s, x, y, z + 1, 'stall'); put(s, x + 1, y, z + 1, 'stall'); },
     fountain(s, x, y, z) {
         for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) {
@@ -24,7 +21,7 @@ export const PROPS = {
         }
         put(s, x, y, z + 1, 'stone'); put(s, x, y, z + 2, 'stone');
     },
-    // Street lamp: iron post with a lantern on top (a lone column of iron is drawn as a post).
+
     lantern_cluster(s, x, y, z) { put(s, x, y, z + 1, 'metal'); put(s, x, y, z + 2, 'metal'); put(s, x, y, z + 3, 'lantern'); },
     banner(s, x, y, z) { for (let h = 1; h <= 3; h++) put(s, x, y, z + h, 'trunk'); put(s, x + 1, y, z + 3, 'cloth'); },
     archway(s, x, y, z) { for (let h = 1; h <= 3; h++) { put(s, x, y, z + h, 'stone'); put(s, x + 3, y, z + h, 'stone'); } for (let dx = 0; dx <= 3; dx++) put(s, x + dx, y, z + 4, 'stone'); },
@@ -44,7 +41,6 @@ export const PROPS = {
     hay(s, x, y, z, len = 2, horizontal = true) { for (let i = 0; i < len; i++) put(s, x + (horizontal ? i : 0), y + (horizontal ? 0 : i), z + 1, 'hay'); }
 };
 
-/** Cover class a prop provides, for the map metrics and the AI's tile scoring. */
 export const PROP_COVER = { tree: 'full', boulder: 'full', stall: 'half', fountain: 'half', lantern_cluster: 'none', banner: 'none', archway: 'full',
     shrub: 'concealment', plant: 'concealment', resource_node: 'half', crates: 'full', crate: 'half', keg: 'half', water_barrel: 'half', sandbags: 'half',
     hedge_row: 'concealment', low_wall: 'half', wall: 'full', cart: 'half', fence: 'half', hay: 'half' };

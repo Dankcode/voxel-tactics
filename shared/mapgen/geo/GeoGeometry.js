@@ -1,7 +1,3 @@
-// Small cell-space geometry helpers shared by the place importer and the real-street props.
-// (Real-world framing, straightening and terrain live in Geo-voxel now; the game only reads its layers.)
-
-/** Euclidean distance from p to a polyline (closed: back to the first point). */
 export function distToPolyline(p, line, closed = false) {
     let best = Infinity;
     const n = closed ? line.length : line.length - 1;
@@ -13,7 +9,6 @@ export function distToPolyline(p, line, closed = false) {
     return best;
 }
 
-/** L∞ distance from p to a polyline of axis-aligned segments: square caps and corners on a grid. */
 export function distBox(p, line) {
     let best = Infinity;
     for (let i = 1; i < line.length; i++) {

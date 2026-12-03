@@ -1,4 +1,3 @@
-/** Pointer-based dragging keeps keyboard rotation available while an item is held. */
 export class InventoryDrag {
     constructor(root,{begin,target,drop}){
         this.root=root;this.begin=begin;this.target=target;this.drop=drop;

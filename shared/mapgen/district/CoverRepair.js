@@ -1,14 +1,3 @@
-// PLAN-06 §5.10 — cover repair by land use. When the outdoor cover gap (PLAN-01's "no killing fields": no outdoor
-// tile more than COVER_GAP moves from cover) still fails after the parcels, slots and street rules, the worst tile gets
-// the piece its land use would really have, placed as close to it as the rules allow:
-//   road / kerb      a stalled car in the kerb lane (a vehicle slot) or a roadworks barrier pair beside the kerb
-//   sidewalk         a utility cabinet or a pair of wheelie bins against the frontage side
-//   stall / aisle    a kerbed lot island (low concrete) at the end of a row
-//   plaza / zone     a low brick seat wall
-//   apron / forecourt / storage / construction   a pallet stack or a jersey barrier pair
-//   yard / green / park / verge / edge / path     a tree, or a low brick garden wall
-//   alley            bins against the wall
-// Each piece carries the origin `repair:<land use>/<piece>`, so the prop-origin gate still accounts for it.
 import { reachable } from '../../world/PathSearch.js';
 import { AGENT_PROFILES } from '../../world/TraversalRules.js';
 import { coverAt, COVER } from '../../voxel/Cover.js';
@@ -46,8 +35,7 @@ export function repairCover(m, { spawn, maxGap = REPAIR_GAP, budget = 80, traffi
         const far = gaps().filter(e => !tried.has(key(e.n)));
         if (!far.length) break;
         const target = far[0].n; tried.add(key(target));
-        // Search outward for a spot where the land-use piece fits, nearest first.
-        // Nearest first, but anything off the carriageway beats a car on it.
+
         const cand = [];
         for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (dx || dy) cand.push([target.x + dx, target.y + dy, Math.max(Math.abs(dx), Math.abs(dy))]);
         cand.sort((a, b) => (tagAt(m, a[0], a[1]) === 'road') - (tagAt(m, b[0], b[1]) === 'road') || a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
@@ -55,7 +43,7 @@ export function repairCover(m, { spawn, maxGap = REPAIR_GAP, budget = 80, traffi
         for (const [cx, cy] of cand) { done = tryPiece(m, cx, cy, target, traffic !== 'none'); if (done) break; }
         if (!done) continue;
         placed.push(done);
-        // Refresh the walkable set and cover near the change.
+
         search = reachable(s, spawn, Infinity, AGENT_PROFILES.player);
         nodes = outdoor();
         for (const n of nodes) if (Math.abs(n.x - done.x) <= 3 && Math.abs(n.y - done.y) <= 3 || !covered.has(key(n))) covered.set(key(n), isCovered(n));
@@ -74,7 +62,7 @@ export function tryPiece(m, x, y, target, allowVehicles) {
         for (const [ax, ay] of [[1, 0], [0, 1]]) {
             const cells = Array.from({ length: len }, (_, i) => [x + ax * i, y + ay * i]);
             if (!cells.every(([cx, cy]) => inMap(m, cx, cy) && tagAt(m, cx, cy) === t && groundAt(m, cx, cy) === g && s.topSolid(cx, cy) === g && !m.keep.has(k2(cx, cy)) && !m.district.stallCells.has(k2(cx, cy)) && !s.isSolid(cx, cy, g + 1))) continue;
-            // Never seal a 2-wide passage: each cell must keep a free neighbour on both sides across the run.
+
             const across = [ay, ax];
             if (!cells.every(([cx, cy]) => !s.isSolid(cx + across[0], cy + across[1], g + 1) || !s.isSolid(cx - across[0], cy - across[1], g + 1))) continue;
             for (const [cx, cy] of cells) for (let k = 1; k <= h; k++) put(m, cx, cy, g + k, key, `repair:${t}/${key}`);
@@ -84,7 +72,6 @@ export function tryPiece(m, x, y, target, allowVehicles) {
     return null;
 }
 
-/** On the carriageway only the curb lanes take anything: a stalled car if a slot fits, else flush roadworks barriers away from junctions. */
 function roadPiece(m, x, y, g, allowVehicles) {
     const s = m.store, nb = d => tagAt(m, x + d[0], y + d[1]);
     const kerbSide = [[0, -1], [0, 1], [-1, 0], [1, 0]].find(d => nb(d) === 'kerb');
@@ -92,14 +79,14 @@ function roadPiece(m, x, y, g, allowVehicles) {
     const axis = kerbSide[0] === 0 ? 'x' : 'y';
     const cells = axis === 'x' ? [[x, y], [x + 1, y]] : [[x, y], [x, y + 1]];
     if (!cells.every(([cx, cy]) => tagAt(m, cx, cy) === 'road' && !s.isSolid(cx, cy, g + 1) && !m.district.stallCells.has(k2(cx, cy)))) return null;
-    // A car needs 2 × 4 in the lane; try it first (vehicles are better cover and read as realistic curb traffic).
+
     const lane = axis === 'x' ? { x, y: kerbSide[1] < 0 ? y : y - 1 } : { x: kerbSide[0] < 0 ? x : x - 1, y };
     const st = allowVehicles ? addStall(m, { x: lane.x, y: lane.y, axis, length: 4, kind: 'salvage', types: ['abandoned_car'], priority: 1, z: g, origin: `repair:road/stalled-car` }) : null;
     if (st) {
         const v = placeStreetVehicle(m, 'abandoned_car', st.x, st.y, { axis, z: g });
         if (v) { const vc = []; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) vc.push(axis === 'x' ? [st.x + i, st.y + j, g + 1] : [st.x + j, st.y + i, g + 1]); registerCells(m, vc.filter(c => s.isSolid(...c)), 'vehicle:repair'); m.district.vehicles.push({ ...v, kind: 'salvage', origin: 'repair:road' }); return { x, y, piece: 'abandoned_car', tag: 'road' }; }
     }
-    // Only place a flush kerbside roadworks barrier along straight curb sections (never in the middle of junctions).
+
     const curbContinuous = axis === 'x'
         ? tagAt(m, x + 1, y + kerbSide[1]) === 'kerb' && tagAt(m, x - 1, y + kerbSide[1]) === 'kerb'
         : tagAt(m, x + kerbSide[0], y + 1) === 'kerb' && tagAt(m, x + kerbSide[0], y - 1) === 'kerb';

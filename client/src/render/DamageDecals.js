@@ -1,25 +1,14 @@
-// PLAN-07 visible damage. Presentation only: reads the voxel store and never changes it.
-//
-//   scars    a surviving voxel next to a shot-out / blown-out cell (store.scars) shows broken material on the face
-//            toward the hole, and a frayed, chipped band along the edge of its faces nearest the hole
-//   scorch   cells in store.scorch get soot: a burn mark on an exposed top, a soot gradient on exposed sides, and
-//            (PLAN-09) chipped, broken edges on those side faces like blast-worn walls
-//
-// Decals are quads laid on the voxel's real collision footprint (thin walls and bands included), batched as one
-// InstancedMesh per decal kind per render chunk, so a chunk rebuild replaces its decals with its geometry.
-// Textures are generated procedurally (DataTexture), so they need no assets and work headless.
 import * as THREE from 'three';
 import { materialById } from '../../../shared/voxel/Materials.js';
 import { collisionFootprint } from '../../../shared/voxel/ConnectedShapes.js';
 import { CHUNK } from '../../../shared/voxel/VoxelStore.js';
+import { renderFor } from './RenderTable.js';
 
-/** Whole-object pieces (vehicles, containers) are drawn from hints, not voxel faces: no decals on their cells. */
-const OBJECT_KEYS = new Set(['car_body', 'car_cabin', 'container', 'dumpster', 'pump', 'trunk', 'leaves', 'hedge']);   // trees are species pieces too
+const OBJECT_KEYS = new Set(['car_body', 'car_cabin', 'container', 'dumpster', 'pump', 'trunk', 'leaves', 'hedge']);
 const FAMILY_TINT = { stone: 0x8d857a, metal: 0x55595f, wood: 0xa07e55, earth: 0x6e5c47, glass: 0x9aa5ad, ice: 0xbcd6e4, plant: 0x5d6b3c };
 const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const EPS = 0.012;
 
-// ---------------------------------------------------------------------------------------------- textures
 function rng(seed) { let s = seed >>> 0; return () => ((s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9 >>> 0) / 4294967296); }
 function canvas(n = 128) { return { n, d: new Uint8Array(n * n * 4) }; }
 function plot(c, x, y, rgb, a) {
@@ -43,7 +32,7 @@ function texture(c) {
     t.needsUpdate = true;
     return t;
 }
-/** Broken material seen end-on: speckled rubble, aggregate and dark voids (tinted per material family). */
+
 export function rubbleTexture() {
     const c = canvas(), r = rng(9);
     for (let y = 0; y < c.n; y++) for (let x = 0; x < c.n; x++) {
@@ -51,15 +40,11 @@ export function rubbleTexture() {
         c.d[i] = v; c.d[i + 1] = v; c.d[i + 2] = v; c.d[i + 3] = 235;
     }
     for (let k = 0; k < 260; k++) { const x = r() * c.n, y = r() * c.n, s = 1 + r() * 3, v = r() < 0.5 ? 60 : 220; for (let a = -s; a <= s; a++) for (let b = -s; b <= s; b++) if (a * a + b * b <= s * s) { const i = ((Math.round(y + b) & 127) * c.n + (Math.round(x + a) & 127)) * 4; c.d[i] = v; c.d[i + 1] = v; c.d[i + 2] = v; } }
-    // A few rebar-like dark strokes.
+
     for (let k = 0; k < 3; k++) crackLine(c, r, r() * 128, 0, 110, Math.PI / 2 + (r() - 0.5) * 0.3, 1, [35, 30, 28], 255);
     return texture(c);
 }
-/**
- * A broken band along the right edge (u → 1): the face near a hole. PLAN-18: the break is a row of round bites
- * (overlapping circles) instead of a straight jagged line, so a hole's outline reads as chewed-out and rounded, not
- * as a cube taken out of the wall. Transparent elsewhere.
- */
+
 export function frayTexture() {
     const c = canvas(), r = rng(23), n = c.n;
     const bites = [];
@@ -81,11 +66,7 @@ export function frayTexture() {
     for (let k = 0; k < 6; k++) crackLine(c, r, n * 0.72, r() * n, 30 + r() * 30, Math.PI + (r() - 0.5), 0, [30, 27, 24], 200);
     return texture(c);
 }
-/**
- * PLAN-18 breach fillet: fills one corner of a blown-out cell so the opening reads as round. The quad covers a quarter
- * of the cell face with the opening's corner at uv (0, 0); everything outside a ragged circle around the cell centre
- * (uv (1, 1), radius ≈ 1) is broken material with a dark lip toward the opening.
- */
+
 export function breachTexture() {
     const c = canvas(), r = rng(41), n = c.n;
     const wob = Array.from({ length: 5 }, () => [r() * 6.28, 0.02 + r() * 0.035, 2 + Math.floor(r() * 5)]);
@@ -101,7 +82,7 @@ export function breachTexture() {
     for (let k = 0; k < 4; k++) crackLine(c, r, n * (0.2 + r() * 0.4), n * (0.2 + r() * 0.4), 12 + r() * 16, Math.PI * 1.25 + (r() - 0.5), 0, [30, 26, 23], 190);
     return texture(c);
 }
-/** Burn mark seen from above: a ragged dark blot, blackest in the middle. */
+
 export function scorchTexture() {
     const c = canvas(), r = rng(5), n = c.n;
     const lobes = Array.from({ length: 9 }, () => [r() * Math.PI * 2, 0.25 + r() * 0.2]);
@@ -114,12 +95,12 @@ export function scorchTexture() {
     }
     return texture(c);
 }
-/** Soot on a side face: dark at the bottom, fading upward, streaky. */
+
 export function sootTexture() {
     const c = canvas(), r = rng(13), n = c.n;
     const streak = Array.from({ length: n }, () => 0.7 + r() * 0.3);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        const up = y / n;                                  // texture v 0 = bottom of the quad (flipY off below)
+        const up = y / n;
         const k = Math.max(0, 1 - up * 1.15) * streak[x];
         if (k <= 0.02) continue;
         plot(c, x, y, [16, 14, 12], Math.round(k * 210 * (0.85 + r() * 0.15)));
@@ -127,16 +108,12 @@ export function sootTexture() {
     return texture(c);
 }
 
-/**
- * Tactical blast wear on a side face: a jagged, chipped border on all four edges (broken material showing through,
- * deeper chips at the corners, hairline cracks running in). Transparent in the middle so the brick/plaster shows.
- */
 export function edgeTexture() {
     const c = canvas(), r = rng(31), n = c.n;
-    // A random-walk depth (px) per edge position, per side: bottom, top, left, right.
+
     const walk = () => { const a = []; let d = 5; for (let i = 0; i < n; i++) { d = Math.max(2, Math.min(13, d + (r() - 0.5) * 3.2 + (r() < 0.03 ? 6 : 0) - (d > 9 ? 0.8 : 0))); a.push(d); } return a; };
     const sides = [walk(), walk(), walk(), walk()];
-    // PLAN-18: the intact middle is a rounded rectangle (corner radius R), so blast wear rounds a wall face's corners.
+
     const R = 30, corner = (x, y) => {
         const cx = x < R ? R : x > n - 1 - R ? n - 1 - R : null, cy = y < R ? R : y > n - 1 - R ? n - 1 - R : null;
         return cx === null || cy === null ? -Infinity : Math.hypot(x - cx, y - cy) - (R - 6);
@@ -147,7 +124,7 @@ export function edgeTexture() {
         for (const [dist, depth] of depths) k = Math.max(k, depth - dist);
         k = Math.max(k, corner(x, y));
         if (k <= -1.5) continue;
-        if (k < 0) { plot(c, x, y, [22, 19, 17], Math.round(150 * (1 + k / 1.5))); continue; }   // dark lip of the break
+        if (k < 0) { plot(c, x, y, [22, 19, 17], Math.round(150 * (1 + k / 1.5))); continue; }
         const v = 118 + r() * 70 - Math.min(40, k * 3);
         plot(c, x, y, [v, v * 0.96, v * 0.9], 225);
     }
@@ -159,7 +136,6 @@ export function edgeTexture() {
     return texture(c);
 }
 
-// ---------------------------------------------------------------------------------------------- decals
 function footBox(store, x, y, z) {
     const poly = collisionFootprint(store, x, y, z);
     if (!poly || !poly.length) return { x0: x, x1: x + 1, y0: y, y1: y + 1 };
@@ -187,9 +163,7 @@ export class DamageDecals {
         }
         return m;
     }
-    /**
-     * Decal instances for one render chunk: [{ kind, tint, opacity, matrix }]. Pure (testable without a renderer).
-     */
+
     collect(store, cx, cy, cz, { cutZ = Infinity, hidden = () => false } = {}) {
         const out = [];
         const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
@@ -199,7 +173,7 @@ export class DamageDecals {
             const m = materialById(store.get(x, y, z));
             if (!m.solid || m.liquid || m.shatters || OBJECT_KEYS.has(m.key) || hidden(x, y, z)) continue;
             const soot = scorch.get(`${x},${y},${z}`) || 0;
-            // PLAN-12: holes above the storey cut are not on screen, so they leave no marks on the walls below it.
+
             const seenScar = (sx, sy, sz) => sz < cutZ && scars.has(`${sx},${sy},${sz}`) && !store.isSolid(sx, sy, sz);
             let nearScar = false;
             if (scars.size) for (const [dx, dy, dz] of DIRS) if (seenScar(x + dx, y + dy, z + dz)) { nearScar = true; break; }
@@ -208,17 +182,17 @@ export class DamageDecals {
             for (const d of DIRS) {
                 const [dx, dy, dz] = d;
                 if (dz === 0 ? !open(store, x + dx, y + dy, z) : !open(store, x, y, z + dz)) continue;
-                if (dz < 0) continue;                                   // nobody sees the underside
-                if (dz > 0 && z + 1 >= cutZ) continue;                  // PLAN-12: the cut cap of a wall carries no damage marks
-                if (soot) out.push(dz > 0 ? { kind: 'scorch', tint: 0xffffff, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { scale: 1.08, spin: hashSpin(x, y, z) }) }
+                if (dz < 0) continue;
+                if (dz > 0 && z + 1 >= cutZ) continue;
+                if (soot) out.push(dz > 0 ? { kind: 'scorch', tint: 0xffffff, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { scale: 1.08, spin: hashSpin(x, y, z), drop: renderFor(m.key).drop || 0 }) }
                     : { kind: 'soot', tint: 0xffffff, opacity: [0, 0.45, 0.7, 0.9][soot], matrix: faceMatrix(box, z, d) });
-                // The blast-facing side of a burned voxel is chipped along its edges (blast wear), heavier with more soot.
+
                 if (soot && dz === 0) out.push({ kind: 'edge', tint, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { inset: -0.002 }) });
                 if (nearScar) {
                     const toward = DIRS.find(([ax, ay, az]) => seenScar(x + ax, y + ay, z + az) && (ax !== dx || ay !== dy || az !== dz) && (ax !== -dx || ay !== -dy || az !== -dz));
-                    // The face that looks into the hole shows broken material end-on.
+
                     if (seenScar(x + dx, y + dy, z + dz)) out.push({ kind: 'rubble', tint, opacity: 1, matrix: faceMatrix(box, z, d, { inset: 0.04 }) });
-                    // Faces at right angles get a frayed band along their edge nearest the hole.
+
                     else if (toward) out.push({ kind: 'fray', tint, opacity: 1, matrix: faceMatrix(box, z, d, { toward }) });
                 }
             }
@@ -226,12 +200,7 @@ export class DamageDecals {
         this.collectBreaches(store, x0, y0, z0, x1, y1, z1, out, { cutZ, hidden });
         return out;
     }
-    /**
-     * PLAN-18: rounded openings. For every blown-out cell in the chunk, and every plane it pierces (a wall it opens
-     * from side to side, or a floor/ground it opens from above), each corner of the opening framed by surviving
-     * material on both sides gets a breach fillet on each visible side of that plane. A single shot-out cell then
-     * reads as a round hole, and a run of cells as one opening with rounded ends, instead of square notches.
-     */
+
     collectBreaches(store, x0, y0, z0, x1, y1, z1, out, { cutZ = Infinity, hidden = () => false } = {}) {
         const scars = store.scars;
         if (!scars?.size) return;
@@ -248,21 +217,24 @@ export class DamageDecals {
             for (let a = 0; a < 3; a++) {
                 const N = AX[a], U = AX[(a + 1) % 3], V = AX[(a + 2) % 3];
                 const along = s2 => wallAt(x + N[0] * s2, y + N[1] * s2, z + N[2] * s2);
-                if (a < 2 ? (along(1) || along(-1)) : along(1)) continue;      // walls: open both sides; floors: open above
+                if (a < 2 ? (along(1) || along(-1)) : along(1)) continue;
                 for (const su of [1, -1]) for (const sv of [1, -1]) {
                     const mu = wallAt(x + U[0] * su, y + U[1] * su, z + U[2] * su), mv = wallAt(x + V[0] * sv, y + V[1] * sv, z + V[2] * sv);
                     if (!mu || !mv) continue;
-                    // A real corner of an opening has surviving material on the diagonal too.
+
                     if (!wallAt(x + U[0] * su + V[0] * sv, y + U[1] * su + V[1] * sv, z + U[2] * su + V[2] * sv)) continue;
                     if (a === 2) {
                         if (z + 1 >= cutZ) continue;
-                        // Floors and ground only: the framing cells must be open on top (not the foot of a standing
-                        // wall), so a hole stacked in a wall never puts fillets across the opening.
+
                         if (wallAt(x + U[0] * su, y + U[1] * su, z + 1) || wallAt(x + V[0] * sv, y + V[1] * sv, z + 1)) continue;
                     }
                     const tint = FAMILY_TINT[mu.family] ?? 0x8d857a;
-                    if (a === 2) { out.push({ kind: 'breach', tint, opacity: 1, matrix: breachMatrix(x, y, z, N, U, V, su, sv, 1, z + 1 + EPS) }); continue; }
-                    // Wall plane from the framing voxel's real footprint (thin walls are slimmer than the cell).
+                    if (a === 2) {
+                        const drop = renderFor(mu.key).drop || 0;
+                        out.push({ kind: 'breach', tint, opacity: 1, matrix: breachMatrix(x, y, z, N, U, V, su, sv, 1, z + 1 - drop + EPS) });
+                        continue;
+                    }
+
                     const fx = x + U[0] * su, fy = y + U[1] * su, box = footBox(store, fx, fy, z + U[2] * su);
                     const lo = a === 0 ? box.x0 : box.y0, hi = a === 0 ? box.x1 : box.y1;
                     out.push({ kind: 'breach', tint, opacity: 1, matrix: breachMatrix(x, y, z, N, U, V, su, sv, -1, lo - EPS) });
@@ -271,7 +243,7 @@ export class DamageDecals {
             }
         }
     }
-    /** InstancedMeshes for one render chunk. */
+
     buildChunk(store, cx, cy, cz, opts = {}) {
         const decals = this.collect(store, cx, cy, cz, opts);
         if (!decals.length) return [];
@@ -283,7 +255,7 @@ export class DamageDecals {
             list.forEach((mx, i) => mesh.setMatrixAt(i, mx));
             mesh.instanceMatrix.needsUpdate = true;
             mesh.renderOrder = 3; mesh.userData.decals = true; mesh.userData.noAO = true; mesh.castShadow = false; mesh.receiveShadow = true;
-            mesh.dispose = () => {};                                  // shared geometry and materials outlive chunks
+            mesh.dispose = () => {};
             meshes.push(mesh);
         }
         this.stats.decals = decals.length;
@@ -292,12 +264,8 @@ export class DamageDecals {
     dispose() { this.geometry.dispose(); for (const m of this.materials.values()) m.dispose(); for (const t of Object.values(this.tex)) t.dispose(); }
 }
 
-/**
- * Matrix for a breach fillet: the quarter of cell (x, y, z)'s face toward corner (su, sv) in the plane with normal N
- * (voxel axes), lying at `plane` along N. Local (-0.5, -0.5) — texture uv (0, 0) — sits on the opening's corner.
- */
 export function breachMatrix(x, y, z, N, U, V, su, sv, side, plane) {
-    const t = v => new THREE.Vector3(v[0], v[2], v[1]);                     // voxel → three axes
+    const t = v => new THREE.Vector3(v[0], v[2], v[1]);
     const c = [x + 0.5 + (U[0] * su + V[0] * sv) * 0.25, y + 0.5 + (U[1] * su + V[1] * sv) * 0.25, z + 0.5 + (U[2] * su + V[2] * sv) * 0.25];
     for (let i = 0; i < 3; i++) if (N[i]) c[i] = plane;
     const X = t(U).multiplyScalar(-su * 0.5), Y = t(V).multiplyScalar(-sv * 0.5), Zn = t(N).multiplyScalar(side);
@@ -307,28 +275,25 @@ export function breachMatrix(x, y, z, N, U, V, su, sv, side, plane) {
 }
 const hashSpin = (x, y, z) => (((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0) % 628 / 100;
 const Q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
-/**
- * Matrix for a quad on face d of a voxel whose footprint is `box` (voxel coords; three.js is x, z→up, y→z).
- * toward: for frayed bands, the direction of the hole; the quad covers the half of the face nearest it.
- */
-export function faceMatrix(box, z, [dx, dy, dz], { scale = 1, spin = 0, inset = 0, toward = null } = {}) {
+
+export function faceMatrix(box, z, [dx, dy, dz], { scale = 1, spin = 0, inset = 0, toward = null, drop = 0 } = {}) {
     const n = new THREE.Vector3(dx, dz, dy);
     const cxw = (box.x0 + box.x1) / 2, cyw = (box.y0 + box.y1) / 2;
     const hx = (box.x1 - box.x0) / 2, hy = (box.y1 - box.y0) / 2;
     let pos, w, h;
-    if (dz > 0) { pos = new THREE.Vector3(cxw, z + 1 + EPS, cyw); w = box.x1 - box.x0; h = box.y1 - box.y0; }
+    if (dz > 0) { pos = new THREE.Vector3(cxw, z + 1 - drop + EPS, cyw); w = box.x1 - box.x0; h = box.y1 - box.y0; }
     else if (dx) { pos = new THREE.Vector3(cxw + dx * (hx + EPS), z + 0.5, cyw); w = box.y1 - box.y0; h = 1; }
     else { pos = new THREE.Vector3(cxw, z + 0.5, cyw + dy * (hy + EPS)); w = box.x1 - box.x0; h = 1; }
     Q.setFromUnitVectors(Z, n);
     if (spin && dz > 0) Q.multiply(new THREE.Quaternion().setFromAxisAngle(Z, spin));
     let sx = w * scale - inset * 2, sy = h * scale - inset * 2;
     if (toward) {
-        // Shift to the half nearest the hole and flip so the texture's jagged edge (u = 1) faces it.
+
         const t = new THREE.Vector3(toward[0], toward[2], toward[1]);
         const ux = new THREE.Vector3(1, 0, 0).applyQuaternion(Q), uy = new THREE.Vector3(0, 1, 0).applyQuaternion(Q);
         if (Math.abs(ux.dot(t)) > 0.5) { pos.addScaledVector(ux, Math.sign(ux.dot(t)) * Math.abs(sx) / 4); sx = Math.abs(sx) / 2 * Math.sign(ux.dot(t)); }
         else if (Math.abs(uy.dot(t)) > 0.5) {
-            // Hole above or below: rotate the band a quarter turn so u runs vertically toward it.
+
             Q.multiply(new THREE.Quaternion().setFromAxisAngle(Z, Math.sign(uy.dot(t)) * Math.PI / 2));
             pos.addScaledVector(uy, Math.sign(uy.dot(t)) * Math.abs(sy) / 4);
             [sx, sy] = [Math.abs(sy) / 2, Math.abs(sx)];

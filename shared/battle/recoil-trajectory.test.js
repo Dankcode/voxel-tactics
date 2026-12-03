@@ -1,4 +1,3 @@
-// Physical recoil & trajectory ballistics regression tests (no legacy hit-chance formula).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from './Battle.js';
@@ -117,7 +116,7 @@ test('AI prefers single controlled fire when recoilHeat is high or range is long
 });
 
 test('trajectory-based hit chance handles bullet drop compensation, cover occlusion, cover piercing, per-part aim, and un-capped 1st-round accuracy', () => {
-    // 1. Aiming above a distant enemy with slow 9mm lets dropping trajectories hit them cleanly.
+
     const dropArena = arena({
         w: 44,
         squad: ['grenadier'],
@@ -132,9 +131,8 @@ test('trajectory-based hit chance handles bullet drop compensation, cover occlus
     assert.ok(dropEst.hit > 0.25, `dropping 9mm rounds still register trajectory hits (${dropEst.hit})`);
     assert.ok(dropEst.parts.head + dropEst.parts.torso > 0.2, 'per-part breakdown reflects where dropping trajectories land');
     assert.equal(dropEst.bullet.caliberId, '9mm');
-    assert.equal(dropEst.bullet.perRound, 5); // 9mm (8) tapered near maxRange (21m / 22m)
+    assert.equal(dropEst.bullet.perRound, 5);
 
-    // 2. Concrete wall yields zero hit chance across every body part; wooden crate lets 5.56 pierce.
     const wallArena = arena({
         squad: ['grenadier'],
         players: [{ x: 10, y: 16, z: 1 }],
@@ -158,7 +156,6 @@ test('trajectory-based hit chance handles bullet drop compensation, cover occlus
     assert.ok(crateEst.hit > 0.5, `5.56 pierces thin crate cover (${crateEst.hit})`);
     assert.ok(crateEst.throughCover > 0.5, `reports piercing share (${crateEst.throughCover})`);
 
-    // 3. Moving free aim from torso to head shifts live trajectory per-part probabilities + point-blank 1st round is not capped at 50%.
     const clean = arena({
         squad: ['marksman'],
         players: [{ x: 14, y: 20, z: 1 }],

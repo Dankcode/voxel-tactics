@@ -1,12 +1,3 @@
-// PLAN-06 §5.5 — vehicles come from the noise map, and only ever stand in the slots a parcel or a street rule made.
-//
-//   V(x, y) = fbm(seed, 'vehicles') × (0.5 + slot priority) × pocketWeight(x, y)
-// Each slot group (one lot, one kerb run, one dock row) fills its slots in descending V until it reaches its target
-// occupancy, which depends on the slot kind, the traffic setting and the time of day ('retail': a shopping-centre
-// lot — big and never more than about a third full, and not thinned further at dusk).
-// Priority encodes real use:
-// stalls near the shop door fill first, the front of a driveway before the back. pocketWeight lifts slots on the
-// line of play so parked cars become cover where the fight needs it.
 import { fbm } from '../Fields.js';
 import { hashString } from '../../util/Rng.js';
 import { placeStreetVehicle, VEHICLE_SPECS } from '../StreetDressing.js';
@@ -19,7 +10,6 @@ export const OCCUPANCY = Object.freeze({
 const TRAFFIC = Object.freeze({ none: 0, light: 0.6, normal: 1, heavy: 1.35 });
 const NIGHT = new Set(['night', 'night-ops', 'noir', 'dusk']);
 
-/** Line-of-play weighting: 1 off the line, up to 1.8 on it. */
 export function pocketWeight(a, b) {
     if (!a || !b) return () => 1;
     const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1;

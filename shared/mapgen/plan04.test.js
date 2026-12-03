@@ -1,5 +1,3 @@
-// PLAN-04 acceptance tests: fields, plots and lots, the bay WFC, facades, interiors, furnishing, repair, the critic
-// and the operation game mode end to end.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Field, fbm, valueNoise, lineOfPlay, sightlineField, picturePrior, gridPath, NOISE_LAYERS } from './Fields.js';
@@ -28,7 +26,7 @@ test('P1 fields: deterministic, continuous noise in range; the line of play is t
         assert.ok(Math.abs(valueNoise('c', x, y) - valueNoise('c', x + 0.001, y)) < 0.01, 'continuous');
     }
     assert.notEqual(fbm('a', 3.5, 4.5), fbm('b', 3.5, 4.5));
-    // A walled courtyard: grid route cost equals PathSearch's cost on the same voxels.
+
     const W = 30, D = 24, wall = (x, y) => (x === 12 && y < 18) || (y === 9 && x > 16 && x < 28);
     const store = new VoxelStore(W, D, 6); store.fill(0, 0, 0, W - 1, D - 1, 0, 'bedrock'); store.fill(0, 0, 1, W - 1, D - 1, 1, 'concrete');
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) if (wall(x, y)) store.fill(x, y, 2, x, y, 4, 'concrete_wall');
@@ -58,7 +56,7 @@ test('P2 plots and lots: a picture picks its family; 20 seeds tile every plot wi
                 assert.ok(compat(id, lots.assignment[`${n.lx},${n.ly}`], side), `${family}/${seed}: sockets ${id} ${side} ${lots.assignment[`${n.lx},${n.ly}`]}`);
             }
         }
-        // Every building parcel fronts a road on its frontage side; the objective parcel is there.
+
         for (const p of lots.parcels.filter(p => LOT_KINDS[p.kind].building)) {
             const [dx, dy] = SIDE_VEC[p.front];
             for (let j = 0; j < p.gd; j++) for (let i = 0; i < p.gw; i++) {
@@ -74,21 +72,21 @@ test('P3–P8 operations: sockets hold, routes stay clear, pockets sit on the li
     for (const plot of PLOT_IDS) {
         const op = generateOperation({ plot, seed: 2 }), { layout, mission: m } = op;
         assert.ok(m.metrics.pass, `${plot}: all gates pass (${Object.entries(m.metrics.gates).filter(([, v]) => !v).map(([k]) => k)})`);
-        // Bay-level sockets: no two pieces touch unless they are one run or one multi-bay object.
+
         const byBay = new Map(layout.pieces.flatMap(p => { const parts = BAY_PIECES[p.piece].parts || 1; return Array.from({ length: parts }, (_, k) => [`${(p.x >> 1) + (p.axis === 'x' ? k : 0)},${(p.y >> 1) + (p.axis === 'y' ? k : 0)}`, parts > 1 ? `${p.base}_${p.axis}_${'abcd'[k]}` : p.piece]); }));
         for (const [id, t] of byBay) {
             const [bx, by] = id.split(',').map(Number);
             for (const side of ['e', 's']) { const [dx, dy] = SIDE_VEC[side], n = byBay.get(`${bx + dx},${by + dy}`); if (n) assert.ok(bayCompatible(t, n, side), `${plot}: ${t} ${side} ${n}`); }
         }
-        // Nothing stands on the line of play.
+
         const occupied = new Set(layout.pieces.flatMap(p => p.cells.map(([x, y]) => `${x},${y}`)));
         assert.ok(layout.lineOfPlay.main.every(([x, y]) => !occupied.has(`${x},${y}`)), `${plot}: main route clear`);
         assert.ok(layout.pockets.length >= 2 && layout.pockets.every(p => p.along >= 0.2 && p.along <= 0.95));
         assert.ok(m.metrics.gates.worldEdges && m.metrics.gates.flanksWalkable);
-        // P4: no building is all stucco; facades use the district materials; street doors face the frontage.
+
         assert.ok(layout.buildings.every(b => b.wall !== 'stucco' || b.district === 'residential' || b.district === 'park'));
         assert.ok(layout.buildings.every(b => b.exits[0].side === b.front));
-        // Upper-floor windows stack by family (vertical sockets).
+
         for (const b of layout.buildings) {
             const fam = k => ({ window: 'w', band: 'b', glazing: 'g', storefront: 's' }[k] || 'x');
             const at = (s, x, y) => b.facade.find(p => p.storey === s && p.x === x && p.y === y)?.kind || 'blank';
@@ -114,7 +112,7 @@ test('P5 interiors: 20 seeds × 4 programmes vary, reach every room, mostly two 
             plans.add(JSON.stringify(floors[0].regions));
             for (const f of floors) {
                 assert.deepEqual([f.core.x, f.core.y], [core.x, core.y], 'core stacked');
-                // Reachability over doors from the hall (or the root room).
+
                 const ids = f.rooms.map(r => r.id), linked = new Set([ids.includes('hall') ? 'hall' : ids[1]]);
                 for (let k = 0; k < ids.length; k++) for (const d of f.doors) if (!d.locked) { if (linked.has(d.room)) linked.add(d.other); if (linked.has(d.other)) linked.add(d.room); }
                 for (const r of f.rooms.filter(r => r.gameplay)) assert.ok(linked.has(r.id), `${program}/${seed}/${f.floor}: ${r.id} reachable`);
@@ -141,7 +139,7 @@ test('P6 furnishing never blocks a door or splits a floor; the command room carr
 test('P7 local repair re-collapses one lot and leaves every other piece untouched; operations are deterministic', () => {
     const plot = createPlot('industrial', 6), solved = solveLayoutV3(plot, { seed: 6, timeOfDay: 'night', id: 'operation' }), ctx = solved.context;
     const before = solved.layout.pieces;
-    // Re-collapse the most cluttered lot with cover weighted down: only that lot's pieces may change.
+
     const load = new Map(); for (const p of before) { const k = `${p.x >> 3},${p.y >> 3}`; load.set(k, (load.get(k) || 0) + 1); }
     const [tx, ty] = [...load].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0][0].split(',').map(Number);
     const inLot = p => p.x >> 3 === tx && p.y >> 3 === ty;
@@ -150,7 +148,7 @@ test('P7 local repair re-collapses one lot and leaves every other piece untouche
     const outside = list => list.filter(p => !inLot(p)).map(p => JSON.stringify(p)).sort();
     assert.deepEqual(outside(after), outside(before));
     assert.ok(after.filter(p => inLot(p) && p.cover).length <= before.filter(p => inLot(p) && p.cover).length);
-    // Determinism: the same plot and seed rebuild the same layout and matrix; another seed differs.
+
     const a = generateOperation({ plot: 'suburb', seed: 9 }), b = generateOperation({ plot: 'suburb', seed: 9 });
     assert.equal(JSON.stringify(a.layout), JSON.stringify(b.layout));
     assert.equal(a.mission.store.hash(), b.mission.store.hash());

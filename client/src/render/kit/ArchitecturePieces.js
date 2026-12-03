@@ -1,5 +1,3 @@
-// Tile-sized re-creations of CC0 city-kit facade treatments (see docs/ARCHITECTURE-ASSETS.md).
-// Geometry stays inside its cell; bends share their exact footprint with ray hits and cover.
 import { wallFootprint, curvedCornerFootprint, CURVED_WALL_MASKS } from '../../../../shared/voxel/ConnectedShapes.js';
 import { prismGeometry } from './ConnectedPieces.js';
 import { box, merge } from './Geo.js';

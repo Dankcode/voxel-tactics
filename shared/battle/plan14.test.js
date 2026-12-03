@@ -1,4 +1,3 @@
-// PLAN-14: sound draws searchers, drone techs and their one-hit search drones, Recon Scan, faster movement with gear.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from './Battle.js';
@@ -20,19 +19,19 @@ function arena({ squad = ['grenadier'], players = [{ x: 3, y: 20, z: 1 }], enemi
 test('a loud sound sends pods that heard it to search the source; a quiet one only reaches close by', () => {
     const b = arena({ enemies: [{ type: 'cultist', pos: { x: 34, y: 20, z: 1 }, group: 0 }, { type: 'cultist', pos: { x: 35, y: 21, z: 1 }, group: 0 }] });
     const p = b.unit('p0'), [e0, e1] = [b.unit('e0'), b.unit('e1')];
-    p.god = true;   // PLAN-15: lighter armour — this test is about the search, not whether a lone soldier survives it
-    b.noise(20, 20, 1, 4, p);                       // footsteps-quiet, 14 tiles away
+    p.god = true;
+    b.noise(20, 20, 1, 4, p);
     assert.equal(e0.investigate ?? null, null);
-    b.noise(20, 20, 1, 12, p);                      // a gunshot: heard out to 21 tiles, alerts within 12
+    b.noise(20, 20, 1, 12, p);
     assert.ok(e0.investigate && e1.investigate, 'the whole pod heard it');
     assert.equal(e0.alerted, false, 'too far to be alerted, close enough to come and look');
     assert.ok(b.log.some(e => e.t === 'heard' && e.unitIds.includes('e0')));
-    // Unalerted, it walks toward the sound instead of patrolling round its post.
+
     const before = Math.hypot(e0.x - 20, e0.y - 20);
     b.apply({ type: 'endTurn', side: 'player' });
     runAiSide(b, 'enemy');
     assert.ok(Math.hypot(e0.x - 20, e0.y - 20) < before - 2, 'moved toward the source');
-    // Reaching it marks the point swept; it goes cold after a few rounds.
+
     for (let i = 0; i < 6 && !e0.investigate?.reached; i++) { b.apply({ type: 'endTurn', side: 'player' }); runAiSide(b, 'enemy'); }
     for (let i = 0; i < 4; i++) { b.apply({ type: 'endTurn', side: 'player' }); runAiSide(b, 'enemy'); }
     assert.equal(e0.investigate, null, 'the search is dropped');
@@ -51,14 +50,14 @@ test('a drone tech launches search drones (two at most); a drone is destroyed by
     assert.equal(drones().length, 2, 'never more than two');
     const d = drones()[0];
     assert.ok(Object.values(d.parts).every(p => p.armor === 0));
-    // Its body is a small target at chest height on its tile.
+
     const c = partCentre(d, 'head');
     assert.ok(rayUnit({ x: c.x - 5, y: c.y, h: c.h }, [1, 0, 0], d, 10), 'a ray through the body hits');
     assert.equal(rayUnit({ x: c.x - 5, y: c.y, h: c.h + 0.45 }, [1, 0, 0], d, 10), null, 'over it misses');
     assert.equal(rayUnit({ x: c.x - 5, y: c.y, h: d.z + 1.3 }, [1, 0, 0], d, 10), null, 'under it (chest height) misses');
     b.dealDamage(d, 'torso', 4, { source: 'p0' });
     assert.ok(d.dead, 'one hit');
-    // Drones do not count toward eliminating the enemy.
+
     for (const u of b.units.filter(u => u.side === 'enemy' && !u.drone)) b.kill(u, 'p0');
     assert.equal(b.outcome?.winner, 'player');
 });

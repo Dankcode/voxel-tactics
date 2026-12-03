@@ -1,4 +1,3 @@
-// Map design metrics and gates (PLAN-01 rev 2 §13.1). Measured on the surfaces a squad can actually reach.
 import { reachable, pathTo, nodeKey } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { coverAt, COVER } from '../voxel/Cover.js';
@@ -30,7 +29,7 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
             if (coverWeight(m) >= 1) { coverVoxels++; if (m.hp !== Infinity && m.hp <= 9) destructible++; }
         }
     }
-    // Outdoor cover: share of outdoor tiles with cover, and the farthest any outdoor tile is from a covered one.
+
     const outdoorNodes = nodes.filter(n => store.roomAt(n.x, n.y, n.z + 1) < 0);
     const covKey = n => `${n.x},${n.y},${n.z}`;
     const gap = new Map(), queue = [];
@@ -45,7 +44,7 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
     }
     let coverGap = 0, outdoorCovered = 0;
     for (const n of outdoorNodes) { const d = gap.get(covKey(n)); if (d === 0) outdoorCovered++; coverGap = Math.max(coverGap, d ?? 99); }
-    // Largest open square (no cover, outdoors).
+
     let killingField = 0;
     const dp = new Map();
     for (let y = 0; y < store.depth; y++) for (let x = 0; x < store.width; x++) {
@@ -53,9 +52,9 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
         const v = 1 + Math.min(dp.get(`${x - 1},${y}`) || 0, dp.get(`${x},${y - 1}`) || 0, dp.get(`${x - 1},${y - 1}`) || 0);
         dp.set(`${x},${y}`, v); killingField = Math.max(killingField, v);
     }
-    // Sightlines from a deterministic sample of reachable tiles.
+
     const sample = nodes.filter((_, i) => i % Math.max(1, Math.floor(nodes.length / 60)) === 0).slice(0, 60);
-    // Every ray counts (to the first opaque voxel or the map edge), so open plazas and alleys both show.
+
     const lengths = [];
     for (const n of sample) {
         const eye = { x: n.x + 0.5, y: n.y + 0.5, h: n.z + 2.55 };
@@ -70,7 +69,7 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
     }
     const longest = lengths.sort((a, b) => a - b);
     const sightlineMedian = longest.length ? longest[Math.floor(longest.length / 2)] : 0;
-    // Lanes: shortest route, then block a corridor around it and look again.
+
     const zone=mission.objective?.zone,inZone=b=>zone&&(zone.x0+zone.x1)/2>=b.x0&&(zone.x0+zone.x1)/2<b.x0+b.w&&(zone.y0+zone.y1)/2>=b.y0&&(zone.y0+zone.y1)/2<b.y0+b.d;
     const targetBuilding=mission.meta?.imageGenerated?mission.buildings.find(b=>b.id===mission.objective?.item?.building)||mission.buildings.find(inZone)||mission.buildings.find(b=>b.id===mission.meta?.objectiveBuilding)||mission.buildings[0]:null;
     const z0=mission.meta?.lanesGoal==='objective'&&mission.objective?.zone,g0=typeof mission.meta?.lanesGoal==='object'?mission.meta.lanesGoal:null;
@@ -79,8 +78,7 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
     let lanes = 0, shortest = Infinity, advance = { run: 0, at: null };
     const blocked = new Set();
     for (let attempt = 0; attempt < 4 && goal; attempt++) {
-        // The first lane is the unblocked full search we already have; later ones stop once the goal settles
-        // (Dijkstra: its cost and parent chain are final when it is popped, so the result is unchanged).
+
         const s = attempt === 0 && ownSearch ? search : reachable(store, start, Infinity, AGENT_PROFILES.player, {
             blocked: p => blocked.has(`${p.x},${p.y},${p.z}`), goal: p => p.x === goal.x && p.y === goal.y && p.z === goal.z
         });
@@ -93,7 +91,7 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
         if (attempt === 0) advance = advanceExposure(store, path);
         for (const p of path.slice(Math.floor(path.length * 0.2), Math.floor(path.length * 0.8))) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) blocked.add(`${p.x + dx},${p.y + dy},${p.z}`);
     }
-    // Rooms with two or more ways in.
+
     const doorsPerRoom = new Map();
     for (const b of mission.buildings || []) for (const d of b.doors.filter(d => !d.locked)) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const r = store.roomAt(d.x + dx, d.y + dy, d.z + 1);
@@ -101,7 +99,7 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
     }
     const rooms = (mission.rooms || []).filter(r => r.gameplay !== false);
     const breachability = rooms.length ? rooms.filter(r => (doorsPerRoom.get(r.id) || 0) >= 2).length / rooms.length : 1;
-    // Spawn safety.
+
     let spawnSafe = 1, firstContact = Infinity;
     for (const e of mission.spawns.enemy) for (const p of mission.spawns.player) {
         firstContact = Math.min(firstContact, Math.hypot(e.pos.x - p.x, e.pos.y - p.y));
@@ -119,11 +117,6 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
     return metrics;
 }
 
-/**
- * PLAN-11 cover chain (after the Gears of War MP map theory notes on traversal between cover): along the main line of
- * advance, the longest run of outdoor steps with no half-or-better cover on the tile or a neighbour — the stretch a
- * squad would have to cross in the open. Returns { run, at } (at = the middle of that run).
- */
 export function advanceExposure(store, path) {
     let run = 0, best = { run: 0, at: null }, startIdx = 0;
     const covered = p => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = coverAt(store, p.x + dx, p.y + dy, p.z); if (Math.max(c.n, c.e, c.s, c.w) >= COVER.HALF) return true; } return false; };

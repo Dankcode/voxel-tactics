@@ -1,4 +1,3 @@
-// Grid-authoritative multi-tile walkers. The IK renderer uses these same contact points.
 import { MinHeap } from '../util/MinHeap.js';
 import { nodeKey } from '../world/PathSearch.js';
 export const WALKERS = Object.freeze({
@@ -11,7 +10,7 @@ export function occupiedCells(u, at=u, store=null) {
     return [{x:at.x,y:at.y,z:at.z},...(WALKERS[u.type]?.legs||[]).map(([dx,dy])=>({x:at.x+dx,y:at.y+dy,z:at.z}))];
 }
 function wallStance(store,u,at) {
-    // A wall stance rotates the footprint into a vertical plane: every toe owns its wall tile.
+
     if(WALKERS[u.type].legs.every(([dx,dy])=>[0,-1,1].some(dz=>store.isSolid(at.x+dx,at.y+dy,at.z+dz)&&!store.isSolid(at.x+dx,at.y+dy,at.z+dz+1))))return null;
     for(const [nx,ny] of [[1,0],[-1,0],[0,1],[0,-1]]) {
         const cells=WALKERS[u.type].legs.map(([dx,dy])=>({x:at.x+nx+(ny?dy:0),y:at.y+ny+(nx?dy:0),z:at.z+Math.sign(dx)}));
@@ -24,12 +23,12 @@ export function walkerContacts(store,u,at=u) {
     return (WALKERS[u.type]?.legs||[]).map(([dx,dy])=>{
         const x=at.x+dx,y=at.y+dy;
         if(!store.inBounds(x,y,at.z))return null;
-        // Prefer a planted foot on nearby ground/roof, including uneven terrain.
+
         for(const dz of [0,-1,1]) {
             const z=at.z+dz;
             if(store.isSolid(x,y,z)&&!store.isSolid(x,y,z+1))return {x:x+.5,y:y+.5,h:z+1,kind:'floor'};
         }
-        // Attach toes to a vertical face, rather than requiring a ladder.
+
         for(const [ax,ay] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]) {
             if(store.isSolid(x+ax,y+ay,at.z+1)){
                 if(!ax&&!ay)return Math.abs(dx)>=Math.abs(dy)?{x:x+(dx>0?-.02:1.02),y:y+.5,h:at.z+1.25,kind:'wall'}:{x:x+.5,y:y+(dy>0?-.02:1.02),h:at.z+1.25,kind:'wall'};
@@ -46,7 +45,7 @@ export function walkerFits(store,u,at=u,blocked=()=>false) {
     if(cells.some(c=>!store.inBounds(c.x,c.y,c.z)||blocked(c)))return false;
     const contacts=walkerContacts(store,u,at);
     if(!wallStance(store,u,at)&&cells.slice(1).some(c=>store.isSolid(c.x,c.y,c.z+1)))return false;
-    // Every leg requires a real terrain contact. No floating or unsupported destinations.
+
     return contacts.every(Boolean);
 }
 export function walkerReach(b,u,budget) {
@@ -62,7 +61,7 @@ export function walkerReach(b,u,budget) {
             if(Math.abs(dx)+Math.abs(dy)===2&&!dz)continue;
             const to={x:from.x+dx,y:from.y+dy,z:from.z+dz},k=nodeKey(to),next=priority+Math.abs(dx)+Math.abs(dy)+Math.abs(dz)*1.5;
             if(next>budget||next>=(costs.get(k)??Infinity)||!walkerFits(b.store,u,to,blocked))continue;
-            // Sweep the body when simultaneously moving up and across a ledge.
+
             const high=Math.max(from.z,to.z);
             const sweep=[from,to];if(Math.abs(dx)+Math.abs(dy)===2)sweep.push({x:from.x+Math.sign(dx),y:from.y+Math.sign(dy)});
             if(sweep.some(p=>[1,2,3].some(h=>b.store.isSolid(p.x,p.y,high+h))))continue;

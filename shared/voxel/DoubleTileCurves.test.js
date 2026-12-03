@@ -77,7 +77,6 @@ test('diagonal curved timber reports penetrable cover rather than hard concrete'
  assert.deepEqual(hardCoverAgainst(s,5,4,1,0,0),{level:COVER.FULL,soft:true});
 });
 
-
 test('curved floors retain a complete square terrain layer without modifying the lower voxel',()=>{
  const s=new VoxelStore(12,12,8);s.datum=1;s.fill(0,0,0,11,11,1,'paving');const lower=s.get(3,3,0);
  stampDoubleCurve(s,{x:3,y:3,z:1,floor:'concrete'});
@@ -101,13 +100,13 @@ test('building curves preserve the actual adjoining floor and roof materials per
  const b={rounded:true,x0:3,y0:3,w:8,d:8,baseZ:1,storeys:2};
  s.fill(0,0,0,15,15,1,'paving');
  for(const [z,mat]of [[1,'carpet'],[4,'oak_floor'],[7,'concrete']])s.fill(3,3,z,10,10,z,mat);
- s.set(4,4,1,MAT.ceramic); // A wet room meeting the same corner retains its authored finish.
+ s.set(4,4,1,MAT.ceramic);
  const before=new Map();for(const z of [1,4,7])for(let y=3;y<=10;y++)for(let x=3;x<=10;x++)before.set(`${x},${y},${z}`,s.get(x,y,z));
  curveBuildingCorners(s,b,{floor:'concrete',roof:'ceramic'});
  for(const [key,spec]of s.curveCells)if(spec.kind==='floor'){
   const p=key.split(',').map(Number);assert.equal(s.get(...p),before.get(key));assert.equal(spec.material,before.get(key));
  }
- // Reapplying glazing/corner styling must not recolour the floor either.
+
  curveBuildingCorners(s,b,{wall:'glass',floor:'paving'});
  assert.equal(s.get(4,4,1),MAT.ceramic);assert.equal(s.get(3,3,4),MAT.oak_floor);
 });

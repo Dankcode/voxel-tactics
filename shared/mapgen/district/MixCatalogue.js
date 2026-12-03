@@ -1,13 +1,3 @@
-// PLAN-06 §5.3 — parcel mixes: compound parcels whose children sit inside them (a fenced salvage yard inside an auto
-// repair parcel, a garden centre inside a supermarket) or merge across a shared edge socket (a shop row and the lot in
-// front of it, back yards sharing one fence line, a warehouse apron and its neighbour's).
-//
-// Each mix declares its size range in the parcel's local frame (U along the frontage, V from the frontage back),
-// whether it needs a road frontage, family weights and what it is good for (hold-zone host, landmark), then lays
-// itself out in two passes so neighbouring parcels never fight over a door approach:
-//   plan(ctx)         buildings only (all parcels build first, so their door approaches are reserved)
-//   dress(ctx, state) ground, boundary treatments, lots, yards, aprons and their purposeful props
-// Every prop carries the origin `mix:<id>/<part>`; vehicles only use the stalls a mix registers.
 import { paint, run, fenceEdge, fenceRect, parkingLot, driveway, plantTree, block, booth, canopy, dumpsterEnclosure, playFrame, addStall, canStand } from './Props.js';
 import { tag, tagAt, tagRect, put, registerSolids, groundAt, edgeCells } from './Core.js';
 import { MAT } from '../../voxel/Materials.js';
@@ -15,30 +5,29 @@ import { layoutWarehouse, addCatwalk } from './Warehouse.js';
 
 const W = (o, fam) => o[fam] ?? o.mixed ?? 0;
 
-/** Central helper: a building on a local rectangle of the parcel, facing the parcel front unless told otherwise. */
 function building(ctx, local, spec) { return ctx.build(local, spec); }
-/** World rectangle of a local one. */
+
 const R = (ctx, u0, v0, uw, vd) => ctx.F.rect(u0, v0, uw, vd);
-/** World cells of a local edge run. */
+
 const cellsU = (ctx, v, u0, u1) => { const out = []; for (let u = u0; u <= u1; u++) out.push(ctx.F.at(u, v)); return out; };
 const cellsV = (ctx, u, v0, v1) => { const out = []; for (let v = v0; v <= v1; v++) out.push(ctx.F.at(u, v)); return out; };
-/** Frontage fence with a gap for driveways/paths given as local u ranges. */
+
 function frontage(ctx, kind, gaps = []) {
     const cells = cellsU(ctx, 0, 0, ctx.F.U - 1).filter((_, u) => !gaps.some(([a, b]) => u >= a && u <= b));
     return run(ctx.m, cells, { 'low-wall': 'brick', picket: 'fence', chain: 'chainlink', privacy: 'privacy_fence', wall: 'concrete_wall', bollard: 'concrete_wall' }[kind], kind === 'chain' || kind === 'privacy' ? 2 : 1, `${ctx.origin}/frontage-${kind}`, { landUse: 'fence' });
 }
-/** Bollards every few cells along the frontage (half cover, very tough, plazas and forecourts). */
+
 function bollards(ctx, step = 4, gaps = []) {
     const cells = [];
     for (let u = 1; u < ctx.F.U - 1; u += step) if (!gaps.some(([a, b]) => u >= a && u <= b)) cells.push(ctx.F.at(u, 0));
     return run(ctx.m, cells, 'concrete_wall', 1, `${ctx.origin}/bollard-block`);
 }
-/** Driveways through the sidewalk in front of local u (4 wide). */
+
 function drive(ctx, u, width = 4) {
     if (!ctx.frontage) return [];
     const [x, y] = ctx.F.at(ctx.F.front === 's' || ctx.F.front === 'w' ? u : u + width - 1, 0);
     const cells = driveway(ctx.m, x, y, ctx.F.front, width);
-    // Gate pillars either side of the opening (full cover, brick).
+
     for (const pu of [u - 1, u + width]) {
         if (pu < 0 || pu >= ctx.F.U) continue;
         const [px, py] = ctx.F.at(pu, 0), m = ctx.m, g = ctx.z;
@@ -48,12 +37,12 @@ function drive(ctx, u, width = 4) {
     }
     return cells;
 }
-/** Back and side boundary of the parcel; the frontage stays open (it is dressed by each mix). */
+
 function boundary(ctx, kind, { front = false, gates = {} } = {}) {
     const open = front ? [] : [ctx.F.front];
     fenceRect(ctx.m, ctx.R, kind, `${ctx.origin}/boundary`, { open, gates });
 }
-/** A vehicle slot in local coordinates: 2 wide, `len` long, its long side along v (default) or u. */
+
 function slot(ctx, u, v, { len = 4, along = 'v', kind = 'stall', types = ['car'], priority = 0.5, part = 'stall', z = null } = {}) {
     const r = along === 'v' ? ctx.F.rect(u, v, 2, len) : ctx.F.rect(u, v, len, 2);
     return addStall(ctx.m, { x: r.x0, y: r.y0, axis: along === 'v' ? ctx.F.vAxis : ctx.F.uAxis, length: len, kind, types, priority, origin: `${ctx.origin}/${part}`, z: z ?? ctx.z });
@@ -81,7 +70,7 @@ export const MIXES = Object.freeze({
             drive(ctx, lot.entry);
             frontage(ctx, 'low-wall', [[lot.entry - 1, lot.entry + 4]]);
             paint(m, R(ctx, 0, 14, F.U, 2), 'paving', 'plaza', { z: ctx.z });
-            // Cart corral and bike racks on the shop-front walk, clear of every door approach.
+
             rowOf(ctx, 1, 3, 15, 'railing', 1, 'cart-corral');
             ctx.furniture('bike_rack', F.at(F.U - 4, 15), F.uAxis, 'chainlink');
             paint(m, R(ctx, 0, F.V - 3, F.U, 3), 'asphalt', 'alley', { z: ctx.z });
@@ -110,7 +99,7 @@ export const MIXES = Object.freeze({
             drive(ctx, lot.entry); frontage(ctx, 'low-wall', [[lot.entry - 1, lot.entry + 4]]);
             paint(m, R(ctx, 0, 14, F.U, 2), 'paving', 'plaza', { z: ctx.z });
             rowOf(ctx, 3, 5, 15, 'railing', 1, 'cart-corral');
-            // Garden centre (nested): chain-link pen with plant benches and pallet stock.
+
             const gc = R(ctx, F.U - 11, 16, 9, st.depth);
             paint(m, gc, 'gravel', 'yard', { z: ctx.z });
             fenceRect(m, gc, 'chain', `${ctx.origin}/garden-centre`, { gates: { [F.front]: [0.5] } });
@@ -134,7 +123,7 @@ export const MIXES = Object.freeze({
             const lot = parkingLot(m, F, { u0: 0, v0: 0, uw: F.U, vd: 9 }, { origin: `${ctx.origin}/lot`, frontage: ctx.frontage, z: ctx.z, islands: false });
             drive(ctx, 0); drive(ctx, F.U - 4);
             frontage(ctx, 'low-wall', [[0, 4], [F.U - 5, F.U - 1]]);
-            // The drive-thru lane loops behind the diner: in on the left, out on the right.
+
             const lane = [R(ctx, 0, 9, u0, F.V - 9), R(ctx, 0, F.V - 4, F.U, 4), R(ctx, u0 + st.w, 9, F.U - u0 - st.w, F.V - 9)];
             for (const r of lane) paint(m, r, 'asphalt', 'aisle', { z: ctx.z });
             slot(ctx, 0, 11, { kind: 'queue', part: 'drive-thru' });
@@ -152,7 +141,7 @@ export const MIXES = Object.freeze({
             const { F, m } = ctx;
             paint(m, R(ctx, 0, 0, F.U, F.V - 11), 'asphalt', 'forecourt', { z: ctx.z });
             drive(ctx, 1); drive(ctx, F.U - 5);
-            // Two pump islands under one canopy; a car may be filling up at each pump.
+
             const islands = [Math.floor(F.U / 2) - 5, Math.floor(F.U / 2) + 2];
             for (const iu of islands) {
                 paint(m, R(ctx, iu, 6, 2, 5), 'concrete', 'forecourt', { z: ctx.z });
@@ -179,10 +168,10 @@ export const MIXES = Object.freeze({
             const { F, m } = ctx, plazaV = F.V - 15;
             const lotU = F.U >= 32 ? st.u0 + st.w + 1 : null;
             paint(m, R(ctx, 0, 0, F.U, plazaV), 'paving', 'plaza', { z: ctx.z });
-            // Paving pattern: dark tile bands every 4 cells.
+
             for (let v = 1; v < plazaV; v += 4) paint(m, R(ctx, 1, v, (lotU ?? F.U) - 2, 1), 'tile_dark', 'plaza', { z: ctx.z });
             bollards(ctx, 3, lotU ? [[lotU - 1, F.U]] : []);
-            // Low walls, tree pits and a plinth: real plaza furniture, hard cover that leaves rubble.
+
             const pu = Math.floor(((lotU ?? F.U) - 1) / 2);
             if (!ctx.hold) {
                 rowOf(ctx, 2, 5, 4, 'brick', 1, 'low-wall'); rowOf(ctx, pu + 3, pu + 6, 4, 'brick', 1, 'low-wall');
@@ -211,7 +200,7 @@ export const MIXES = Object.freeze({
         dress(ctx) {
             const { F, m } = ctx;
             paint(m, R(ctx, 0, 0, F.U, 1), 'paving', 'plaza', { z: ctx.z });
-            // Rear service yard: a short row of staff stalls, bins and a fenced boundary.
+
             const yard = R(ctx, 0, 12, F.U, F.V - 12);
             paint(m, yard, 'concrete', 'apron', { z: ctx.z });
             if (F.V - 12 >= 8) for (let u = 2; u + 2 < F.U - 2; u += 5) slot(ctx, u, 14, { priority: 0.3, part: 'staff-stall' });
@@ -225,7 +214,7 @@ export const MIXES = Object.freeze({
         weights: { urban: 4.5, mixed: 0.8, retail: 0.8, suburban: 0, industrial: 0, roadside: 0 }, fill: ['alley', 'asphalt'],
         plan(ctx) {
             const { F } = ctx, merges = ctx.remix.merges, gap = merges ? 0 : 2;
-            // Street wall: two or three units shoulder to shoulder, 2-cell passages through to the alley unless merged.
+
             const n = Math.max(1, Math.min(3, Math.floor((F.U - 2 + gap) / (12 + gap)))), unit = Math.floor((F.U - 2 - gap * (n - 1)) / n);
             const front = [], back = [];
             for (let i = 0; i < n; i++) {
@@ -234,7 +223,7 @@ export const MIXES = Object.freeze({
                 if (b) front.push(b);
             }
             if (merges) for (let i = 1; i < front.length; i++) ctx.merge(front[i - 1], front[i]);
-            // Deep blocks get a back row facing the alley, so the alley is a real street-within-the-block.
+
             const backD = Math.min(12, F.V - 18);
             if (backD >= 10) {
                 const k = F.U >= 30 ? 2 : 1, bw = Math.floor((F.U - 2 - 3 * (k - 1)) / k);
@@ -247,7 +236,7 @@ export const MIXES = Object.freeze({
             paint(m, R(ctx, 0, 0, F.U, 1), 'paving', 'plaza', { z: ctx.z });
             const a0 = 12, a1 = st.backD ? F.V - 2 - st.backD : F.V - 1;
             paint(m, R(ctx, 0, a0, F.U, a1 - a0 + 1), 'asphalt', 'alley', { z: ctx.z });
-            // Dumpsters against the street wall's back and bins at the passages: the alley's cover, all of it hard.
+
             for (let u = 3; u + 2 < F.U - 1; u += 9) { const [x, y] = F.at(u, a0), [x2, y2] = F.at(u + 1, a0); if (canStand(m, x, y) && canStand(m, x2, y2)) { m.dumpster(Math.min(x, x2), Math.min(y, y2), F.uAxis, groundAt(m, x, y)); registerSolids(m, { x0: Math.min(x, x2), y0: Math.min(y, y2), w: F.uAxis === 'x' ? 2 : 1, d: F.uAxis === 'x' ? 1 : 2 }, `${ctx.origin}/dumpster`); tag(m, x, y, 'utility'); tag(m, x2, y2, 'utility'); } }
             if (a1 - a0 >= 4) slot(ctx, Math.max(2, Math.floor(F.U / 2) - 3), a1 - 1, { len: 6, along: 'u', kind: 'service', types: ['truck', 'car'], priority: 0.6, part: 'loading-bay' });
             for (let i = 1; i < st.front.length; i++) { const u = 1 + Math.round((F.U - 2) * i / st.front.length); run(m, [F.at(u, a0 + 1)], 'bin', 1, `${ctx.origin}/bins`); }
@@ -255,7 +244,7 @@ export const MIXES = Object.freeze({
                 if (F.V - 12 >= 8) for (let u = 2; u + 2 < F.U - 2; u += 5) slot(ctx, u, F.V - 5, { priority: 0.3, part: 'staff-stall' });
                 fenceEdge(m, ctx.R, F.back, 'privacy', `${ctx.origin}/rear-fence`, { gates: [0.5], gateWidth: 3 });
             }
-            // Street trees in pits on the frontage paving, between the shop doors.
+
             for (let i = 1; i < st.front.length; i++) { const u = 1 + Math.round((F.U - 2) * i / st.front.length); plantTree(m, ...F.at(u, 0), `${ctx.origin}/street-tree`, 'ornamental'); }
         }
     },
@@ -281,7 +270,7 @@ export const MIXES = Object.freeze({
             const sr = R(ctx, F.U - 4, F.V - 4, 3, 2); block(m, sr, 'siding', 2, `${ctx.origin}/shed`, { roofKey: 'roof_metal', landUse: 'yard' });
             if (F.V - back >= 9 && ctx.rng.next() < 0.6) { const [px, py] = F.at(2, F.V - 5); playFrame(m, Math.min(px, F.at(4, F.V - 3)[0]), Math.min(py, F.at(4, F.V - 3)[1]), `${ctx.origin}/play-set`); }
             plantTree(m, ...F.at(1, F.V - 2), `${ctx.origin}/yard-tree`);
-            // Back-yard fences: privacy fence on the back and on the sides from the house line back.
+
             fenceEdge(m, ctx.R, F.back, 'privacy', `${ctx.origin}/back-fence`, { gates: [] });
             for (const side of [F.left, F.right]) fenceEdge(m, yard, side, 'privacy', `${ctx.origin}/side-fence`, { gates: [side === F.right ? 0.15 : 0.9] });
             for (const side of [F.left]) fenceEdge(m, R(ctx, 0, 0, F.U, back), side, 'picket', `${ctx.origin}/front-side`, { gates: [0.6] });
@@ -304,7 +293,7 @@ export const MIXES = Object.freeze({
             for (const u of st.units) {
                 paint(m, R(ctx, u.u0, 14, u.pitch, 2), 'deck', 'yard', { z: ctx.z });
                 const sh = R(ctx, u.u0 + u.pitch - 3, F.V - 3, 2, 2); block(m, sh, 'siding', 2, `${ctx.origin}/shed`, { roofKey: 'roof_metal', landUse: 'yard' });
-                // Fence between back yards (one line per shared boundary) with a gate to the passage.
+
                 if (u.u0 > 0) run(m, cellsV(ctx, u.u0, 14, F.V - 1).filter((_, i) => i !== 1), 'privacy_fence', 2, `${ctx.origin}/yard-divider`, { landUse: 'fence' });
             }
             fenceEdge(m, ctx.R, F.back, 'privacy', `${ctx.origin}/back-fence`, { gates: [] });
@@ -323,20 +312,20 @@ export const MIXES = Object.freeze({
         dress(ctx, st) {
             const { F, m } = ctx, apronV = F.V - st.d - 3, u0 = Math.floor((F.U - st.w) / 2);
             paint(m, R(ctx, 0, 0, F.U, F.V), 'concrete', 'apron', { z: ctx.z });
-            // Perimeter chain-link, a 6-wide vehicle gate and a guard booth beside it.
+
             const gu = Math.floor(F.U / 2) - 3;
-            // Vehicle gate in the middle, pedestrian gates near both corners.
+
             frontage(ctx, 'chain', [[gu, gu + 5], [2, 3], [F.U - 4, F.U - 3]]);
             for (const pu of [2, F.U - 4]) { const [px, py] = F.at(pu, 0), [qx, qy] = F.at(pu + 1, 2); m.reserve(Math.min(px, qx), Math.min(py, qy), Math.max(px, qx), Math.max(py, qy)); }
             drive(ctx, gu + 1, 4);
             boundary(ctx, 'chain', { gates: { [F.back]: [0.15], [F.left]: [0.5], [F.right]: [0.5] } });
             const br = R(ctx, gu + 7, 1, 3, 3); booth(m, br, F.front, `${ctx.origin}/guard-booth`);
-            // Dock bays in front of the roller doors: trucks back up to the building.
+
             if (st.b) for (const e of st.b.exits.filter(e => e.roller && e.side === F.front)) {
                 const len = apronV >= 15 ? 10 : 6, [ud] = F.toLocal(e.x, e.y);
                 slot(ctx, Math.min(F.U - 3, ud), apronV - 2 - len, { len, kind: 'dock', types: len >= 10 ? ['semitrailer', 'truck'] : ['truck'], priority: 0.9, part: 'dock-bay' });
             }
-            // Container stack along one side, a pallet bay along the other.
+
             for (let v = 2; v + 5 < apronV + st.d; v += 6) {
                 const [x, y] = F.at(2, v), [x2, y2] = F.at(3, v + 4);
                 const cr = { x0: Math.min(x, x2), y0: Math.min(y, y2), w: Math.abs(x - x2) + 1, d: Math.abs(y - y2) + 1 };
@@ -362,11 +351,10 @@ export const MIXES = Object.freeze({
             drive(ctx, 3); frontage(ctx, 'low-wall', [[2, 7]]);
             for (let u = 2; u + 2 < 13; u += 4) slot(ctx, u, 3, { kind: 'forecourt', part: 'waiting-bay' });
             run(m, [F.at(13, F.V - 4), F.at(13, F.V - 5)], 'barrel_powder', 1, `${ctx.origin}/oil-drums`);
-            // Tyre racks and a parts container along the working yard.
+
             for (let v = 9; v + 1 < F.V - 13; v += 4) rowOf(ctx, 2, 4, v, 'shelving', 1, 'tyre-rack');
             block(m, R(ctx, 8, 9, 2, 4), 'siding', 2, `${ctx.origin}/parts-shed`, { roofKey: 'roof_metal', landUse: 'forecourt' });
-            // Salvage yard (nested): chain-link pen with wrecks.
-            // Flush with the side and back edges, so no blind 1-cell slot is left between its fence and the neighbour's.
+
             const sy = R(ctx, F.U - 9, 2, 9, F.V - 2);
             paint(m, sy, 'gravel', 'yard', { z: ctx.z });
             fenceRect(m, sy, 'chain', `${ctx.origin}/salvage-yard`, { gates: { [F.left]: [0.3] } });
@@ -383,7 +371,7 @@ export const MIXES = Object.freeze({
             paint(m, R(ctx, 0, 0, F.U, F.V), 'asphalt', 'storage', { z: ctx.z });
             const gu = 13; frontage(ctx, 'chain', [[gu, gu + 4], [F.U - 4, F.U - 3]]); drive(ctx, gu, 4);
             boundary(ctx, 'chain', { gates: { [F.back]: [0.5] } });
-            // Unit rows: 2-high steel blocks, 4 deep, with 4-wide drive lanes and cross gaps every 9.
+
             for (let v = 11; v + 4 <= F.V - 2; v += 8) for (let u = 2; u + 3 < F.U - 2; u += 10) {
                 const len = Math.min(8, F.U - 2 - u);
                 block(m, R(ctx, u, v, len, 4), 'siding', 2, `${ctx.origin}/unit-row`, { roofKey: 'roof_metal', landUse: 'storage' });
@@ -396,7 +384,7 @@ export const MIXES = Object.freeze({
         weights: { retail: 0.5, mixed: 0.45, industrial: 0.4, suburban: 0.25, roadside: 0.5, urban: 0.35 }, narrowBonus: 4, fill: ['aisle', 'asphalt'],
         dress(ctx) {
             const { F, m } = ctx;
-            // One or two bays of stalls with their own aisle each; a pay booth by the entrance on wide lots.
+
             const band = F.V >= 23 ? 14 : F.V >= 14 ? 14 : 9;
             let v = 0, entries = [];
             while (v + 9 <= F.V - 1) {
@@ -417,7 +405,7 @@ export const MIXES = Object.freeze({
         dress(ctx, st) {
             const { F, m } = ctx;
             paint(m, R(ctx, 0, 0, F.U, F.V - 1), 'asphalt', 'aisle', { z: ctx.z });
-            // Display rows facing the road: nose-out, tightly packed, nearly always full.
+
             for (const v of [1, 7]) for (let u = 1; u + 2 < F.U - 1; u += 3) { if (v === 7 && u + 3 > F.U - st.w - 3 && F.V - 12 < 12) continue; slot(ctx, u, v, { kind: 'display', priority: 0.9, part: `display-row-${v}` }); }
             for (let u = 0; u < F.U; u++) { const [x, y] = F.at(u, 6); if (tagAt(m, x, y) === 'aisle' && (u % 3 === 0)) m.store.set(x, y, ctx.z, MAT.road_mark); }
             drive(ctx, Math.floor(F.U / 2) - 2); frontage(ctx, 'low-wall', [[Math.floor(F.U / 2) - 3, Math.floor(F.U / 2) + 2]]);
@@ -438,7 +426,7 @@ export const MIXES = Object.freeze({
             const { F, m } = ctx, apronD = F.V - 13;
             paint(m, R(ctx, 0, 0, F.U, apronD), 'concrete', 'apron', { z: ctx.z });
             drive(ctx, 2, 4); drive(ctx, 8, 4);
-            // Engines parked nose-out on the apron in front of the bays (trucks), a hose-drying rack and bollards.
+
             for (const u of [2, 8]) slot(ctx, u, Math.max(1, apronD - 8), { len: 6, kind: 'dock', types: ['truck'], priority: 1, part: 'engine-bay' });
             rowOf(ctx, 16, 18, 1, 'steel_post', 1, 'hose-rack');
             bollards(ctx, 4, [[1, 13]]);
@@ -457,7 +445,7 @@ export const MIXES = Object.freeze({
             paint(m, pound, 'asphalt', 'apron', { z: ctx.z });
             fenceRect(m, pound, 'chain', `${ctx.origin}/vehicle-pound`, { gates: { [F.front]: [0.4] } });
             drive(ctx, 19, 4);
-            // Cruisers in the pound, jersey barriers staggered inside the gate (a defended entrance).
+
             for (let u = 19; u + 2 < F.U - 2; u += 3) slot(ctx, u, F.V - 7, { kind: 'stall', priority: 0.9, part: 'cruiser' });
             rowOf(ctx, 21, 22, 4, 'jersey', 1, 'gate-barrier'); rowOf(ctx, 26, 27, 6, 'jersey', 1, 'gate-barrier');
             boundary(ctx, 'low-wall', { gates: { [F.back]: [0.2] } });
@@ -471,7 +459,7 @@ export const MIXES = Object.freeze({
             const { F, m } = ctx;
             const lot = parkingLot(m, F, { u0: 0, v0: 0, uw: F.U - 9, vd: Math.min(14, F.V - 12) }, { origin: `${ctx.origin}/lot`, frontage: ctx.frontage, z: ctx.z, islands: false });
             drive(ctx, lot.entry); frontage(ctx, 'low-wall', [[lot.entry - 1, lot.entry + 4]]);
-            // Pool: water in a paved surround, chain-link around it, a gate on the lot side.
+
             const pool = R(ctx, F.U - 8, 2, 7, F.V - 5);
             paint(m, pool, 'paving', 'yard', { z: ctx.z });
             const water = R(ctx, F.U - 6, 4, 3, F.V - 9);
@@ -493,7 +481,7 @@ export const MIXES = Object.freeze({
             for (let v = 2; v < F.V - 5; v++) { const [x, y] = F.at(Math.floor(F.U / 2), v); m.store.set(x, y, ctx.z, MAT.road_mark); }
             fenceRect(m, court, 'chain', `${ctx.origin}/court-fence`, { gates: { [F.back]: [0.3, 0.7], [F.front]: [0.5] } });
             for (const u of [3, F.U - 4]) run(m, [F.at(u, Math.floor((F.V - 4) / 2))], 'steel_post', 2, `${ctx.origin}/hoop`);
-            // Concrete bleachers: two stepped rows along the back (half and full cover).
+
             rowOf(ctx, 3, F.U - 4, F.V - 3, 'concrete_wall', 1, 'bleacher-low'); rowOf(ctx, 3, F.U - 4, F.V - 2, 'concrete_wall', 2, 'bleacher-high');
         }
     },
@@ -520,11 +508,11 @@ export const MIXES = Object.freeze({
         weights: { retail: 1, mixed: 1, roadside: 0.8, industrial: 0.4, suburban: 0.2, urban: 2.2 }, fill: ['aisle', 'asphalt'],
         dress(ctx) {
             const { F, m } = ctx, z = ctx.z, dz = z + 3;
-            // The ramp runs up one side; it goes on whichever side is clear of a neighbour's door approach.
+
             const clear = mir => { for (let v = 5; v <= 11; v++) for (let u = 0; u <= 4; u++) { const [x, y] = F.at(mir ? F.U - 1 - u : u, v); if (!canStand(m, x, y)) return false; } return true; };
             const mir = !clear(false) && clear(true);
             if (!mir && !clear(false)) {
-                // No side is clear: a plain surface lot instead of a deck.
+
                 paint(m, ctx.R, 'asphalt', 'aisle', { z });
                 const lot = parkingLot(m, F, { u0: 0, v0: 1, uw: F.U, vd: F.V - 2 }, { origin: `${ctx.origin}/lot`, frontage: ctx.frontage, z, islands: true });
                 drive(ctx, lot.entry); frontage(ctx, 'low-wall', [[lot.entry - 1, lot.entry + 4]]);
@@ -533,28 +521,27 @@ export const MIXES = Object.freeze({
             const U = u => mir ? F.U - 1 - u : u, at = (u, v) => F.at(U(u), v);
             paint(m, ctx.R, 'asphalt', 'aisle', { z });
             drive(ctx, mir ? F.U - 5 : 1, 4); frontage(ctx, 'low-wall', [mir ? [F.U - 6, F.U - 1] : [0, 5]]);
-            // Deck over the back of the parcel on concrete columns (hard cover below), ramp up along the clear side.
+
             const deck = R(ctx, mir ? 1 : 5, 6, F.U - 6, F.V - 7);
             for (let y = deck.y0; y < deck.y0 + deck.d; y++) for (let x = deck.x0; x < deck.x0 + deck.w; x++) put(m, x, y, dz, 'concrete', `${ctx.origin}/deck`);
             for (let v = 6; v < F.V - 1; v += 5) for (let u = 5; u < F.U - 1; u += 5) { const [x, y] = at(u, v); for (let h = z + 1; h < dz; h++) put(m, x, y, h, 'concrete_wall', `${ctx.origin}/column`); }
             const ramp = [];
             for (let i = 0; i < 3; i++) for (let w = 1; w <= 3; w++) { const [x, y] = at(w, 7 + i), h = z + 1 + i; for (let zz = z + 1; zz < h; zz++) put(m, x, y, zz, 'concrete', `${ctx.origin}/ramp`); put(m, x, y, h, 'asphalt', `${ctx.origin}/ramp`); m.reserve(x - 1, y - 1, x + 1, y + 1); tag(m, x, y, 'level'); if (w === 2) ramp.push({ x, y, z: h }); }
-            // The ramp lands at v 10, which must be deck: extend the deck across the ramp head.
+
             for (let w = 1; w <= 4; w++) { const [x, y] = at(w, 10); put(m, x, y, dz, 'concrete', `${ctx.origin}/deck`); for (let zz = z + 1; zz < dz; zz++) if (w <= 3) put(m, x, y, zz, 'concrete', `${ctx.origin}/ramp`); }
-            // Parapet on the deck edge (half cover for shooters up top), open at the ramp head.
+
             for (let y = deck.y0; y < deck.y0 + deck.d; y++) for (let x = deck.x0; x < deck.x0 + deck.w; x++) {
                 const edge = x === deck.x0 || y === deck.y0 || x === deck.x0 + deck.w - 1 || y === deck.y0 + deck.d - 1;
                 const nearRamp = ramp.some(r => Math.abs(r.x - x) + Math.abs(r.y - y) <= 3);
                 if (edge && !nearRamp && !m.store.isSolid(x, y, dz + 1)) put(m, x, y, dz + 1, 'concrete_wall', `${ctx.origin}/parapet`);
             }
-            // Deck cover that does not depend on parked cars: a stair/lift core in the far corner (full cover) and
-            // jersey dividers between the stall rows (half cover), so the roof is a fight, not a shooting gallery.
+
             for (let du = 0; du < 2; du++) for (let dv = 0; dv < 2; dv++) { const [x, y] = at(F.U - 5 + du, F.V - 5 + dv); for (let h = 1; h <= 2; h++) put(m, x, y, dz + h, 'concrete_wall', `${ctx.origin}/lift-core`); }
             for (let v = 13; v <= F.V - 4; v += 4) for (let u = 6; u + 1 < F.U - 6; u += 5) for (let k = 0; k < 2; k++) {
                 const [x, y] = at(u + k, v);
                 if (!m.store.isSolid(x, y, dz + 1) && !m.district.stallCells.has(`${x},${y}`)) put(m, x, y, dz + 1, 'jersey', `${ctx.origin}/deck-divider`);
             }
-            // Cars on the roof deck (slots at deck level) and along the front at ground level.
+
             for (let u = 7; u + 2 < F.U - 2; u += 3) slot(ctx, mir ? F.U - 2 - u : u, 8, { kind: 'stall', priority: 0.6, part: 'roof-stall', z: dz });
             for (let u = 7; u + 2 < F.U - 1; u += 3) slot(ctx, mir ? F.U - 2 - u : u, 1, { kind: 'stall', priority: 0.7, part: 'front-stall' });
             const [gx, gy] = at(2, 6), [tx, ty] = at(2, 10);
@@ -569,7 +556,7 @@ export const MIXES = Object.freeze({
             paint(m, ctx.R, 'gravel', 'construction', { z: ctx.z });
             frontage(ctx, 'chain', [[3, 8]]); drive(ctx, 4, 4);
             boundary(ctx, 'privacy', { gates: { [F.back]: [0.5], [F.left]: [0.7] } });
-            // Bale stacks (steel, very tough, 1–2 high) in rows with 3-wide lanes; wrecks waiting to be crushed.
+
             for (let v = 5; v + 1 < F.V - 2; v += 5) for (let u = 2; u + 1 < F.U - 2; u += 5) {
                 if (u <= 9 && v <= 6) continue;
                 const h = ((u + v) % 3) ? 2 : 1;
@@ -614,7 +601,7 @@ export const MIXES = Object.freeze({
             const { F, m } = ctx;
             paint(m, ctx.R, 'gravel', 'construction', { z: ctx.z });
             fenceRect(m, ctx.R, 'hoarding', `${ctx.origin}/hoarding`, { gates: { [F.front]: [0.3], [F.back]: [0.7] } });
-            // A half-built concrete frame: columns on a 4-cell grid and a slab over part of it, with a ladder up.
+
             const fu0 = 3, fv0 = Math.floor(F.V / 2) - 2, fu1 = Math.min(F.U - 4, fu0 + 12), fv1 = Math.min(F.V - 4, fv0 + 8), z = ctx.z;
             const cols = [];
             for (let u = fu0; u <= fu1; u += 4) for (let v = fv0; v <= fv1; v += 4) cols.push(F.at(u, v));
@@ -625,7 +612,7 @@ export const MIXES = Object.freeze({
                 for (let y = slab.y0; y < slab.y0 + slab.d; y++) for (let x = slab.x0; x < slab.x0 + slab.w; x++) if (!m.store.isSolid(x, y, z + 3)) put(m, x, y, z + 3, 'concrete', `${ctx.origin}/frame-slab`);
                 tagRect(m, slab, 'construction');
                 const [lx, ly] = F.at(fu0 + 2, fv0 - 1), [ix, iy] = F.at(fu0 + 2, fv0);
-                if (canStand(m, lx, ly) && m.store.isSolid(ix, iy, z + 3)) { try { const l = m.ladder(lx, ly, ix - lx, iy - ly); registerSolids(m, { x0: lx, y0: ly, w: 1, d: 1 }, `${ctx.origin}/ladder`); ctx.connector({ id: `${ctx.origin}-ladder`, template: 'site-ladder', sockets: [{ x: lx, y: ly, z: l.foot }, { x: ix, y: iy, z: l.top }] }); } catch { /* no ledge: leave the slab as cover */ } }
+                if (canStand(m, lx, ly) && m.store.isSolid(ix, iy, z + 3)) { try { const l = m.ladder(lx, ly, ix - lx, iy - ly); registerSolids(m, { x0: lx, y0: ly, w: 1, d: 1 }, `${ctx.origin}/ladder`); ctx.connector({ id: `${ctx.origin}-ladder`, template: 'site-ladder', sockets: [{ x: lx, y: ly, z: l.foot }, { x: ix, y: iy, z: l.top }] }); } catch {  } }
             }
             for (let u = F.U - 6; u >= fu1 + 2 && u > 2; u -= 4) rowOf(ctx, u, u + 1, 3, 'pallet', 1, 'material-pile');
             rowOf(ctx, 2, 3, F.V - 3, 'brick', 1, 'brick-pallets');
@@ -661,7 +648,6 @@ export const MIXES = Object.freeze({
         }
     },
 
-    // ================================================================ new parcels: residential variety
     'duplex-plot': {
         name: 'Duplex: two homes, two driveways, a split back yard', U: [20, 28], V: [20, 30], frontage: true, repeat: true, buildings: 1,
         weights: { suburban: 3, mixed: 1.1, urban: 0.6, retail: 0.2, roadside: 0.2, industrial: 0 }, fill: ['yard', 'lawn'],
@@ -681,7 +667,7 @@ export const MIXES = Object.freeze({
             const yard = R(ctx, 0, back, F.U, F.V - back), mid = Math.floor(F.U / 2);
             paint(m, yard, 'lawn', 'yard', { z: ctx.z });
             paint(m, R(ctx, 3, back, 4, 2), 'deck', 'yard', { z: ctx.z }); paint(m, R(ctx, F.U - 7, back, 4, 2), 'deck', 'yard', { z: ctx.z });
-            // one privacy fence down the middle: each home its own yard, a gate at the back so the yards still connect
+
             run(m, cellsV(ctx, mid, back + 1, F.V - 1).filter((_, i, a) => i !== a.length - 3), 'privacy_fence', 2, `${ctx.origin}/yard-divider`, { landUse: 'fence' });
             block(m, R(ctx, 1, F.V - 3, 3, 2), 'siding', 2, `${ctx.origin}/shed`, { roofKey: 'roof_metal', landUse: 'yard' });
             if (F.V - back >= 9) { const [px, py] = F.at(F.U - 5, F.V - 5), [qx, qy] = F.at(F.U - 3, F.V - 3); playFrame(m, Math.min(px, qx), Math.min(py, qy), `${ctx.origin}/play-set`); }
@@ -695,7 +681,7 @@ export const MIXES = Object.freeze({
         name: 'Trailer park: mobile homes along a gravel lane', U: [26, 44], V: [24, 38], frontage: true, buildings: 4,
         weights: { roadside: 2, suburban: 1.2, mixed: 0.8, industrial: 0.6, retail: 0.3, urban: 0 }, fill: ['yard', 'gravel'],
         plan(ctx) {
-            // a 4-wide lane runs back from the street; trailers stand either side of it, their doors on the lane
+
             const { F } = ctx, lane = Math.floor(F.U / 2) - 2, homes = [];
             for (const [u0, front] of [[Math.max(1, lane - 10), F.right], [lane + 7, F.left]]) {
                 if (u0 + 6 > F.U - 1 || u0 < 1) continue;
@@ -714,7 +700,7 @@ export const MIXES = Object.freeze({
             frontage(ctx, 'picket', [[lane - 1, lane + 4]]);
             boundary(ctx, 'chain', { gates: { [F.back]: [0.5] } });
             for (const h of st.homes) {
-                // a car on the lane side of each home, beside (not on) the door approach; propane on the far side
+
                 const carU = h.front === F.right ? h.u0 + 7 : h.u0 - 3;
                 if (carU >= 1 && carU + 2 <= F.U - 1) slot(ctx, carU, h.v + 1, { kind: 'driveway', priority: 0.6, part: 'carport' });
                 const farU = h.front === F.right ? h.u0 - 1 : h.u0 + 6;
@@ -739,7 +725,7 @@ export const MIXES = Object.freeze({
             const lot = parkingLot(m, F, { u0: 0, v0: 0, uw: F.U, vd: 9 }, { origin: `${ctx.origin}/lot`, frontage: ctx.frontage, z: ctx.z, islands: F.U >= 36 });
             drive(ctx, lot.entry); frontage(ctx, 'low-wall', [[lot.entry - 1, lot.entry + 4]]);
             paint(m, R(ctx, 0, 9, F.U, 2), 'paving', 'plaza', { z: ctx.z });
-            // the passage between the blocks leads to the courtyard: lawn, paths, brick seat walls, a grill and a maintenance shed
+
             const cv = 23, court = R(ctx, 0, cv, F.U, F.V - cv);
             paint(m, court, 'lawn', 'green', { z: ctx.z });
             paint(m, R(ctx, Math.floor(F.U / 2) - 1, 9, 2, F.V - 10), 'paving', 'path', { z: ctx.z });
@@ -761,7 +747,7 @@ export const MIXES = Object.freeze({
             const { F, m } = ctx;
             paint(m, ctx.R, 'lawn', 'yard', { z: ctx.z });
             fenceRect(m, ctx.R, 'privacy', `${ctx.origin}/yard-fence`, { gates: { [F.front]: [0.2], [F.back]: [], [F.left]: [], [F.right]: [] } });
-            // paved surround, water, a pool-fence rail with a gate (the water is a hazard, the surround is open)
+
             const pw = Math.min(F.U - 6, 8), pd = Math.min(F.V - 7, 6), pu = Math.floor((F.U - pw) / 2), pv = 3;
             const surround = R(ctx, pu - 1, pv - 1, pw + 2, pd + 2);
             paint(m, surround, 'paving', 'yard', { z: ctx.z });
@@ -802,21 +788,20 @@ export const MIXES = Object.freeze({
         }
     },
 
-    // ================================================================ new parcels: service and back of house
     'loading-dock': {
         name: 'Loading dock: raised platform, truck bays, pallets and dumpsters', U: [20, 38], V: [14, 26], frontage: false, buildings: 0,
         weights: { industrial: 2.4, retail: 1.2, urban: 0.8, mixed: 0.8, roadside: 0.6, suburban: 0.1 }, fill: ['apron', 'concrete'],
         dress(ctx) {
             const { F, m } = ctx;
             paint(m, ctx.R, 'concrete', 'apron', { z: ctx.z });
-            // the dock platform along the back: one voxel up, a canopy over it, pallets and cages on it
+
             const pd = 3, dock = R(ctx, 1, F.V - pd - 1, F.U - 2, pd);
             const cells = []; for (let y = dock.y0; y < dock.y0 + dock.d; y++) for (let x = dock.x0; x < dock.x0 + dock.w; x++) if (canStand(m, x, y)) cells.push([x, y]);
             for (const [x, y] of cells) { put(m, x, y, ctx.z + 1, 'concrete', `${ctx.origin}/dock-platform`); tag(m, x, y, 'apron'); }
-            // steps up at both ends (a 1-voxel rise is a step, but the ends make the route obvious)
+
             canopy(m, R(ctx, 1, F.V - pd - 2, F.U - 2, pd + 1), `${ctx.origin}/dock-canopy`, { z: ctx.z });
             for (let u = 3; u + 1 < F.U - 3; u += 6) { const [x, y] = F.at(u, F.V - 2); if (m.store.isSolid(x, y, ctx.z + 1) && !m.store.isSolid(x, y, ctx.z + 2)) put(m, x, y, ctx.z + 2, 'pallet', `${ctx.origin}/dock-pallets`); }
-            // truck bays backed onto the platform, jersey dividers between them
+
             const len = F.V >= 22 ? 10 : 6, v0 = F.V - pd - 1 - len;
             for (let u = 2, i = 0; u + 2 < F.U - 2 && i < 4; u += 7, i++) {
                 slot(ctx, u, v0, { len, kind: 'dock', types: len >= 10 ? ['semitrailer', 'truck'] : ['truck'], priority: 0.85, part: `dock-bay-${i}` });
@@ -833,7 +818,7 @@ export const MIXES = Object.freeze({
         dress(ctx) {
             const { F, m } = ctx;
             paint(m, ctx.R, 'asphalt', 'alley', { z: ctx.z });
-            // the back wall side (v high) carries the service clutter; the near side keeps a 3-wide lane for a van
+
             const bv = F.V - 2;
             for (let u = 1; u + 2 < F.U - 1; u += 8) {
                 const [x, y] = F.at(u, bv), [x2, y2] = F.at(u + 1, bv);
@@ -847,7 +832,6 @@ export const MIXES = Object.freeze({
         }
     },
 
-    // ================================================================ new parcels: commercial infill
     'corner-store': {
         name: 'Corner store with a small lot, ice box and propane cage', U: [16, 26], V: [16, 24], frontage: true, buildings: 1,
         weights: { mixed: 1.8, urban: 1.6, suburban: 1.4, retail: 1.2, roadside: 1, industrial: 0.3 }, fill: ['plaza', 'paving'],
@@ -858,13 +842,13 @@ export const MIXES = Object.freeze({
         dress(ctx, st) {
             const { F, m } = ctx, lotV = F.V - st.d - 1;
             paint(m, R(ctx, 0, 0, F.U, lotV), 'asphalt', 'aisle', { z: ctx.z });
-            // nose-in stalls facing the shopfront, the entry beside them
+
             for (let u = 1; u + 2 <= st.w; u += 3) slot(ctx, u, Math.max(0, lotV - 6), { kind: 'stall', priority: 0.6, part: 'stall' });
             paint(m, R(ctx, 0, lotV - 1, st.w + 1, 1), 'paving', 'plaza', { z: ctx.z });
             const eu = Math.min(F.U - 5, st.w + 1); drive(ctx, eu, 4); frontage(ctx, 'low-wall', [[eu - 1, eu + 4]]);
             const cu = st.w + 2;
             if (cu + 2 < F.U) {
-                // propane cage (chain-link round two drums) and an ice box beside the door side
+
                 const cage = R(ctx, cu, F.V - 5, 3, 3);
                 fenceRect(m, cage, 'chain', `${ctx.origin}/propane-cage`, { gates: { [F.front]: [], [F.back]: [], [F.left]: [], [F.right]: [] } });
                 run(m, [F.at(cu + 1, F.V - 4)], 'barrel_powder', 1, `${ctx.origin}/propane`);
@@ -903,13 +887,13 @@ export const MIXES = Object.freeze({
         dress(ctx, st) {
             const { F, m } = ctx, pu = st.w + 2;
             paint(m, R(ctx, 0, 0, F.U, 1), 'paving', 'plaza', { z: ctx.z });
-            // the patio beside the bar: deck, picnic tables, a low brick wall to the street, string-light posts
+
             const patio = R(ctx, pu, 1, F.U - pu - 1, 10);
             paint(m, patio, 'deck', 'plaza', { z: ctx.z });
             fenceRect(m, patio, 'low-wall', `${ctx.origin}/patio-wall`, { gates: { [F.front]: [0.5], [F.back]: [0.5], [F.left]: [0.5], [F.right]: [] } });
             for (let v = 3; v + 1 < 10; v += 3) run(m, cellsU(ctx, v, pu + 2, Math.min(F.U - 3, pu + 4)), 'desk', 1, `${ctx.origin}/picnic-table`);
             for (const v of [2, 9]) run(m, [F.at(F.U - 3, v)], 'steel_post', 2, `${ctx.origin}/light-post`);
-            // the rear lot
+
             const lv = 12;
             if (F.V - lv >= 9) { const lot = parkingLot(m, F, { u0: 0, v0: lv, uw: F.U, vd: Math.min(14, F.V - lv) }, { origin: `${ctx.origin}/lot`, frontage: false, z: ctx.z, islands: false }); void lot; }
             const r = R(ctx, 1, lv - 1 < 11 ? 11 : lv - 1, 4, 3); dumpsterEnclosure(m, r.x0, r.y0, F.back, `${ctx.origin}/dumpster-enclosure`);
@@ -918,12 +902,11 @@ export const MIXES = Object.freeze({
         }
     },
 
-    // ================================================================ new parcels: garages
     'lockup-garages': {
         name: 'Lock-up garage court', U: [20, 42], V: [16, 24], frontage: false, buildings: 5,
         weights: { suburban: 1.2, urban: 1.2, industrial: 1.2, mixed: 1, roadside: 0.4, retail: 0.2 }, fill: ['apron', 'asphalt'],
         plan(ctx) {
-            // a row of single lock-ups along the back, each 6 wide with its own roller door onto the court
+
             const { F } = ctx, n = Math.min(5, Math.floor((F.U - 2) / 6)), u0 = Math.floor((F.U - n * 6) / 2), units = [];
             for (let i = 0; i < n; i++) { const b = building(ctx, { u0: u0 + i * 6, v0: F.V - 8, uw: 6, vd: 7 }, { program: 'lockup', storeys: 1, part: `unit-${i}`, rounded: false, wall: i % 2 ? 'concrete_wall' : 'brick' }); if (b) units.push({ b, u: u0 + i * 6 }); }
             return { units };
@@ -931,7 +914,7 @@ export const MIXES = Object.freeze({
         dress(ctx, st) {
             const { F, m } = ctx;
             paint(m, ctx.R, 'asphalt', 'apron', { z: ctx.z });
-            // cars nosed up to some doors; the rest of the court stays open (a killing ground with hard sides)
+
             st.units.forEach((u, i) => { if (i % 2 === 0) slot(ctx, u.u + 2, Math.max(0, F.V - 13), { len: 4, kind: 'driveway', priority: 0.5, part: `apron-${i}` }); });
             rowOf(ctx, 1, 1, 2, 'bin', 1, 'bins');
             run(m, [F.at(F.U - 2, 1), F.at(F.U - 2, 2)], 'barrel_powder', 1, `${ctx.origin}/oil-drums`);
@@ -945,7 +928,6 @@ export const MIXES = Object.freeze({
 export const MIX_IDS = Object.freeze(Object.keys(MIXES));
 export const mixWeight = (id, family) => W(MIXES[id].weights, family);
 
-/** Does a mix fit a parcel of local size U × V (and, if it needs one, a road frontage)? */
 export function mixFits(id, { U, V, frontage }, { elevated = true } = {}) {
     const x = MIXES[id];
     if (!x) return false;

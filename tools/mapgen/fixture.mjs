@@ -1,4 +1,3 @@
-// Authored overhead regression: deliberately wider than 6:5; this is a schematic reference, not a photograph.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { rasterPng } from './Schematic.mjs';
 import { jsonWrite, digest } from './PackageIO.mjs';

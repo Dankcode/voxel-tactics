@@ -1,5 +1,7 @@
 # Connected surfaces and physical cover
 
+See also [MAP-FIRST-ARCHITECTURE.md](./MAP-FIRST-ARCHITECTURE.md) and [CODEBASE-CONTEXT.md](./CODEBASE-CONTEXT.md) for the continuous `MapSurface` heightfield, 3D rounded destruction holes, and module-wide invariants.
+
 The game keeps a deterministic movement/destruction grid, but the default presentation does not outline that grid. Characters remain animated 2D sprite billboards. Movement overlays have a continuous translucent fill and a perimeter, rather than separate highlighted squares. The optional debug grid and ledge rims start disabled.
 
 ## Wall modules

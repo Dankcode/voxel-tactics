@@ -8,7 +8,7 @@ export function solveSite(site,seed=1) {
     if (![frame.width,frame.height].every(n=>Number.isFinite(n)&&n>0)) throw Error('site.frame: positive source extents required');
     const margin=3, maxDimension=site.maxDimension??64, limit=maxDimension-2*margin, repairs=[];
     if(!Number.isInteger(maxDimension)||maxDimension<64||maxDimension>192)throw Error("site.size: maxDimension must be 64–192");
-    // Grow the whole site, never an individual building, when small footprints need more resolution.
+
     const required=Math.max(...site.buildings.map(b=>Math.max(11/((b.bounds[2]-b.bounds[0])*frame.width),11/((b.bounds[3]-b.bounds[1])*frame.height))));
     const scale=Math.min(Math.max(1,required),limit/Math.max(frame.width,frame.height));
     if(required>1) repairs.push({kind:'uniform-upscale',required,applied:scale});
@@ -23,7 +23,7 @@ export function solveSite(site,seed=1) {
             repairs.push({kind:'minimum-footprint',id:b.id,before:[old.w,old.d],after:[b.w,b.d]});
         }
     }
-    // Split small contacts by trimming the larger parcel; preserve the source footprint audit.
+
     for(let tries=0;tries<16;tries++) {
         let changed=false;
         for(let i=0;i<buildings.length;i++)for(let j=i+1;j<buildings.length;j++) {

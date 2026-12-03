@@ -1,12 +1,7 @@
 import {TRAFFIC_PIECES} from './TrafficPieces.js';
 import {STREET_PROP_PIECES} from './StreetPropPieces.js';
 import {RAILING_PIECES} from './RailingPieces.js';
-// Present-day tile-set pieces. Same contract as KitPieces.js (cell x, z ∈ [-0.5, 0.5], y ∈ [0, 1], pivot at the
-// cell-floor centre, runs along +X) plus two conventions for furniture and vehicles:
-//   * FRONT is +Z, the BACK (against a wall) is −Z — the builder's hints rotate pieces so the back meets the wall;
-//   * multi-cell objects (cars, containers, dumpsters, trees) are authored around their own footprint centre and are
-//     placed once per object (meta.footprint documents the cells they cover).
-// Rounded edges everywhere (softBox / bevelled extrusions): nothing here should read as a cube.
+
 import * as THREE from 'three';
 import { WALL_T, ARM, box, merge, softBox, blob, cyl, disc, profileX, profileZ, rng } from './Geo.js';
 
@@ -14,7 +9,6 @@ const sb = (w, h, d, r, x = 0, y = 0, z = 0, seg = 1) => softBox(w, h, d, r, seg
 const legs4 = (w, d, h, t = 0.045, y = 0) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => box(t, h, t, a * (w / 2 - t), y, b * (d / 2 - t)));
 const P = (meta, build) => ({ meta, build });
 
-// ----------------------------------------------------------------------------------------- walls & openings
 const wallTrims = {
     mcap_core: P({ group: 'modern-wall', text: 'Dark metal flashing on an exposed modern wall top' }, () => [{ slot: 'frame', geometry: box(WALL_T + 0.1, 0.06, WALL_T + 0.1, 0, 1) }]),
     mcap_arm: P({ group: 'modern-wall' }, () => [{ slot: 'frame', geometry: box(ARM, 0.06, WALL_T + 0.1, WALL_T / 2 + ARM / 2, 1) }]),
@@ -77,8 +71,11 @@ const wallTrims = {
         { slot: 'frame', geometry: merge([box(0.06, 1, WALL_T + 0.04, -0.47), box(0.06, 1, WALL_T + 0.04, 0.47), box(1, 0.2, 0.34, 0, 0.8, -0.04)]) },
         { slot: 'shutter', geometry: disc(0.12, 0.94, 12, 0, 0.88, -0.02).rotateY(Math.PI / 2) }
     ]),
-    column: P({ group: 'structure', text: 'Square steel column (canopies)' }, () => [{ slot: 'iron', geometry: merge([box(0.26, 1, 0.26), box(0.34, 0.08, 0.34)]) }]),
-    // Fixed steel ladder against a wall or container side; its back (−Z) meets the wall.
+    column: P({ group: 'structure', text: 'Fluted cylindrical steel canopy column with chamfered capital and plinth' }, () => [
+        { slot: 'plinth', geometry: merge([cyl(0.16, 0.20, 0.14, 12, 0, 0), sb(0.32, 0.08, 0.32, 0.02, 0, 0.92)]) },
+        { slot: 'iron', geometry: merge([cyl(0.125, 0.135, 0.80, 12, 0, 0.12), cyl(0.155, 0.14, 0.08, 12, 0, 0.86)]) }
+    ]),
+
     ladder: P({ group: 'structure', overhang: true, text: 'Steel ladder middle segment (rails and high-vis rungs embedded against wall)' }, () => [
         { slot: 'chrome', geometry: merge([
             box(0.055, 1.04, 0.055, -0.22, -0.02, -0.36), box(0.055, 1.04, 0.055, 0.22, -0.02, -0.36)
@@ -176,7 +173,6 @@ const wallTrims = {
     ])
 };
 
-// ----------------------------------------------------------------------------------------- furniture
 const sofaBase = (back = 0.42, arm = 0) => {
     const parts = [sb(1.0, 0.3, 0.84, 0.06, 0, 0.1, 0.02), sb(1.0, back, 0.22, 0.08, 0, 0.36, -0.31), sb(arm ? 0.84 : 0.98, 0.13, 0.6, 0.05, arm * 0.07, 0.4, 0.08)];
     if (arm) parts.push(sb(0.18, 0.56, 0.84, 0.07, arm * 0.41, 0.1, 0.02));
@@ -189,7 +185,7 @@ const kitchenBody = (extra = []) => [
     { slot: 'worktop', geometry: box(1, 0.05, 0.66, 0, 0.84, -0.17) },
     { slot: 'frame', geometry: merge([box(0.012, 0.66, 0.01, 0, 0.12, 0.105), box(0.98, 0.012, 0.01, 0, 0.6, 0.105)]) },
     { slot: 'chrome', geometry: merge([box(0.26, 0.02, 0.025, -0.24, 0.7, 0.12), box(0.26, 0.02, 0.025, 0.24, 0.7, 0.12)]) },
-    // Wall cupboards above the worktop (reach into the voxel above; scenery only).
+
     { slot: 'lacquer', geometry: box(1, 0.5, 0.34, 0, 1.36, -0.33) },
     ...extra
 ];
@@ -410,7 +406,6 @@ const furniture = {
     ])
 };
 
-// ----------------------------------------------------------------------------------------- outdoor props
 const outdoor = {
     planter: P({ group: 'cover', text: 'Concrete planter trough with planting (+X run)' , overhang: true }, () => [
         { slot: 'self', geometry: sb(0.98, 0.62, 0.8, 0.05) },
@@ -435,8 +430,9 @@ const outdoor = {
         { slot: 'iron', geometry: merge([cyl(0.03, 0.03, 0.9, 8, -0.47), box(1, 0.035, 0.035, 0, 0.86)]) },
         { slot: 'mesh', geometry: box(0.96, 0.86, 0.01) }
     ]),
-    jersey: P({ group: 'cover', text: 'Concrete jersey barrier (+X run)' }, () => [
-        { slot: 'self', geometry: profileZ([[-0.32, 0], [0.32, 0], [0.3, 0.08], [0.12, 0.26], [0.08, 0.78], [-0.08, 0.78], [-0.12, 0.26], [-0.3, 0.08]], 0.98) }
+    jersey: P({ group: 'cover', text: 'Tapered concrete jersey barrier with chamfered crown and chevron reflector (+X run)' }, () => [
+        { slot: 'self', geometry: profileZ([[-0.33, 0], [0.33, 0], [0.31, 0.08], [0.14, 0.26], [0.09, 0.75], [0.05, 0.82], [-0.05, 0.82], [-0.09, 0.75], [-0.14, 0.26], [-0.31, 0.08]], 0.98) },
+        { slot: 'steel_yellow', geometry: merge([box(0.22, 0.08, 0.03, -0.25, 0.56, 0.09), box(0.22, 0.08, 0.03, 0.25, 0.56, 0.09), box(0.22, 0.08, 0.03, -0.25, 0.56, -0.09), box(0.22, 0.08, 0.03, 0.25, 0.56, -0.09)]) }
     ]),
     bench: P({ group: 'cover', text: 'Park bench (back −Z)' }, () => [
         { slot: 'self', geometry: merge([...[0, 1, 2].map(i => box(1, 0.04, 0.12, 0, 0.42, -0.14 + i * 0.14)), ...[0, 1].map(i => box(1, 0.1, 0.035, 0, 0.56 + i * 0.16, -0.27).rotateX(-0.12))]) },
@@ -458,16 +454,15 @@ const outdoor = {
         { slot: 'hedge', geometry: merge([sb(1.0, 0.8, 0.86, 0.14, 0, 0, 0, 2), blob(0.22, 1, 6, [1.6, 0.5, 1.1], 0.2).translate(0.05, 0.8, 0)]) }
     ]),
     shelf_unit: P({ group: 'furniture' }, () => [{ slot: 'frame', geometry: box(1, 1, 0.5) }]),
-    hvac: P({ group: 'cover', text: 'Rooftop HVAC unit (half cover; +X along its long side)' }, () => [
-        { slot: 'self', geometry: sb(0.96, 0.7, 0.86, 0.04) },
-        { slot: 'frame', geometry: merge([...Array.from({ length: 6 }, (_, i) => box(0.9, 0.02, 0.012, 0, 0.12 + i * 0.09, 0.435)), box(0.98, 0.05, 0.88, 0, 0.7)]) },
-        { slot: 'chrome', geometry: merge([cyl(0.3, 0.3, 0.04, 16, 0, 0.75), box(0.56, 0.015, 0.04, 0, 0.8), box(0.04, 0.015, 0.56, 0, 0.8)]) }
+    hvac: P({ group: 'cover', text: 'Rooftop HVAC unit (beveled louver casing and shrouded fan)' }, () => [
+        { slot: 'self', geometry: sb(0.94, 0.68, 0.84, 0.06, 0, 0, 0, 2) },
+        { slot: 'frame', geometry: merge([...Array.from({ length: 6 }, (_, i) => box(0.84, 0.02, 0.015, 0, 0.12 + i * 0.09, 0.415)), sb(0.96, 0.06, 0.86, 0.025, 0, 0.68)]) },
+        { slot: 'chrome', geometry: merge([cyl(0.32, 0.34, 0.06, 16, 0, 0.74), box(0.56, 0.015, 0.04, 0, 0.805), box(0.04, 0.015, 0.56, 0, 0.805)]) }
     ])
 };
 
-// ----------------------------------------------------------------------------------------- whole objects
 function carBody() {
-    // A compact hatch, 4 cells long (x ∈ [-2, 2]) and 2 wide (z ∈ [-1, 1]); front at +X.
+
     const lower = profileX([[-1.95, 0.22], [1.88, 0.22], [1.96, 0.36], [1.92, 0.62], [1.2, 0.74], [-1.6, 0.78], [-1.94, 0.72], [-1.98, 0.4]], 1.72, 0.06);
     const cabin = profileX([[-1.55, 0.74], [0.95, 0.74], [0.25, 1.3], [-1.25, 1.32], [-1.6, 1.0]], 1.5, 0.05);
     const wheels = [[-1.25, -0.8], [1.25, -0.8], [-1.25, 0.8], [1.25, 0.8]];
@@ -482,7 +477,7 @@ function carBody() {
     ];
 }
 function container() {
-    // 5 long (x ∈ [-2.5, 2.5]), 2 wide, 2 high; doors at +X.
+
     const ribs = [];
     for (let i = 0; i < 24; i++) ribs.push(box(0.08, 1.7, 0.04, -2.3 + i * 0.2, 0.12, 0.93), box(0.08, 1.7, 0.04, -2.3 + i * 0.2, 0.12, -0.93));
     return [
@@ -492,10 +487,10 @@ function container() {
     ];
 }
 function dumpster() {
-    // 2 long (x ∈ [-1, 1]), 1 wide.
     return [
-        { slot: 'self', geometry: profileX([[-0.95, 0.12], [0.95, 0.12], [1.0, 0.86], [-1.0, 0.86]], 0.86, 0.03) },
-        { slot: 'lid', geometry: merge([box(0.96, 0.05, 0.92, -0.49, 0.86).rotateX(0.04), box(0.96, 0.05, 0.92, 0.49, 0.86)]) },
+        { slot: 'self', geometry: profileX([[-0.94, 0.12], [0.94, 0.12], [0.99, 0.46], [0.98, 0.84], [-0.98, 0.84], [-0.99, 0.46]], 0.84, 0.05) },
+        { slot: 'frame', geometry: merge([box(1.94, 0.05, 0.90, 0, 0.12), box(0.06, 0.68, 0.88, -0.52, 0.14), box(0.06, 0.68, 0.88, 0.52, 0.14)]) },
+        { slot: 'lid', geometry: merge([sb(0.94, 0.06, 0.90, 0.02, -0.49, 0.84).rotateX(0.04), sb(0.94, 0.06, 0.90, 0.02, 0.49, 0.84)]) },
         { slot: 'tyre', geometry: merge([[-0.8, -0.3], [0.8, -0.3], [-0.8, 0.3], [0.8, 0.3]].map(([x, z]) => disc(0.07, 0.05, 8, x, 0.07, z))) }
     ];
 }
@@ -523,8 +518,6 @@ function treeConifer(seed) {
     ];
 }
 
-// Tree species (PLAN-06 follow-up): organic crowns built from overlapping noisy blobs, each species with its own
-// silhouette so streets, yards and parks do not repeat one shape. Gameplay canopies match these footprints.
 function treeOak(seed) {
     const r = rng(seed), blobs = [];
     for (let i = 0; i < 11; i++) {
@@ -565,7 +558,6 @@ const objects = {
     tree_cypress: P({ group: 'foliage', text: 'Columnar cypress (whole object)', overhang: true }, () => treeCypress(67))
 };
 
-// ----------------------------------------------------------------------------------------- decor (visual only)
 const decor = {
     checkpoint_sign: P({group:'decor',text:'Checkpoint sign; visual only'}, () => [
         {slot:'iron',geometry:merge([box(.04,.9,.04,-.3),box(.04,.9,.04,.3)])},
@@ -685,7 +677,7 @@ const decor = {
         { slot: 'lamp', geometry: box(0.7, 0.02, 0.7, 0, 0.02) }
     ]),
     stepping: P({ group: 'decor' }, () => [{ slot: 'plinth', geometry: sb(0.5, 0.03, 0.4, 0.01, 0, 0.0) }]),
-    // PLAN-04 dressing: story-beat props, clutter, world-edge cordons and facade details.
+
     cash_stack: P({ group: 'decor', text: 'Bundled cash on a table (story beat)' }, () => [{ slot: 'flowers', geometry: merge([box(0.18, 0.06, 0.1, -0.12, 0, -0.1), box(0.18, 0.06, 0.1, 0.1, 0, -0.06), box(0.18, 0.06, 0.1, -0.02, 0.06, -0.1)]) }]),
     rifle_rack: P({ group: 'decor', text: 'Rifles laid on a crate (arms cache beat)' }, () => [{ slot: 'iron', geometry: merge([box(0.8, 0.04, 0.08, 0, 0.02, -0.12), box(0.8, 0.04, 0.08, 0, 0.02, 0.06), box(0.12, 0.08, 0.1, 0.36, 0.02, -0.12), box(0.12, 0.08, 0.1, 0.36, 0.02, 0.06)]) }]),
     papers: P({ group: 'decor', text: 'Scattered papers (clutter noise)' }, () => [{ slot: 'canvas_white', geometry: merge([box(0.22, 0.004, 0.3, -0.15, 0.002, 0.1).rotateY(0.4), box(0.22, 0.004, 0.3, 0.12, 0.002, -0.12).rotateY(-0.7), box(0.22, 0.004, 0.3, 0.05, 0.006, 0.18).rotateY(1.2)]) }]),
@@ -726,7 +718,7 @@ const tacticalFurniture = {
         {slot:'lamp',geometry:merge([.15,.4,.65,.9].map(y=>box(.03,.025,.025,.24,y,.375)))}]),
 };
 export const MODERN_PIECES = { ...TRAFFIC_PIECES, ...STREET_PROP_PIECES, ...RAILING_PIECES, ...tacticalFurniture, ...circulation, ...wallTrims, ...furniture, ...outdoor, ...objects, ...decor };
-/** Pieces allowed to leave their cell (whole objects, tall decor, wall cupboards). */
+
 export const MODERN_OVERHANG = new Set(Object.entries(MODERN_PIECES).filter(([, p]) => p.meta.overhang || p.meta.group === 'decor').map(([id]) => id));
-/** Decor kinds that carry a light (LanternLights can follow them). */
+
 export const DECOR_LIGHTS = new Set(Object.entries(decor).filter(([, p]) => p.meta.light).map(([id]) => id));

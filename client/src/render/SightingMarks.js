@@ -1,9 +1,3 @@
-// PLAN-11: where enemies were seen. Tactical contact feedback, presentation only (never changes battle state).
-//
-//  - Spotted: when a hostile comes into the squad's view, a red "!" and an expanding ring flash on its tile for a moment.
-//  - Last seen: when a hostile drops out of view, a red "?" ghost marker stays where it was last seen, labelled with how
-//    many rounds ago, until it is seen again, dies, or the lead is three rounds old.
-// Markers above the current storey cut are hidden, like units.
 import * as THREE from 'three';
 import { describeLocation } from '../../../shared/mission/BuildingTags.js';
 
@@ -26,7 +20,6 @@ const characterOutlineTexture = (kind = 'humanoid', seed = 0) => {
     const GW = 28, GH = isDrone ? 28 : 42;
     const STEP_X = W / GW, STEP_Y = H / GH;
 
-    // 1. Draw an iconic low-res silhouette caricature into an alpha grid.
     const maskCanvas = document.createElement('canvas'); maskCanvas.width = GW; maskCanvas.height = GH;
     const mctx = maskCanvas.getContext('2d');
     mctx.fillStyle = '#ffffff';
@@ -37,9 +30,9 @@ const characterOutlineTexture = (kind = 'humanoid', seed = 0) => {
             mctx.beginPath(); mctx.ellipse(GW * rx, GH * ry, GW * 0.14, GH * 0.06, 0, 0, Math.PI * 2); mctx.fill();
         }
     } else {
-        // Standing tactical caricature: helmet/head, shoulders, torso, arms, stance legs.
+
         mctx.beginPath(); mctx.ellipse(GW * 0.5, GH * 0.145, GW * 0.135, GH * 0.095, 0, 0, Math.PI * 2); mctx.fill();
-        // Shoulders & torso
+
         mctx.beginPath();
         mctx.moveTo(GW * 0.24, GH * 0.28);
         mctx.quadraticCurveTo(GW * 0.5, GH * 0.21, GW * 0.76, GH * 0.28);
@@ -47,12 +40,12 @@ const characterOutlineTexture = (kind = 'humanoid', seed = 0) => {
         mctx.lineTo(GW * 0.32, GH * 0.56);
         mctx.closePath();
         mctx.fill();
-        // Left & right arms (tactical ready posture)
+
         mctx.fillRect(Math.round(GW * 0.17), Math.round(GH * 0.29), Math.max(3, Math.round(GW * 0.11)), Math.round(GH * 0.23));
         mctx.fillRect(Math.round(GW * 0.72), Math.round(GH * 0.29), Math.max(3, Math.round(GW * 0.11)), Math.round(GH * 0.23));
-        // Weapon / forearm accent bar
+
         mctx.fillRect(Math.round(GW * 0.44), Math.round(GH * 0.38), Math.round(GW * 0.38), Math.max(2, Math.round(GH * 0.06)));
-        // Legs
+
         mctx.fillRect(Math.round(GW * 0.31), Math.round(GH * 0.54), Math.max(3, Math.round(GW * 0.14)), Math.round(GH * 0.38));
         mctx.fillRect(Math.round(GW * 0.55), Math.round(GH * 0.54), Math.max(3, Math.round(GW * 0.14)), Math.round(GH * 0.38));
     }
@@ -60,7 +53,6 @@ const characterOutlineTexture = (kind = 'humanoid', seed = 0) => {
     const img = mctx.getImageData(0, 0, GW, GH).data;
     const filled = (gx, gy) => gx >= 0 && gy >= 0 && gx < GW && gy < GH && img[(gy * GW + gx) * 4 + 3] > 110;
 
-    // 2. Render only hollow perimeter boundary pixels with white noise + sparse static flecks.
     const raw = document.createElement('canvas'); raw.width = W; raw.height = H;
     const rctx = raw.getContext('2d');
     for (let gy = 0; gy < GH; gy++) {
@@ -128,10 +120,10 @@ const labelTexture = text => {
 export class SightingMarks {
     constructor(scene) {
         this.scene = scene; this.group = new THREE.Group(); this.group.renderOrder = 30; scene.scene.add(this.group);
-        this.seen = new Map();       // enemy id → { x, y, z, round, drone }
-        this.visible = new Set();    // enemy ids visible at the last check
-        this.flashes = [];           // { group, outline, sign, kind, t, z }
-        this.ghosts = new Map();     // enemy id → { group, outline, sign, kind, key, z }
+        this.seen = new Map();
+        this.visible = new Set();
+        this.flashes = [];
+        this.ghosts = new Map();
         this.key = null; this.textures = { bang: signTexture('!'), ask: signTexture('?') };
         this.silhouetteTextures = {
             humanoid: [characterOutlineTexture('humanoid', 0), characterOutlineTexture('humanoid', 1)],
@@ -183,7 +175,7 @@ export class SightingMarks {
         s.userData.baseScale = [s.scale.x, s.scale.y];
         return s;
     }
-    /** @param game the running Game (battle, isVisible, cutLevel); @param time seconds; @param dt frame time */
+
     update(game, time, dt) {
         const b = game.battle;
         if (!b) { this.group.visible = false; return; }
@@ -191,7 +183,7 @@ export class SightingMarks {
         const key = `${b.seq}:${game.visualInterior?.size ?? 0}:${b.round}`;
         if (key !== this.key) { this.key = key; this.refresh(game); }
         this.stepScan(game, time);
-        // Hide sighting markers during full action cut-ins, but keep them visible during live prepare aiming.
+
         if (game.cameraDirector?.active && game.cameraDirector.phase !== 'prepare') { this.group.visible = false; return; }
         const cut = game.cutLevel ?? Infinity;
         const phase = Math.floor(time * 5) % 2;
@@ -224,7 +216,7 @@ export class SightingMarks {
             if (e.dead || e.hp <= 0) { this.drop(e.id); this.seen.delete(e.id); continue; }
             if (!game.isVisible(e)) continue;
             now.add(e.id);
-            if (!this.visible.has(e.id)) this.flash(e, game);         // just spotted
+            if (!this.visible.has(e.id)) this.flash(e, game);
             this.seen.set(e.id, { x: e.x, y: e.y, z: e.z, round: b.round, drone: !!e.drone });
             this.drop(e.id);
         }
@@ -268,10 +260,7 @@ export class SightingMarks {
         this.group.add(group); this.ghosts.set(id, { group, outline, sign, kind, key, z: s.z });
     }
     drop(id) { const g = this.ghosts.get(id); if (g) { this.dispose(g.group); this.ghosts.delete(id); } }
-    /**
-     * PLAN-14 Recon Scan: compact upright white character-caricature pixel outline per scanned contact
-     * with a "CONTACT?" or "DRONE?" tag; stays until the scan round expires.
-     */
+
     showScan(e) {
         this.clearScan();
         this.scan = { until: e.until, groups: [] };
@@ -289,13 +278,13 @@ export class SightingMarks {
         }
     }
     clearScan() { for (const g of this.scan?.groups || []) this.dispose(g.group); this.scan = null; }
-    /** Called from update(): shimmer the noisy pixel character outline, keep synced to floor cut. */
+
     stepScan(game, time) {
         if (!this.scan) return;
         if (game.battle.round > this.scan.until) { this.clearScan(); return; }
         const cut = game.cutLevel ?? Infinity;
         const phase = Math.floor(time * 4) % 2;
-        // A contact above the storey cut is still shown, on the cut plane, so the player knows to look up there.
+
         for (const g of this.scan.groups) {
             g.group.position.y = g.z < cut ? g.z + 1 : cut + 0.05;
             g.edge.material.opacity = 0.68 + 0.24 * Math.sin(time * 4.5 + g.idx);

@@ -1,4 +1,3 @@
-// Large surfaces share a continuous world-space finish. No tile-local UV repeats or grout baked into each voxel.
 export const CONTINUOUS_SURFACES = new Set(['lawn','grass','concrete','paving','asphalt','oak_floor','ceramic','carpet','tile_dark','deck','stucco','city_wall','plaster']);
 export function surfaceFinish(material, key='concrete') {
     const tiles=['ceramic','tile_dark'].includes(key),wood=['oak_floor','deck'].includes(key);

@@ -1,4 +1,3 @@
-// Authoritative compiled mission for co-op. RLE keeps empty voxel volumes small on the wire.
 import { VoxelStore } from '../voxel/VoxelStore.js';
 import { registerVehicleCollision } from '../voxel/VehicleCollision.js';
 export function packMission(mission) {

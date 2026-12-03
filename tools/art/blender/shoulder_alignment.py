@@ -8,7 +8,6 @@ def build():
     root=os.path.join(ROOT,'tools/art/sprites/ranger-01')
     data=json.load(open(os.path.join(root,'static-gun-layout.json')))
     aspect=data['width']/data['height']; fov=math.radians(data['rig']['gunView']['verticalFovDeg'])
-    # three.js x/right, y/up, -z/forward -> Blender x/right, y/forward, z/up.
     axes=Matrix(((1,0,0,0),(0,0,-1,0),(0,1,0,0),(0,0,0,1)))
     for scene in list(bpy.data.scenes):
         if scene.name.startswith('SHOULDER AUDIT / '): bpy.data.scenes.remove(scene)
@@ -24,7 +23,6 @@ def build():
         scene.render.resolution_x=data['width'];scene.render.resolution_y=data['height'];scene.render.resolution_percentage=100
         cam=bpy.data.objects.new('Perspective / matched runtime lens',bpy.data.cameras.new('Shoulder camera'));scene.collection.objects.link(cam)
         cam.rotation_euler=Vector((0,1,0)).to_track_quat('-Z','Y').to_euler();cam.data.sensor_fit='VERTICAL';cam.data.sensor_height=32;cam.data.lens=16/math.tan(fov/2);cam.data.clip_start=.01;cam.data.clip_end=500;scene.camera=cam
-        # Artwork is in front of the gun, exactly as in the live alpha compositor.
         d=.3;h=2*d*math.tan(fov/2);w=h*aspect
         mesh=bpy.data.meshes.new('Unchanged soldier card');mesh.from_pydata([(-w/2,d,-h/2),(w/2,d,-h/2),(w/2,d,h/2),(-w/2,d,h/2)],[],[(0,1,2,3)])
         uv=mesh.uv_layers.new()

@@ -35,7 +35,7 @@ test('panic, freezing and suppression last through the affected own turn', () =>
     const b = arena(), u = b.unit('p0');
     addStatus(u, 'panicked'); addStatus(u, 'frozen'); addStatus(u, 'suppressed');
     b.startSide('player');
-    assert.equal(u.ap, 1); assert.equal(b.mobility(u), 0);   // frozen -2 AP, then panic halves (PLAN-09)
+    assert.equal(u.ap, 1); assert.equal(b.mobility(u), 0);
     assert.equal(b.apply({ type: 'ability', unitId: u.id, abilityId: 'demolish' }).reason, 'no_will');
     assert.ok(hasStatus(u, 'suppressed'));
     b.endTurn('player');
@@ -109,7 +109,7 @@ test('charge breach protects participants from its initial blast and still opens
     assert.ok(ids.every(id => !hasStatus(b.unit(id), 'stunned')));
     assert.ok(!b.log.some(e => e.t === 'damage' && ids.includes(e.unitId) && e.element === 'geo'));
     assert.ok(b.log.some(e => e.t === 'breach')); assert.equal(b.unit('p0').items.breach_charge, 1);
-    // Falls or defender reactions remain dangerous; only the initial charge blast is protected.
+
     assert.ok(ids.every((id, i) => b.unit(id).hp <= hp[i]));
 });
 

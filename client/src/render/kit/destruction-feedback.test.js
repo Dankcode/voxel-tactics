@@ -17,15 +17,15 @@ test('destruction rebuilds the world with transient material debris and retains 
     const blast = effects.find(e => e.kind === 'explosion');
     assert.ok(blast.light.isPointLight && !blast.light.castShadow, 'a brief non-shadowing blast light');
     assert.equal(blast.shockwave.geometry.type, 'RingGeometry');
-    rebuilds = 0;   // the explosion itself redraws scorch marks (PLAN-07); count the destruction rebuild alone
+    rebuilds = 0;
     await player.play({ t: 'voxels', changes: [[4, 4, 2, MAT.concrete_wall, AIR], [4, 4, 3, MAT.plank, AIR]] });
     assert.equal(rebuilds, 1);
     const added = fx.items.filter(e => !effects.includes(e));
     assert.equal(added.filter(e => e.kind === 'debris').length, 8, 'each destroyed voxel throws four material-colored chips away from the blast');
     assert.equal(added.filter(e => e.kind === 'dust').length, 2, 'each destroyed voxel emits a fading dust puff');
-    // chips are light/mid/dark shades of the material; the middle one is the concrete colour itself
+
     assert.equal(added.filter(e => e.kind === 'debris')[1].obj.material.color.getHex(), 0xb4b5b0);
-    for (let i = 0; i < 40; i++) fx.update(0.05);   // settled shards linger up to ~1.3 s
+    for (let i = 0; i < 40; i++) fx.update(0.05);
     assert.equal(fx.items.length, 0, 'every destruction and explosion effect expires');
     assert.deepEqual(fx.group.children, [fx.fireGroup], 'no debris or impact objects remain in the scene');
 });

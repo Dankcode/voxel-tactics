@@ -1,9 +1,7 @@
 import { buildWatchPreview, WATCH_COLORS } from '../../../shared/battle/WatchPreview.js';
-// Tactical overlays in the two-band idiom: blue (move and still act) and yellow (dash) zones drawn as glowing
-// outlines with a faint fill, a path ribbon to the hovered tile with a destination marker, cover shields on the
-// destination's faces, aim cone, blast radius, throw arc, overwatch cones, plus debug layers.
+
 import * as THREE from 'three';
-import { overlayDropAt as dropAt } from './Ground.js';
+import { overlayDropAt as dropAt, overlayHeightAt } from './Ground.js';
 import { coverAt, softAt } from '../../../shared/voxel/Cover.js';
 
 export const ZONE = { blue: 0x46c8ff, yellow: 0xffc845, red: 0xff5a4a, white: 0xffffff, teal: 0x5ff2d6 };
@@ -47,10 +45,10 @@ function hoverTileTexture() {
     }
     const S = 128, c = document.createElement('canvas'); c.width = S; c.height = S;
     const g = c.getContext('2d');
-    // Soft translucent center wash
+
     g.fillStyle = 'rgba(255,255,255,0.08)';
     g.fillRect(6, 6, S - 12, S - 12);
-    // Clean continuous outer rounded rectangle frame (complete square with soft glow)
+
     const r = 10, p = 5, w = S - p * 2;
     const rrect = (x, y, sz, rad) => {
         g.beginPath();
@@ -68,7 +66,7 @@ function hoverTileTexture() {
     g.lineWidth = 4;
     rrect(p, p, w, r);
     g.stroke();
-    // Crisp bright corner brackets for tactical readability
+
     const b = 22, cp = 4;
     g.strokeStyle = '#ffffff';
     g.lineWidth = 6;
@@ -86,8 +84,6 @@ function hoverTileTexture() {
     return t;
 }
 
-/** Canvas-drawn cover shield icon: full (solid) or half (lower half filled). */
-/** Alert diamond with a "!" (PLAN-07): red for overwatch fire, white for objectives. */
 export function alertTexture(color = '#ff4a3d') {
     if (typeof document === 'undefined') {
         const t = new THREE.DataTexture(new Uint8Array([255, 74, 61, 220]), 1, 1, THREE.RGBAFormat);
@@ -118,7 +114,7 @@ function shieldTexture(kind, soft = false) {
     else g.fillRect(0, 38, 64, 40);
     g.restore();
     if (kind === 'flank') { g.fillStyle = '#0b1622'; g.font = 'bold 38px sans-serif'; g.textAlign = 'center'; g.fillText('!', 32, 52); }
-    // PLAN-07 soft cover: a crack through the shield (a standard rifle round goes through this cover).
+
     if (soft) { g.lineWidth = 4; g.strokeStyle = '#0b1622'; g.beginPath(); g.moveTo(36, 2); g.lineTo(26, 24); g.lineTo(38, 36); g.lineTo(24, 54); g.lineTo(30, 72); g.stroke(); g.lineWidth = 2; g.strokeStyle = '#ffd36b'; g.stroke(); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     return t;
@@ -186,7 +182,7 @@ export class Overlays {
         g.userData = { ring, pad, beam, cone };
         return g;
     }
-    /** Show a pulsing 3D beacon + downward arrow over a specific tutorial target tile. */
+
     showTutorialSpot(cell) {
         if (!this.tutSpot) return;
         if (!cell || !Number.isFinite(cell.x) || !Number.isFinite(cell.y)) {
@@ -194,7 +190,7 @@ export class Overlays {
             return;
         }
         const z = Number.isFinite(cell.z) ? cell.z : 1;
-        this.tutSpot.position.set(cell.x + 0.5, z + 1.04 - dropAt(cell.x, cell.y, z), cell.y + 0.5);
+        this.tutSpot.position.set(cell.x + 0.5, overlayHeightAt(cell.x + 0.5, cell.y + 0.5, z) + 0.04, cell.y + 0.5);
         this.tutSpot.visible = true;
     }
     clearTutorialSpot() {
@@ -222,7 +218,7 @@ export class Overlays {
         g.userData = { ring, inner, beam };
         return g;
     }
-    /** Red "!" diamonds over path steps an enemy overwatch would fire on (PLAN-07). cells = [{x, y, z}]. */
+
     showAlerts(cells = []) {
         for (const c of [...this.alerts.children]) { this.alerts.remove(c); c.material.dispose(); }
         if (!cells.length) return;
@@ -240,12 +236,9 @@ export class Overlays {
             if (c.userData?.ownedMaterial) c.material?.dispose?.();
         }
     }
-    /** Mark every overlay mesh so the AO pass skips it (they are added and removed all the time). */
+
     static flag(o) { o.traverse?.(c => { c.userData.noAO = true; }); return o; }
-    /**
-     * zones: Map nodeKey → 'blue' | 'yellow'; nodes: Map nodeKey → {x,y,z}.
-     * Draws seamless grid-textured movement fills and fluid, non-overlapping perimeter contours.
-     */
+
     showZones(nodes, zones) {
         this.clearRange();
         const fills = { blue: [], yellow: [] };
@@ -263,7 +256,7 @@ export class Overlays {
             bf.renderOrder = 4;
             this.rangeGroup.add(bf);
         }
-        // Yellow perimeter wraps the full reachable union (blue ∪ yellow) seamlessly; blue wraps blue AP tiles.
+
         if (fills.yellow.length) {
             const yb = zoneBorderMesh(nodes, zones, 'yellow', this.mats.yellowLine);
             if (yb) { yb.renderOrder = 5; this.rangeGroup.add(yb); }
@@ -275,21 +268,21 @@ export class Overlays {
         Overlays.flag(this.rangeGroup);
     }
     clearPath() { this.showAlerts([]); for (const c of [...this.pathGroup.children]) { this.pathGroup.remove(c); c.geometry?.dispose(); } this.marker.visible = false; }
-    /** Path ribbon + destination marker; dash = destination is in the yellow zone. */
+
     showPath(path, dash = false) {
         this.clearPath();
         if (!path || path.length < 2) return;
-        const pts = path.map(p => new THREE.Vector3(p.x + 0.5, p.z + 1.06 - dropAt(p.x, p.y, p.z), p.y + 0.5));
+        const pts = path.map(p => new THREE.Vector3(p.x + 0.5, overlayHeightAt(p.x + 0.5, p.y + 0.5, p.z) + 0.06, p.y + 0.5));
         this.pathGroup.add(new THREE.Mesh(ribbonGeometry(pts, 0.09), dash ? this.mats.pathDash : this.mats.path));
         const end = path[path.length - 1];
         this.marker.visible = true;
-        this.marker.position.set(end.x + 0.5, end.z + 1.03 - dropAt(end.x, end.y, end.z), end.y + 0.5);
+        this.marker.position.set(end.x + 0.5, overlayHeightAt(end.x + 0.5, end.y + 0.5, end.z) + 0.03, end.y + 0.5);
         const col = dash ? ZONE.yellow : ZONE.blue;
         for (const m of Object.values(this.marker.userData)) m.material.color.setHex(col);
     }
     setHover(cell, color = 0xffffff) {
         if (!cell) { this.hover.visible = false; this._hoverTarget = null; return; }
-        const target = new THREE.Vector3(cell.x + 0.5, cell.z + 1.055 - dropAt(cell.x, cell.y, cell.z), cell.y + 0.5);
+        const target = new THREE.Vector3(cell.x + 0.5, overlayHeightAt(cell.x + 0.5, cell.y + 0.5, cell.z) + 0.055, cell.y + 0.5);
         const wasHidden = !this.hover.visible;
         this.hover.visible = true;
         this.hover.material.color.setHex(color);
@@ -298,7 +291,7 @@ export class Overlays {
         }
         this._hoverTarget = target;
     }
-    /** Cover shield icons on the four faces of a standing position; flankedBy: list of {dx, dy} threats. */
+
     showCover(store, cell, { flanked = false, dark=false } = {}) {
         for (const c of [...this.shields.children]) { this.shields.remove(c); c.material.dispose(); }
         if (!cell) return;
@@ -320,8 +313,7 @@ export class Overlays {
         }
     }
     clearAim() { const owned=new Set();for (const c of [...this.aim.children]) { this.aim.remove(c); c.geometry?.dispose?.();if(c.userData.watch || c.userData.ownedMaterial)owned.add(c.material); }for(const m of owned){m.map?.dispose?.();m.dispose();}this.watchPreview=null; }
-    /** Accuracy cone: lines from the muzzle to a ring of radius r at the aim point. */
-    /** PLAN-12: the aim is one line from the muzzle to the aim point (no spray cone, rings or spokes). */
+
     showCone(muzzle, aimPoint, spreadDeg) {
         this.clearAim();
         if (!muzzle || !aimPoint) return;
@@ -330,7 +322,7 @@ export class Overlays {
         shot.material.depthTest = false; shot.renderOrder = 19;
         this.aim.add(shot);
     }
-    /** Live center bullet trajectory preview (with gravity drop) from muzzle to first impact. */
+
     showTrajectory(muzzle, trace, { shooterSide = 'player', visible = () => true } = {}) {
         this.clearAim();
         if (!muzzle || !trace?.point) return;
@@ -381,11 +373,7 @@ export class Overlays {
             this.aim.add(ring, disc);
         }
     }
-    /**
-     * PLAN-15 grenade preview (pv from Battle.throwPreview): a bold arc, a pulsing detonation ring where it really goes
-     * off (the wall it hits when blocked, with a red ✕), the floor tiles the blast reaches, a dashed scatter ring, and a
-     * marker with the expected damage over every unit in the blast (red: hostile, amber: friendly).
-     */
+
     showThrowPreview(pv, { unitPos = () => null, inRange = true } = {}) {
         this.clearAim();
         if (!pv) return;
@@ -410,7 +398,7 @@ export class Overlays {
             const sc = new THREE.Mesh(new THREE.RingGeometry(pv.radius + pv.scatter - 0.05, pv.radius + pv.scatter, 56, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
             sc.position.copy(ring.position); sc.renderOrder = 19; this.aim.add(own(sc));
         }
-        // A short pillar marks the burst point so its height reads against walls and floors.
+
         const pillar = new THREE.Line(new THREE.BufferGeometry().setFromPoints([at.clone().setY(c.h - 0.1), at.clone().setY(c.h + 1.8)]), new THREE.LineBasicMaterial({ color: ringCol, transparent: true, opacity: 0.8, depthTest: false, toneMapped: false }));
         pillar.renderOrder = 20; this.aim.add(own(pillar));
         if (pv.blocked) {
@@ -422,7 +410,7 @@ export class Overlays {
             spr.scale.set(0.9, 0.45, 1); spr.position.copy(p).add(new THREE.Vector3(0, 2.75, 0)); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
         }
     }
-    /** Pulse grenade previews, breathe range border intensity, and glide the hover square smoothly. */
+
     pulse(time, dt = 0.016) {
         for (const c of this.aim.children) if (c.userData.pulse) { const k = 1 + Math.sin(time * 6) * 0.05; c.scale.set(k, 1, k); }
         if (this.hover.visible) {
@@ -445,10 +433,7 @@ export class Overlays {
         for(const c of Object.values(battle.contacts))if(!battle.visibleTo('player').has(c.enemyId))add(c,false);
         for(const d of Object.values(battle.drones))if(d.active)add(d,true);
     }
-    /**
-     * PLAN-12 strike area: one flat rectangle at the height being viewed (`y`, the visible floor or the surface under the
-     * cursor), with corner posts, instead of a tile-by-tile drape over roofs and floors.
-     */
+
     showStrikeArea(cells, valid, y, meta = null) {
         this.clearAim();
         if (!cells.length) return;
@@ -532,7 +517,7 @@ export class Overlays {
             if (faces.length) meshes.push(watchFaceMesh(faces, material));
             if (!cells.length && !faces.length) material.dispose();
         }
-        // Perimeter boundary outline around watched tiles for clear tactical zone legibility across elevations.
+
         if (data.tiles.length) {
             const byKey = new Set(data.tiles.map(c => `${c.x},${c.y},${c.z}`));
             const edges = [];
@@ -546,7 +531,7 @@ export class Overlays {
                 meshes.push(edgeMesh(edges, lineMat));
             }
         }
-        // Subtle cone boundary rays anchoring the zone back to the watcher's position.
+
         if (unit && sector) {
             const ox = unit.x + 0.5, oz = unit.y + 0.5, oy = unit.z + 1.06;
             const ang = Math.atan2(sector.dy, sector.dx);
@@ -562,7 +547,7 @@ export class Overlays {
         for (const mesh of meshes) mesh.userData.watch = true;
         return meshes;
     }
-    /** Committed watches keep the same filled accuracy field as selection with faction color coding. */
+
     showOverwatch(battle, units, options = {}) {
         const materials = new Set();
         for (const c of [...this.debug.children].filter(c => c.userData.ow)) {
@@ -579,8 +564,7 @@ export class Overlays {
         }
         Overlays.flag(this.debug);
     }
-    // ------------------------------------------------------------------ debug layers
-    /** The mission objective: its zone (teal tiles, outlined) and the item to recover (a case with a beacon). */
+
     objectiveAlert(x, y, h) {
         this.objAlertTex ||= alertTexture('#f2f6f8');
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.objAlertTex, depthTest: false, transparent: true, toneMapped: false }));
@@ -611,7 +595,7 @@ export class Overlays {
             ring.position.set(it.x + 0.5, y + 0.03, it.y + 0.5);
             this.objectiveGroup.add(box, beam, ring, this.objectiveAlert(it.x, it.y, y + 2.65));
         }
-        // PLAN-07: a white "!" over a hold or extract zone (where the squad must go to act).
+
         if (o.zone && ['hold', 'extract', 'recover'].includes(o.kind) && !o.item) {
             const cx = Math.floor((o.zone.x0 + o.zone.x1) / 2), cy = Math.floor((o.zone.y0 + o.zone.y1) / 2), s = battle.store.surfaceNear(cx, cy, o.zone.z ?? Infinity);
             if (s && (!this.visibleCell || this.visibleCell(s))) this.objectiveGroup.add(this.objectiveAlert(cx, cy, s.z + 3));
@@ -619,7 +603,7 @@ export class Overlays {
         Overlays.flag(this.objectiveGroup);
     }
     clearDebugLayer() { for (const c of [...this.debugLayer.children]) { this.debugLayer.remove(c); c.geometry?.dispose(); c.material?.dispose?.(); } }
-    /** Coloured tiles: cells = [{x, y, z, color}]. */
+
     showDebugTiles(cells, opacity = 0.35) {
         const byColor = new Map();
         for (const c of cells) (byColor.get(c.color) || byColor.set(c.color, []).get(c.color)).push(c);
@@ -633,7 +617,6 @@ export class Overlays {
     }
 }
 
-/** PLAN-15: a small canvas tag ("~10", "KILL") for the grenade preview. */
 function damageTag(text, color) {
     if (typeof document === 'undefined') {
         const t = new THREE.DataTexture(new Uint8Array([255, 90, 74, 220]), 1, 1, THREE.RGBAFormat);
@@ -645,10 +628,14 @@ function damageTag(text, color) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function tileMesh(cells, material, yOffset = 1.024) {
-    const pos = [], uv = [], idx = [];
+    const pos = [], uv = [], idx = [], lift = yOffset - 1;
     for (const n of cells) {
-        const b = pos.length / 3, y = n.z + yOffset - dropAt(n.x, n.y, n.z);
-        pos.push(n.x, y, n.y, n.x + 1, y, n.y, n.x + 1, y, n.y + 1, n.x, y, n.y + 1);
+        const b = pos.length / 3;
+        const y00 = overlayHeightAt(n.x, n.y, n.z) + lift;
+        const y10 = overlayHeightAt(n.x + 1, n.y, n.z) + lift;
+        const y11 = overlayHeightAt(n.x + 1, n.y + 1, n.z) + lift;
+        const y01 = overlayHeightAt(n.x, n.y + 1, n.z) + lift;
+        pos.push(n.x, y00, n.y, n.x + 1, y10, n.y, n.x + 1, y11, n.y + 1, n.x, y01, n.y + 1);
         uv.push(0, 0, 1, 0, 1, 1, 0, 1);
         idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
     }
@@ -660,41 +647,39 @@ function tileMesh(cells, material, yOffset = 1.024) {
     return m;
 }
 
-/**
- * Seamless, non-overlapping perimeter contour around a zone ('blue' or union of 'blue'|'yellow').
- * Emits trimmed edge strips plus single outer convex, straight continuation, and inner reflex corner caps
- * so adjacent movement tiles connect into a single clean silhouette without broken squares or hot corners.
- */
 export function zoneBorderMesh(nodes, zones, zone, material) {
-    const pos = [], idx = [], w = 0.075, yOff = zone === 'blue' ? 1.044 : 1.04;
+    const pos = [], idx = [], w = 0.075, yOff = zone === 'blue' ? 1.044 : 1.04, lift = yOff - 1;
     const key = (x, y, z) => `${x},${y},${z}`;
     const inSetAt = (x, y, z) => [0, 1, -1].some(dz => {
         const zv = zones.get(key(x, y, z + dz));
         return zone === 'blue' ? zv === 'blue' : !!zv;
     });
-    const rect = (x0, z0, x1, z1, y) => {
+    const rect = (x0, z0, x1, z1, nz) => {
         const b = pos.length / 3;
-        pos.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1);
+        pos.push(
+            x0, overlayHeightAt(x0, z0, nz) + lift, z0,
+            x1, overlayHeightAt(x1, z0, nz) + lift, z0,
+            x1, overlayHeightAt(x1, z1, nz) + lift, z1,
+            x0, overlayHeightAt(x0, z1, nz) + lift, z1
+        );
         idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
     };
     for (const [k, zVal] of zones) {
         if (zone === 'blue' && zVal !== 'blue') continue;
         const n = nodes.get(k); if (!n) continue;
         const x0 = n.x, z0 = n.y, x1 = x0 + 1, z1 = z0 + 1;
-        const y = n.z + yOff - dropAt(n.x, n.y, n.z);
         const hasN = inSetAt(n.x, n.y - 1, n.z);
         const hasS = inSetAt(n.x, n.y + 1, n.z);
         const hasW = inSetAt(n.x - 1, n.y, n.z);
         const hasE = inSetAt(n.x + 1, n.y, n.z);
-        if (!hasN) rect(x0 + w, z0, x1 - w, z0 + w, y);
-        if (!hasS) rect(x0 + w, z1 - w, x1 - w, z1, y);
-        if (!hasW) rect(x0, z0 + w, x0 + w, z1 - w, y);
-        if (!hasE) rect(x1 - w, z0 + w, x1, z1 - w, y);
-        // Corners: NW, NE, SW, SE (emit once for outer convex, straight edge extension, or inner reflex corner).
-        if (!hasN || !hasW || !inSetAt(n.x - 1, n.y - 1, n.z)) rect(x0, z0, x0 + w, z0 + w, y);
-        if (!hasN || !hasE || !inSetAt(n.x + 1, n.y - 1, n.z)) rect(x1 - w, z0, x1, z0 + w, y);
-        if (!hasS || !hasW || !inSetAt(n.x - 1, n.y + 1, n.z)) rect(x0, z1 - w, x0 + w, z1, y);
-        if (!hasS || !hasE || !inSetAt(n.x + 1, n.y + 1, n.z)) rect(x1 - w, z1 - w, x1, z1, y);
+        if (!hasN) rect(x0 + w, z0, x1 - w, z0 + w, n.z);
+        if (!hasS) rect(x0 + w, z1 - w, x1 - w, z1, n.z);
+        if (!hasW) rect(x0, z0 + w, x0 + w, z1 - w, n.z);
+        if (!hasE) rect(x1 - w, z0 + w, x1, z1 - w, n.z);
+        if (!hasN || !hasW || !inSetAt(n.x - 1, n.y - 1, n.z)) rect(x0, z0, x0 + w, z0 + w, n.z);
+        if (!hasN || !hasE || !inSetAt(n.x + 1, n.y - 1, n.z)) rect(x1 - w, z0, x1, z0 + w, n.z);
+        if (!hasS || !hasW || !inSetAt(n.x - 1, n.y + 1, n.z)) rect(x0, z1 - w, x0 + w, z1, n.z);
+        if (!hasS || !hasE || !inSetAt(n.x + 1, n.y + 1, n.z)) rect(x1 - w, z1 - w, x1, z1, n.z);
     }
     if (!pos.length) return null;
     const g = new THREE.BufferGeometry();
@@ -706,7 +691,6 @@ export function zoneBorderMesh(nodes, zones, zone, material) {
     return m;
 }
 
-/** Connected edge strips just inside cell borders, with square joins at shared grid vertices. */
 export function edgeMesh(edges, material) {
     const pos = [], idx = [], joins = new Map(), w = 0.09, y0 = 0.035;
     const quad = (a,b,c,d,y) => {
@@ -730,7 +714,6 @@ export function edgeMesh(edges, material) {
     return m;
 }
 
-/** Flat ribbon along points (horizontal unless `vertical` — then it is billboarded around the travel axis). */
 function ribbonGeometry(pts, width, vertical = false) {
     const pos = [], idx = [];
     for (let i = 0; i < pts.length; i++) {

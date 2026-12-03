@@ -1,6 +1,3 @@
-// Per-browser storage for the test ground: saved scenarios, the last setup, and recent battle reports.
-// Browser storage can be missing or full (private windows, blocked site data), so every access is guarded and the
-// game works without it.
 const KEYS = { reports: 'fireteam.reports.v1', scenarios: 'fireteam.testScenarios.v1', last: 'fireteam.testLast.v1' };
 const MAX_REPORTS = 20;
 
@@ -12,7 +9,7 @@ function write(key, value) {
 }
 
 export const loadReports = () => read(KEYS.reports, []);
-/** Keep the newest reports; when storage is full, drop the oldest until it fits. */
+
 export function saveReport(report) {
     let list = [report, ...loadReports()].slice(0, MAX_REPORTS);
     while (list.length && !write(KEYS.reports, list)) list = list.slice(0, -1);
@@ -31,7 +28,6 @@ export const deleteScenario = name => write(KEYS.scenarios, loadScenarios().filt
 export const loadLastSetup = () => read(KEYS.last, null);
 export const saveLastSetup = setup => write(KEYS.last, setup);
 
-/** URL-safe base64 of a JSON value (deep links: ?test=…). */
 export function encodeSetup(value) {
     const bytes = new TextEncoder().encode(JSON.stringify(value));
     let bin = ''; for (const b of bytes) bin += String.fromCharCode(b);

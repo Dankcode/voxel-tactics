@@ -1,4 +1,3 @@
-// PLAN-17 lighting hooks: practical-light modes on LanternLights.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';

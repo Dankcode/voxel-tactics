@@ -1,9 +1,5 @@
 #!/usr/bin/env node
-// PLAN-06 preview: an isometric render of a generated map straight from its voxels (no browser, no tile set), for
-// reviewing parcel layouts, lots, fences, vehicles and terraces. Optionally cuts roofs away to show interiors.
-//
-//   node tools/mapgen/district-render.mjs --map park-district --seed 27 [--remix '{"objective":"hold"}'] [--cut] [--scale 6] --out park.png
-//   node tools/mapgen/district-render.mjs --map park-district --seed 27 --landuse --out park-landuse.png   (flat land-use map)
+
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { MAPS } from '../../shared/mission/Maps.js';
@@ -44,7 +40,7 @@ if (args.landuse) {
     const tintOf = (x, y, z) => { const h = hints[`${x},${y},${z}`]; const a = h?.member ? hints[h.member] : h; return a?.tint ? a.tint.map(v => Math.round(v * 255)) : null; };
     const px = (X, Y, c) => { if (X < 0 || Y < 0 || X >= W || Y >= H) return; const i = (Y * W + X) * 3; buf[i] = c[0]; buf[i + 1] = c[1]; buf[i + 2] = c[2]; };
     const ox = s.depth * tw + 2, oy = s.height * vh + 4;
-    // Trees are drawn as their species silhouettes (trunk + soft shaded crown), not as leaf voxels.
+
     const TREE_SHAPE = { tree_oak: [1.9, 1.15, 2.9], tree_round: [1.35, 1.2, 3.6], tree_birch: [0.85, 1.5, 4.4], tree_ornamental: [1.0, 0.9, 2.5], tree_cypress: [0.6, 2.4, 3.6], tree_conifer: [1.1, 2.1, 3.0] };
     const treeAt = new Map(), treeVoxel = new Set();
     for (const [k, h] of Object.entries(hints)) if (h.tree && h.piece) { const [x, y, z] = k.split(',').map(Number); (treeAt.get(x + y) || treeAt.set(x + y, []).get(x + y)).push({ x, y, z, piece: h.piece, scale: h.scale || 1 }); for (const c of h.cells || []) treeVoxel.add(c); }
@@ -72,7 +68,7 @@ if (args.landuse) {
             const mat = materialById(v), base = tintOf(x, y, z) || hex(mat.color ?? 0x888888);
             const above = z + 1 < s.height ? s.get(x, y, z + 1) : AIR;
             const sx = ox + (x - y) * tw, sy = oy + (x + y) * th - z * vh;
-            // Top diamond, then the two visible sides (shaded).
+
             const topOpen = above === AIR || (b && z + 1 > b.baseZ + cutH);
             for (let r = 0; r < 2 * th; r++) { const half = Math.round(tw * (r < th ? (r + 1) / th : (2 * th - r) / th)); for (let c = -half; c < half; c++) px(sx + c, sy + r, topOpen ? base : base.map(v => v * 0.92)); }
             for (let r = 0; r < vh; r++) for (let c = 0; c < tw; c++) {

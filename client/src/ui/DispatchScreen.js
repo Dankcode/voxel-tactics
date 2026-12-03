@@ -12,7 +12,7 @@ function doctrineSummary(battle) {
  const chips = top.map(([k, v]) => `<span>${esc(k)} ×${v}</span>`).join('');
  return `<div class="dispatch-intel"><b>Hostile AI Doctrine${battle.biome ? ` · ${esc(battle.biome.replace(/_/g, ' ').toUpperCase())}` : ''}</b><p>${esc(note)}</p>${chips ? `<div class="gate-list">${chips}</div>` : ''}</div>`;
 }
-/** Local review screen only; dispatch has no party vote or campaign dependency. */
+
 export function reviewDispatch(root,session) {
  const battle=session.battle,units=battle.unitsOf('player');let selected=units[0],view='loadout';
  return new Promise(resolve=>{

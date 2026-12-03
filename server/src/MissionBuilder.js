@@ -1,6 +1,5 @@
 import { Worker } from 'node:worker_threads';
 
-// Reusable worker pool (max 2 concurrent workers) to avoid spawning Node workers & re-importing modules per room.
 const MAX_WORKERS = 2;
 const pending = [];
 const pool = [];

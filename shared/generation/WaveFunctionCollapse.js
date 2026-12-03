@@ -1,11 +1,3 @@
-// Deterministic graph Wave Function Collapse.
-//
-// This is a small constraint solver, not a visual-only randomizer. Every declared directed
-// adjacency is propagated in both directions, domains and fixed values are validated up front,
-// and a result is returned only after every constraint has been checked. JSON-derived priors are
-// weights, never hard-coded answers, so the same solver can compose districts, buildings and
-// facade modules without silently accepting an impossible world.
-
 const MAX_BACKTRACKS = 200000;
 
 export class WaveFunctionCollapseError extends Error {
@@ -92,10 +84,6 @@ export function solveWaveFunctionCollapse({
     return assignment;
 }
 
-// Validate an externally produced assignment against the same contract as the solver. Terrain
-// generators can use this at chunk boundaries before committing a locally generated result.
-// A valid assignment covers exactly the declared nodes and honors tile, domain, fixed-value and
-// directed adjacency constraints. Invalid assignments throw the same typed error as the solver.
 export function validateWaveAssignment({
     assignment,
     nodes = [],
@@ -185,9 +173,6 @@ function createConstraintModel({ nodes, tiles, compatible, fixed, seed, nodeWeig
         domains.set(nodeId, new Set(allowed));
     }
 
-    // Keep the declared domains separate from the mutable domains used by propagation. Fixed
-    // values narrow the search domains, but both constraints are reported independently when a
-    // caller validates an externally generated assignment.
     const allowedDomains = cloneDomains(domains);
 
     const fixedEntries = fixed?.entries ? [...fixed.entries()] : [];
@@ -424,8 +409,6 @@ function compareIds(a, b) {
     return canonicalId(a).localeCompare(canonicalId(b));
 }
 
-// Facade wave: perimeter slots form a graph; fixed corners and door flanks remain walls and no
-// two window panels may touch. The same building seed always resolves to the same facade.
 export const FACADE_TILES = Object.freeze([
     { id: 'window', weight: 1.0 },
     { id: 'wall', weight: 1.35 }

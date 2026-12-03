@@ -1,22 +1,7 @@
-// Voxel materials for the tactical layer.
-//
-// Every voxel stores one material id (0 = air). The element field reuses vibe-game's ELEMENTS
-// (shared/world/TileRegistry.js), so the elemental rules in shared/elements/ can treat terrain,
-// buildings and props the same way vibe-game treats its tiles.
-//
-//   solid       blocks movement and can be stood on
-//   opaque      blocks line of sight
-//   projectile  'block' stops a bullet, 'pass' lets it through
-//   shatters    cosmetic: a bullet crossing it breaks it (glass panes; no cover, never stops a shot)
-//   hp          damage the voxel absorbs before it is destroyed (Infinity = indestructible)
-//   part        vibe-game BUILDING_PARTS code, read by the copied TraversalRules (2 door, 4 stairs)
 import { ELEMENTS } from '../elements/ElementIds.js';
 
 const M = [];
-/**
- * PLAN-07: penetration resistance (energy a round spends to pass through one voxel of it). Missing = Infinity: ground,
- * floors, slabs, steel and stone masses always stop a bullet. Rounds carry their energy in content/calibers.js.
- */
+
 export const RESISTANCE = Object.freeze({
     fence: 1, crate: 1, pallet: 1, shelving: 1, furniture: 1, sofa: 1, bed: 1, desk: 1, bin: 1, stall: 1, hay: 1, ash: 1,
     lantern: 1, emergency_light: 1, barrel_powder: 1,
@@ -63,9 +48,7 @@ def('plaster', { label: 'Plaster wall', element: ELEMENTS.STRUCTURE, color: 0xe8
 def('timber', { label: 'Timber wall', element: ELEMENTS.STRUCTURE, color: 0x9a6a43, hp: 4, flammable: true, burnTo: 'ash', family: 'wood' , walkable: false});
 def('plank', { label: 'Wood floor', element: ELEMENTS.STRUCTURE, color: 0xb0814f, hp: 4, flammable: true, burnTo: 'ash', family: 'wood' });
 def('stone_floor', { label: 'Stone floor', element: ELEMENTS.STRUCTURE, color: 0xb9b2a6, hp: 8, family: 'stone' });
-// Walls and low cover are not walkable: they are drawn as thin, connected modules (ConnectedShapes.js), so a unit
-// can't stand on them. It vaults low ones (PathSearch canVault) and goes round tall ones.
-// Pitched roofs are not walkable (flat roofs are terrain, pitched roofs are scenery you can shoot through).
+
 def('roof', { label: 'Roof tiles', element: ELEMENTS.STRUCTURE, color: 0xb4553f, hp: 3, family: 'wood', flammable: true, burnTo: 'ash', walkable: false });
 def('glass', { solid: false, walkable: false, label: 'Glass pane', element: ELEMENTS.STRUCTURE, color: 0xbfe6f2, hp: 1, opaque: false, projectile: 'pass', shatters: true, render: 'glass', family: 'glass', structural: false });
 def('door', { label: 'Door', element: ELEMENTS.STRUCTURE, color: 0x6f4526, hp: 4, solid: false, opaque: true, projectile: 'block', render: 'solid', flammable: true, part: 2, family: 'wood', structural: false, walkable: false });
@@ -95,14 +78,13 @@ def('cloth', { label: 'Awning', element: ELEMENTS.STRUCTURE, color: 0xd9a441, hp
 def('lantern', { label: 'Light fixture', element: ELEMENTS.PYRO, color: 0xffd36b, hp: 1, light: 3, family: 'metal', structural: false,
     explosive: { radius: 1.4, power: 1, damage: 1, element: 'pyro' } , walkable: false});
 def('hay', { label: 'Hay bale', element: ELEMENTS.ANEMO, color: 0xd8b860, hp: 3, flammable: true, burnTo: 'ash', family: 'plant', structural: false , walkable: false});
-// Cover props (shared/mission/PropCatalog.js): each one is a real object with a gameplay job.
+
 def('drystone', { label: 'Dry-stone wall', color: 0x9a9384, hp: 8, family: 'stone', debris: 'rubble', structural: false , walkable: false});
 def('fence', { label: 'Plank fence', element: ELEMENTS.STRUCTURE, color: 0x8a6440, hp: 3, flammable: true, burnTo: 'ash', family: 'wood', structural: false , walkable: false});
 def('rock', { label: 'Boulder', color: 0x8c877d, hp: 14, family: 'stone', debris: 'rubble', structural: false });
 def('cart', { label: 'Cart', element: ELEMENTS.STRUCTURE, color: 0x8a6238, hp: 4, flammable: true, burnTo: 'ash', family: 'wood', structural: false , walkable: false});
 def('stall', { label: 'Market stall', element: ELEMENTS.STRUCTURE, color: 0xa47a4a, hp: 3, flammable: true, burnTo: 'ash', family: 'wood', structural: false , walkable: false});
 
-// Modern kit materials are appended so existing recorded material IDs remain stable.
 def('stucco', { label: 'Stucco wall', color: 0xe5e3da, hp: 6, family: 'stone', debris: 'rubble' , walkable: false});
 def('concrete', { label: 'Concrete paving', color: 0xc3c6c2, hp: 10, family: 'stone', debris: 'rubble' });
 def('asphalt', { label: 'Asphalt', color: 0x424c52, hp: 8, family: 'stone' });
@@ -119,7 +101,7 @@ def('car_body', { label: 'Parked car', color: 0xaabcc1, hp: 18, family: 'metal',
     explosive: { radius: 3.2, power: 9, damage: 8, element: 'pyro', knockback: 1 } });
 def('appliance', { label: 'Appliance', color: 0xd5dad7, hp: 7, family: 'metal', structural: false, walkable: false });
 def('road_mark', { label: 'Road marking', color: 0xe1dfcb, hp: 8, family: 'stone' });
-// Modern set, pass 2: themed ground, walls and real-object cover (shared/mission/themes/*).
+
 def('paving', { label: 'Paving slabs', color: 0xb9bcb8, hp: 10, family: 'stone', debris: 'rubble' });
 def('deck', { label: 'Timber deck', element: ELEMENTS.STRUCTURE, color: 0x9a8268, hp: 4, flammable: true, burnTo: 'ash', family: 'wood' });
 def('gravel', { label: 'Gravel', color: 0x9b968d, hp: 6, moveCost: 1.05, family: 'stone' });
@@ -140,23 +122,20 @@ def('shelving', { label: 'Store shelving', color: 0x9aa3a8, hp: 5, family: 'meta
 def('chainlink', { label: 'Chain-link fence', color: 0x8f989c, hp: 2, solid: true, opaque: false, projectile: 'pass', family: 'metal', structural: false, walkable: false });
 def('carpet', { label: 'Carpet', element: ELEMENTS.STRUCTURE, color: 0x7d7f86, hp: 5, flammable: true, burnTo: 'ash', family: 'wood' });
 def('tile_dark', { label: 'Floor tiles', element: ELEMENTS.STRUCTURE, color: 0x5d6266, hp: 7, family: 'stone' });
-// A fixed steel ladder: not a surface, never cover; units climb it between its foot and the ledge its top rung is
-// level with (PathSearch.ladderMoves).
+
 def('ladder', { label: 'Ladder', element: ELEMENTS.STRUCTURE, color: 0x8a9196, hp: 3, solid: false, opaque: false, projectile: 'pass', render: 'none', family: 'metal', structural: false, walkable: false });
-// Ice over deep water remembers its depth: it melts back into deep water, not a wadeable shallow.
+
 def('deep_ice', { label: 'Ice (over deep water)', element: ELEMENTS.CRYO, color: 0xbfe6f7, hp: 2, moveCost: 1.4, meltTo: 'deep_water', render: 'glass', opaque: false, family: 'ice' });
 
-// Locked background-room doors cannot be opened or destroyed into accidental gameplay routes.
 def('door_locked', { label: 'Locked service-room door', color: 0x666b70, hp: Infinity, family: 'metal', walkable: false, structural: false });
 
-// Supported steel circulation: grate passes bullets, railing is low see-through cover.
 def('grate', { label:'Steel grate',color:0x667680,hp:4,opaque:false,projectile:'pass',family:'metal',structural:true });
 def('steel_stair', { label:'Steel stairs',color:0x667680,hp:6,part:4,opaque:false,projectile:'pass',family:'metal' });
 def('steel_post', { label:'Steel post',color:0x53636f,hp:12,family:'metal',walkable:false });
 def('railing', { label:'Steel railing',color:0x8999a2,hp:7,opaque:false,projectile:'block',concealment:2,family:'metal',walkable:false,structural:false });
 
 def('emergency_light',{label:'Emergency light',color:0xff493e,hp:1,light:3,family:'metal',structural:false,walkable:false});
-// Sloped roadways and San Francisco stepped street sidewalks (part: 4 keeps stair traversal cost; appended so existing IDs stay unchanged).
+
 def('road_slope', { label: 'Sloped road', color: 0x485258, hp: 8, part: 4, family: 'stone' });
 def('sidewalk_stair', { label: 'Street stairway', color: 0xb9bcb8, hp: 9, part: 4, family: 'stone' });
 def('cobble_slope', { label: 'Sloped cobblestone', color: 0x9b958a, hp: 8, part: 4, family: 'stone' });
@@ -167,7 +146,6 @@ export const materialById = id => M[id] || M[0];
 export const materialByKey = key => M[MAT[key]] || M[0];
 export const AIR = 0;
 
-/** How much a voxel of this material covers a body standing behind it. */
 export function coverWeight(m) {
     if (!m || m.id === AIR) return 0;
     if (m.projectile === 'block' || m.key === 'railing') return 1;

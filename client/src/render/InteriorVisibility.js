@@ -1,4 +1,3 @@
-// Presentation visibility only. Gameplay voxels remain untouched for collision and replay.
 export class InteriorVisibility {
     constructor(mission, revealed, enabled = () => true, seen = new Set()) {
         this.rooms = mission.rooms || []; this.revealed = revealed; this.enabled = enabled; this.seen=seen;
@@ -7,7 +6,7 @@ export class InteriorVisibility {
         const add = (x,y,z,id) => {const k=`${x},${y},${z}`;if(!this.byCell.has(k))this.byCell.set(k,new Set());this.byCell.get(k).add(id);};
         for (const r of this.rooms) for (const [x,y] of r.cells) {
             for(let z=r.floorZ;z<=r.floorZ+2;z++) add(x,y,z,r.id);
-            // Interior wall/door cells often have no room tag; retain the exterior shell.
+
             const b=(mission.buildings||[]).find(b=>b.id===r.buildingId||b.rooms?.some(q=>q.id===r.id));
             if(b)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
                 const nx=x+dx,ny=y+dy;

@@ -7,9 +7,7 @@ import json
 root = Path(__file__).resolve().parents[2]
 out = root / 'client/public/assets/characters/test-soldier'
 src = Image.open(out / 'source.png').convert('RGBA')
-# Coordinates measured against the extracted 1664 × 936 sheet; normalize for portable packing.
 boxes = [(20+i*205,30+j*233,235+i*205,255+j*233) for j in range(3) for i in range(5)]
-# Avoid overlap: narrow the first three rows to individual pose footprints.
 boxes = [(30,30,210,252),(250,30,400,252),(450,30,635,252),(655,30,835,252),(850,30,1010,252),
  (30,268,195,493),(240,268,405,493),(450,268,625,493),(650,268,825,493),(850,268,1025,493),
  (30,500,205,735),(250,500,415,735),(450,500,625,735),(650,500,815,735),(860,500,1010,735),
@@ -31,14 +29,12 @@ for row,facing in enumerate(facings):
         im=poses[idx].copy()
         if mirror: im=ImageOps.mirror(im)
         im.thumbnail((fw-12,fh-16),Image.Resampling.LANCZOS)
-        # Consistent foot baseline and centre; do not stretch differing poses.
         atlas.alpha_composite(im,(col*fw+(fw-im.width)//2,row*fh+fh-8-im.height))
 atlas.save(out/'field.png')
 manifest={'placeholder':False,'image':'field.png','frameWidth':fw,'frameHeight':fh,'columns':21,'rows':8,'facings':facings,'anchor':[.5,8/fh],'worldHeight':2.4,'clips':{k:dict(column=v[0],frames=v[1],fps=v[2],loop=v[3]) for k,v in clips.items()},'events':{'fire':{'frame':0,'event':'muzzle'}},'notes':'Reference pose test atlas. Mirrored/approximated facings; repeated fire frames; no authored death pose.'}
 (out/'field.json').write_text(json.dumps(manifest,indent=2)+'\n')
 back=crop((1030,30,1510,495)); back.save(out/'backshot-full.png')
 shoulder=crop((980,498,1664,936))
-# Keep the connected shoulder illustration, excluding fragments of neighboring sheet cells.
 mask=shoulder.getchannel('A').point(lambda v: 255 if v > 16 else 0)
 ImageDraw.floodfill(mask,(shoulder.width//2,shoulder.height//2),128,thresh=0)
 mask=mask.point(lambda v: 255 if v == 128 else 0)

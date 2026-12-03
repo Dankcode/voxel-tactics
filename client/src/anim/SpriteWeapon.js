@@ -1,4 +1,3 @@
-// Flat painted character cards + a 3D gun. There is no character volume or character model.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { constrainGunPose } from './SpriteArmRig.js';
@@ -17,7 +16,7 @@ export function scaledGunAssembly(assembly) {
     const scale=point=>point.map(v=>v*GUN_RENDER_SCALE);
     return {...assembly,stock:scale(assembly.stock),grip:scale(assembly.grip),support:scale(assembly.support),muzzle:scale(assembly.muzzle),renderScale:GUN_RENDER_SCALE};
 }
-/** Lower the rear furniture while preserving the receiver/front barrel's exact position and bore axis. */
+
 export function gunStockDrop(assembly){return (assembly.parts.some(p=>p.startsWith('sniper_'))?.055:assembly.parts.some(p=>p.startsWith('shotgun_'))?.045:0)*(assembly.renderScale??1);}
 export function lowerGunRearPoint(point,assembly){
     const drop=gunStockDrop(assembly),rear=Math.max(.01,-assembly.stock[1]);
@@ -29,11 +28,10 @@ export function lowerGunRearGeometry(geometry,assembly){
     for(let i=0;i<p.count;i++){const v=lowerGunRearPoint(new THREE.Vector3().fromBufferAttribute(p,i),assembly).multiplyScalar(scale);p.setXYZ(i,v.x,v.y,v.z);}
     p.needsUpdate=true;copy.computeVertexNormals();copy.computeBoundingBox();copy.computeBoundingSphere();return copy;
 }
-/** Shared global paint order for the flat fallback and the character/gun compositor. */
+
 export const spriteLayerOrder = l => l.zIndex ?? ((l.stage === 'back' ? 0 : 100) + (l.order ?? (l.id === 'body' ? 5 : l.id === 'support-hand' ? 10 : l.id.endsWith('upper') ? 1 : l.id.endsWith('forearm') ? 2 : 3)));
 export const sortedSpriteLayers = layers => [...layers].sort((a,b) => spriteLayerOrder(a) - spriteLayerOrder(b));
 
-/** Seat the stock at the painted armpit and fit the actual foregrip to the support palm. */
 export function fitSpriteGunCamera(camera, spec, stock, support, aspect) {
     camera.position.fromArray(spec.cameraPosition || [.32, .14, 5]);
     camera.up.set(0, 1, 0); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(true);
@@ -50,10 +48,6 @@ export function fitSpriteGunCamera(camera, spec, stock, support, aspect) {
     return camera;
 }
 
-/** The aim pose's gun camera. `gunView.projection: 'perspective'` is the over-the-shoulder view: a camera behind the
- * shoulder in gun space (metres, glTF axes) looking down the bore, cropped to the card. `card` is the card's square in
- * the full frame's pixels, so the bore converges on the frame centre (`crosshair` in the manifest). Without it the pose
- * keeps the legacy orthographic side fit. */
 export function aimGunCamera(rig, stock, aspect) {
     const view = rig.gunView;
     if (view?.projection === 'shoulder') {
@@ -64,7 +58,7 @@ export function aimGunCamera(rig, stock, aspect) {
     if (view?.projection !== 'perspective') return fitGunPose(new THREE.OrthographicCamera(), rig, stock, aspect);
     const [fw, fh] = view.frame, [x, y, w, h] = view.card;
     const camera = new THREE.PerspectiveCamera(view.verticalFovDeg, fw / fh, view.near ?? .02, view.far ?? 60);
-    // Every gun's butt sits in the same shoulder pocket: shift the view by this stock's offset from the seat.
+
     const seat = view.seat ? stock.clone().sub(new THREE.Vector3().fromArray(view.seat)) : new THREE.Vector3();
     camera.position.fromArray(view.position).add(seat); camera.up.set(0, 1, 0);
     camera.lookAt(new THREE.Vector3().fromArray(view.lookAt).add(seat));
@@ -73,21 +67,18 @@ export function aimGunCamera(rig, stock, aspect) {
     return camera;
 }
 
-/** One camera scale per pose, shared by all guns. A 1.18m rifle stays longer than a .705m carbine. */
 export function fitGunPose(camera, rig, stock, aspect) {
     const view = rig.gunView;
     const axis = stock.clone().add(new THREE.Vector3(0, 0, -view.referenceLengthMetres));
     return fitSpriteGunCamera(camera, { stock: rig.stock, support: view.referenceMuzzle, cameraPosition: view.cameraPosition }, stock, axis, aspect);
 }
 
-/** A stock-fixed transform shared by the live renderer and the rig audit. Recoil kicks about the shoulder. */
 export function gunPivotMatrix(stock, {yaw=0,pitch=0,recoil=0}={}) {
     const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch-recoil*1.8,yaw+recoil*.4,0,'YXZ'));
     const p=stock.clone().sub(stock.clone().applyQuaternion(q));
     return new THREE.Matrix4().compose(p,q,new THREE.Vector3(1,1,1));
 }
 
-/** Authoring rotation about point 4. Raise the butt without translating the muzzle or scaling any part. */
 export function barrelButtMatrix(camera, assembly, degrees = 8) {
     const muzzle=gunPoint(assembly.muzzle),stock=gunPoint(assembly.stock);
     const s=stock.clone().project(camera),m=muzzle.clone().project(camera);
@@ -108,16 +99,14 @@ export function gunPoseSample(art, assembly, camera, input={}, degrees=art.rig.b
     return {matrix,targets:{stock:uv(assembly.stock),grip:uv(assembly.grip),support:uv(assembly.support),muzzle:uv(assembly.muzzle)},
         depths:{stock:far(assembly.stock),grip:far(assembly.grip),support:far(assembly.support),muzzle:far(assembly.muzzle)}};
 }
-/** Inverse projection: pin the stock to the painting, then aim the physical bore through the target ray.
- * Barrel height above the stock is accounted for; stock-to-muzzle is NOT the barrel's direction.
- * The painting remains an identity plane. Only the metre-scale gun receives this rigid transform. */
+
 export function shoulderGunPose(art, assembly, camera, {aimUV=art.rig.gunView.aimUV || [.51,.49], aimDistance=20}={}) {
     const depth=art.rig.gunView.shoulderDepth || .8;
     const onRay=(uv,z)=>{const p=new THREE.Vector3(uv[0]*2-1,1-uv[1]*2,.5).unproject(camera);return p.multiplyScalar(z/-p.z);};
     const seat=onRay(art.rig.stock,depth), target=onRay(aimUV,Math.max(depth+2,aimDistance));
     const stock=gunPoint(assembly.stock),muzzle=gunPoint(assembly.muzzle),delta=target.clone().sub(seat);
     const rotation=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(seat,target,new THREE.Vector3(0,1,0)));
-    // All authored barrels run down local -Z, with their bore centred on x=0.
+
     rotation.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.asin((muzzle.y-stock.y)/delta.length())));
     const matrix=new THREE.Matrix4().compose(seat.clone().sub(stock.clone().applyQuaternion(rotation)),rotation,new THREE.Vector3(1,1,1));
     const world=p=>gunPoint(p).applyMatrix4(matrix),uv=p=>{const q=p.clone().project(camera);return[(q.x+1)/2,(1-q.y)/2];};
@@ -126,12 +115,12 @@ export function shoulderGunPose(art, assembly, camera, {aimUV=art.rig.gunView.ai
         depths:Object.fromEntries(Object.entries(points).map(([k,p])=>[k,contactDepth(camera,p)])),
         bore:{origin:points.muzzle,direction:new THREE.Vector3(0,0,-1).applyQuaternion(rotation),target}};
 }
-/** Camera-space distance (metres along the view axis) of a world point; painted cards use it as their depth. */
+
 export function contactDepth(camera, point) {
     camera.updateMatrixWorld(true);
     return -point.clone().applyMatrix4(camera.matrixWorldInverse).z;
 }
-/** Depth-buffer value [0, 1] of a view distance for the gun's perspective camera, so cards and the gun share one buffer. */
+
 export function cardDepth01(camera, distance) {
     const n = camera.near, f = camera.far;
     return ((f + n) / (f - n) - 2 * f * n / ((f - n) * distance)) * .5 + .5;
@@ -152,10 +141,7 @@ function loadTexture(url, colour = false) {
     }));
     return textures.get(url);
 }
-/** Painted card material. Legacy: flat paint order. `depth`: the card writes gl_FragDepth in the gun camera's
- * perspective depth (`near`/`far`) so cards and the 3D gun share one depth buffer; the opaque core (alpha ≥ .5) writes
- * depth and `edge` re-draws only the soft rim with depth writes off. `mask`: stencil-only pass of a clipping mask.
- * `clip`: {bits, mode} stencil test against the masks. `uniforms` shares one uniform set between a card's passes. */
+
 function paintedMaterial(map, normal, mask, opts = {}) {
     const defines = {};
     if (opts.depth) defines.DEPTH_MODE = 1;
@@ -217,7 +203,7 @@ function paintedMaterial(map, normal, mask, opts = {}) {
     if (opts.mask) Object.assign(material, { colorWrite: false, stencilWrite: true, stencilWriteMask: opts.mask, stencilRef: opts.mask,
         stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
     else if (opts.clip) Object.assign(material, { stencilWrite: true, stencilWriteMask: 0, stencilRef: 0, stencilFuncMask: opts.clip.bits,
-        // outside: no mask bit set; inside: any mask bit set
+
         stencilFunc: opts.clip.mode === 'outside' ? THREE.EqualStencilFunc : THREE.NotEqualStencilFunc });
     return material;
 }
@@ -236,7 +222,7 @@ export class SpriteWeapon {
     }
     async load() {
         const [gltf, anchors] = await loadKit();
-        // Gloves come per gun family (pistol grip, pump-gun stock wrist, sniper forend): use the variant for this gun.
+
         const pick = l => ({ ...l, ...(l.variants?.[this.config.family] || {}) });
         const layers = await Promise.all(sortedSpriteLayers(this.art.layers.filter(l => l.image).map(pick)).map(async l => ({ ...l,
             maps: await Promise.all([loadTexture(this.base + l.image, true), loadTexture(this.base + l.normal), loadTexture(this.base + l.lightingMask)]) })));
@@ -255,7 +241,7 @@ export class SpriteWeapon {
             if (!known.has(ob.name)) return;
             ob.visible = this.config.parts.includes(ob.name);
             if (ob.isMesh) {
-                // Per-instance geometry and materials; the cached GLTF stays immutable.
+
                 if(this.config.parts.includes(ob.name)){ob.geometry=lowerGunRearGeometry(ob.geometry,this.assembly);this.resources.push(ob.geometry);}
                 ob.material = gunCelMaterial(ob.name, ramp); this.resources.push(ob.material);
                 gunMeshes.push(ob);
@@ -266,7 +252,7 @@ export class SpriteWeapon {
             outline.renderOrder = -1; ob.add(outline);
         }
         this.stock = gunPoint(this.assembly.stock);
-        // Trigger finger contact (top of the trigger guard), gun space; the glove's index fingertip is registered on it.
+
         const contact = this.art.rig.triggerContact?.[this.config.family];
         this.triggerContact = contact ? gunPoint(contact).multiplyScalar(GUN_RENDER_SCALE) : null;
         this.camera = aimGunCamera(this.art.rig, this.stock, this.art.width / this.art.height);
@@ -274,7 +260,7 @@ export class SpriteWeapon {
         this.flatCamera = new THREE.OrthographicCamera(0, this.art.width, 0, -this.art.height, .01, 20);
         this.flatCamera.position.z = 10;
         const gunZ=this.art.layers.find(l=>l.gun)?.zIndex ?? 100, W=this.art.width, H=this.art.height;
-        // v2 perspective rigs share one depth buffer between the gun and the painted cards (see paintedMaterial).
+
         this.depthMode = this.art.rig.gunView?.projection === 'perspective' && (this.art.puppet?.version ?? 0) >= 2;
         this.coreScene = new THREE.Scene(); this.edgeScene = new THREE.Scene(); this.maskScene = new THREE.Scene();
         const cfg = id => this.art.puppet?.layers?.[id] || {};
@@ -307,7 +293,7 @@ export class SpriteWeapon {
         };
         for (const layer of layers) {
             addCard(layer, layer.maps, layer.bounds);
-            // Angle-keyed art swaps: an alternative painting on its own card, crossfaded by the sleeve's foreshortening.
+
             if (layer.bone && !layer.bone.endsWith('hand')) for (const swap of cfg(layer.id).swaps || []) addCard(layer, swapMaps.get(swap), swap.bounds || layer.bounds, swap);
         }
         this.hemi = new THREE.HemisphereLight(); this.sun = new THREE.DirectionalLight(); this.fill = new THREE.DirectionalLight();
@@ -330,7 +316,7 @@ export class SpriteWeapon {
         const view = v => w?.camera ? v.applyQuaternion(w.camera.quaternion.clone().invert()) : v;
         const sunDir = view(w?.sun ? direction(w.sun) : new THREE.Vector3(-.4, 1, .6).normalize());
         const fillDir = view(w?.back ? direction(w.back) : new THREE.Vector3(.5, .3, 1).normalize());
-        // Match the world's actual light colours/intensities. Reflection is corrected when the art is mirrored.
+
         const mirror = this.art.mirror ? -1 : 1; sunDir.x *= mirror; fillDir.x *= mirror;
         const sky = (w?.hemi?.color || new THREE.Color(0xc9dcf2)).clone().multiplyScalar((w?.hemi?.intensity ?? .45) * 1.4);
         const ground = (w?.hemi?.groundColor || new THREE.Color(0x5a4c3a)).clone().multiplyScalar((w?.hemi?.intensity ?? .45) * 1.4);
@@ -369,7 +355,7 @@ export class SpriteWeapon {
                 : {stock:this.art.rig.stock,grip:this.art.rig.grip,support:this.art.rig.support,muzzle:this.art.muzzle};
         };
         const puppet=this.art.puppet;
-        // Clamp only the authored parameter domain. No automatic anatomy, reach solve or elbow flipping.
+
         const input=this.art.staticPose?{yaw:0,pitch:0,recoil:0}:puppet?{yaw:THREE.MathUtils.clamp(yaw,-puppet.range.yaw,puppet.range.yaw),pitch:THREE.MathUtils.clamp(pitch,-puppet.range.pitch,puppet.range.pitch),recoil:THREE.MathUtils.clamp(recoil,0,puppet.range.recoil)}:{yaw,pitch,recoil};
         const solved=this.art.staticPose?{input,targets:sample(input),arms:{transforms:{},technique:'static-painting'}}:puppet?{input,targets:sample(input)}:constrainGunPose(sample,input,this.art.rig,this.art.width,this.art.height);
         if(puppet)solved.arms=puppetPose(this.art,solved.targets,this.config.family,input,this.depthMode?this.lastDepths:null);
@@ -388,7 +374,7 @@ export class SpriteWeapon {
             const n = Math.max(.00001, Math.hypot(a, b)); mesh.material.uniforms.boneRotation.value.set(a / n, -b / n);
             const depth = mesh.geometry.attributes.depth;
             if (depth) {
-                // Hands sit at the gun contact's depth; the body uses its depth map (the attribute is then an offset).
+
                 const side = layer.bone?.endsWith('hand') ? layer.bone.split('-')[0] : null;
                 const v = (side ? solved.arms.joints[side].depth.palm ?? 1.5 : cfg.depthMap ? 0 : cfg.depth ?? 1.5) + (cfg.depthOffset || 0);
                 if (depth.array[0] !== v) { depth.array.fill(v); depth.needsUpdate = true; }
@@ -399,7 +385,7 @@ export class SpriteWeapon {
         this.renderer.clear();
         if (this.maskScene.children.length) this.renderer.render(this.maskScene, this.flatCamera);
         if (this.depthMode) {
-            // One depth buffer: gun, then the cards' opaque cores, then their soft rims.
+
             this.renderer.render(this.scene, this.camera);
             this.renderer.render(this.coreScene, this.flatCamera);
             this.renderer.render(this.edgeScene, this.flatCamera);
@@ -424,6 +410,6 @@ export class SpriteWeapon {
         this.disposed = true;
         if (this.renderer) { this.renderer.domElement.remove(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
         this.resources.forEach(r => r.dispose()); this.slot.classList.remove('sprite-composite-ready');
-        // Textures and kit geometry belong to their shared immutable caches.
+
     }
 }

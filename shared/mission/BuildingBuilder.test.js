@@ -30,7 +30,7 @@ test('corridor plan for a large footprint, split plan for a house', () => {
 test('building is hollow with storeys every 3 voxels and a door on the entry side', () => {
     const { store, b } = build();
     assert.equal(b.storeys, 2);
-    // inside air above the ground floor slab
+
     const inside = b.rooms.find(r => r.storey === 0 && r.kind === 'corridor').cells[0];
     assert.equal(store.get(inside[0], inside[1], 2), 0);
     assert.equal(store.get(inside[0], inside[1], 3), 0);

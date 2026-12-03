@@ -1,4 +1,3 @@
-// PLAN-17: faster path search, the shared full-search memo, procedural placement and theme profiles.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planPlacements, valueNoise } from './placement/Placement.js';

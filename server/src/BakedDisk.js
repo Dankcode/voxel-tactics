@@ -1,5 +1,3 @@
-// Node side of baked map packages: register client/public/places/<id>/baked-s<seed>.json from disk (server workers,
-// tools). The browser fetches the same file (BakedMaps.preloadBaked).
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { registerBaked, hasBaked } from '../../shared/mission/BakedMaps.js';

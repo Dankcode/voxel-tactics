@@ -1,10 +1,9 @@
-// The designed slate uses exact integer voxel coordinates. Renderers and authoring previews never rescale it.
 import { materialById } from '../voxel/Materials.js';
 export function designSlate(mission) {
     const {store}=mission;
     const floors=[...new Set([mission.meta.streetDatum||1,...mission.rooms.map(r=>r.floorZ)])].sort((a,b)=>a-b);
     return { version:1,width:store.width,depth:store.depth,height:store.height,worldUnitsPerTile:1,
-        matrix:Array.from(store.mat), // index = x + y*width + z*width*depth
+        matrix:Array.from(store.mat),
         buildings:mission.buildings.map(({id,x0,y0,w,d,baseZ,storeys,front,program})=>({id,x0,y0,w,d,baseZ,storeys,front,program})),
         layers:floors.map(z=>({z,tiles:Array.from({length:store.depth},(_,y)=>Array.from({length:store.width},(_,x)=>store.get(x,y,z)))})),
         rooms:mission.rooms.map(r=>({id:r.id,kind:r.kind,z:r.floorZ,gameplay:r.gameplay!==false,cells:r.cells})),

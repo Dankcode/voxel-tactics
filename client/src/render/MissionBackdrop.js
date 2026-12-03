@@ -1,5 +1,3 @@
-// Low-memory 2D horizon backdrop beyond the playable grid: one theme-matched 2D ground apron plane and four
-// inward-facing 2D silhouette skyline cards (no improvised 3D houses). Visual only; never participates in cover or nav.
 import * as THREE from 'three';
 import { createRng, hashString } from '../../../shared/util/Rng.js';
 
@@ -46,7 +44,6 @@ function paintGroundTexture(pal, rng) {
     g.fillStyle = pal.ground;
     g.fillRect(0, 0, 512, 512);
 
-    // Subtle 2D theme-matched ground pattern (wet urban blocks, water ripples, snow/dune contours).
     if (pal.style === 'harbor') {
         g.strokeStyle = pal.groundAccent;
         g.lineWidth = 1.5;
@@ -71,7 +68,7 @@ function paintGroundTexture(pal, rng) {
             g.stroke();
         }
     } else {
-        // Urban / industrial / historic noir aerial street-block blueprint grid
+
         const step = pal.style === 'industrial' ? 64 : 48;
         g.fillStyle = pal.groundGrid;
         g.globalAlpha = 0.34;
@@ -88,7 +85,7 @@ function paintGroundTexture(pal, rng) {
             g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 512); g.stroke();
             g.beginPath(); g.moveTo(0, p); g.lineTo(512, p); g.stroke();
         }
-        // Subtle distant wet-street lamp glints in outer neighborhoods
+
         g.globalAlpha = 0.28;
         for (let i = 0; i < 72; i++) {
             const x = rng.next() * 512, y = rng.next() * 512;
@@ -98,7 +95,6 @@ function paintGroundTexture(pal, rng) {
         }
     }
 
-    // Soft noir radial vignette blending outer ground into the horizon fog
     g.globalAlpha = 1;
     const rad = g.createRadialGradient(256, 256, 85, 256, 256, 260);
     rad.addColorStop(0, 'rgba(6, 9, 14, 0)');
@@ -284,7 +280,6 @@ function paintSkylineTextures(pal, rng) {
     drawLayer(false);
     drawLayer(true);
 
-    // Atmospheric lower mist band so the 2D skyline melts naturally into the horizon ground
     const mist = ctx.createLinearGradient(0, H * 0.52, 0, H);
     mist.addColorStop(0, 'rgba(10, 14, 22, 0)');
     mist.addColorStop(0.7, 'rgba(10, 14, 22, 0.38)');
@@ -328,7 +323,6 @@ export function missionBackdrop(w, d, id, backdrop = null) {
         return materials.get(key);
     };
 
-    // 1. Flat low-memory 2D horizon ground plane anchored cleanly at street level
     const groundTex = paintGroundTexture(pal, rng);
     if (groundTex) textures.push(groundTex);
     const groundMat = material('ground', groundTex
@@ -340,7 +334,6 @@ export function missionBackdrop(w, d, id, backdrop = null) {
     ground.userData.isHorizonGround = true;
     addMesh(ground);
 
-    // 2. Four inward-facing (THREE.FrontSide) 2D silhouette skyline cards sharing one albedo + one emissive texture
     const { map: skyMap, glow: skyGlow } = paintSkylineTextures(pal, rng);
     if (skyMap) textures.push(skyMap);
     if (skyGlow) textures.push(skyGlow);
@@ -378,7 +371,6 @@ export function missionBackdrop(w, d, id, backdrop = null) {
         addMesh(mesh);
     }
 
-    // 3. Flat 2D road-exit strips continuing roads cleanly into the horizon at street level
     const asphaltMat = material('asphalt', { color: pal.road, roughness: 0.9 });
     const markMat = material('mark', { color: 0xbcb8a6, roughness: 0.85 });
     for (const exit of backdrop?.roadExits || []) {
@@ -402,7 +394,6 @@ export function missionBackdrop(w, d, id, backdrop = null) {
         addMesh(dash);
     }
 
-    // 4. Minimal physical deck continuation for elevated highway overpasses (large Y-pier grounded cleanly on groundY) & metro viaducts
     const deckMat = material('deck', { color: pal.skyFar, roughness: 0.92 });
     const box = (x, z, width, depth, height, mat, y = 1, tag = null) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mat);
@@ -419,7 +410,7 @@ export function missionBackdrop(w, d, id, backdrop = null) {
             box(cx, y0 + 0.3, len, 0.5, 0.9, deckMat, deckZ + 0.5, 'isOverpassContinuation');
             box(cx, y1 + 0.7, len, 0.5, 0.9, deckMat, deckZ + 0.5, 'isOverpassContinuation');
             if (wide) box(cx, cz, len, 1.2, 0.9, deckMat, deckZ + 0.5, 'isOverpassContinuation');
-            // One wide central Y-pier per off-map side resting cleanly ON groundY (never plunging into earth).
+
             const px = side < 0 ? -16 : w + 16;
             const stemH = Math.max(1, deckZ - 1.4 - groundY);
             box(px, cz, 2.0, 2.0, stemH, deckMat, groundY, 'isOverpassContinuation');

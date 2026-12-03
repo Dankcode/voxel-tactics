@@ -57,17 +57,17 @@ test('CAD presets select plan and compass views while pan stays screen-relative'
 });
 
 test('aiming round a corner: the camera keeps the right shoulder but moves in until it sees past the wall', () => {
-    // Step-out tile (9,12); a tall wall along row 11 from x=10 eastward; the target is north-west past its end.
+
     const store = new VoxelStore(30, 30, 12); store.fill(0, 0, 0, 29, 29, 1, 'concrete'); store.fill(10, 11, 2, 20, 11, 6, 'concrete');
     const cam = new CameraDirector({ aspect: 1.6 }); cam.store = store;
     const shooter = new THREE.Vector3(9.5, 2, 12.5), target = new THREE.Vector3(6.5, 3.2, 2.5);
     cam.prepareAim(shooter, target);
     assert.equal(cam.phase, 'prepare');
     assert.ok(cam.sees(cam.from, cam.look) && cam.sees(cam.to, cam.look), 'the target is in view, not the wall');
-    // Still over the right shoulder (or straight behind), never flipped to the left.
+
     const dir = target.clone().sub(shooter).setY(0).normalize(), right = new THREE.Vector3(-dir.z, 0, dir.x);
     assert.ok(cam.from.clone().sub(shooter).dot(right) >= -1e-6, 'right shoulder');
-    // In the open the full shoulder offset is kept.
+
     const open = new CameraDirector({ aspect: 1.6 }), o = new VoxelStore(30, 30, 12); o.fill(0, 0, 0, 29, 29, 1, 'concrete'); open.store = o;
     open.prepareAim(shooter, target);
     assert.ok(Math.abs(open.from.clone().sub(shooter).dot(right) - 1.3) < 1e-6);
@@ -106,14 +106,14 @@ test('obstructsAim catches close, reticle-overlapping and pitched-down allies wh
  const c=new CameraDirector({aspect:16/9});
  c.cam.fov=38;c.cam.aspect=16/9;c.cam.position.set(0,3.2,0);c.cam.lookAt(0,1.2,-12);c.cam.updateMatrixWorld(true);
  const aimWorld=new THREE.Vector3(0,1.2,-12);
- // Inactive camera never obstructs.
+
  c.active=false;
  assert.equal(c.obstructsAim(new THREE.Vector3(0,1,-3),aimWorld),false);
  c.active=true;
- // Close ally right in front of the shoulder camera or near the reticle.
+
  assert.equal(c.obstructsAim(new THREE.Vector3(0.4,1,-3.5),aimWorld),true);
  assert.equal(c.obstructsAim(new THREE.Vector3(0,0.4,-6.5),aimWorld),true);
- // Off-axis distant ally or ally behind aimWorld stays visible.
+
  assert.equal(c.obstructsAim(new THREE.Vector3(8,1,-10),aimWorld),false);
  assert.equal(c.obstructsAim(new THREE.Vector3(0,1,-16),aimWorld),false);
 });

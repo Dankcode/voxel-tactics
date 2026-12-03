@@ -1,5 +1,3 @@
-// Articulated 3D humanoid unit models for tactical + third-person shooter camera views, with a registry/GLTFLoader
-// transfer hook for dropping in external glTF/GLB assets while retaining unified animation, aim & cover APIs.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WEAPONS } from '../../../shared/content/weapons.js';
@@ -9,7 +7,6 @@ export const CHARACTER_MODES = Object.freeze(['3d', '2d']);
 const MODEL_REGISTRY = new Map();
 const GLTF_CACHE = new Map();
 
-/** Register a custom 3D builder `(unit, clipping) => HumanoidLikeModel` or glTF `.glb`/`.gltf` URL per `art` id. */
 export function registerCharacterModel(artId, builderOrUrl) {
     if (!artId) return;
     if (!builderOrUrl) MODEL_REGISTRY.delete(artId);
@@ -19,7 +16,6 @@ export function getRegisteredCharacterModel(artId) {
     return MODEL_REGISTRY.get(artId) || null;
 }
 
-/** Optional async loader for future external `.glb`/`.gltf` character meshes (used when URL is registered). */
 export function loadCharacterGltf(url) {
     if (GLTF_CACHE.has(url)) return GLTF_CACHE.get(url);
     const loader = new GLTFLoader();
@@ -43,7 +39,6 @@ const PALETTES = Object.freeze({
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** Articulated voxel-proportioned 3D combatant aligned to Ballistics.HITBOX (~1.82 tiles tall). */
 export class HumanoidModel {
     constructor(unit, clipping = null) {
         this.unit = unit;
@@ -90,12 +85,11 @@ export class HumanoidModel {
 
         const bulky = unit.type === 'brute' || unit.type === 'warden_foe' || unit.type === 'grenadier' || unit.type === 'warden';
         const shoulderSpan = bulky ? 0.3 : 0.26;
-        this.pelvisBaseY = HITBOX.legs.h1; // 0.72
+        this.pelvisBaseY = HITBOX.legs.h1;
 
         this.body = new THREE.Group();
         this.root.add(this.body);
 
-        // Pelvis & Articulated Legs
         this.pelvis = new THREE.Group();
         this.pelvis.position.y = this.pelvisBaseY;
         this.body.add(this.pelvis);
@@ -119,10 +113,9 @@ export class HumanoidModel {
             this.pelvis.add(hip);
             return hip;
         };
-        this.legR = makeLeg(-1); // Character right = -X when facing +Z
-        this.legL = makeLeg(1);  // Character left  = +X when facing +Z
+        this.legR = makeLeg(-1);
+        this.legL = makeLeg(1);
 
-        // Torso & Tactical Rig
         this.torsoGroup = new THREE.Group();
         this.torsoGroup.position.y = 0.06;
         this.pelvis.add(this.torsoGroup);
@@ -147,7 +140,6 @@ export class HumanoidModel {
             this.torsoGroup.add(ant);
         }
 
-        // Head & Helmet/Mask
         this.headGroup = new THREE.Group();
         this.headGroup.position.y = 0.6;
         this.torsoGroup.add(this.headGroup);
@@ -159,7 +151,6 @@ export class HumanoidModel {
         visor.position.set(0, 0.18, 0.15);
         this.headGroup.add(head, helmet, visor);
 
-        // Upper weapon rig (rotates for elevation pitch & aim tracking while torso leans cleanly)
         this.upperRig = new THREE.Group();
         this.upperRig.position.set(0, 0.5, 0);
         this.torsoGroup.add(this.upperRig);
@@ -182,7 +173,6 @@ export class HumanoidModel {
         this.armL = mkArm(shoulderSpan, -0.18);
         this.upperRig.add(this.armR, this.armL);
 
-        // Weapon mount on right shoulder line projecting along +Z
         this.weaponMount = new THREE.Group();
         this.weaponMount.position.set(-0.16, -0.18, 0.34);
         this.upperRig.add(this.weaponMount);
@@ -193,7 +183,6 @@ export class HumanoidModel {
 
         this.rebuildWeapon(unit.weapon);
 
-        // Optional ballistic shield arm plate for Warden / Riot Guard
         if (unit.type === 'warden' || unit.type === 'warden_foe') {
             const shield = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.34), this.mats.armor);
             shield.position.set(0.14, -0.18, 0.24);
@@ -202,7 +191,6 @@ export class HumanoidModel {
             this.armL.add(shield, strip);
         }
 
-        // Support optional async custom glTF attachment if registered by URL
         const custom = getRegisteredCharacterModel(unit.art);
         if (typeof custom === 'string') {
             loadCharacterGltf(custom).then(gltf => {
@@ -274,7 +262,7 @@ export class HumanoidModel {
             this.weaponGroup.add(stock, barrel);
             this.muzzleNode.position.set(0, 0.03, 0.47);
         } else {
-            // Repeater, musket, crossbow, firelance
+
             const body = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.52), this.mats.gun);
             body.position.set(0, 0.02, 0.18);
             const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.12), this.mats.wood);
@@ -341,13 +329,11 @@ export class HumanoidModel {
         if (dt > 0) this.clipTime += dt;
         const dead = !!this.unit.dead || this.clip === 'down';
 
-        // Track movement stride speed smoothly
         const dist = this.lastPos ? Math.hypot(pos.x - this.lastPos.x, pos.z - this.lastPos.z) : 0;
         if (dist > 1e-4) this.stridePhase += dist * 5.2;
         else if (this.clip === 'run' && dt > 0) this.stridePhase += dt * 11;
         this.lastPos = pos.clone();
 
-        // Determine desired yaw: toward aimWorld while aiming, else facing vector
         let fx = facing?.[0] ?? 0, fy = facing?.[1] ?? 1;
         if (this.aimingActive && this.aimWorld) {
             fx = this.aimWorld.x - pos.x;
@@ -366,7 +352,6 @@ export class HumanoidModel {
         }
         this.root.rotation.y = this.yaw;
 
-        // Dead / downed pose
         if (dead) {
             this.body.rotation.x = -Math.PI / 2;
             this.body.position.y = 0.22;
@@ -380,7 +365,6 @@ export class HumanoidModel {
         this.body.rotation.x = 0;
         this.body.position.y = 0;
 
-        // Elevation aim pitch when aiming in TPS
         let targetPitch = 0;
         if (this.aimingActive && this.aimWorld) {
             const shoulderY = pos.y + 1.35;
@@ -391,7 +375,6 @@ export class HumanoidModel {
         if (dt > 0) this.aimPitch += (targetPitch - this.aimPitch) * (1 - Math.exp(-10 * dt));
         else this.aimPitch = targetPitch;
 
-        // Cover crouch vs rising up to aim/shoot + directional lean
         const targetCrouch = this.clip === 'hunker' ? 0.26
             : this.clip === 'stacked' ? 0.14
             : (this.aimingActive ? 0.03 : (this.coverLevel >= 2 ? 0.22 : this.coverLevel >= 1 ? 0.16 : 0));
@@ -402,11 +385,9 @@ export class HumanoidModel {
         this.crouchAmt += (targetCrouch - this.crouchAmt) * lerpRate;
         this.leanAmt += (targetLean - this.leanAmt) * lerpRate;
 
-        // Recoil kick decay
         if (dt > 0) this.recoilKick = Math.max(0, this.recoilKick - dt * 5.2);
         const kick = this.recoilKick;
 
-        // Stride, vault, climb, throw & idle pose
         const moving = this.clip === 'run' || dist > 0.002;
         const climbing = this.clip === 'climb';
         const vaulting = this.clip === 'vault' && this.animDur > 0;
@@ -425,7 +406,6 @@ export class HumanoidModel {
         this.torsoGroup.rotation.z = this.leanAmt;
         this.headGroup.rotation.x = -this.torsoGroup.rotation.x * 0.6 - this.aimPitch * 0.35;
 
-        // Raise weapon smoothly to shoulder when aiming/firing/overwatch; animate arms during throw/climb
         const readyRaise = (this.aimingActive || this.unit.overwatch || kick > 0.05) ? -0.18 : 0.12;
         this.upperRig.rotation.x = -this.aimPitch + readyRaise - kick * 0.14;
         this.armR.rotation.x = climbing ? -0.8 - Math.sin(this.clipTime * 9) * 0.5 : throwing ? (-1.1 + throwP * 1.9) : 0;
@@ -447,7 +427,6 @@ export class HumanoidModel {
     }
 }
 
-/** Factory resolving registered custom builders or default HumanoidModel. */
 export function createCharacterModel(unit, clipping) {
     const reg = getRegisteredCharacterModel(unit.art);
     if (typeof reg === 'function') return reg(unit, clipping);

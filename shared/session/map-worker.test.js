@@ -1,5 +1,3 @@
-// PLAN-17: generated operations come from the map worker and prime the main-thread caches; a failing or missing
-// worker falls back to generating on the main thread with the same result.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateOperation, operationOptions } from '../mapgen/Generator.js';
@@ -12,7 +10,7 @@ class FakeWorker {
     postMessage({ id, desc }) {
         setImmediate(() => {
             if (FakeWorker.fail) return this.onmessage({ data: { id, error: 'boom' } });
-            // a separate "thread": generate without touching the Scenarios caches, like the real worker's own copy
+
             const { site, layout, design, mission } = generateOperation({ ...operationOptions(desc.operation), seed: desc.seed ?? 1 });
             this.onmessage({ data: { id, op: structuredClone({ site, layout, design }), mission: structuredClone(packMission(mission)), ms: 1 } });
         });

@@ -10,7 +10,6 @@ import { buildProvingGrounds } from '../mission/ProvingGrounds.js';
 import { finalizeMission } from '../mission/MissionCommon.js';
 import { createRng } from '../util/Rng.js';
 
-/** Flat arena with optional walls; enemies are placed alerted so they act. */
 function arena({ walls = [], enemies = [{ type: 'cultist', pos: { x: 10, y: 4, z: 1 } }], squad = ['marksman'], player = [{ x: 10, y: 16, z: 1 }] } = {}) {
     const s = new VoxelStore(24, 24, 10);
     for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) { s.set(x, y, 0, MAT.bedrock); s.set(x, y, 1, MAT.grass); }
@@ -36,7 +35,7 @@ test('moving spends AP by path cost / mobility and is rejected beyond the budget
     const u = b.unit('p0');
     const r = b.apply({ type: 'move', unitId: 'p0', to: { x: 10, y: 13, z: 1 } });
     assert.ok(r.ok);
-    assert.equal(u.ap, 3);   // PLAN-14: soldiers cover 1.5× the ground per AP (B.moveScale)
+    assert.equal(u.ap, 3);
     u.ap = 1;
     assert.equal(b.apply({ type: 'move', unitId: 'p0', to: { x: 10, y: 1, z: 1 } }).reason, 'no_ap');
 });
@@ -44,7 +43,7 @@ test('moving spends AP by path cost / mobility and is rejected beyond the budget
 test('a wall between shooter and target turns hits into cover hits (physical cover)', () => {
     const open = arena();
     const shooter = open.unit('p0'), target = open.units.find(u => u.side === 'enemy');
-    const w = { ...WEAPONS.longrifle, energy: 0 };   // physical cover without penetration (PLAN-07 penetration: combat-feel.test.js)
+    const w = { ...WEAPONS.longrifle, energy: 0 };
     const est = estimateShot(open, shooter, { unitId: target.id, part: 'torso' }, { weapon: w, spread: 2, samples: 128 });
     const walled = arena({ walls: [[10, 6, 2, 'stone'], [10, 6, 3, 'stone'], [9, 6, 2, 'stone'], [9, 6, 3, 'stone'], [11, 6, 2, 'stone'], [11, 6, 3, 'stone']] });
     const est2 = estimateShot(walled, walled.unit('p0'), { unitId: walled.units.find(u => u.side === 'enemy').id, part: 'torso' }, { weapon: w, spread: 2, samples: 128 });
@@ -56,7 +55,7 @@ test('a wall between shooter and target turns hits into cover hits (physical cov
 test('half cover protects the legs but not the head', () => {
     const b = arena({ walls: [[10, 5, 2, 'sandbag'], [9, 5, 2, 'sandbag'], [11, 5, 2, 'sandbag']] });
     const t = b.units.find(u => u.side === 'enemy');
-    const w = WEAPONS.repeater;   // a 5.56 round does not go through sandbags (a .338 does since PLAN-07)
+    const w = WEAPONS.repeater;
     const legs = estimateShot(b, b.unit('p0'), { unitId: t.id, part: 'legs' }, { weapon: w, spread: 0.5, samples: 96 });
     const head = estimateShot(b, b.unit('p0'), { unitId: t.id, part: 'head' }, { weapon: w, spread: 0.5, samples: 96 });
     assert.ok(head.parts.head > 0.5, `head ${head.parts.head}`);

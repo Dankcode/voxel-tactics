@@ -1,5 +1,3 @@
-// Building era → edge style: curves are explicitly authored, ordinary buildings are straight (interior
-// included), and two merged buildings keep their own style per footprint.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildingEra, markBuildingEdges, straightCells } from './BuildingEra.js';
@@ -17,7 +15,6 @@ test('era comes from the spec: explicit era, then the older rounded flag, then t
     assert.equal(buildingEra({ era: 'baroque' }), 'modern', 'unknown eras fall back');
 });
 
-// Two shops built wall to wall (they share the x = 14 wall column), one modern and one old.
 function merged() {
     const m = createMap({ id: 'era-test', width: 34, depth: 20, seed: 3 });
     const modern = m.building({ id: 'modern', program: 'office', x0: 3, y0: 3, w: 12, d: 10, storeys: 1, front: 's', era: 'modern', rounded:true });
@@ -25,7 +22,7 @@ function merged() {
     return { m, modern, old };
 }
 const inside = (b, x, y) => x >= b.x0 && y >= b.y0 && x < b.x0 + b.w && y < b.y0 + b.d;
-/** True when a footprint polygon has any vertex off the straight band grid (a fillet or a curve). */
+
 const curved = poly => !!poly && poly.some(([x, y]) => [x, y].some(v => ![0, 0.3, 0.7, 1].some(g => Math.abs(v - g) < 1e-9)));
 
 test('the old building is straight-edged across its whole footprint; the modern one stays rounded', () => {
@@ -35,7 +32,7 @@ test('the old building is straight-edged across its whole footprint; the modern 
     for (let y = old.y0; y < old.y0 + old.d; y++) for (let x = old.x0; x < old.x0 + old.w; x++) assert.ok(straight(x, y), `old cell ${x},${y}`);
     for (let y = modern.y0; y < modern.y0 + modern.d; y++) for (let x = modern.x0; x < modern.x0 + modern.w; x++)
         assert.equal(straight(x, y), inside(old, x, y), `modern cell ${x},${y} is straight only where it is the shared wall`);
-    // Every wall in the old building, outer and interior partitions alike, has a straight silhouette.
+
     const z = old.baseZ + 1;
     let oldWalls = 0, modernCurves = 0;
     for (let y = 0; y < st.depth; y++) for (let x = 0; x < st.width; x++) {

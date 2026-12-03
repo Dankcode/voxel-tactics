@@ -20,13 +20,13 @@ test('surfaces follow the vibe-game VoxelWorld contract (walkable tops with head
     assert.equal(surf.length, 1);
     assert.equal(surf[0].z, 1);
     assert.ok(surf[0].headroom >= 2);
-    s.set(3, 3, 3, MAT.stone);                    // a low ceiling
+    s.set(3, 3, 3, MAT.stone);
     assert.equal(s.surfaces(3, 3)[0].headroom, 1);
 });
 
 test('copied PathSearch walks the store, climbs 1-voxel steps and wades shallow water', () => {
     const s = ground();
-    for (let x = 5; x < 8; x++) s.set(x, 5, 2, MAT.soil);   // a 1-high terrain step (walls are not walkable)
+    for (let x = 5; x < 8; x++) s.set(x, 5, 2, MAT.soil);
     s.set(10, 5, 1, MAT.water);
     const search = reachable(s, { x: 2, y: 5, z: 1 }, Infinity, AGENT_PROFILES.player);
     assert.ok(search.costs.has(nodeKey({ x: 6, y: 5, z: 2 })), 'stepped up');
@@ -62,7 +62,7 @@ test('voxels take damage, explosions chain through powder kegs, unsupported piec
     s.set(8, 8, 2, MAT.barrel_powder); s.set(10, 8, 2, MAT.barrel_powder);
     const { explosions } = explodeVoxels(s, { x: 8.5, y: 8.5, h: 2.5, radius: 1.5, power: 5 });
     assert.ok(explosions.length >= 2, 'keg chained');
-    // A floating slab: pillar removed → slab disappears without rubble.
+
     s.set(15, 15, 2, MAT.stone); s.set(15, 15, 3, MAT.stone); for (let x = 15; x < 18; x++) s.set(x, 15, 4, MAT.plank);
     s.set(15, 15, 2, AIR); s.set(15, 15, 3, AIR);
     const { removed } = settleUnsupported(s);

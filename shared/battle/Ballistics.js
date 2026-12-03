@@ -1,12 +1,7 @@
 import { WALKERS, walkerContacts } from './Walker.js';
 import { legPose, rayCapsule } from './WalkerIK.js';
 import { intersectCellShape } from '../voxel/ConnectedShapes.js';
-// Phoenix Point-style free-aim ballistics on the voxel grid.
-//
-// A shot is `projectiles` rays inside an accuracy cone. Rays are traced through voxels (Raycast.js,
-// ported from vibe-game) and against per-body-part cylinders. Cover is never a dice modifier: a wall
-// in the way stops the rays that hit it, and the voxel takes the damage. The hit estimate the HUD shows
-// is a deterministic Monte-Carlo of the same trace, so preview and resolution agree.
+
 import { castRay } from '../voxel/Raycast.js';
 import { materialById, MAT } from '../voxel/Materials.js';
 import { coverAgainst, COVER } from '../voxel/Cover.js';
@@ -24,8 +19,7 @@ export const HITBOX = Object.freeze({
 });
 const DEG = Math.PI / 180;
 
-/** PLAN-14: a search drone's body hovers over its tile at head height; every part is that one small body. */
-export const DRONE_BODY = Object.freeze({ h0: 1.6, h1: 2.0, r: 0.45 });   // hovers just over head height, so it reads above a crowd
+export const DRONE_BODY = Object.freeze({ h0: 1.6, h1: 2.0, r: 0.45 });
 export function partCentre(u, part) {
     if (u.drone) return { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + (DRONE_BODY.h0 + DRONE_BODY.h1) / 2 };
     if(WALKERS[u.type]){const spec=WALKERS[u.type];return {x:u.x+.5+(part==='armR'?.4:part==='armL'?-.4:part==='legs'?spec.legs[0][0]:0),y:u.y+.5+(part==='legs'?spec.legs[0][1]:part==='head'?-.55:part==='armR'?-.7:part==='armL'?-.2:0),h:u.z+1+(part==='legs'?.5:spec.height+(part==='head'?.25:0))};}
@@ -36,7 +30,6 @@ export function partCentre(u, part) {
     return { x: u.x + 0.5 + rx * hb.off, y: u.y + 0.5 + ry * hb.off, h: u.z + 1 + (hb.h0 + hb.h1) / 2 };
 }
 
-/** Ray (origin o, unit dir d) against a vertical cylinder. Returns entry distance or Infinity. */
 function rayCylinder(o, d, cx, cy, r, h0, h1) {
     const ox = o.x - cx, oy = o.y - cy;
     const a = d[0] * d[0] + d[1] * d[1];
@@ -49,7 +42,7 @@ function rayCylinder(o, d, cx, cy, r, h0, h1) {
         const s = Math.sqrt(disc);
         tIn = (-b - s) / (2 * a); tOut = (-b + s) / (2 * a);
     }
-    // Clip by the height slab.
+
     if (Math.abs(d[2]) < 1e-12) { if (o.h < h0 || o.h > h1) return Infinity; }
     else {
         let t0 = (h0 - o.h) / d[2], t1 = (h1 - o.h) / d[2];
@@ -60,7 +53,6 @@ function rayCylinder(o, d, cx, cy, r, h0, h1) {
     return Math.max(0, tIn);
 }
 
-/** First body part of `u` a ray meets, or null. */
 export function rayUnit(o, d, u, maxT, store=null) {
     if (u.drone) { const t = rayCylinder(o, d, u.x + .5, u.y + .5, DRONE_BODY.r, u.z + 1 + DRONE_BODY.h0, u.z + 1 + DRONE_BODY.h1); return t <= maxT ? { part: 'torso', t } : null; }
     if(WALKERS[u.type]){
@@ -73,7 +65,7 @@ export function rayUnit(o, d, u, maxT, store=null) {
         if(!u.parts.legs.disabled)spec.legs.forEach((offset,i)=>{const foot=contacts[i]||{x:u.x+.5+offset[0],y:u.y+.5+offset[1],h:u.z+1};const p=legPose(u,offset,foot,spec.height);take('legs',rayCapsule(origin,d,p.hip,p.knee,.14));take('legs',rayCapsule(origin,d,p.knee,p.foot,.1));});
         return best;
     }
-    // Cheap reject: distance from the unit's axis.
+
     const cx = u.x + 0.5, cy = u.y + 0.5;
     const ox = cx - o.x, oy = cy - o.y;
     const along = ox * d[0] + oy * d[1];
@@ -89,9 +81,8 @@ export function rayUnit(o, d, u, maxT, store=null) {
     return best;
 }
 
-/** Neighbour offsets a soldier can step out to, in a fixed order (determinism). */
 const STEP_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-/** Step-out tiles beside `u` toward `aimPoint`: sideways first, then corner wraps and slopes; never backward. */
+
 export function stepOutTiles(store, u, aimPoint, { occupied = null } = {}) {
     if (WALKERS[u.type]) return [];
     const cx = u.x + 0.5, cy = u.y + 0.5, dx = aimPoint.x - cx, dy = aimPoint.y - cy, len = Math.hypot(dx, dy);
@@ -129,11 +120,6 @@ export function stepOutTiles(store, u, aimPoint, { occupied = null } = {}) {
     return out.sort((a, b) => a.rank - b.rank).map(({ rank, ...t }) => t);
 }
 
-/**
- * Shoulder point for a shot at `aimPoint`. Evaluates direct line first, then elevated leans over low half-cover,
- * lateral leans from the shooter's tile, tactical step-out (including 90° corner wraps and ±1 slopes), and a
- * best-clearance fallback when the target itself sits partially behind distant cover.
- */
 export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut = true } = {}) {
     const base = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + SHOULDER };
     const highH = u.z + 1 + 1.58;
@@ -194,12 +180,10 @@ export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut
         return ev;
     };
 
-    // Tier 0: direct shoulder line on shooter's own tile.
     const baseEv = evalCand(base, base, 0);
     if (baseEv?.clear) return base;
     const baseRem = baseEv ? baseEv.rem : Infinity;
 
-    // Tier 1: elevated posture & brace over adjacent 1-voxel half-cover.
     const tier1 = [
         { x: base.x, y: base.y, h: highH, lean: 'over', side: 'right' },
         { x: base.x + fx * 0.42, y: base.y + fy * 0.42, h: highH, lean: 'over', side: 'right' }
@@ -210,7 +194,6 @@ export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut
     }
     for (const c of tier1) if (evalCand(base, c, 1)?.clear) return c;
 
-    // Tier 1.5: leaning into adjacent window openings or half-cover gaps (supports angled & downward shots cleanly).
     const cardinals = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const [dx, dy] of cardinals) {
         if (dx * fx + dy * fy <= 0.15) continue;
@@ -236,7 +219,6 @@ export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut
         }
     }
 
-    // Tier 2: in-tile and lateral leans from shooter's tile (shoulder height, then elevated).
     for (const h of [base.h, highH]) {
         for (const s of [0.35, -0.35, 0.55, -0.55]) {
             const side = s > 0 ? 'right' : 'left';
@@ -252,7 +234,6 @@ export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut
         }
     }
 
-    // Tier 3: step-out tiles around corners/cover (center first, then raised/edge leans inside tile t).
     if (allowStepOut) {
         for (const t of stepOutTiles(store, u, aimPoint, { occupied })) {
             const step = t.via ? { x: t.x, y: t.y, z: t.z, via: t.via } : { x: t.x, y: t.y, z: t.z };
@@ -278,12 +259,11 @@ export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut
         }
     }
 
-    // Tier 4: center-clear candidate if no margin-clear candidate existed, else best-clearance fallback.
     if (firstCenterClear) return firstCenterClear;
     if (bestFallback && bestFallback.rem < baseRem - 0.75) return bestFallback.c;
     return base;
 }
-/** Occupancy test for chooseMuzzle from a battle (or a light preview object with `units`). */
+
 export function occupiedBy(battle, self) {
     if (battle.occupant) return (x, y, z) => { const o = battle.occupant(x, y, z); return !!o && o !== self; };
     return (x, y, z) => (battle.units || []).some(o => o !== self && alive(o) && o.x === x && o.y === y && o.z === z);
@@ -297,10 +277,8 @@ function basis(d) {
     return { u, v };
 }
 
-/** Phoenix Point dual-ring cone ratio: 50% of shots land in the inner half-radius, 50% in the outer annulus. */
 export const INNER_RING_RATIO = 0.5;
 
-/** Sample a ray inside the dual-ring accuracy cone and report whether it landed inside the inner ring. */
 export function sampleConeRay(dir, spreadDeg, rng, frame = basis(dir)) {
     const u = rng.next(), inner = u < 0.5;
     const r2 = INNER_RING_RATIO * INNER_RING_RATIO;
@@ -313,12 +291,10 @@ export function sampleConeRay(dir, spreadDeg, rng, frame = basis(dir)) {
     return { dir: [d[0] / l, d[1] / l, d[2] / l], inner };
 }
 
-/** A direction inside the dual-ring cone of half-angle `spreadDeg` around `dir`, drawn from rng. */
 export function sampleCone(dir, spreadDeg, rng, frame = basis(dir)) {
     return sampleConeRay(dir, spreadDeg, rng, frame).dir;
 }
 
-/** Compute local horizontal `right` and vertical-plane `up` perpendicular to aim `dir`. */
 export function recoilFrame(dir) {
     let rx = dir[1], ry = -dir[0], rl = Math.hypot(rx, ry);
     if (rl < 1e-6) { rx = 1; ry = 0; rl = 1; }
@@ -330,7 +306,6 @@ export function recoilFrame(dir) {
     return { right, up: [ux / ul, uy / ul, uz / ul] };
 }
 
-/** Recoil control multiplier from shooter accuracy, arm wounds, suppression, and firing posture. */
 export function recoilStability(shooter, { highGround = false } = {}) {
     let mult = 1 / Math.max(0.45, shooter?.accuracy ?? 0.85);
     const arms = ['armL', 'armR'].filter(p => shooter?.parts?.[p]?.disabled).length;
@@ -346,14 +321,12 @@ export function recoilStability(shooter, { highGround = false } = {}) {
     return Math.max(0.55, Math.min(2.2, mult));
 }
 
-/** Gravity-induced bullet drop (metres) beyond weapon zeroed range for muzzle velocity `velocity` (m/s). */
 export function ballisticDropAt(dist, velocity, zeroRange = 0) {
     if (!velocity || velocity <= 0 || dist <= zeroRange) return 0;
     const s = (dist - zeroRange) / (velocity / 100);
     return 0.5 * (B.ballisticDropG || 0.14) * s * s;
 }
 
-/** Per-round salvo ray combining physical muzzle climb, lateral drift, recoil bloom, and dual-ring cone sampling. */
 export function sampleSalvoRay(dir, baseSpread, weapon, roundIndex, rng, { heat = 0, stability = 1, frame = null } = {}) {
     const k = Math.max(0, roundIndex + (heat || 0));
     const rec = weapon?.recoil || { climb: 0, drift: 0, bloom: 0 };
@@ -371,7 +344,6 @@ export function sampleSalvoRay(dir, baseSpread, weapon, roundIndex, rng, { heat 
     return { dir: sampled.dir, inner: sampled.inner, climbDeg, driftDeg, roundSpread, recoilDir };
 }
 
-/** Summarized physical recoil & drop profile for HUD display and AI evaluation. */
 export function ballisticProfile(shooter, weapon, aimPoint, { spread, rounds = 1, heat = shooter?.recoilHeat || 0, muzzle = null, highGround = false } = {}) {
     const built = weaponBuild(shooter, weapon);
     const o = muzzle || { x: (shooter?.x ?? 0) + 0.5, y: (shooter?.y ?? 0) + 0.5, h: (shooter?.z ?? 0) + 1 + SHOULDER };
@@ -398,9 +370,6 @@ export function ballisticProfile(shooter, weapon, aimPoint, { spread, rounds = 1
     };
 }
 
-/**
- * Trace one projectile through voxels (with penetration) and body-part hitboxes along a physically dropping trajectory.
- */
 export function crossingCost(store, x, y, z, normal, d) {
     const m = materialById(store.get(x, y, z));
     const r = m.resistance ?? Infinity;
@@ -500,14 +469,12 @@ export function traceProjectile(battle, o, d, maxDist, { ignore = null, energy =
     return { kind: 'none', t: maxDist, point: arc[arc.length - 1], arc, drop: ballisticDropAt(maxDist, velocity, zeroRange), scale: scaleAt(maxDist), glass, pierced };
 }
 
-/** Where to aim: a body part of a unit, or a free-aim point (e.g. a wall voxel to destroy). */
 export function aimPointOf(battle, aim) {
     if (aim.point) return aim.point;
     const u = battle.unit(aim.unitId);
     return partCentre(u, aim.part || 'torso');
 }
 
-/** Shared hit/armor damage calculation for a single projectile hitting `unit`.`part`. */
 export function projectileHitDamage(unit, part, rawAmount, { pierce = 0, headMult = 1, flankMult = 1, minShare = B.armorMinDamage || 0 } = {}) {
     const raw = Math.round(rawAmount * headMult * flankMult);
     if (raw <= 0) return 0;
@@ -515,9 +482,6 @@ export function projectileHitDamage(unit, part, rawAmount, { pierce = 0, headMul
     return Math.max(0, raw - armor, Math.ceil(raw * minShare));
 }
 
-/**
- * Trace the center projectile trajectory from `muzzle` toward `aimPoint` using current recoil heat and gravity drop.
- */
 export function traceCenterTrajectory(battle, shooter, muzzle, aimPoint, weapon, { heat = shooter?.recoilHeat || 0, highGround = false } = {}) {
     const built = shooter ? weaponBuild(shooter, weapon) : weapon;
     const dv = [aimPoint.x - muzzle.x, aimPoint.y - muzzle.y, aimPoint.h - muzzle.h];
@@ -541,9 +505,6 @@ export function traceCenterTrajectory(battle, shooter, muzzle, aimPoint, weapon,
     return { ...res, muzzle };
 }
 
-/**
- * Deterministic physical recoil & trajectory telemetry estimate (replaces legacy hit-chance formula).
- */
 export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = null, fireMode: requestedMode = null, samples = 96, muzzle = null, allowStepOut = true, suppress = false } = {}) {
     const built = weaponBuild(shooter, weapon);
     const target = aimPointOf(battle, aim);
@@ -706,7 +667,6 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
 }
 export const estimateShotTelemetry = estimateShot;
 
-/** Cached physical trajectory evaluator for AI scoring & tactical previews (replaces legacy accuracy formula). */
 export function evaluateBallisticShot(battle, shooter, target, weapon, { from = shooter, at = target, reaction = false, breach = false, fireMode = null, samples = 16, part = 'torso' } = {}) {
     const wObj = typeof weapon === 'string' ? weapon : weapon;
     if (!wObj || !shooter || !target) return { hitRate: 0, directHitRate: 0, effectiveHitRate: 0, expectedDamage: 0, coverBlocked: 1, throughCover: 0, flanked: false, recoil: null, dropMeters: 0, spread: 0, fireMode: 'single', rounds: 1 };
@@ -747,12 +707,6 @@ export function evaluateBallisticShot(battle, shooter, target, weapon, { from = 
     return out;
 }
 
-/**
- * PLAN-10 free aim depth. The reticle turns about the muzzle; the aim point is then put on the first thing that line
- * meets (a body part or a bullet-stopping voxel; glass is looked through), so the shot line, the cone and the reticle
- * all agree with what is under the crosshair whatever its distance. Geometry within `skip` of the muzzle (the cover
- * being leant out of) is ignored. Returns `point` unchanged when nothing is met.
- */
 export function resolveAimPoint(battle, shooter, origin, point, maxDist = 60, { skip = 1.2 } = {}) {
     const dv = [point.x - origin.x, point.y - origin.y, point.h - origin.h], len = Math.hypot(...dv);
     if (len < 1e-6) return point;
@@ -760,7 +714,7 @@ export function resolveAimPoint(battle, shooter, origin, point, maxDist = 60, { 
     const res = traceProjectile(battle, start, d, Math.max(1, maxDist - skip), { ignore: shooter?.id ?? null, energy: 0 });
     return res.kind === 'none' ? point : { x: res.point.x, y: res.point.y, h: res.point.h };
 }
-/** PLAN-10: the hostile a free-aim point sits on (torso within ~1 m), so point shots get the same target modifiers. */
+
 export function aimedUnit(battle, shooter, point, filter = null) {
     let best = null, bd = 1.1;
     for (const t of battle.units) {
@@ -770,11 +724,7 @@ export function aimedUnit(battle, shooter, point, filter = null) {
     }
     return best;
 }
-/**
- * PLAN-11 aim magnetism. When the free-aim line passes within a small angle (or ~0.6 m) of a hostile's torso, head or
- * legs, return that body part's centre so the reticle settles on the enemy instead of the wall or cover beside it.
- * The part must be reachable by a straight line from the muzzle, so magnetism never pulls a shot into a blind wall.
- */
+
 export function stickyAim(battle, shooter, origin, point, { filter = null, maxDeg = 3, maxOffset = 0.6 } = {}) {
     const dv = [point.x - origin.x, point.y - origin.y, point.h - origin.h], L = Math.hypot(...dv);
     if (L < 1e-6) return null;
@@ -782,14 +732,14 @@ export function stickyAim(battle, shooter, origin, point, { filter = null, maxDe
     let best = null;
     for (const t of battle.units) {
         if (!alive(t) || t.side === shooter.side || (filter && !filter(t))) continue;
-        // PLAN-14: every body part can sit under the reticle (Phoenix Point); a drone is one small body.
+
         for (const part of t.drone ? ['torso'] : ['torso', 'head', 'legs', 'armL', 'armR']) {
             if (t.parts?.[part]?.disabled && part !== 'torso') continue;
             const c = partCentre(t, part), v = [c.x - origin.x, c.y - origin.y, c.h - origin.h], along = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
             if (along <= 0.5) continue;
             const off = Math.hypot(v[0] - d[0] * along, v[1] - d[1] * along, v[2] - d[2] * along);
             if (off > Math.max(maxOffset, along * Math.tan(maxDeg * Math.PI / 180))) continue;
-            // Judged from the muzzle the shot would really use for that part (a lean or step-out round a corner).
+
             const m = chooseMuzzle(battle.store, shooter, c, { occupied: occupiedBy(battle, shooter) });
             const hit = castRay(battle.store, m, c, { blocks: (s, x, y, z) => materialById(s.get(x, y, z)).projectile === 'block', shapedVehicles: true });
             const blocked = !!hit.hit && hit.t < hit.length - 0.35;
@@ -801,11 +751,6 @@ export function stickyAim(battle, shooter, origin, point, { filter = null, maxDe
     return best;
 }
 
-/**
- * PLAN-15 free aim: the hostile body part the aim line actually passes through (hitboxes, not the nearest centre),
- * or null. Bullet-stopping voxels occlude the hitbox exactly as they occlude the leading projectile. `point` is where
- * the line is aimed; the line is extended a little past it.
- */
 export function partUnderRay(battle, shooter, origin, point, { filter = null } = {}) {
     const dv = [point.x - origin.x, point.y - origin.y, point.h - origin.h], L = Math.hypot(...dv);
     if (L < 1e-6) return null;
@@ -821,10 +766,7 @@ export function partUnderRay(battle, shooter, origin, point, { filter = null } =
     }
     return best;
 }
-/**
- * PLAN-15 aim assist "light": friction, never a snap. Returns the sensitivity multiplier for the next mouse motion:
- * `factor` while the aim line passes through, or within `deg` / `offset` of, a visible hostile; else 1.
- */
+
 export function aimFriction(battle, shooter, origin, point, { filter = null, deg = 1.2, offset = 0.35, factor = 0.55 } = {}) {
     if (partUnderRay(battle, shooter, origin, point, { filter })) return factor;
     const dv = [point.x - origin.x, point.y - origin.y, point.h - origin.h], L = Math.hypot(...dv);

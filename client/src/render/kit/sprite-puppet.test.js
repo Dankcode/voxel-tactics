@@ -19,7 +19,7 @@ test('all weapon/range corners keep hands, elbows and sleeve endpoints connected
   const {targets,pose}=sample(a,family,{yaw,pitch,recoil});
   for(const [side,j]of Object.entries(pose.joints)){
    const target=targets[side==='trigger'?'grip':'support'];near(j.palm.x,target[0]*a.width);near(j.palm.y,target[1]*a.height);
-   // The elbow is authored, never flipped by an IK reach solution.
+
    assert.ok(j.elbow.y>j.shoulder.y);assert.ok(j.elbow.y>j.wrist.y,JSON.stringify({family,side,yaw,pitch,recoil,elbow:j.elbow,wrist:j.wrist}));
    for(const part of ['upper','forearm']){const d=pose.deformers[side+'-'+part];for(const endpoint of ['Start','End']){const q=warpPuppetPoint(d['source'+endpoint],d);near(q.x,d[endpoint.toLowerCase()].x);near(q.y,d[endpoint.toLowerCase()].y);}}
    const m=pose.handTransforms[side+'-hand'],rest=a.rig.arms[side].wrist;near(m[0]*rest[0]*a.width+m[2]*rest[1]*a.height+m[4],j.wrist.x);near(m[1]*rest[0]*a.width+m[3]*rest[1]*a.height+m[5],j.wrist.y);

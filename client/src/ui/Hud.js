@@ -9,7 +9,7 @@ import { downloadJson } from './TestGroundStore.js';
 import { packMarkup } from './InventoryPrep.js';
 import { MAT } from '../../../shared/voxel/Materials.js';
 import { watchWeapon, visionProfile } from '../../../shared/battle/WatchSector.js';
-// Squad status, equipment workspace, skill dock and precision targeting.
+
 import { WEAPONS, THROWABLES } from '../../../shared/content/weapons.js';
 import { CALIBERS } from '../../../shared/content/calibers.js';
 import { ABILITIES, BODY, PARTS, CLASSES, ENEMIES, displayName } from '../../../shared/content/units.js';
@@ -36,12 +36,6 @@ function setHtml(el, html, { preserveScroll = false } = {}) {
     return true;
 }
 
-/**
- * PLAN-18: keyed in-place update for portrait lists (squad column, target chips). Rewriting innerHTML recreated every
- * <img> on each refresh, so portraits blinked and the selected head's scale transition never played. Each item is the
- * outer HTML of one element carrying data-key; an unchanged item is left alone, a changed one gets its attributes and
- * non-image children replaced while its <img> stays (src only swapped when it really changes).
- */
 function patchList(el, items) {
     if (!el) return false;
     const joined = items.map(i => i.html).join('');
@@ -83,14 +77,13 @@ function patchList(el, items) {
     return true;
 }
 
-/** PLAN-18 banner timing: how long a phase banner stays up, and how soon an identical one may show again. */
 export const BANNER_HOLD_MS = 1100;
 export const BANNER_REPEAT_MS = 6000;
 
 export class Hud {
     constructor(root, game) {
         this.root = root; this.game = game;
-        // PLAN-17: hover tick on HUD buttons (cue slot uiHover; its cooldown stops it chattering).
+
         root.addEventListener?.('pointerover', e => { const b = e.target?.closest?.('button'); if (b && !b.disabled && !b.contains(e.relatedTarget)) game?.audio?.play?.('uiHover'); });
         root.innerHTML = `
             <div class="topbar">
@@ -155,7 +148,7 @@ export class Hud {
         this.chatlog = new TacticalLog(this.el('.chatlog'));
         this.tutorial = new TutorialCoach(this.el('.tutorial-coach'), this.el('.tutorial-manual'), game, root);
         this.equipment=new EquipmentPanel(this.el('.equipment-overlay'),game);
-        // PLAN-15: one thing at a time — the soldier card steps aside while an action panel (gear, formation, breach) is open.
+
         const panel=this.el('.panel'),sync=()=>root.classList.toggle('panel-open',!panel.classList.contains('hidden'));
         if(globalThis.MutationObserver)new MutationObserver(sync).observe(panel,{attributes:true,attributeFilter:['class']});
         root.addEventListener('change',e=>{const k=e.target.dataset.setting;if(!k)return;const v=e.target.dataset.type==='string'?e.target.value:Number(e.target.value);game.options[k]=v;if(k==='turnSpeed')game.player.speed=v;if(k==='soundVolume')game.audio.setVolume(v);localStorage.setItem('tactics-settings',JSON.stringify(game.options));});
@@ -321,17 +314,13 @@ export class Hud {
         return this.chatlog?.push({ round, kind: 'intel', ...obs }) || null;
     }
     toast(text, cls = '') {
-        if (cls === 'warn') this.game?.audio?.play?.('uiError');   // PLAN-17 cue slot (silent until it has a clip)
+        if (cls === 'warn') this.game?.audio?.play?.('uiError');
         const t = this.el('.toast');
         t.textContent = text; t.className = `toast show ${cls}`;
         clearTimeout(this.toastTimer);
         this.toastTimer = setTimeout(() => { t.className = 'toast'; }, 1800);
     }
-    /**
-     * Phase / contact banner. PLAN-18: the same banner arriving again while it is up (several enemy groups discovered
-     * in one enemy phase, repeated contact events) only extends it, and a repeat soon after it faded is dropped, so
-     * the banner no longer blinks on and off. A different banner swaps its text in place without the pop-in.
-     */
+
     banner(title, sub, cls) {
         const b = this.el('.banner');
         if (!b) return;
@@ -357,7 +346,7 @@ export class Hud {
         const top=Math.max(8,Math.min(y+14,bounds.height-el.offsetHeight-8));
         el.style.transform = `translate(${left}px, ${top}px)`;
     }
-    /** Build the ability slots for a unit (static fixed slots; unavailable actions stay visible and disabled). */
+
     slotsFor(u) {
         const b = this.game.battle, mode = this.game.mode, s = [];
         const ap = u.ap, w = WEAPONS[u.weapon];
@@ -375,7 +364,7 @@ export class Hud {
             const ab = ABILITIES[a];
             s.push({ key: `ability:${a}`, group: ab.support || a === 'rally' ? 'commander' : ['brace', 'demolish', 'suppress'].includes(a) ? 'equipment' : 'augmentation', act: 'ability', arg: a, icon: ICONS[a] || ICONS.ability, name: ab.name, on: mode.abilityId === a || (a === 'suppress' && !!mode.suppress), cost: `${ab.ap || 0}`, sub: `${ab.wp} WP`, disabled: (ab.support && (b.personalTurns?.[u.owner] || 0) < (b.supportReady?.[u.owner] || 0)) || u.will < ab.wp || ap < (ab.ap || 0) || u.statuses?.some(st => st.id === 'panicked') || (a === 'suppress' && (u.ammo?.repeater ?? 0) < (WEAPONS.repeater.perShot || 1)), tip: `<b>${ab.name}</b> · ${ab.wp} Will${ab.ap ? ` · ${ab.ap} AP` : ''}<br>${esc(ab.text)}` });
         }
-        // PLAN-14: Recon Scan — any soldier, one squad cooldown.
+
         if (u.side === 'player') {
             const sc = ABILITIES.recon_scan, wait = Math.max(0, (b.scanReadyAt ?? 1) - b.round);
             s.push({ key: 'ability:recon_scan', act: 'ability', arg: 'recon_scan', group: 'commander', icon: ICONS.recon_scan || ICONS.overwatch, name: sc.name, on: mode.abilityId === 'recon_scan', cost: wait ? `IN ${wait}` : `${sc.ap}`, sub: `${sc.wp} WP`, disabled: wait > 0 || u.will < sc.wp || ap < sc.ap, tip: `<b>${sc.name}</b> · ${sc.wp} Will · ${sc.ap} AP${wait ? ` · ready in ${wait} round${wait > 1 ? 's' : ''}` : ''}<br>${esc(sc.text)}` });
@@ -426,7 +415,7 @@ export class Hud {
         const s = this.slots[i], g = this.game; if (!s || s.disabled || !g.canAct()) return;
         const u = g.selectedUnit(); if (!u) return;
         switch (s.act) {
-            case 'grenades': if (g.mode.kind === 'shoot') g.setMode({ kind: 'move' }); this.showGearPanel(); break;   // PLAN-15: never aim and gear at once
+            case 'grenades': if (g.mode.kind === 'shoot') g.setMode({ kind: 'move' }); this.showGearPanel(); break;
             case 'weapon': g.setMode(g.mode.kind === 'shoot' && g.mode.weaponId === s.arg ? { kind: 'move' } : { kind: 'shoot', weaponId: s.arg }); break;
             case 'melee': g.setMode({ kind: 'melee', weaponId: s.arg }); break;
             case 'throw': g.setMode({ kind: 'throw', itemId: s.arg }); break;
@@ -444,26 +433,26 @@ export class Hud {
         this.refresh();
     }
     triggerSlot(n) { this.runSlot(n - 1); }
-    /** PLAN-15: with the gear panel open, number keys pick from it instead of the action bar. */
+
     pickPanelItem(n) {
         const p = this.el('.panel'); if (p.classList.contains('hidden')) return false;
         const items = [...p.querySelectorAll('.gear-quick [data-act="item"]')]; if (!items.length) return false;
         items[n - 1]?.click(); return true;
     }
-    /** PLAN-15: a short "▶ NAME · CLASS" call-out whenever control passes to another soldier. */
+
     announceUnit(u) {
         const el = this.el('.unit-callout'); if (!el) return;
         el.innerHTML = `<b>▶ ${esc(u.name)}</b><span>${esc(displayName(u.type, this.game.battle?.intelMode))}</span>`;
         el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
         clearTimeout(this.calloutTimer); this.calloutTimer = setTimeout(() => el.classList.remove('show'), 1400);
     }
-    /** PLAN-15: the auto end-turn countdown (0 hides it). */
+
     autoEndCountdown(ms) {
         const el = this.el('.autoend'); if (!el) return;
         el.classList.toggle('hidden', !ms);
         if (ms) { const bar = el.querySelector('i'); bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth; bar.style.transition = `width ${ms}ms linear`; bar.style.width = '0%'; }
     }
-    /** PLAN-15: the active soldier card — portrait, name, AP pips, HP, Will, Stress, weapon rounds, gadgets, statuses. */
+
     renderUnitCard(u, canAct) {
         const el = this.el('.unitcard'), g = this.game, b = g.battle;
         if (!u || u.side !== 'player' || b.outcome || b.activeSide !== 'player') { el.classList.add('hidden'); return; }
@@ -536,7 +525,7 @@ export class Hud {
         this.setEnemyActivity?.(g.activeEnemyLabel || null);
         if (this.updateSpeedButtons) this.updateSpeedButtons();
         else Hud.prototype.updateSpeedButtons.call(this);
-        // Squad column.
+
         const squadItems = b.units.filter(u=>u.side==='player').map(u=>{
             const ownerTag = !g.session.local && /^P\d+$/i.test(u.owner || '') ? `<span class="owner-tag">${esc(u.owner)}</span>` : '';
             return { key: u.id, html: `<button class="squad-head ${u.id===g.selected?'sel':''} ${u.dead?'dead':''} ${squadBadge(u).cls}" data-key="${esc(u.id)}" data-act="select" data-arg="${u.id}" aria-label="Select ${esc(u.name)}" title="${esc(u.name)} (${!g.session.local ? playerLabel(u.owner) : 'Squad'}) · ${u.hp}/${u.maxHp} HP · ${u.ap} AP"><img src="${portraitSrc(u)}" alt="${esc(u.name)}">${ownerTag}<b>${u.hp}<small>/${u.maxHp}</small></b><span class="badge ${squadBadge(u).cls}">${squadBadge(u).text}</span><span class="pips">${Array.from({length:Math.max(u.maxAp??4,u.ap)},(_,i)=>`<i class="${i<u.ap?'on':''}"></i>`).join('')}</span>${!u.dead&&b.flankedBy(u).length?'<i class="flank-alert" title="Flanked by a visible enemy">!</i>':''}</button>` };
@@ -547,7 +536,7 @@ export class Hud {
         const u=g.selectedUnit();this.equipment.render(u);
         this.root?.querySelector?.('[data-act="inventory"]')?.classList?.toggle?.('on', !!this.equipment?.open);
         this.root?.querySelector?.('[data-act="options"]')?.classList?.toggle?.('on', !this.el('.options')?.classList?.contains?.('hidden'));
-        // Ability bar: keep buttons static and patch DOM nodes in place so clicking/hovering never flashes.
+
         const showSlots = u && (u.side === 'player' || g.debug?.manualEnemy) && !b.outcome;
         const canAct = !!(showSlots && g.controllable(u) && !g.aiRunning);
         this.renderUnitCard(u, canAct);
@@ -645,7 +634,7 @@ export class Hud {
         if (top.length) tipParts.push(`Active focus: ${top.map(([k, v]) => `${k} ×${v}`).join(', ')}`);
         el.title = tipParts.join(' · ');
     }
-    /** Clickable visible hostile targets strip (also active in shoot mode for instant target switching). */
+
     renderTargets() {
         const el = this.el('.targets'), g = this.game, b = g.battle, u = g.selectedUnit?.();
         if (!el) return;
@@ -662,7 +651,7 @@ export class Hud {
         });
         patchList(el, html);
     }
-    /** Phoenix Point free-aim tactical readout + physical recoil/trajectory telemetry + 5-part hitbox strip. */
+
     renderTarget(){
         const g=this.game,el=this.el('.target'),aiming=g.mode.kind==='shoot';
         this.root.classList.toggle('shooter-mode',aiming);
@@ -776,7 +765,7 @@ export class Hud {
                 ${pt.entry==='floor'?`<button data-act="doBreach" data-arg="${i}:floor">Floor charge · 2×2 hole</button>`:`<button data-act="doBreach" data-arg="${i}:door">Door entry</button>`}${pt.entry!=='floor'&&charge ? `<button data-act="doBreach" data-arg="${i}:charge">Breach charge</button>` : ''}</div>`).join(''),{preserveScroll:true});
         this.tutorial?.applyRestrictions?.();
     }
-    /** After-action report (every battle). The old outcome card is folded into its header. */
+
     showReport(report, { saved = true, canEdit = true, campaign = null } = {}) {
         this.report = report; this.reportOpts = { saved, canEdit, campaign, tab: this.reportOpts?.tab || 'squad' };
         const el = this.el('.outcome'); el.classList.remove('hidden');
@@ -789,7 +778,6 @@ export class Hud {
     }
 }
 
-/** PLAN-15 squad selector state: READY (full AP), n AP, WATCH, DONE or KIA. */
 export function squadBadge(u) {
     if (u.dead) return { text: 'KIA', cls: 'kia' };
     if (u.overwatch) return { text: 'WATCH', cls: 'watch' };

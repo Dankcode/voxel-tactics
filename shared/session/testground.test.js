@@ -64,7 +64,7 @@ test('the after-action report adds up and survives a JSON round trip', () => {
     assert.equal(r.squad.length, 4); assert.equal(r.hostiles.length, 4);
     assert.deepEqual(r.enemyTypes.map(t => [t.type, t.count]), [['cultist', 3], ['pyromancer', 1]]);
     const sum = (list, k) => list.reduce((n, s) => n + s[k], 0);
-    // Every point of damage a hostile took came from the squad, another hostile, or the environment.
+
     assert.equal(sum(r.hostiles, 'damageTaken'), sum(r.squad, 'damageDealt') + sum(r.hostiles, 'friendlyDamage') + sum(r.hostiles, 'environmentDamage'));
     assert.equal(sum(r.squad, 'damageTaken'), sum(r.hostiles, 'damageDealt') + sum(r.squad, 'friendlyDamage') + sum(r.squad, 'environmentDamage'));
     assert.equal(sum(r.squad, 'kills'), r.hostiles.filter(h => r.squad.some(s => s.id === h.killedBy)).length);

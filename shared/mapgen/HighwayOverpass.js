@@ -1,14 +1,5 @@
-// High full-span Highway Overpass generator & compiler for `highway_overpass` and `highway_viaduct`.
-// Builds a towering multi-lane concrete highway deck (z = G + 6) stretching cleanly across the entire map (x = 0 .. W - 1)
-// with open underpass headroom underneath, widely spaced heavy concrete Y-scaffolds grounded cleanly on the street/earth,
-// steel cover guardrails, occasional vertical climbable pier pipes, overhead gantry lights, simplified highway signs,
-// and staggered abandoned vehicles (without random mid-lane barricades).
 import { MAT, AIR } from '../voxel/Materials.js';
 
-/**
- * Plan deterministic full-map elevated overpass footprint during layout generation so piece placement
- * avoids Y-piers and occasional pipe landings while cross streets and canals stay open underneath.
- */
 export function planHighwayOverpass(plot) {
     if (!plot?.overpass) return null;
     const { W, mainRow, crossCols = [], datum = 4, insertion = null } = plot;
@@ -22,11 +13,9 @@ export function planHighwayOverpass(plot) {
     const deckZ = datum + 6;
     const insX = insertion?.x ?? 3;
 
-    // Cross-street carriageways along crossCols occupy [col*8 .. col*8 + 7]; also stay clear of player drop zone.
     const inCrossStreet = x => crossCols.some(col => (x >= col * 8 && x <= col * 8 + 7) || (x + 1 >= col * 8 && x + 1 <= col * 8 + 7));
     const nearInsertion = x => Math.abs(x - insX) <= 3 || Math.abs(x + 1 - insX) <= 3;
 
-    // Fewer, grander Y-piers widely spaced across the map (2–3 across 48 cells).
     const piers = [];
     for (let x = 9; x <= W - 10; x += 16) {
         let px = x;
@@ -52,7 +41,6 @@ export function planHighwayOverpass(plot) {
         piers.sort((a, b) => a - b);
     }
 
-    // Reserve Y-pier central stem & ladder landing apron cells so bay pieces never collide with them.
     const protectedCoords = [];
     const midA = wide ? y0 + 3 : y0 + 2;
     const midB = wide ? y0 + 4 : y0 + 3;
@@ -77,11 +65,6 @@ export function planHighwayOverpass(plot) {
     };
 }
 
-/**
- * Compile the towering end-to-end highway overpass onto `m.store` after terrain base and bay pieces.
- * Uses widely spaced large concrete Y-scaffolds grounded cleanly on the surface (never digging through earth)
- * and occasional vertical climbing pipes along the central piers.
- */
 export function compileHighwayOverpass(m, overpass, layout) {
     if (!overpass) return null;
     const s = m.store;
@@ -100,7 +83,6 @@ export function compileHighwayOverpass(m, overpass, layout) {
         return G;
     };
 
-    // Clear the underpass air volume first so wide street lanes under the deck remain completely passable.
     for (let x = x0; x <= x1; x++) {
         for (let y = y0; y <= y1; y++) {
             if (!s.inBounds(x, y, deckZ + 3)) continue;
@@ -109,7 +91,6 @@ export function compileHighwayOverpass(m, overpass, layout) {
         }
     }
 
-    // 1. Large, widely spaced Concrete Y-Scaffolds (2×2 central stem grounded ON street/earth + high flared Y-arms).
     const builtPiers = [];
     for (const px of piers) {
         if (inCrossCarriageway(px) || inCrossCarriageway(px + 1)) continue;
@@ -121,10 +102,10 @@ export function compileHighwayOverpass(m, overpass, layout) {
             for (const sy of [midA, midB]) {
                 if (!s.inBounds(sx, sy, deckZ)) continue;
                 const surfZ = surfaceTop(sx, sy);
-                // Anchor base collar strictly above ground without digging through earth below surfZ.
+
                 for (let z = surfZ + 1; z <= deckZ - 1; z++) s.set(sx, sy, z, MAT.concrete_wall);
             }
-            // High flared Y-arms & capital beam supporting full width under deckZ (above unit headroom!).
+
             for (let y = y0 + 1; y <= y1 - 1; y++) {
                 if (s.inBounds(sx, y, deckZ - 2)) s.set(sx, y, deckZ - 2, MAT.concrete);
             }
@@ -132,14 +113,13 @@ export function compileHighwayOverpass(m, overpass, layout) {
                 if (s.inBounds(sx, y, deckZ - 1)) s.set(sx, y, deckZ - 1, MAT.concrete);
             }
         }
-        // Sculpted diagonal concrete Y-struts flaring outward from both sides of the central stem.
+
         if (deckZ - 3 >= G + 2) {
             m.decorAt('highway_y_strut', px + 0.5, midA - 0.5, { z: deckZ - 3, yaw: Math.PI, free: true });
             m.decorAt('highway_y_strut', px + 0.5, midB + 0.5, { z: deckZ - 3, yaw: 0, free: true });
         }
     }
 
-    // 2. Elevated End-to-End Highway Deck at z = deckZ (clean continuous asphalt + outer parapets & center divider).
     for (let x = x0; x <= x1; x++) {
         for (let y = y0; y <= y1; y++) {
             if (!s.inBounds(x, y, deckZ + 3)) continue;
@@ -149,21 +129,17 @@ export function compileHighwayOverpass(m, overpass, layout) {
             for (let z = deckZ + 1; z <= deckZ + 4 && z < s.height; z++) s.set(x, y, z, AIR);
         }
 
-        // Outer guardrails: continuous highway W-beam cover railings (with solid map-edge anchors).
         for (const ey of [y0, y1]) {
             const mat = x === x0 || x === x1 ? MAT.concrete_wall : MAT.railing;
             s.set(x, ey, deckZ + 1, mat);
             if (mat === MAT.railing) m.ctx.hints[`${x},${ey},${deckZ + 1}`] = { railType: 'highway' };
         }
 
-        // Divided interstate concrete median barrier down center of wide `highway_overpass` (with clean crossover gaps).
         if (wide && x > x0 + 3 && x < x1 - 3 && x % 10 < 7) {
             s.set(x, midA, deckZ + 1, MAT.jersey);
         }
     }
 
-    // 3. Staggered Highway Vehicles along driving lanes BEFORE reserving deck cells (`m.keep`).
-    //    No random mid-lane jersey roadblocks — vehicles provide realistic highway cover.
     const carSlots = wide
         ? [
             [Math.floor(W * 0.14), y0 + 1, 1],
@@ -183,10 +159,8 @@ export function compileHighwayOverpass(m, overpass, layout) {
         else m.car(cx, cy, 'x', dir, null, deckZ);
     }
 
-    // Reserve deck driving/median footprint so other street props never overlap.
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) m.reserve(x, y, x, y);
 
-    // Map-edge highway closures + circular no-entry signs at x = 0 and x = W - 1 across deck lanes.
     for (const ex of [x0, x1]) {
         for (let y = y0 + 1; y <= y1 - 1; y++) {
             s.set(ex, y, deckZ + 1, MAT.jersey);
@@ -198,7 +172,6 @@ export function compileHighwayOverpass(m, overpass, layout) {
         m.decorAt('no_entry_sign', W - 2, wide ? y0 + 5 : y0 + 2, { z: deckZ + 1, yaw: -Math.PI / 2, free: true, mounted: true });
     }
 
-    // 4. Occasional Vertical Pier Climbing Pipes (1–2 shafts bolted right onto the Y-pier central stem).
     const pipePiers = builtPiers.length <= 2 ? builtPiers.slice() : [builtPiers[0], builtPiers.at(-1)];
     const pipeExitSet = new Set();
     const ladders = [];
@@ -211,13 +184,12 @@ export function compileHighwayOverpass(m, overpass, layout) {
         const surfZ = surfaceTop(lx, py);
         if (!s.isSolid(lx, py, surfZ)) continue;
 
-        // Solid concrete pier column directly behind `(lx, py)` up to `deckZ` ensures clean pipe attachment & deck exit.
         const backX = lx < px ? px : px + 1;
         for (let z = surfZ + 1; z <= deckZ; z++) {
             if (!s.isSolid(backX, py, z)) s.set(backX, py, z, MAT.concrete_wall);
         }
         s.set(backX, py, deckZ, wide && (py === midA || py === midB) ? MAT.concrete : MAT.asphalt);
-        // Open median barrier above the pipe head so climbing units step straight onto adjacent highway lanes!
+
         s.set(backX, py, deckZ + 1, AIR);
         s.set(backX, py, deckZ + 2, AIR);
         for (const adjY of [py - 1, py + 1]) {
@@ -234,7 +206,6 @@ export function compileHighwayOverpass(m, overpass, layout) {
         pipeExitSet.add(`${backX},${py}`);
     }
 
-    // 5. Overhead Highway Gantry Lights, Simplified Highway Signs, and Circular Speed Signs.
     for (let x = 8; x <= W - 9; x += 14) {
         m.decorAt('highway_gantry_light', x, y0, { z: deckZ + 1, yaw: 0, free: true });
         const sx = Math.min(W - 6, x + 7);

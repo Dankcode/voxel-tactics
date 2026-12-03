@@ -1,4 +1,3 @@
-// 2D ArtMesh-style puppet. Authored keyforms shape the silhouette; there is no IK or bone-length solver.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const point=(p,w,h)=>({x:p[0]*w,y:p[1]*h});
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -32,7 +31,7 @@ export function validatePuppet(p){
     if(p.layers!==undefined)validatePuppetLayers(p.layers);
     return p;
 }
-/** v2 per-layer authoring: metric depth (or a depth map), depth offset, Live2D-style clipping masks, art swaps. */
+
 function validatePuppetLayers(layers){
     const finite=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
     const pair=(v,min,max)=>Array.isArray(v)&&v.length===2&&v.every(n=>finite(n,min,max));
@@ -58,21 +57,21 @@ function validatePuppetLayers(layers){
     if(masks.size>8)throw Error('At most 8 clipping masks.');
 }
 const smooth=(a,b,x)=>{const t=clamp((x-a)/Math.max(1e-6,b-a),0,1);return t*t*(3-2*t);};
-/** Crossfade weights of a layer's art swaps for a sleeve's foreshorten ratio; the base painting keeps 1 − Σw. */
+
 export function swapWeights(swaps=[],ratio=1){
     const w=swaps.map(s=>{const e=(s.blend??.1)/2,[a,b]=s.foreshorten;return smooth(a-e,a+e,ratio)*(1-smooth(b-e,b+e,ratio));});
     const sum=w.reduce((a,b)=>a+b,0);return sum>1?w.map(v=>v/sum):w;
 }
-/** Position of a source point along a ribbon's painted segment (0 at the start pin, 1 at the end pin). */
+
 export function ribbonT(p,d){
     const sx=d.sourceEnd.x-d.sourceStart.x,sy=d.sourceEnd.y-d.sourceStart.y;
     return clamp(((p.x-d.sourceStart.x)*sx+(p.y-d.sourceStart.y)*sy)/Math.max(1e-6,sx*sx+sy*sy),0,1);
 }
-/** A swap painting has its own registration, so it warps from its own painted segment onto the same target pins. */
+
 export function swapDeformer(d,swap,w,h){
     return swap.source?{...d,sourceStart:point(swap.source.start,w,h),sourceEnd:point(swap.source.end,w,h)}:d;
 }
-/** `depths` (v2, perspective view): camera distances of the gun contacts, {grip, support} in metres. */
+
 export function puppetPose(art,targets,family='rifle',input={},depths=null) {
     const {width:w,height:h,rig,puppet}=art;
     const form=puppet.keyforms[family]||puppet.keyforms.rifle;
@@ -84,7 +83,7 @@ export function puppetPose(art,targets,family='rifle',input={},depths=null) {
     for(const side of ['trigger','support']){
         const rest=rig.arms[side],key=form[side],shoulder=point(key.shoulder,w,h),elbow=point(key.elbow,w,h);
         let shoulderDepth=key.depth?.shoulder??null,elbowDepth=key.depth?.elbow??null;
-        // Live2D-style 2D keyform grid: an optional yaw×pitch corner correction, weighted |aimX·aimY| (zero on both axes).
+
         const xy=key.parameters.aimXY?.[(parameters.aimX<0?'-':'+')+(parameters.aimY<0?'-':'+')];
         if(xy){const k=Math.abs(parameters.aimX*parameters.aimY);elbow.x+=xy[0]*w*k;elbow.y+=xy[1]*h*k;}
         for(const [parameter,value]of Object.entries(parameters)){
@@ -104,7 +103,7 @@ export function puppetPose(art,targets,family='rifle',input={},depths=null) {
         for(const [part,start,end]of [['upper','shoulder','elbow'],['forearm','elbow','wrist']]){
             const d={sourceStart:point(rest[start],w,h),sourceEnd:point(rest[end],w,h),start:joints[side][start],end:joints[side][end],bend:key[part].bend*h,width:key[part].width,
                 depthStart:depth[start],depthEnd:depth[end]};
-            // Foreshortening: projected length over painted length. Art swaps key on this ratio.
+
             d.foreshorten=Math.hypot(d.end.x-d.start.x,d.end.y-d.start.y)/Math.max(1e-6,Math.hypot(d.sourceEnd.x-d.sourceStart.x,d.sourceEnd.y-d.sourceStart.y));
             deformers[side+'-'+part]=d;
         }
@@ -112,9 +111,6 @@ export function puppetPose(art,targets,family='rifle',input={},depths=null) {
     return {joints,deformers,handTransforms,parameters,maxGap:0,technique:'authored-2d-warp'};
 }
 
-/** A curved ribbon deformer: endpoint pins, independently painted bulge and three width handles.
- * Interior vertices bend continuously, so sleeves do not rotate as rigid cardboard rectangles.
- */
 export function warpPuppetPoint(p,d) {
     const sx=d.sourceEnd.x-d.sourceStart.x,sy=d.sourceEnd.y-d.sourceStart.y,sl=Math.hypot(sx,sy);
     const ux=sx/sl,uy=sy/sl,px=p.x-d.sourceStart.x,py=p.y-d.sourceStart.y;
@@ -136,6 +132,6 @@ export function deformPuppetMesh(geometry,source,deformer) {
         if(ribbonDepth)depth.setX(i,mix(deformer.depthStart,deformer.depthEnd,ribbonT(p,deformer))+(deformer.depthOffset||0));
     }
     positions.needsUpdate=true;if(depth)depth.needsUpdate=true;
-    // Cards use a fixed flat camera and may deform beyond their neutral bounding box.
+
     geometry.computeBoundingSphere();
 }

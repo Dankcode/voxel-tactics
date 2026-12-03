@@ -1,7 +1,6 @@
 import {buildParkDistrict,buildMallDistrict,buildDrainageDistrict,buildTerraceHeights,buildSuburbDistrict,buildDowntownDistrict,buildDocksideDistrict,buildHighwayDistrict} from './LargeDistricts.js';
 import { buildSunkenBoulevard,buildFreightTerraces,buildSunkenJunction } from './ConnectingDistricts.js';
-// Map registry: every playable battlefield, grouped by theme. Present-day settings only (no aliens yet);
-// the opposing force is the Syndicate, a human crime organisation (shared/content/units.js FACTIONS).
+
 import { buildArchitectureYard, ARCHITECTURE_YARD_ID } from './ArchitectureYard.js';
 import { buildCedarClose, CEDAR_CLOSE_ID } from './CedarClose.js';
 import { buildProvingGrounds, PROVING_GROUNDS_ID } from './ProvingGrounds.js';
@@ -30,7 +29,7 @@ export const MAPS = Object.freeze([
     {id:'sunken-boulevard',name:'Sunken Boulevard',theme:'Split-level districts',text:'A lower street passes beneath an upper boulevard, with road ramps and a covered crossing.',build:buildSunkenBoulevard},
     {id:'freight-terraces',name:'Freight Terraces',theme:'Split-level districts',text:'Low warehouses, raised loading decks, cargo lanes and a service catwalk.',build:buildFreightTerraces},
     {id:ARCHITECTURE_YARD_ID,name:"Architecture Yard",theme:"Training",text:"Walk through full glass, vault solid window sills, inspect window families and rounded facades.",build:buildArchitectureYard},
-    // Real places: Geo-voxel exports imported by tools/places (layers → PlaceImport). Play with ?play=<id>&fixture=1.
+
     ...placeMapDefs(),
     ...MAP_PACKAGES.map(pkg => ({id:pkg.manifest.id,name:pkg.manifest.name,theme:pkg.manifest.theme,text:pkg.design.mission.briefing,concept:`/maps/${pkg.manifest.id}/${pkg.manifest.reference}`,build: options => buildPackagedMap(pkg, { ...options, strict: false })})),
     { id: CEDAR_CLOSE_ID, name: 'Cedar Close', theme: 'Suburbs', text: 'Two modern homes on a quiet close. Glass walls, gardens, a residential street.', build: buildCedarClose },
@@ -44,13 +43,10 @@ export const MAPS = Object.freeze([
     { id: TUTORIAL_GROUNDS_ID, name: 'Field Training Compound', theme: 'Training', text: 'Interactive field training: recon, enemy deduction, movement, cover, destruction, breaching, and squad tactics.', build: buildTutorialGrounds }
 ]);
 
-// Shared baseline for local play, co-op, and both agents' visual checks.
 export const DEFAULT_MAP = 'burger-district';
-// PLAN-10: players never pick these fixed maps any more — every battle is generated from a theme (Scenarios.THEMES).
-// The registry stays for tests, the balance sim, tools and old links; only these two test rigs are offered, and only
-// in the admin Test ground / debug panel.
+
 export const FIXTURE_IDS = Object.freeze([PROVING_GROUNDS_ID, ARCHITECTURE_YARD_ID]);
-// Old map ids → the generated theme closest to them (legacy links, saved setups, reports).
+
 const LEGACY_PLOTS = { 'suburb-district': 'suburb', 'cedar-close': 'suburb', 'cedar-image': 'suburb', 'highway-district': 'highway_overpass', 'route-9': 'suburb',
     'dockside-district': 'harbor', 'harbor-yard': 'harbor', 'freight-terraces': 'industrial', 'drainage-district': 'canal_district', 'proving-grounds': 'industrial', 'tutorial-grounds': 'downtown', 'metro-hub': 'metro_line', 'sunken-boulevard': 'highway_overpass', 'sunken-junction': 'highway_viaduct' };
 const THEME_PLOTS = { Suburbs: 'suburb', Industrial: 'industrial', Downtown: 'downtown', Roadside: 'suburb', Waterfront: 'harbor', Alpine: 'winter_outpost', Historic: 'old_quarter', Transit: 'metro_line', Metro: 'metro_line', Desert: 'arid_compound', Highrise: 'highrise_corridors', Overpass: 'highway_overpass', Prison: 'industrial', Canal: 'canal_district', Hillside: 'hillside_avenue' };

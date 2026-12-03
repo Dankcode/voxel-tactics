@@ -11,7 +11,7 @@ export function topologyModel(mission) {
   connectors:mission.meta?.connectionParcels||mission.meta?.underground?.connectionParcels||[],assignments:mission.meta?.parcelAssignments||[],
   routes:mission.meta?.lineOfPlay||{main:mission.meta?.lowerStreet?.map(p=>[p.x,p.y])||[],flanks:[]},metrics:{...(mission.metrics||{}),gates:{...(mission.metrics?.gates||{}),...Object.fromEntries(Object.entries(mission.meta?.districtGates?.gates||{}).map(([k,v])=>[`district.${k}`,v]))}},districtGates:mission.meta?.districtGates||null,decisions:mission.meta?.designDecisions||[],parcelGraph:mission.meta?.parcelGraph||[],algorithm:mission.meta||{},repairs:mission.meta?.repairs||mission.meta?.district?.repairs||[],spawns:mission.spawns.player};
 }
-/** Land-use colours for the debugger (PLAN-06 land-use codes). */
+
 export const LAND_USE_COLORS=Object.freeze({'.':'#ff00ff',X:'#0b1418',R:'#3c4449',K:'#9aa0a2',S:'#b7b9b3',D:'#d8c58a',B:'#7a5c4a',L:'#5e6f86',A:'#4b5563',Y:'#7fae6a',P:'#c9b99a',F:'#e7e2d0',W:'#8b8f8a',G:'#5f9a55',C:'#b08a4a',U:'#9b7fb8',T:'#57534e',V:'#7ca86c',E:'#46703f',Z:'#c47b5a',H:'#4a7fa8',I:'#e0745c',Q:'#6b6f7a',O:'#a1a1a1',p:'#b5a27a',g:'#4f8a46',z:'#ff5d73'});
 export class TopographyPreview {
  constructor(root,mission) {

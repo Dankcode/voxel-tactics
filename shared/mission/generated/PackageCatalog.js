@@ -1,4 +1,3 @@
-// Generated package index only; map data lives in client/public/maps/<id>/.
 import manifest0 from '../../../client/public/maps/burger-district/manifest.json' with { type: 'json' };
 import site0 from '../../../client/public/maps/burger-district/site.json' with { type: 'json' };
 import design0 from '../../../client/public/maps/burger-district/design.json' with { type: 'json' };

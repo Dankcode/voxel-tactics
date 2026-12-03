@@ -1,4 +1,3 @@
-// PLAN-07: tracers travel, bursts are staggered, impacts fire on arrival, everything is cleaned up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';

@@ -1,4 +1,3 @@
-// Chunked voxel rendering with PBR materials. Destruction only rebuilds the chunks the store marked dirty.
 import * as THREE from 'three';
 import { meshChunk } from './ChunkMesher.js';
 import { KitView, kitHandler } from './kit/KitView.js';
@@ -7,7 +6,7 @@ import { MATERIALS } from '../../../shared/voxel/Materials.js';
 import { renderFor } from './RenderTable.js';
 import { DamageDecals } from './DamageDecals.js';
 
-const APRON = 0;          // cells the ground continues past the map edge (visual only), fading into the background
+const APRON = 0;
 
 export class VoxelView {
     constructor(scene, store, library, kit = null) {
@@ -24,7 +23,7 @@ export class VoxelView {
         this.onBeforeFlush = null;
         this.pendingChunks = new Set();
     }
-    /** Mission render hints + decor (mission.visual): furniture orientation, whole cars / trees, visual dressing. */
+
     setVisual(visual) {
         this.kitView?.setVisual(visual);
         this.deps = this.kitView?.dependencies() || new Map();
@@ -51,11 +50,11 @@ export class VoxelView {
                 }
         s.dirtyChunks.clear(); this.refreshConcealment();
     }
-    /** Rebuild every chunk the store has marked dirty since the last call, optionally time-sliced. */
+
     flush({ maxMs = Infinity, priority = null } = {}) {
         this.onBeforeFlush?.();
         const fresh = this.store.takeDirtyChunks();
-        // A damaged car / container / tree is redrawn by the chunk that holds its anchor too.
+
         for (const k of fresh) {
             this.pendingChunks.add(k);
             for (const a of this.deps.get(k) || []) this.pendingChunks.add(a);
@@ -77,11 +76,11 @@ export class VoxelView {
         this.refreshConcealment();
         return rebuilt;
     }
-    /** Drain any remaining deferred lighting/neighbor chunks across frames. */
+
     tick(maxMs = 6) {
         if (this.pendingChunks.size) this.flush({ maxMs });
     }
-    /** Rebuild only chunks overlapping the given boxes ({ x0, y0, w, d }), leaving unrelated map chunks intact. */
+
     rebuildBoxes(boxes = []) {
         if (!boxes?.length) { this.rebuildAll(); return; }
         const s = this.store;
@@ -217,12 +216,9 @@ export class VoxelView {
         this.concealment = group;
         this.group.add(group);
     }
-    /** Hard tactical boundary: off-map scenery is a screen-space image. */
-    buildApron() { /* The tactical map ends at its bounds; a 2D background replaces off-map geometry. */ }
-    /**
-     * PLAN-10 aim x-ray: hide these voxels ("x,y,z" keys) while the interior shoulder camera looks through them.
-     * Presentation only; rebuilds just the chunks (and their neighbours) whose hidden set changed.
-     */
+
+    buildApron() {  }
+
     setXray(cells) {
         const next = cells && cells.size ? new Set(cells) : null, old = this.xray || null;
         if (!old && !next) return;
@@ -236,7 +232,7 @@ export class VoxelView {
         }
         for (const c of dirty) this.rebuild(c);
     }
-    /** Storey cutaway: hide voxels at z >= top and cap what is cut. Rebuilds every chunk when it changes. */
+
     setCut(top) {
         const z = Number.isFinite(top) ? top : Infinity;
         if (z === this.cutZ) return;

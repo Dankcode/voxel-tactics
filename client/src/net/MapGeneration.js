@@ -1,12 +1,9 @@
-// PLAN-17: generate operations in a Web Worker (MapWorker.js) and prime the shared caches with the result, so
-// operationFor / createBattle on the main thread return at once. Falls back to generating on the main thread when
-// workers are unavailable (Node tests, old browsers) or the worker fails, so behaviour never depends on it.
 import { operationFor, hasOperation, primeOperation, OPERATION_ID } from '../../../shared/session/Scenarios.js';
 import { unpackMission } from '../../../shared/session/MissionSnapshot.js';
 
 let worker = null, nextId = 1, broken = false;
-const pending = new Map();     // request id → { resolve, reject }
-const inflight = new Map();    // operation key → promise
+const pending = new Map();
+const inflight = new Map();
 const keyOf = desc => JSON.stringify({ op: desc.operation || {}, seed: desc.seed ?? 1 });
 
 function spawn() {
@@ -19,7 +16,7 @@ function spawn() {
             data.error ? p.reject(Error(data.error)) : p.resolve(data);
         };
         worker.onerror = event => {
-            // A worker that cannot even load (bundling, CSP) is retired; the requests fall back to the main thread.
+
             event.preventDefault?.();
             broken = true; worker?.terminate(); worker = null;
             for (const p of pending.values()) p.reject(Error(event.message || 'map worker failed'));
@@ -37,7 +34,6 @@ const viaWorker = desc => new Promise((resolve, reject) => {
     w.postMessage({ id, desc });
 });
 
-/** Make sure the operation for `desc` is generated and cached; resolves with { site, layout, design }. */
 export function ensureOperation(desc) {
     desc = { ...desc, scenario: OPERATION_ID };
     if (hasOperation(desc)) return Promise.resolve(operationFor(desc));
@@ -49,11 +45,10 @@ export function ensureOperation(desc) {
             globalThis.__vtMapgen = { ms: Math.round(ms), where: 'worker' };
             return operationFor(desc);
         })
-        .catch(() => operationFor(desc))   // same deterministic result, just on the main thread
+        .catch(() => operationFor(desc))
         .finally(() => inflight.delete(key));
     inflight.set(key, job);
     return job;
 }
 
-/** Warm the cache for a likely next map without waiting (menu hover, campaign next op). */
 export function prefetchOperation(desc) { ensureOperation(desc).catch(() => {}); }

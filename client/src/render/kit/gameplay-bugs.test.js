@@ -1,6 +1,3 @@
-// Regression tests for the two reported gameplay bugs:
-// 1) Clicking a reachable move tile adjacent to an ally moves there instead of selecting the neighbor ally.
-// 2) Shooting down an enemy Search Drone (animator: null) does not throw or lock actionPending/followup aiming.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -83,7 +80,7 @@ test('Bug #1: clicking a reachable move tile near an ally moves instead of selec
         overlays: { setHover() {}, clearPath() {}, showPath() {}, showAlerts() {}, showCover() {}, clearRange() {} },
         scene: {
             rayAt: () => {
-                // Cast ray passing near p1 hitbox at (12.5, 16.5) while ground cell pick is tileNextToAlly (11,16,1)
+
                 const origin = new THREE.Vector3(pickPoint.x, 12, pickPoint.z + 10);
                 const target = pickPoint.clone();
                 const direction = target.sub(origin).normalize();
@@ -101,20 +98,17 @@ test('Bug #1: clicking a reachable move tile near an ally moves instead of selec
         intent(i) { actions.push(i); }
     };
 
-    // Case A: Ray grazes ally billboard/edge box, but cursor cell (11,16,1) is a valid reachable move zone
     g.onClick = e => Game.prototype.onClick.call(g, e);
     g.onClick({ clientX: 500, clientY: 400, shiftKey: false });
     assert.equal(actions[0]?.type, 'move', 'clicking reachable blue tile near ally moves instead of switching selection');
     assert.deepEqual(actions[0]?.to, tileNextToAlly);
     assert.equal(g.selected, 'p0', 'active character stayed selected');
 
-    // Case B: Hover over reachable tile near ally does not light up ally hover ring
     g.onHover = e => Game.prototype.onHover.call(g, e);
     g._hoverAllyId = 'p1';
     g.onHover({ clientX: 500, clientY: 400 });
     assert.equal(g._hoverAllyId, null, 'ally hover ring cleared on reachable move destination');
 
-    // Case C: Clicking directly on the ally's occupied tile (not in move zones) switches selection to ally
     actions.length = 0;
     pickCell = allyTile;
     pickPoint = new THREE.Vector3(12.5, 2.8, 16.5);
@@ -129,7 +123,6 @@ test('Bug #2: killing a Search Drone (animator: null) settles cleanly and allows
     const cultist = b.units.find(x => !x.drone && x.side === 'enemy');
     assert.ok(drone && cultist);
 
-    // Lower drone HP so one shot guarantees lethal death event
     drone.hp = 1;
     drone.parts.torso.hp = 1;
 
@@ -246,7 +239,6 @@ test('Bug #2: killing a Search Drone (animator: null) settles cleanly and allows
     assert.ok(hudRefreshes > 0 && targetRefreshes > 0);
     assert.equal(g.canAct(), true, 'player can immediately act again after killing drone');
 
-    // Immediately fire follow-up shot at surviving cultist with continuousAim enabled (cameraDirector.phase === 'prepare')
     g.cameraDirector.aimContinuity = true;
     g.cameraDirector.aimUnitId = u.id;
     assert.ok(u.ap >= b.shotAp(u, WEAPONS.repeater), 'soldier still has AP for follow-up shot');
@@ -344,18 +336,15 @@ test('UX flow: clicking a visible enemy in move mode aims directly or warns when
     Game.prototype.onClick.call(g, { clientX: 400, clientY: 300, shiftKey: false });
     assert.deepEqual(aimed, [enemy.id], 'clicking a visible hostile in move mode frames shoulder aim on it');
 
-    // Empty weapon gives clear reload prompt
     u.ammo[u.weapon] = 0;
     Game.prototype.onClick.call(g, { clientX: 400, clientY: 300, shiftKey: false });
     assert.match(toasts.at(-1), /reload/i);
 
-    // Out of AP gives clear AP warning
     u.ammo[u.weapon] = 9;
     u.ap = 0;
     Game.prototype.onClick.call(g, { clientX: 400, clientY: 300, shiftKey: false });
     assert.match(toasts.at(-1), /AP/i);
 
-    // slotsFor puts Finish soldier at the very end, after tactical/commander abilities
     u.ap = 4;
     const slots = Hud.prototype.slotsFor.call({ game: g }, u);
     assert.equal(slots.at(-1).act, 'wait');
@@ -536,17 +525,14 @@ test('exiting 3D shoot mode and focusFloor preserve manual Floor 1 lock while li
     assert.equal(g.cutLevel, Infinity, 'entering shoot mode shows full map (Infinity)');
     assert.deepEqual(g.preAimFloor, { cutLevel: 4, levelLocked: true, levelSource: 'manual' });
 
-    // Re-entering shoot mode mid-aim (follow-up shot) must not overwrite preAimFloor with Infinity
     g.setMode({ kind: 'shoot', weaponId: 'repeater', fireMode: 'single' });
     assert.equal(g.preAimFloor.cutLevel, 4);
 
-    // Exiting shoot mode restores manual Floor 1 instead of Roof
     g.setMode({ kind: 'move' });
     assert.equal(g.cutLevel, 4);
     assert.equal(g.levelLocked, true);
     assert.equal(g.levelSource, 'manual');
 
-    // Manual lock stays fixed for outdoor and Floor 1 units during enemy turns/camera focus
     g.focusFloor(outdoorUnit);
     assert.equal(g.cutLevel, 4);
     assert.equal(g.levelSource, 'manual');
@@ -554,7 +540,6 @@ test('exiting 3D shoot mode and focusFloor preserve manual Floor 1 lock while li
     assert.equal(g.cutLevel, 4);
     assert.equal(g.levelSource, 'manual');
 
-    // Climbing above cutLevel lifts the floor so the active unit stays visible
     g.focusFloor(floor2Unit);
     assert.equal(g.cutLevel, 7);
 });
@@ -624,14 +609,13 @@ test('spotted enemy actions zoom and tilt to top-down turntable framing without 
     };
     const player = new EventPlayer(g);
     player.speed = 100;
-    // Hidden enemy must not zoom to top-down.
+
     await player.play({ t: 'cutin', unitId: 'e0', weaponId: 'musket', kind: 'shot', targetIds: [] });
     rig.update(0.2);
     assert.equal(rig.topDownActive, false, 'hidden enemy does not activate top-down zoom');
     assert.equal(rig.distance, dist0);
     assert.equal(rig.pitch(), pitch0);
 
-    // Spotted enemy smoothly glides to zoomed top-down view + turntable rotation.
     visibleFlag = true;
     for (const kind of ['shot', 'burst', 'heavy', 'melee', 'throw', 'skill', 'breach']) {
         g.cameraDirector.active = true;
@@ -651,7 +635,6 @@ test('spotted enemy actions zoom and tilt to top-down turntable framing without 
     assert.ok(Math.abs(rig.yaw - yaw0) > 0.01, 'applies fluid dynamic turntable yaw motion');
     assert.ok(floorFocus.includes('p0'));
 
-    // Returning to player turn smoothly restores original yaw, pitch, and zoom distance.
     rig.restoreView(saved);
     for (let i = 0; i < 6; i++) rig.update(0.25);
     assert.equal(rig.topDownActive, false);
@@ -714,7 +697,7 @@ test('visible enemy shot highlights shooter with callout ring and shotLine, then
 });
 
 test('R rotates strike orientation through 4 directions, EventPlayer never plays 2D player cut-ins, and Fx/LightField/VoxelView stay fast & pooled', async () => {
-    // 1) R rotates strike dir 0..3 when in strike mode
+
     let shownArgs = null, refreshed = 0;
     const g = Object.create(Game.prototype);
     const u = { id: 'p0', side: 'player', x: 10, y: 10, z: 1 };
@@ -737,7 +720,6 @@ test('R rotates strike orientation through 4 directions, EventPlayer never plays
     g.onKey({ ...ePrev }); g.onKey({ ...ePrev }); g.onKey({ ...ePrev });
     assert.equal(g.mode.strikeDir, 0, 'cycles 0 -> 1 -> 2 -> 3 -> 0');
 
-    // 2) EventPlayer never invokes 2D cutins.play on player actions and uses 3D clips
     let cutinCalls = 0;
     const clips = [];
     const pView = { unit: u, animator: { play: c => clips.push(c) }, face() {}, worldPosition: () => new THREE.Vector3(10.5, 2, 10.5) };
@@ -757,7 +739,6 @@ test('R rotates strike orientation through 4 directions, EventPlayer never plays
     assert.equal(cutinCalls, 0, 'no 2D sprite cut-ins for player actions');
     assert.ok(clips.includes('throw'), 'plays 3D throw clip on HumanoidModel animator');
 
-    // 3) Fx keeps constant PointLight pool in scene and VoxelView time-slices pending rebuilds + LightField incremental flush
     const sceneObj = new THREE.Scene();
     const fx = new Fx({ scene: sceneObj, clipping: [], shake: 0 }, null);
     const lightsBefore = sceneObj.children.filter(c => c.isPointLight).length;
@@ -809,7 +790,6 @@ test('bottom action bar keeps a static slot list across item/door/breach/formati
     assert.equal(baseSlots.at(-1).act, 'wait');
     assert.ok(keys0.includes('grenades:') && keys0.includes('door:') && keys0.includes('breach:') && keys0.includes('formation:'));
 
-    // Emptying items, approaching a closed door + breach point, and joining a formation must NOT add/remove slots
     unit.items = {};
     doorCell = { x: 2, y: 3, z: 1 };
     breaches = [{ entry: 'door', x: 2, y: 3, z: 1 }];
@@ -821,7 +801,6 @@ test('bottom action bar keeps a static slot list across item/door/breach/formati
     assert.equal(changedSlots.find(s => s.key === 'breach:').disabled, false, 'breach slot enables cleanly in place');
     assert.equal(changedSlots.find(s => s.key === 'formation:').sub, 'Wedge', 'formation slot updates label in place');
 
-    // renderSlots patches existing button elements instead of recreating them or clearing container.innerHTML
     const prevDoc = globalThis.document;
     try {
         const makeNode = tag => {
@@ -914,7 +893,6 @@ test('THROWABLES use simple names, Fx.float staggers overlapping labels, and Sig
         assert.ok(s.scale.x <= 1.2 && s.scale.y <= 2.0, 'keeps character outline compact (never scaled by huge scan radius)');
     }
 
-    // Overlays: connected zone borders, safe clearRange (preserves shared materials), and complete hover tile.
     const ov = new Overlays({ scene: new THREE.Scene(), clipping: [] });
     const nodes = new Map([
         ['2,2,1', { x: 2, y: 2, z: 1 }],
@@ -1007,7 +985,7 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
 
     const player = new EventPlayer(g);
     player.speed = 100;
-    // 1. Spotted movement on 2nd floor logs tagged building phrase + renders clickable prompt in HTML
+
     await player.play({ t: 'move', unitId: 'e0', path: [{ x: 9, y: 9, z: 4 }, { x: 10, y: 10, z: 4 }] });
     assert.equal(log.entries.length, 1);
     assert.match(log.entries[0].text, /Movement spotted on the 2nd floor of Office A/);
@@ -1015,7 +993,6 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     assert.match(rootEl.innerHTML, /data-act="focusLog" data-arg="1"/);
     assert.match(rootEl.innerHTML, /class="log-tag[^"]*">Office A</);
 
-    // 2. Hidden nearby movement logs estimated location pointing to building floor center
     canSee = false;
     await player.play({ t: 'move', unitId: 'e0', path: [{ x: 9, y: 9, z: 4 }, { x: 9, y: 10, z: 4 }] });
     assert.equal(log.entries.length, 2);
@@ -1025,7 +1002,6 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     assert.equal(log.entries[1].location.y, 12);
     assert.equal(log.entries[1].location.z, 4);
 
-    // 3. Clicking the observation zooms the camera and slices open the building floor
     g.focusLocation = Game.prototype.focusLocation;
     g.focusLocation(log.entries[1].location, { ping: true });
     rig.update(0.4);
@@ -1034,7 +1010,6 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     assert.equal(levels.at(-1), 7, 'cuts building cleanly to reveal 2nd floor');
     assert.equal(rings.length, 1, 'pings the focused estimated location');
 
-    // Filter + collapse + text export
     assert.equal(log.toggleFilter(), 'intel');
     assert.equal(log.toggleCollapse(), true);
     assert.match(rootEl.innerHTML, /chatlog-ticker/);
@@ -1046,7 +1021,6 @@ test('unknown-direction friendly hits log incoming compass origin, side blasts e
     const { isBuildingSlab, slabWallInfo, KitView } = await import('./KitView.js');
     const { meshChunk } = await import('../ChunkMesher.js');
 
-    // 1. Unknown-origin hit on a friendly unit logs compass bearing + estimated zoom location
     const prevDoc = globalThis.document;
     let unknownFloatText = null;
     try {
@@ -1087,7 +1061,6 @@ test('unknown-direction friendly hits log incoming compass origin, side blasts e
         assert.equal(log.entries[0].location.estimated, true);
         assert.deepEqual({ x: log.entries[0].location.x, y: log.entries[0].location.y, z: log.entries[0].location.z }, { x: 15, y: 7, z: 4 });
 
-        // 2. Side explosion breaks wall into lightweight 2D ShapeGeometry shards flying outward away from blast origin
         fx.debris({ x: 8.5, y: 6.5, h: 2.5 }, { color: 0xe5e3da }, { x: 6.5, y: 6.5, h: 2.5 });
         const shards = fx.items.filter(it => it.kind === 'debris');
         assert.ok(shards.length >= 3);
@@ -1104,7 +1077,6 @@ test('unknown-direction friendly hits log incoming compass origin, side blasts e
         globalThis.document = prevDoc;
     }
 
-    // 3. Slim architectural walls & inset 0.2-thick architectural slabs (no blocky 1x1x1 building tiles)
     const s = new VoxelStore(16, 16, 10);
     for (let y = 4; y <= 7; y++) for (let x = 4; x <= 7; x++) {
         s.set(x, y, 1, MAT.oak_floor);
@@ -1177,7 +1149,6 @@ test('clicking estimated outdoor/noise chatlog entries focuses rough search zone
     const player = new EventPlayer(g);
     player.speed = 100;
 
-    // 1. Unseen enemy fires from street outside Shop A: focus must be rough offset area (>= 3 tiles away), not exact (16, 7)
     await player.play({
         t: 'shot', unitId: 'e1', weaponId: 'rifle',
         muzzle: { x: 16.5, y: 7.5, h: 2 },
@@ -1192,7 +1163,6 @@ test('clicking estimated outdoor/noise chatlog entries focuses rough search zone
     assert.equal(topDownCalls.at(-1).opts.distance, 27, 'zooms wider for rough area estimate');
     assert.ok((ringCalls.at(-1)[3] || 0) >= 3, 'uses wide search-zone ring for rough area');
 
-    // 2. When previously spotted, subsequent hidden gunshot/move focuses the last spotted cell instead of exact current tile
     seen.set('e1', { x: 15, y: 9, z: 1, round: 1, drone: false });
     hiddenEnemy.x = 17;
     hiddenEnemy.y = 5;

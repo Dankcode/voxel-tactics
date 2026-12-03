@@ -97,12 +97,12 @@ test('grouped cover joins into runs: a lone post is half cover, a joined run is 
 test('units cannot stand on thin walls or low cover; they vault one-high cover and go round taller walls',()=>{
     const s=fresh();
     for (let y=0;y<32;y++) for (let x=0;x<32;x++) s.set(x,y,1,MAT.lawn);
-    for (let y=0;y<32;y++) s.set(10,y,2,MAT.brick);                    // a garden wall across the whole map
+    for (let y=0;y<32;y++) s.set(10,y,2,MAT.brick);
     assert.equal(s.surfaces(10,5).length,0,'no standing on top of the wall');
     let r=reachable(s,{x:8,y:5,z:1},Infinity,AGENT_PROFILES.player);
     assert.ok(r.costs.has(nodeKey({x:11,y:5,z:1})),'vaults the low wall');
     assert.ok(Math.abs(r.costs.get(nodeKey({x:11,y:5,z:1}))-r.costs.get(nodeKey({x:9,y:5,z:1}))-VAULT_COST)<1e-9);
-    for (let y=0;y<32;y++) s.set(10,y,3,MAT.brick);                    // two high: no vault
+    for (let y=0;y<32;y++) s.set(10,y,3,MAT.brick);
     r=reachable(s,{x:8,y:5,z:1},Infinity,AGENT_PROFILES.player);
     assert.ok(!r.costs.has(nodeKey({x:11,y:5,z:1})),'a full-height wall must be gone round');
 });

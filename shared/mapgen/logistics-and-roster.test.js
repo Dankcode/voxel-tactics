@@ -115,7 +115,6 @@ test('new calibers, weapons, marked/shield/stun/blast mechanics and 7 tactical e
     assert.equal(ENEMIES.gun_drone.hp, 15);
     assert.equal(ENEMIES.gun_drone.armor, 'light');
 
-    // Officer mark_target + Medic field_shield + Shock Baton stun + Grenade Launcher blast + LMG suppress
     const b = testArena({
         players: [{ x: 10, y: 18, z: 1 }],
         enemies: [

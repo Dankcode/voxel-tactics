@@ -1,8 +1,6 @@
-// Compile a layout v3 (PLAN-04) into a mission: ground, buildings (shell, interiors, facades, access modules),
-// underground layers, bay pieces, world edges, spawns, pods, objective — then the gates, the critic and the meta the
-// AI reads (pockets, flanks). Pure and deterministic: the same layout and seed give the same matrix on every peer.
 import { createMap } from '../mission/modern/MapKit.js';
 import { MAT } from '../voxel/Materials.js';
+import { roundRoadCorners } from '../voxel/DoubleTileCurves.js';
 import { compileBuilding } from './StoreyCompiler.js';
 import { compileUnderground } from './UndergroundCompiler.js';
 import { checkGeneratedGates, evaluateGeneratedGates, secureStreetDrops } from './Gates.js';
@@ -39,7 +37,6 @@ const TREE_BIOME = {
     hillside_avenue: ['cypress', 'ornamental', 'maple', 'oak']
 };
 
-/** One bay piece into voxels (+ whole-object hints and decor) at the local surface elevation. */
 export function compilePiece(m, p, district = 'commercial', family = 'downtown', zAt = () => m.G, onSlope = () => false) {
     if (m.connectorFootprint?.has(`${Math.floor(p.x)},${Math.floor(p.y)}`)) return;
     if (onSlope(p.x, p.y) || p.cells?.some(([x, y]) => onSlope(x, y))) return;
@@ -54,7 +51,7 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
         m.tree(p.cells[0][0], p.cells[0][1], kind, zAt(p.cells[0][0], p.cells[0][1]));
         return;
     }
-    if (p.base === 'lamp') return; // Old packages may retain lamps; the curb planner replaces them.
+    if (p.base === 'lamp') return;
     for (const [x, y, stack] of p.cells) {
         const cG = zAt(x, y);
         stack.forEach((key, k) => {
@@ -72,7 +69,6 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
 
 const CLEAN_EDGE_LOTS = new Set(['pocket_park', 'plaza', 'civic_green', 'courtyard_park', 'backyard']);
 
-/** World edges: barricades across off-map roads, neighbouring facades, walls, fences and chain-link. */
 export function compileEdges(m, edges, zAt = () => m.G, layout = null) {
     const s = m.store;
     const lotMap = new Map((layout?.plot?.lots || []).map(l => [`${l.lx},${l.ly}`, l.kind]));
@@ -83,13 +79,13 @@ export function compileEdges(m, edges, zAt = () => m.G, layout = null) {
         e.cells.forEach(([x, y], i) => {
             const G = zAt(x, y);
             if (s.isSolid(x, y, G + 1)) return;
-            // Sidewalk edge cells of wide road exits get steel bollards instead of concrete jersey barriers, keeping border sealed & realistic.
+
             const matKey = (e.kind === 'barricade' && e.cells.length >= 6 && (i === 0 || i === e.cells.length - 1)) ? 'steel_post' : key;
             for (let k = 1; k <= h; k++) s.set(x, y, G + k, MAT[matKey]);
             if (matKey === 'steel_post') m.ctx.hints[`${x},${y},${G + 1}`] = { piece: 'bollard', yaw: e.side === 'n' || e.side === 's' ? 0 : Math.PI / 2 };
             if (e.kind === 'barricade' && matKey === 'jersey' && i % 3 === 1) m.decorAt('cordon', x, y, { z: G + 2, yaw: e.side === 'n' || e.side === 's' ? 0 : Math.PI / 2, free: true });
             if (e.kind === 'facade' && i % 4 === 2) {
-                const [ox, oy] = { w: [1, 0], e: [-1, 0], n: [0, 1], s: [0, -1] }[e.side];        // the face looks into the map
+                const [ox, oy] = { w: [1, 0], e: [-1, 0], n: [0, 1], s: [0, -1] }[e.side];
                 m.decorAt(i % 8 === 2 ? 'wall_sign' : 'wall_vent', x + ox * 0.24, y + oy * 0.24, { z: G + 2 + (i % 8 === 2 ? 1 : 0), yaw: Math.atan2(ox, oy), free: true });
             }
         });
@@ -114,8 +110,13 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     m.escapeBlocked = () => false;
     m.lightRoutes=layout.roads||[];
     m.beats = design.beats;
-    for (const b of layout.buildings) compileBuilding(m, b);
-    // Connect wing buildings to their parent block through a shared double-wall doorway.
+    const fam = layout.plot?.family || 'downtown';
+    const modernCurved = new Set(['downtown', 'highrise_corridors', 'highrise_plaza', 'metro_line', 'highway_overpass', 'canal_district']);
+    for (const b of layout.buildings) {
+        const allowCurve = modernCurved.has(fam) && b.w >= 7 && b.d >= 7 && !b.wingOf && !b.wing && (hashString(`${site.id}:${b.id}:${seed}`) & 1) === 0;
+        compileBuilding(m, allowCurve ? { ...b, rounded: true } : b);
+    }
+
     for (const b of layout.buildings) if (b.wingLink) {
         const bG = b.baseZ ?? G;
         const [mx, my] = b.wingLink.mainCell, [wx, wy] = b.wingLink.wingCell;
@@ -144,9 +145,12 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     if (terrainMeta && overpassMeta) terrainMeta.overpassBuilt = overpassMeta;
     const metroMeta = compileMetroTrack(m, layout.terrain?.metro, layout);
     if (terrainMeta && metroMeta) terrainMeta.metroBuilt = metroMeta;
+    roundRoadCorners(m.store, {
+        allLevels: true,
+        blocked: (x, y) => m.buildings.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d) || onSlope(x, y) || m.keep?.has(`${x},${y}`)
+    });
     dressBiomeFeatures(m, layout, mats, family);
-    // Street dressing that never blocks: street lights along sidewalks every ~10 cells, drains on the carriageway.
-    // Street dressing using actual local ground height so props never float or sink on sloped/terraced ground.
+
     const ins = layout.insertion, [sx, sy] = [ins.x, ins.y];
     const propBaseZ = (x, y) => surfaceZAt(m.store, x, y, zAt(x, y));
     for (const [x, y] of [[sx - 3, sy], [sx + 3, sy]]) {
@@ -160,10 +164,10 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             if (m.store.inBounds(x, y, cz + 1) && mats[x+y*width] !== 'asphalt' && !onSlope(x, y) && !m.keep.has(`${x},${y}`) && !m.store.isSolid(x, y, cz + 1)) m.decorAt('cable_spool', x, y, { z: cz + 1, free: true });
         }
     }
-    // PLAN-17: the theme's procedural placement rules (visual decor only; no theme enables any by default).
+
     const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
     if (placementRules.length) runPlacementPass(m, { layout, mats, ruleIds: placementRules, seed });
-    // Spawns, pods and the objective.
+
     const enemies = [];
     for (const e of design.encounters) for (const type of e.types) {
         if (e.at) {
@@ -173,7 +177,6 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     }
     if (underground) enemies.push({ type: 'cultist', group: 99, pos: underground.guard });
 
-    // Resolve player spawns on vertical pad when flow requests elevated or sunken insertion, keeping safe distance from pods.
     const flowKind = terrainMeta?.flow || 'auto';
     const enemyApprox = design.encounters.map(e => {
         if (e.at) return { x: e.at.x, y: e.at.y };
@@ -274,7 +277,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         }
     });
     secureStreetDrops(mission);
-    // Outdoor flow between the waypoints, traced on the compiled matrix (the slate shows these).
+
     const routes = [];
     for (let i = 1; i < flow.length; i++) {
         const [x0, y0] = flow[i - 1], [x1, y1] = flow[i];
@@ -290,15 +293,11 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     mission.meta.critic = critiqueMission(mission, layout);
     mission.visual.slate = designSlate(mission);
     mission.visual.wear = wearOf(layout);
-    // PLAN-18: outdoor decor was checked against the prop rules in MapKit; parcel street furniture is audited here.
+
     if (mission.visual.props) mission.visual.props.pieces = auditPieceRules(mission, layout.pieces);
     return mission;
 }
 
-/**
- * Biome-specific architectural setpieces & street props compiled safely after buildings, pieces, and edges:
- * intersections, awnings, harbor canals, alpine frozen ponds & ridges, arid terraces, and downtown/metro skybridges.
- */
 function dressBiomeFeatures(m, layout, mats, family) {
     const s = m.store, G = m.G, W = layout.width, D = layout.depth;
     const isClear = (x, y, margin = 0) => {
@@ -337,7 +336,7 @@ function dressBiomeFeatures(m, layout, mats, family) {
         }
         return null;
     };
-    // 1. Contextual street props (decor only): elevation-grounded corner signals/signs, curb signs, & wall-flush sconces/awnings.
+
     for (const lot of layout.plot?.lots || []) {
         if (!lot.road) continue;
         const r = lot.road, lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
@@ -432,7 +431,7 @@ function dressBiomeFeatures(m, layout, mats, family) {
             m.decorAt('wall_sconce', wx + outv[0] * 0.42, wy + outv[1] * 0.42, { z: bG + 2, yaw, free: true });
         }
     }
-    // 2. Waterfront canal basins in `harbor` dock lots (wadeable shallow water over solid stone base).
+
     if (family === 'harbor') {
         let canals = 0;
         for (const lot of layout.plot?.lots || []) if (!lot.road && lot.kind === 'canal_dock' && canals < 2) {
@@ -447,7 +446,7 @@ function dressBiomeFeatures(m, layout, mats, family) {
             canals++;
         }
     }
-    // 3. Frozen ponds (`deep_ice` over `deep_water` supported by solid pond banks) in `winter_outpost`.
+
     if (family === 'winter_outpost') {
         let ponds = 0;
         for (const lot of layout.plot?.lots || []) if (!lot.road && lot.kind === 'frozen_pond' && ponds < 2) {
@@ -455,7 +454,7 @@ function dressBiomeFeatures(m, layout, mats, family) {
             const cells = [];
             for (let dy = 3; dy <= 4; dy++) for (let dx = 2; dx <= 5; dx++) cells.push([lx0 + dx, ly0 + dy]);
             if (!cells.every(([x, y]) => isClear(x, y, 0))) continue;
-            // Solid stone collar around the pond guarantees 6-neighbor support for every `deep_ice` tile.
+
             for (let dy = 2; dy <= 5; dy++) for (let dx = 1; dx <= 6; dx++) {
                 if (dy >= 3 && dy <= 4 && dx >= 2 && dx <= 5) continue;
                 const rx = lx0 + dx, ry = ly0 + dy;
@@ -469,11 +468,10 @@ function dressBiomeFeatures(m, layout, mats, family) {
             ponds++;
         }
     }
-    // 4. Parcel-integrated multi-level connecting corridors & highrise skywalks.
+
     m.corridorBridges = compileCorridorBridges(m, layout);
 }
 
-/** Per-building and per-lot wear tints for the renderer (texture variants by noise, PLAN-04 P8). */
 export function wearOf(layout) {
     const d = layout.dressing; if (!d) return null;
     return { buildings: d.buildings.map(w => { const b = layout.buildings.find(x => x.id === w.id); return { x0: b.x0, y0: b.y0, x1: b.x0 + b.w - 1, y1: b.y0 + b.d - 1, tint: w.tint, wear: w.wear, accent: w.accent }; }),

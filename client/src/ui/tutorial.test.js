@@ -126,7 +126,6 @@ test('TutorialCoach renders button arrows, resolves 3D + 2D world spots, enforce
         hud: { root: hudRoot }
     };
 
-    // Overlays 3D tutorial spot beacon instantiates & animates cleanly
     const overlays = new Overlays({ scene: new THREE.Scene(), clipping: [] });
     overlays.showTutorialSpot({ x: 18, y: 26, z: 1 });
     assert.equal(overlays.tutSpot.visible, true);
@@ -134,7 +133,6 @@ test('TutorialCoach renders button arrows, resolves 3D + 2D world spots, enforce
     overlays.clearTutorialSpot();
     assert.equal(overlays.tutSpot.visible, false);
 
-    // Step 1 (camera_floor): arrow points at highlighted floor/rotate button
     const coach = new TutorialCoach(coachEl, manualEl, game, hudRoot);
     coach.activate(game, hudRoot);
     assert.equal(coach.isRestricted(), true);
@@ -144,7 +142,6 @@ test('TutorialCoach renders button arrows, resolves 3D + 2D world spots, enforce
     assert.match(arrowEl.innerHTML, /CLICK HERE/);
     assert.equal(coach.allowsHudAction('endTurn'), false);
 
-    // Step 2 (move_cover): resolves exact reachable tile for Reyes and places 3D + 2D beacon
     coach.onUiAction('changeFloor', 4);
     assert.equal(coach.currentStep().id, 'move_cover');
     assert.equal(curUnit.type, 'vanguard');
@@ -155,7 +152,6 @@ test('TutorialCoach renders button arrows, resolves 3D + 2D world spots, enforce
     assert.equal(worldPinEl.classList.contains('hidden'), false, 'projects world pin above picked ground tile');
     assert.match(worldPinEl.innerHTML, /MOVE HERE/);
 
-    // Advance through Recon -> Observations -> Map Marker -> Shoot -> Fire -> Move Grenadier -> Gear Grenade
     coach.onIntent({ type: 'move' }, { ok: true });
     assert.equal(coach.currentStep().id, 'recon_scan');
     assert.equal(curUnit.type, 'marksman', 'selects Sharpshooter with AP/WP for Recon Scan');
@@ -166,19 +162,16 @@ test('TutorialCoach renders button arrows, resolves 3D + 2D world spots, enforce
     coach.onUiAction('mode', { kind: 'shoot' });
     coach.onIntent({ type: 'shoot' }, { ok: true });
 
-    // Step 8 (move_for_grenade): picks Grenadier Kowalski with 4 AP and places beacon at staging cover (16, 26, 1)
     assert.equal(coach.currentStep().id, 'move_for_grenade');
     assert.equal(curUnit.type, 'grenadier');
     assert.ok(coach.activeSpot && Math.hypot(coach.activeSpot.x - 16, coach.activeSpot.y - 26) <= 1.5);
     assert.ok(coach.activeSpot.x !== 16 || coach.activeSpot.y !== 30, 'resolved destination differs from start');
 
-    // Simulate moving Kowalski to picked tile (cost <= 2 AP, leaving >= 2 AP for throw)
     const rMove = battle.apply({ type: 'move', unitId: curUnit.id, to: { x: coach.activeSpot.x, y: coach.activeSpot.y, z: coach.activeSpot.z } });
     assert.equal(rMove.ok, true);
     assert.ok(curUnit.ap >= 2, 'Grenadier still has >= 2 AP after moving into throw range');
     coach.onIntent({ type: 'move' }, { ok: true });
 
-    // Step 9 (gear_destruction): keeps Kowalski selected; once in throw mode points beacon at red fuel drums (13, 22, 1)
     assert.equal(coach.currentStep().id, 'gear_destruction');
     assert.equal(curUnit.type, 'grenadier');
     assert.equal(btns[5].classList.contains('tut-highlight'), true);
@@ -187,7 +180,6 @@ test('TutorialCoach renders button arrows, resolves 3D + 2D world spots, enforce
     assert.deepEqual({ x: coach.activeSpot.x, y: coach.activeSpot.y, z: coach.activeSpot.z }, { x: 13, y: 22, z: 1 });
     assert.ok(battle.validate({ type: 'throw', unitId: curUnit.id, itemId: 'powder_bomb', to: coach.activeSpot }) === null, 'Grenadier throw at marked drum validates cleanly');
 
-    // Finish remaining steps -> Free Play
     coach.onIntent({ type: 'throw', itemId: 'powder_bomb' }, { ok: true });
     coach.onIntent({ type: 'ability', abilityId: 'killstreak_strike' }, { ok: true });
     coach.onIntent({ type: 'overwatch' }, { ok: true });

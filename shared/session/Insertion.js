@@ -1,5 +1,5 @@
 import { reachable } from '../world/PathSearch.js';
-// Keep the first insertion tile stable, then choose nearby connected cells with breathing room.
+
 export function spreadInsertion(store,spawns) {
     const root=spawns[0],search=reachable(store,root,14),out=[];
     for(const preferred of spawns) {

@@ -1,4 +1,3 @@
-/** Own pointer lock for shooting. An unlocked click captures the mouse; it never fires a round. */
 export class AimPointer {
     constructor(canvas, { changed = () => {}, failed = () => {} } = {}) {
         this.canvas = canvas; this.doc = canvas.ownerDocument; this.enabled = false;

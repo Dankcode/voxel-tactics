@@ -1,13 +1,5 @@
-// PLAN-04 §5.3 step 3 — lots (parcels) and bay pieces. A lot is 8 × 8 cells; lot kinds are parcel templates with
-// sockets on their sides (street frontage S, building wall W, open margin O, internal P between the parts of a multi-lot
-// parcel); building parcels carry a footprint rule in the kit metric (n bays + shell, so facades always tile). Bay
-// pieces are the 2 × 2-cell outdoor modules the bay-level WFC places inside lots: cover that represents real objects,
-// vehicles, trees and street furniture, with sockets so cars sit on roads, benches face streets and barrier runs join.
-//
-// Size [along, deep] is in lots relative to the frontage: a 2 × 1 shop row fronting south is 2 lots wide, 1 deep.
-
 export const LOT_KINDS = Object.freeze({
-    // ---------------------------------------------------------------- buildings
+
     office_block: { size: [2, 2], districts: ['commercial', 'highrise', 'canal', 'hillside'], w: 1.6, building: { program: 'office', along: 13, deep: 9, front: 1, storeys: [3, 4], variants: [[13, 9], [11, 9], [13, 7], [9, 9]] }, ground: 'concrete', pool: 'yard_paved' },
     highrise_tower: { size: [2, 2], districts: ['highrise', 'commercial'], w: 2.6, building: { program: 'office', along: 13, deep: 11, front: 1, storeys: [3, 4], variants: [[13, 11], [13, 9], [11, 11], [11, 9]] }, ground: 'paving', pool: 'yard_paved' },
     skyline_atrium: { size: [2, 2], districts: ['highrise', 'plaza'], w: 2.0, building: { program: 'office', along: 11, deep: 9, front: 1, storeys: [2, 3], variants: [[11, 9], [13, 9]] }, ground: 'paving', pool: 'yard_paved' },
@@ -34,7 +26,7 @@ export const LOT_KINDS = Object.freeze({
     fire_station: { size: [2, 2], districts: ['commercial', 'industrial', 'transit', 'hillside'], w: 0.35, building: { program: 'fire_station', along: 13, deep: 9, front: 1, storeys: [2, 2], variants: [[13, 9], [11, 9]] }, ground: 'concrete', pool: 'yard_paved' },
     police_precinct: { size: [2, 2], districts: ['commercial', 'transit', 'historic', 'hillside'], w: 0.35, building: { program: 'police_precinct', along: 13, deep: 9, front: 1, storeys: [2, 3], variants: [[13, 9], [11, 9]] }, ground: 'concrete', pool: 'yard_paved' },
     pharmacy: { size: [2, 1], districts: ['commercial', 'residential', 'transit', 'hillside', 'canal'], w: 0.55, building: { program: 'pharmacy', along: 13, deep: 7, front: 1, storeys: [1, 2], variants: [[13, 7], [11, 7]] }, ground: 'paving', pool: 'yard_paved' },
-    // ---------------------------------------------------------------- objective parcels (a separate pool)
+
     objective_office: { size: [2, 2], objective: true, families: ['downtown'], building: { program: 'office', along: 13, deep: 9, front: 1, storeys: [4, 4] }, ground: 'concrete', pool: 'yard_paved' },
     objective_depot: { size: [2, 2], objective: true, families: ['industrial'], building: { program: 'office', along: 13, deep: 9, front: 1, storeys: [3, 3] }, ground: 'concrete', pool: 'yard_industrial' },
     objective_safehouse: { size: [2, 2], objective: true, families: ['suburb'], building: { program: 'house', along: 13, deep: 9, front: 2, storeys: [2, 2] }, ground: 'lawn', pool: 'yard_garden' },
@@ -47,7 +39,7 @@ export const LOT_KINDS = Object.freeze({
     objective_command_bunker: { size: [2, 2], objective: true, families: ['arid_compound'], building: { program: 'office', along: 13, deep: 9, front: 1, storeys: [2, 2] }, ground: 'sand', pool: 'yard_industrial' },
     objective_lockhouse: { size: [2, 2], objective: true, families: ['canal_district'], building: { program: 'office', along: 13, deep: 9, front: 1, storeys: [3, 3] }, ground: 'cobble', pool: 'yard_paved' },
     objective_hilltop_tower: { size: [2, 2], objective: true, families: ['hillside_avenue'], building: { program: 'office', along: 13, deep: 9, front: 1, storeys: [3, 3] }, ground: 'paving', pool: 'yard_paved' },
-    // ---------------------------------------------------------------- open lots (1 × 1 & multi-lot setpieces)
+
     parking_lot: { size: [1, 1], roadFront: true, districts: ['commercial', 'industrial', 'yard', 'residential', 'highrise', 'dock', 'canal', 'basin', 'hillside'], w: 1.4, ground: 'asphalt', pool: 'parking', marks: true },
     plaza: { size: [1, 1], districts: ['commercial', 'plaza', 'historic', 'highrise', 'canal', 'highland', 'hillside'], w: 1.4, ground: 'paving', pool: 'plaza' },
     pocket_park: { size: [1, 1], districts: ['residential', 'park', 'plaza', 'alpine', 'historic', 'highrise', 'canal', 'highland', 'hillside'], w: 1.2, ground: 'lawn', pool: 'park' },
@@ -77,12 +69,10 @@ export const LOT_KINDS = Object.freeze({
     overlook_plaza: { size: [1, 1], districts: ['hillside', 'highland', 'plaza', 'canal'], w: 1.2, ground: 'paving', pool: 'plaza' }
 });
 
-/** PLAN-14: what the attached lower wing of a merged parcel houses, by the main block's programme. */
 export const WING_PROGRAM = Object.freeze({ office: 'shop', apartment: 'shop', house: 'garage', warehouse: 'garage', shop: 'diner', motel: 'diner', bar: 'shop',
     duplex: 'lockup', walkup: 'laundromat', trailer: 'lockup', corner_store: 'lockup', laundromat: 'corner_store', lockup: 'lockup', clinic: 'office', library: 'office',
     fire_station: 'garage', police_precinct: 'office', pharmacy: 'corner_store' });
 
-/** Which district kinds a plot family can field, and which lots may stand in them. */
 export const DISTRICT_KINDS = Object.freeze(['commercial', 'residential', 'industrial', 'yard', 'plaza', 'park', 'dock', 'alpine', 'historic', 'transit', 'desert', 'canal', 'highland', 'basin', 'hillside', 'highrise']);
 export const DISTRICT_WALLS = Object.freeze({
     commercial: ['concrete_wall', 'brick'], residential: ['brick', 'stucco', 'siding'], industrial: ['siding', 'concrete_wall', 'brick'],
@@ -110,11 +100,6 @@ export const DISTRICT_PALETTE = Object.freeze({
     highrise: [[0.16, 0.38, 0.56], [0.78, 0.58, 0.2], [0.24, 0.48, 0.44], [0.46, 0.52, 0.58]]
 });
 
-// ------------------------------------------------------------------------------------------------ bay pieces
-// A bay is 2 × 2 cells. `cells` are [dx, dy, stack] in bay coordinates (stack: material keys bottom-up); `make` builds
-// a multi-cell object through MapKit instead (cars, containers, dumpsters, trees). `solid` cells are what the
-// no-touch socket rule looks at; `cover` is what tactical shields read; `surfaces` are where the piece may stand.
-// Line pieces come in four facings: the line sits on that side of the bay, so the other row is the firing position.
 const FACING_CELLS = { n: [[0, 0], [1, 0]], s: [[0, 1], [1, 1]], w: [[0, 0], [0, 1]], e: [[1, 0], [1, 1]] };
 const line = (id, stack, { cover = 'half', surfaces, w = 1, hazard = null, decor = null } = {}) => Object.fromEntries(Object.entries(FACING_CELLS).map(([f, cells]) =>
     [`${id}_${f}`, { id: `${id}_${f}`, base: id, facing: f, cells: cells.map(([x, y], i) => [x, y, typeof stack === 'function' ? stack(i) : stack]), cover, surfaces, w, run: f === 'n' || f === 's' ? 'x' : 'y', hazard, decor }]));
@@ -134,7 +119,7 @@ export const BAY_PIECES = Object.freeze({
     ...line('pallets', ['pallet'], { surfaces: LOTS, w: 1 }),
     ...line('drums', i => [i ? 'barrel_water' : 'barrel_powder'], { surfaces: LOTS, w: 0.6, hazard: 'explodes' }),
     ...line('vending', ['appliance', 'appliance'], { surfaces: ['sidewalk', 'paving', 'concrete'], w: 0.5, cover: 'full' }),
-    // PLAN-13: the full cover a paved place really has — a raised, planted concrete planter, two cells high.
+
     ...line('tall_planter', ['planter', 'planter'], { surfaces: ['sidewalk', 'paving', 'concrete', 'yard', 'cobble', 'deck', 'sand', 'snow'], w: 0.5, cover: 'full' }),
     ...line('chainlink', ['chainlink', 'chainlink'], { surfaces: ['gravel', 'concrete'], w: 0.6, cover: null }),
     dumpster_x: { id: 'dumpster_x', base: 'dumpster', cells: [[0, 0, ['dumpster']], [1, 0, ['dumpster']]], make: 'dumpster', axis: 'x', cover: 'half', surfaces: [...LOTS, 'paving', 'sidewalk'], w: 0.9, run: null },
@@ -143,7 +128,7 @@ export const BAY_PIECES = Object.freeze({
     lamp: { id: 'lamp', base: 'lamp', cells: [], decor: 'streetlight', cover: null, surfaces: ['sidewalk', 'paving', 'concrete', 'asphalt'], w: 0.5 },
     bus_stop: { id: 'bus_stop', base: 'bus_stop', cells: [[0, 0, ['bench']], [1, 0, ['bench']]], decor: 'bus_stop', cover: 'half', surfaces: ['sidewalk'], w: 0.4, run: null },
     rubble: { id: 'rubble', base: 'rubble', cells: [[0, 0, ['rubble']], [1, 1, ['rubble']]], cover: null, surfaces: ['gravel', 'concrete'], w: 0.5, run: null },
-    // Multi-bay vehicles: two bays per car (4 × 2), three per container (5 × 2 + a cell of air).
+
     car_x_a: { id: 'car_x_a', base: 'car', part: 0, parts: 2, axis: 'x', make: 'car', cells: [[0, 0, ['car_body']], [1, 0, ['car_body']], [0, 1, ['car_body']], [1, 1, ['car_body']]], cover: 'full', surfaces: ['asphalt', 'lane'], w: 1 },
     car_x_b: { id: 'car_x_b', base: 'car', part: 1, parts: 2, axis: 'x', cells: [[0, 0, ['car_body']], [1, 0, ['car_body']], [0, 1, ['car_body']], [1, 1, ['car_body']]], cover: 'full', surfaces: ['asphalt', 'lane'], w: 1 },
     car_y_a: { id: 'car_y_a', base: 'car', part: 0, parts: 2, axis: 'y', make: 'car', cells: [[0, 0, ['car_body']], [1, 0, ['car_body']], [0, 1, ['car_body']], [1, 1, ['car_body']]], cover: 'full', surfaces: ['asphalt', 'lane'], w: 1 },
@@ -182,12 +167,8 @@ export const BAY_PIECES = Object.freeze({
     ...line('fuel_pump', ['pump'], { surfaces: ['concrete', 'asphalt', 'gravel'], cover: 'full', w: 0.7 })
 });
 
-/** Bay piece pools per lot kind (or road part): piece base → weight. Facing variants share their base's weight. */
 export const PIECE_POOLS = Object.freeze({
-    // PLAN-10: no crates, pallets or drums outdoors, and nothing standing in the carriageway but parked cars.
-    // PLAN-13: no random scatter either. Open lots and yards are laid out by ParcelTemplates (designed parcels);
-    // the solver only fills what is left with open ground. Sidewalks get street trees on a rhythm and bus stops;
-    // cover along the line of play comes from the pockets and the repair loop.
+
     sidewalk: { open: 9, bus_stop: 0.25 },
     lane: { open: 8, car: 1.3 },
     parking: { open: 4, car: 2.4 },
@@ -196,28 +177,22 @@ export const PIECE_POOLS = Object.freeze({
     market: { open: 1 }, forecourt: { open: 1 }, checkpoint: { open: 1 }, dock_open: { open: 1 }, pond: { open: 1 },
     containers: { open: 1, container: 0.001 }
 });
-/** PLAN-10: piece bases never placed outdoors (random clutter). Gates.noClutter checks generated layouts for them. */
-export const CLUTTER_BASES = Object.freeze(['crates', 'pallets', 'drums', 'vending']);   // PLAN-13: vending boxes too
 
-/** Lot kinds a family may use (objective kinds excluded). */
+export const CLUTTER_BASES = Object.freeze(['crates', 'pallets', 'drums', 'vending']);
+
 export function lotKindsFor(family) {
     return Object.entries(LOT_KINDS).filter(([, k]) => !k.objective && (!k.families || k.families.includes(family))).map(([id]) => id);
 }
 export const objectiveKindFor = family => Object.entries(LOT_KINDS).find(([, k]) => k.objective && k.families.includes(family))[0];
 
-/** Group extent in lots for a kind facing `front` (n/s: along runs x; e/w: along runs y). */
 export function groupSize(kind, front) {
     const [along, deep] = LOT_KINDS[kind].size;
     return front === 'n' || front === 's' ? [along, deep] : [deep, along];
 }
 
-/**
- * The building rect (cells) for a parcel template placed on a lot group, plus its side sockets. Footprints are
- * n bays + shell (odd lengths) and never resize; the rest of the group is apron, yard and margins.
- */
 export function buildingRect(kind, group, front, shift = 0, dims = null) {
     const t0 = LOT_KINDS[kind].building; if (!t0) return null;
-    const t = dims ? { ...t0, along: dims[0], deep: dims[1] } : t0;   // PLAN-14: footprint variant
+    const t = dims ? { ...t0, along: dims[0], deep: dims[1] } : t0;
     const { x0: gx, y0: gy, w: gw, d: gd } = group;
     const ns = front === 'n' || front === 's';
     const w = ns ? t.along : t.deep, d = ns ? t.deep : t.along;

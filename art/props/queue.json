@@ -1,0 +1,8041 @@
+[
+ {
+  "id": "tv",
+  "group": "decor",
+  "sheet": "concepts/tv.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4749999940395355,
+    -7.450580707946131e-10,
+    -0.23000000417232513
+   ],
+   [
+    0.4749999940395355,
+    0.6499999761581421,
+    -0.07000000029802322
+   ]
+  ],
+  "slots": [
+   "screen",
+   "frame"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "office_chair",
+  "group": "decor",
+  "sheet": "concepts/office_chair.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.271114319562912,
+    0.019999997690320015,
+    -0.23563246428966522
+   ],
+   [
+    0.27088499069213867,
+    0.9484605193138123,
+    0.2800000011920929
+   ]
+  ],
+  "slots": [
+   "self_dark",
+   "chrome"
+  ],
+  "triangles": 300,
+  "budget": 300
+ },
+ {
+  "id": "desk_mid",
+  "group": "furniture",
+  "sheet": "concepts/desk_mid.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0.699999988079071,
+    -0.36000001430511475
+   ],
+   [
+    0.5,
+    0.75,
+    0.36000001430511475
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 12,
+  "budget": 12
+ },
+ {
+  "id": "streetlight",
+  "group": "decor",
+  "sheet": "concepts/streetlight.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.1599999964237213,
+    -2.3841858265427618e-8,
+    -0.1599999964237213
+   ],
+   [
+    0.1599999964237213,
+    3.553626298904419,
+    1.2899999618530273
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp"
+  ],
+  "triangles": 444,
+  "budget": 444
+ },
+ {
+  "id": "climb_pipe",
+  "group": "structure",
+  "sheet": "concepts/climb_pipe.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.1420000046491623,
+    -0.019999980926513672,
+    -0.5600000023841858
+   ],
+   [
+    0.1420000046491623,
+    1.0199999809265137,
+    -0.1979999989271164
+   ]
+  ],
+  "slots": [
+   "chrome",
+   "steel_yellow",
+   "iron"
+  ],
+  "triangles": 264,
+  "budget": 264
+ },
+ {
+  "id": "ladder",
+  "group": "structure",
+  "sheet": "concepts/ladder.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.25,
+    -0.019999980926513672,
+    -0.5600000023841858
+   ],
+   [
+    0.25,
+    1.0199999809265137,
+    -0.33250001072883606
+   ]
+  ],
+  "slots": [
+   "chrome",
+   "steel_yellow",
+   "iron"
+  ],
+  "triangles": 96,
+  "budget": 96
+ },
+ {
+  "id": "sconce",
+  "group": "light",
+  "sheet": "concepts/sconce.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.07000000029802322,
+    0.41999998688697815,
+    -0.42500001192092896
+   ],
+   [
+    0.07000000029802322,
+    0.699999988079071,
+    0.42500001192092896
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp_amber"
+  ],
+  "triangles": 100,
+  "budget": 100
+ },
+ {
+  "id": "bollard",
+  "group": "decor",
+  "sheet": "concepts/bollard.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.19021129608154297,
+    0,
+    -0.20000000298023224
+   ],
+   [
+    0.19021129608154297,
+    0.5600000023841858,
+    0.20000000298023224
+   ]
+  ],
+  "slots": [
+   "iron"
+  ],
+  "triangles": 80,
+  "budget": 80
+ },
+ {
+  "id": "stair_rail",
+  "group": "stairs",
+  "sheet": "concepts/stair_rail.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5214912295341492,
+    0.020000001415610313,
+    0.3799999952316284
+   ],
+   [
+    0.5214912295341492,
+    1.671491265296936,
+    0.5
+   ]
+  ],
+  "slots": [
+   "iron"
+  ],
+  "triangles": 96,
+  "budget": 96
+ },
+ {
+  "id": "crate",
+  "group": "cover",
+  "sheet": "concepts/crate.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    -7.1525572131747595e-9,
+    -0.4300000071525574
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "crate"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "barrel",
+  "group": "cover",
+  "sheet": "concepts/barrel.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.36000001430511475,
+    0,
+    -0.36000001430511475
+   ],
+   [
+    0.36000001430511475,
+    0.9200000166893005,
+    0.36000001430511475
+   ]
+  ],
+  "slots": [
+   "barrel"
+  ],
+  "triangles": 420,
+  "budget": 420
+ },
+ {
+  "id": "sandbags",
+  "group": "cover",
+  "sheet": "concepts/sandbags.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4983672797679901,
+    -5.9604645663569045e-9,
+    -0.3083672821521759
+   ],
+   [
+    0.4983672499656677,
+    0.8400000333786011,
+    0.3083672821521759
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 756,
+  "budget": 600
+ },
+ {
+  "id": "drystone",
+  "group": "cover",
+  "sheet": "concepts/drystone.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.511557936668396,
+    -1.7031561716507326e-9,
+    -0.3289831280708313
+   ],
+   [
+    0.5088863372802734,
+    0.9630116820335388,
+    0.3263624608516693
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 276,
+  "budget": 276
+ },
+ {
+  "id": "fence",
+  "group": "cover",
+  "sheet": "concepts/fence.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5049999952316284,
+    -9.53674295089968e-9,
+    -0.05999999865889549
+   ],
+   [
+    0.5049999952316284,
+    0.9800000190734863,
+    0.06499999761581421
+   ]
+  ],
+  "slots": [
+   "trim",
+   "wood"
+  ],
+  "triangles": 132,
+  "budget": 132
+ },
+ {
+  "id": "hay",
+  "group": "cover",
+  "sheet": "concepts/hay.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.46000000834465027,
+    0,
+    -0.33000001311302185
+   ],
+   [
+    0.46000000834465027,
+    0.8600000143051147,
+    0.33000001311302185
+   ]
+  ],
+  "slots": [
+   "hay"
+  ],
+  "triangles": 384,
+  "budget": 384
+ },
+ {
+  "id": "rock#0",
+  "group": "cover",
+  "sheet": "concepts/rock#0.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.715191125869751,
+    -0.1825704723596573,
+    -0.8709498047828674
+   ],
+   [
+    0.8094300031661987,
+    0.9746627807617188,
+    0.8390694856643677
+   ]
+  ],
+  "slots": [
+   "rock"
+  ],
+  "triangles": 80,
+  "budget": 80
+ },
+ {
+  "id": "rock#1",
+  "group": "cover",
+  "sheet": "concepts/rock#1.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.7333338856697083,
+    -0.1372571736574173,
+    -0.8221378326416016
+   ],
+   [
+    0.9178399443626404,
+    0.9867263436317444,
+    0.9673005938529968
+   ]
+  ],
+  "slots": [
+   "rock"
+  ],
+  "triangles": 80,
+  "budget": 80
+ },
+ {
+  "id": "rock#2",
+  "group": "cover",
+  "sheet": "concepts/rock#2.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.7628876566886902,
+    -0.14041222631931305,
+    -0.7059395909309387
+   ],
+   [
+    0.7133135199546814,
+    1.011703610420227,
+    0.8772523999214172
+   ]
+  ],
+  "slots": [
+   "rock"
+  ],
+  "triangles": 80,
+  "budget": 80
+ },
+ {
+  "id": "rock_top",
+  "group": "cover",
+  "sheet": "concepts/rock_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.6805538535118103,
+    -0.32033076882362366,
+    -0.8213902115821838
+   ],
+   [
+    0.6320876479148865,
+    0.8598406314849854,
+    0.5922462344169617
+   ]
+  ],
+  "slots": [
+   "rock"
+  ],
+  "triangles": 80,
+  "budget": 80
+ },
+ {
+  "id": "cart_body",
+  "group": "cover",
+  "sheet": "concepts/cart_body.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0.30000001192092896,
+    -0.47999998927116394
+   ],
+   [
+    0.5,
+    0.9399999976158142,
+    0.47999998927116394
+   ]
+  ],
+  "slots": [
+   "wood",
+   "trim"
+  ],
+  "triangles": 72,
+  "budget": 72
+ },
+ {
+  "id": "cart_end",
+  "group": "cover",
+  "sheet": "concepts/cart_end.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    0.4399999976158142,
+    0.5199999809265137,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    0.8799999952316284,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "wood"
+  ],
+  "triangles": 12,
+  "budget": 12
+ },
+ {
+  "id": "cart_wheels",
+  "group": "cover",
+  "sheet": "concepts/cart_wheels.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3217262029647827,
+    -1.3113021779531664e-8,
+    -0.5899999737739563
+   ],
+   [
+    0.3217262029647827,
+    0.6600000262260437,
+    0.5899999737739563
+   ]
+  ],
+  "slots": [
+   "trim",
+   "iron"
+  ],
+  "triangles": 176,
+  "budget": 176
+ },
+ {
+  "id": "cart_shaft",
+  "group": "cover",
+  "sheet": "concepts/cart_shaft.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    0.45000001788139343,
+    0.36000001430511475,
+    -0.33000001311302185
+   ],
+   [
+    1.350000023841858,
+    0.41999998688697815,
+    0.33000001311302185
+   ]
+  ],
+  "slots": [
+   "trim"
+  ],
+  "triangles": 24,
+  "budget": 24
+ },
+ {
+  "id": "stall",
+  "group": "cover",
+  "sheet": "concepts/stall.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5099999904632568,
+    -2.3841858265427618e-8,
+    -0.614107608795166
+   ],
+   [
+    0.5099999904632568,
+    2.1212167739868164,
+    0.4541076123714447
+   ]
+  ],
+  "slots": [
+   "wood",
+   "trim",
+   "cloth"
+  ],
+  "triangles": 72,
+  "budget": 72
+ },
+ {
+  "id": "hedge",
+  "group": "foliage",
+  "sheet": "concepts/hedge.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -5.9604645663569045e-9,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    0.9287940263748169,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 272,
+  "budget": 272
+ },
+ {
+  "id": "foliage",
+  "group": "foliage",
+  "sheet": "concepts/foliage.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.7798433303833008,
+    -0.17053431272506714,
+    -0.713618814945221
+   ],
+   [
+    0.7279490232467651,
+    1.1233164072036743,
+    0.7887876033782959
+   ]
+  ],
+  "slots": [
+   "leaves"
+  ],
+  "triangles": 80,
+  "budget": 80
+ },
+ {
+  "id": "trunk",
+  "group": "foliage",
+  "sheet": "concepts/trunk.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.19696155190467834,
+    0,
+    -0.18793852627277374
+   ],
+   [
+    0.19696155190467834,
+    1,
+    0.20000000298023224
+   ]
+  ],
+  "slots": [
+   "bark"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "trunk_base",
+  "group": "foliage",
+  "sheet": "concepts/trunk_base.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4136192500591278,
+    -3.5762786065873797e-9,
+    -0.39467090368270874
+   ],
+   [
+    0.4136192500591278,
+    1,
+    0.41999998688697815
+   ]
+  ],
+  "slots": [
+   "bark"
+  ],
+  "triangles": 72,
+  "budget": 72
+ },
+ {
+  "id": "lamp_post",
+  "group": "light",
+  "sheet": "concepts/lamp_post.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.07000000029802322,
+    0,
+    -0.07000000029802322
+   ],
+   [
+    0.07000000029802322,
+    1,
+    0.07000000029802322
+   ]
+  ],
+  "slots": [
+   "iron"
+  ],
+  "triangles": 32,
+  "budget": 32
+ },
+ {
+  "id": "lamp_base",
+  "group": "light",
+  "sheet": "concepts/lamp_base.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.20000000298023224,
+    0,
+    -0.20000000298023224
+   ],
+   [
+    0.20000000298023224,
+    1,
+    0.20000000298023224
+   ]
+  ],
+  "slots": [
+   "iron"
+  ],
+  "triangles": 64,
+  "budget": 64
+ },
+ {
+  "id": "lantern",
+  "group": "light",
+  "sheet": "concepts/lantern.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.15000000596046448,
+    -1.0728836485895954e-8,
+    -0.15000000596046448
+   ],
+   [
+    0.15000000596046448,
+    0.8199999928474426,
+    0.15000000596046448
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp_amber"
+  ],
+  "triangles": 228,
+  "budget": 228
+ },
+ {
+  "id": "emergency_wall",
+  "group": "light",
+  "sheet": "concepts/emergency_wall.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.10999999940395355,
+    0.23000000417232513,
+    -0.49000000953674316
+   ],
+   [
+    0.10999999940395355,
+    0.6399999856948853,
+    0.5
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp_red"
+  ],
+  "triangles": 204,
+  "budget": 204
+ },
+ {
+  "id": "emergency_beacon",
+  "group": "light",
+  "sheet": "concepts/emergency_beacon.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.21040698885917664,
+    0.01021374762058258,
+    -0.1334785372018814
+   ],
+   [
+    0.21040698885917664,
+    1.0850000381469727,
+    0.24191413819789886
+   ]
+  ],
+  "slots": [
+   "iron",
+   "steel_yellow",
+   "lamp_red"
+  ],
+  "triangles": 316,
+  "budget": 316
+ },
+ {
+  "id": "ceiling_pendant",
+  "group": "light",
+  "sheet": "concepts/ceiling_pendant.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.2199999988079071,
+    0.42500001192092896,
+    -0.2199999988079071
+   ],
+   [
+    0.2199999988079071,
+    1,
+    0.2199999988079071
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp"
+  ],
+  "triangles": 212,
+  "budget": 212
+ },
+ {
+  "id": "table",
+  "group": "interior",
+  "sheet": "concepts/table.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -1.3113021779531664e-8,
+    -0.44999998807907104
+   ],
+   [
+    0.5,
+    0.7400000095367432,
+    0.44999998807907104
+   ]
+  ],
+  "slots": [
+   "wood"
+  ],
+  "triangles": 60,
+  "budget": 60
+ },
+ {
+  "id": "shelf",
+  "group": "interior",
+  "sheet": "concepts/shelf.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -0.33000001311302185,
+    0,
+    -0.44999998807907104
+   ],
+   [
+    0.33000001311302185,
+    1,
+    0.44999998807907104
+   ]
+  ],
+  "slots": [
+   "wood",
+   "crate"
+  ],
+  "triangles": 96,
+  "budget": 96
+ },
+ {
+  "id": "banner",
+  "group": "decor",
+  "sheet": "concepts/banner.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    0.020000005140900612,
+    -0.019999999552965164
+   ],
+   [
+    0.44999998807907104,
+    0.9699999690055847,
+    0.019999999552965164
+   ]
+  ],
+  "slots": [
+   "cloth"
+  ],
+  "triangles": 12,
+  "budget": 12
+ },
+ {
+  "id": "crystal",
+  "group": "decor",
+  "sheet": "concepts/crystal.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.2976387143135071,
+    0.14930152893066406,
+    -0.3134509027004242
+   ],
+   [
+    0.29608353972435,
+    1.090698480606079,
+    0.2635464072227478
+   ]
+  ],
+  "slots": [
+   "crystal"
+  ],
+  "triangles": 40,
+  "budget": 40
+ },
+ {
+  "id": "abandoned_car",
+  "group": "vehicle",
+  "sheet": "concepts/abandoned_car.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -1.9500000476837158,
+    -3.5762786065873797e-9,
+    -1.0199999809265137
+   ],
+   [
+    1.9500000476837158,
+    1.149999976158142,
+    1.0199999809265137
+   ]
+  ],
+  "slots": [
+   "wreck",
+   "glass_dark",
+   "frame",
+   "tyre",
+   "chrome"
+  ],
+  "triangles": 548,
+  "budget": 548
+ },
+ {
+  "id": "truck",
+  "group": "vehicle",
+  "sheet": "concepts/truck.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -2.950000047683716,
+    -3.5762786065873797e-9,
+    -1.0199999809265137
+   ],
+   [
+    2.950000047683716,
+    2,
+    1.0199999809265137
+   ]
+  ],
+  "slots": [
+   "carpaint",
+   "glass_dark",
+   "frame",
+   "tyre",
+   "chrome"
+  ],
+  "triangles": 548,
+  "budget": 548
+ },
+ {
+  "id": "bus",
+  "group": "vehicle",
+  "sheet": "concepts/bus.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -3.950000047683716,
+    -3.5762786065873797e-9,
+    -1.0199999809265137
+   ],
+   [
+    3.950000047683716,
+    1.850000023841858,
+    1.0199999809265137
+   ]
+  ],
+  "slots": [
+   "carpaint",
+   "glass_dark",
+   "frame",
+   "tyre",
+   "chrome"
+  ],
+  "triangles": 696,
+  "budget": 600
+ },
+ {
+  "id": "semitrailer",
+  "group": "vehicle",
+  "sheet": "concepts/semitrailer.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -4.949999809265137,
+    -3.5762786065873797e-9,
+    -1.0199999809265137
+   ],
+   [
+    4.949999809265137,
+    2,
+    1.0199999809265137
+   ]
+  ],
+  "slots": [
+   "carpaint",
+   "glass_dark",
+   "frame",
+   "tyre",
+   "chrome"
+  ],
+  "triangles": 1012,
+  "budget": 600
+ },
+ {
+  "id": "eighteen_wheeler",
+  "group": "vehicle",
+  "sheet": "concepts/eighteen_wheeler.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -5.949999809265137,
+    -3.5762786065873797e-9,
+    -1.0199999809265137
+   ],
+   [
+    5.949999809265137,
+    2,
+    1.0199999809265137
+   ]
+  ],
+  "slots": [
+   "carpaint",
+   "glass_dark",
+   "frame",
+   "tyre",
+   "chrome"
+  ],
+  "triangles": 1116,
+  "budget": 600
+ },
+ {
+  "id": "metro_car",
+  "group": "vehicle",
+  "sheet": "concepts/metro_car.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -4.994999885559082,
+    5.364418242947977e-9,
+    -0.9350000023841858
+   ],
+   [
+    4.994999885559082,
+    2.0399999618530273,
+    0.9350000023841858
+   ]
+  ],
+  "slots": [
+   "canvas_white",
+   "sign_blue",
+   "glass_dark",
+   "frame",
+   "chrome",
+   "lamp_cool",
+   "lamp_red"
+  ],
+  "triangles": 656,
+  "budget": 600
+ },
+ {
+  "id": "supply_crates",
+  "group": "street-cover",
+  "sheet": "concepts/supply_crates.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.949999988079071,
+    -5.9604645663569045e-9,
+    -0.42500001192092896
+   ],
+   [
+    0.949999988079071,
+    0.800000011920929,
+    0.42500001192092896
+   ]
+  ],
+  "slots": [
+   "crate",
+   "iron"
+  ],
+  "triangles": 240,
+  "budget": 240
+ },
+ {
+  "id": "bike_rack",
+  "group": "street-cover",
+  "sheet": "concepts/bike_rack.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.925000011920929,
+    0,
+    -0.2750000059604645
+   ],
+   [
+    0.925000011920929,
+    0.7599999904632568,
+    0.2750000059604645
+   ]
+  ],
+  "slots": [
+   "iron"
+  ],
+  "triangles": 120,
+  "budget": 120
+ },
+ {
+  "id": "utility_cabinet",
+  "group": "street-cover",
+  "sheet": "concepts/utility_cabinet.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.925000011920929,
+    1.1920929132713809e-8,
+    -0.375
+   ],
+   [
+    0.925000011920929,
+    0.8999999761581421,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "frame",
+   "lamp"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "parcel_locker",
+  "group": "street-cover",
+  "sheet": "concepts/parcel_locker.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.925000011920929,
+    -8.344650304081824e-9,
+    -0.375
+   ],
+   [
+    0.925000011920929,
+    0.9200000166893005,
+    0.4099999964237213
+   ]
+  ],
+  "slots": [
+   "carpaint",
+   "frame"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "transit_shelter",
+  "group": "street-cover",
+  "sheet": "concepts/transit_shelter.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.4500000476837158,
+    1.1920929132713809e-8,
+    -0.44999998807907104
+   ],
+   [
+    1.4500000476837158,
+    1.9700000286102295,
+    0.44999998807907104
+   ]
+  ],
+  "slots": [
+   "frame",
+   "glass",
+   "lamp"
+  ],
+  "triangles": 60,
+  "budget": 60
+ },
+ {
+  "id": "rooftop_ac",
+  "group": "street-cover",
+  "sheet": "concepts/rooftop_ac.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.925000011920929,
+    0,
+    -0.9350000023841858
+   ],
+   [
+    0.925000011920929,
+    1.8799999952316284,
+    0.9350000023841858
+   ]
+  ],
+  "slots": [
+   "frame",
+   "iron"
+  ],
+  "triangles": 60,
+  "budget": 60
+ },
+ {
+  "id": "traffic_signal",
+  "group": "decor",
+  "sheet": "concepts/traffic_signal.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.2282535582780838,
+    1.3411045607369942e-9,
+    -2.3249945640563965
+   ],
+   [
+    0.23999999463558197,
+    4.800000190734863,
+    2.5999999046325684
+   ]
+  ],
+  "slots": [
+   "iron",
+   "self_dark",
+   "red",
+   "steel_yellow",
+   "lamp_cool"
+  ],
+  "triangles": 712,
+  "budget": 600
+ },
+ {
+  "id": "signal_post",
+  "group": "decor",
+  "sheet": "concepts/signal_post.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.19021129608154297,
+    -2.3841858265427618e-8,
+    -0.20000000298023224
+   ],
+   [
+    0.19021129608154297,
+    3.450000047683716,
+    0.3799999952316284
+   ]
+  ],
+  "slots": [
+   "iron",
+   "self_dark",
+   "red",
+   "steel_yellow",
+   "lamp_cool",
+   "lamp"
+  ],
+  "triangles": 488,
+  "budget": 488
+ },
+ {
+  "id": "stop_sign",
+  "group": "decor",
+  "sheet": "concepts/stop_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3279772400856018,
+    6.705522803684971e-10,
+    -0.11999999731779099
+   ],
+   [
+    0.3279772400856018,
+    2.577977180480957,
+    0.11999999731779099
+   ]
+  ],
+  "slots": [
+   "iron",
+   "red",
+   "canvas_white"
+  ],
+  "triangles": 136,
+  "budget": 136
+ },
+ {
+  "id": "street_sign",
+  "group": "decor",
+  "sheet": "concepts/street_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.12363734841346741,
+    -5.7220457705398076e-8,
+    -0.12999999523162842
+   ],
+   [
+    1.0049082040786743,
+    2.930000066757202,
+    1.0049082040786743
+   ]
+  ],
+  "slots": [
+   "iron",
+   "sign_green",
+   "canvas_white"
+  ],
+  "triangles": 352,
+  "budget": 352
+ },
+ {
+  "id": "speed_sign",
+  "group": "decor",
+  "sheet": "concepts/speed_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    6.705522803684971e-10,
+    -0.11999999731779099
+   ],
+   [
+    0.3100000023841858,
+    2.559999942779541,
+    0.11999999731779099
+   ]
+  ],
+  "slots": [
+   "iron",
+   "red",
+   "canvas_white",
+   "self_dark"
+  ],
+  "triangles": 264,
+  "budget": 264
+ },
+ {
+  "id": "no_entry_sign",
+  "group": "decor",
+  "sheet": "concepts/no_entry_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    6.705522803684971e-10,
+    -0.11999999731779099
+   ],
+   [
+    0.3100000023841858,
+    2.559999942779541,
+    0.11999999731779099
+   ]
+  ],
+  "slots": [
+   "iron",
+   "red",
+   "canvas_white"
+  ],
+  "triangles": 172,
+  "budget": 172
+ },
+ {
+  "id": "roundabout_sign",
+  "group": "decor",
+  "sheet": "concepts/roundabout_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    6.705522803684971e-10,
+    -0.11999999731779099
+   ],
+   [
+    0.3100000023841858,
+    2.559999942779541,
+    0.11999999731779099
+   ]
+  ],
+  "slots": [
+   "iron",
+   "sign_blue",
+   "canvas_white"
+  ],
+  "triangles": 296,
+  "budget": 296
+ },
+ {
+  "id": "metro_roundel",
+  "group": "decor",
+  "sheet": "concepts/metro_roundel.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4596116244792938,
+    8.940696516468449e-10,
+    -0.1599999964237213
+   ],
+   [
+    0.4596116244792938,
+    3.5,
+    0.1599999964237213
+   ]
+  ],
+  "slots": [
+   "iron",
+   "red",
+   "canvas_white",
+   "sign_blue"
+  ],
+  "triangles": 360,
+  "budget": 360
+ },
+ {
+  "id": "highway_gantry_sign",
+  "group": "decor",
+  "sheet": "concepts/highway_gantry_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.100000023841858,
+    -9.536743306171047e-8,
+    -2.1838219165802
+   ],
+   [
+    1.100000023841858,
+    4.559999942779541,
+    3.174999952316284
+   ]
+  ],
+  "slots": [
+   "iron",
+   "sign_green",
+   "canvas_white",
+   "red"
+  ],
+  "triangles": 396,
+  "budget": 396
+ },
+ {
+  "id": "highway_exit_sign",
+  "group": "decor",
+  "sheet": "concepts/highway_exit_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.824999988079071,
+    2.3841858265427618e-8,
+    -0.04500000178813934
+   ],
+   [
+    0.824999988079071,
+    2.700000047683716,
+    0.04500000178813934
+   ]
+  ],
+  "slots": [
+   "iron",
+   "sign_green",
+   "canvas_white",
+   "sign_blue"
+  ],
+  "triangles": 348,
+  "budget": 348
+ },
+ {
+  "id": "metro_track_tie",
+  "group": "decor",
+  "sheet": "concepts/metro_track_tie.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1,
+    6.705522803684971e-10,
+    -0.6600000262260437
+   ],
+   [
+    1,
+    0.1599999964237213,
+    0.6600000262260437
+   ]
+  ],
+  "slots": [
+   "plinth",
+   "chrome",
+   "steel_yellow"
+  ],
+  "triangles": 84,
+  "budget": 84
+ },
+ {
+  "id": "metro_catenary",
+  "group": "decor",
+  "sheet": "concepts/metro_catenary.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.100000023841858,
+    -4.7683716530855236e-8,
+    -1.8250000476837158
+   ],
+   [
+    1.100000023841858,
+    3.1700000762939453,
+    1.8250000476837158
+   ]
+  ],
+  "slots": [
+   "iron",
+   "chrome",
+   "lamp_cool"
+  ],
+  "triangles": 124,
+  "budget": 124
+ },
+ {
+  "id": "utility_pole",
+  "group": "decor",
+  "sheet": "concepts/utility_pole.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.100000023841858,
+    0,
+    -0.44999998807907104
+   ],
+   [
+    1.100000023841858,
+    9,
+    0.44999998807907104
+   ]
+  ],
+  "slots": [
+   "wood",
+   "porcelain",
+   "iron",
+   "self_dark"
+  ],
+  "triangles": 264,
+  "budget": 264
+ },
+ {
+  "id": "storefront_awning",
+  "group": "decor",
+  "sheet": "concepts/storefront_awning.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    1.7262896299362183,
+    -0.4699999988079071
+   ],
+   [
+    0.5,
+    2.5199999809265137,
+    1.6349905729293823
+   ]
+  ],
+  "slots": [
+   "canvas",
+   "iron"
+  ],
+  "triangles": 60,
+  "budget": 60
+ },
+ {
+  "id": "shopping_cart",
+  "group": "decor",
+  "sheet": "concepts/shopping_cart.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3199999928474426,
+    1.3411045607369942e-9,
+    -0.4449999928474426
+   ],
+   [
+    0.27000001072883606,
+    0.9599999785423279,
+    0.3149999976158142
+   ]
+  ],
+  "slots": [
+   "chrome",
+   "red",
+   "tyre"
+  ],
+  "triangles": 260,
+  "budget": 260
+ },
+ {
+  "id": "cart_corral",
+  "group": "street-cover",
+  "sheet": "concepts/cart_corral.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.399999976158142,
+    5.9604645663569045e-9,
+    -0.4099999964237213
+   ],
+   [
+    1.7000000476837158,
+    1.4500000476837158,
+    0.4099999964237213
+   ]
+  ],
+  "slots": [
+   "chrome",
+   "red",
+   "canvas_white"
+  ],
+  "triangles": 144,
+  "budget": 144
+ },
+ {
+  "id": "plaza_sign",
+  "group": "decor",
+  "sheet": "concepts/plaza_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.2000000476837158,
+    -5.9604645663569045e-9,
+    -0.30000001192092896
+   ],
+   [
+    1.2000000476837158,
+    6.699999809265137,
+    0.30000001192092896
+   ]
+  ],
+  "slots": [
+   "self_dark",
+   "frame",
+   "red",
+   "canvas_white",
+   "accent",
+   "lamp"
+  ],
+  "triangles": 528,
+  "budget": 528
+ },
+ {
+  "id": "rail_highway_post",
+  "group": "railing",
+  "sheet": "concepts/rail_highway_post.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.10999999940395355,
+    -0.09999999403953552,
+    -0.10999999940395355
+   ],
+   [
+    0.10999999940395355,
+    0.9200000166893005,
+    0.10999999940395355
+   ]
+  ],
+  "slots": [
+   "plinth",
+   "iron",
+   "steel_yellow"
+  ],
+  "triangles": 84,
+  "budget": 84
+ },
+ {
+  "id": "rail_highway_span",
+  "group": "railing",
+  "sheet": "concepts/rail_highway_span.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    0,
+    -0.059999994933605194,
+    -0.09000000357627869
+   ],
+   [
+    1,
+    0.8999999761581421,
+    0.09000000357627869
+   ]
+  ],
+  "slots": [
+   "plinth",
+   "chrome",
+   "iron"
+  ],
+  "triangles": 84,
+  "budget": 84
+ },
+ {
+  "id": "rail_canal_post",
+  "group": "railing",
+  "sheet": "concepts/rail_canal_post.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.10000000149011612,
+    -0.10000000149011612,
+    -0.10000000149011612
+   ],
+   [
+    0.10000000149011612,
+    0.949999988079071,
+    0.10000000149011612
+   ]
+  ],
+  "slots": [
+   "plinth",
+   "frame"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "rail_canal_span",
+  "group": "railing",
+  "sheet": "concepts/rail_canal_span.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    0,
+    -0.05999999865889549,
+    -0.07999999821186066
+   ],
+   [
+    1,
+    0.9150000214576721,
+    0.07999999821186066
+   ]
+  ],
+  "slots": [
+   "plinth",
+   "iron",
+   "frame",
+   "self"
+  ],
+  "triangles": 84,
+  "budget": 84
+ },
+ {
+  "id": "rail_transit_post",
+  "group": "railing",
+  "sheet": "concepts/rail_transit_post.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.09000000357627869,
+    -0.07999999821186066,
+    -0.09000000357627869
+   ],
+   [
+    0.09000000357627869,
+    0.9300000071525574,
+    0.09000000357627869
+   ]
+  ],
+  "slots": [
+   "frame",
+   "chrome"
+  ],
+  "triangles": 76,
+  "budget": 76
+ },
+ {
+  "id": "rail_transit_span",
+  "group": "railing",
+  "sheet": "concepts/rail_transit_span.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    0,
+    -0.06000000238418579,
+    -0.07750000059604645
+   ],
+   [
+    1,
+    0.9323359131813049,
+    0.07750000059604645
+   ]
+  ],
+  "slots": [
+   "frame",
+   "steel_yellow",
+   "glass",
+   "chrome"
+  ],
+  "triangles": 100,
+  "budget": 100
+ },
+ {
+  "id": "rail_industrial_post",
+  "group": "railing",
+  "sheet": "concepts/rail_industrial_post.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.09000000357627869,
+    -0.07999999821186066,
+    -0.09000000357627869
+   ],
+   [
+    0.09000000357627869,
+    0.9350000023841858,
+    0.09000000357627869
+   ]
+  ],
+  "slots": [
+   "iron",
+   "steel_yellow"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "rail_industrial_span",
+  "group": "railing",
+  "sheet": "concepts/rail_industrial_span.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    0,
+    -0.06000000238418579,
+    -0.054999999701976776
+   ],
+   [
+    1,
+    0.925000011920929,
+    0.054999999701976776
+   ]
+  ],
+  "slots": [
+   "iron",
+   "frame",
+   "steel_yellow"
+  ],
+  "triangles": 72,
+  "budget": 72
+ },
+ {
+  "id": "aid_station",
+  "group": "furniture",
+  "sheet": "concepts/aid_station.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.46000000834465027,
+    -1.1920929132713809e-8,
+    -0.3199999928474426
+   ],
+   [
+    0.46000000834465027,
+    0.8899999856948853,
+    0.33000001311302185
+   ]
+  ],
+  "slots": [
+   "canvas_white",
+   "red",
+   "frame"
+  ],
+  "triangles": 144,
+  "budget": 144
+ },
+ {
+  "id": "tool_chest",
+  "group": "furniture",
+  "sheet": "concepts/tool_chest.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    0.08000001311302185,
+    -0.3400000035762787
+   ],
+   [
+    0.44999998807907104,
+    0.9100000262260437,
+    0.3474999964237213
+   ]
+  ],
+  "slots": [
+   "red",
+   "chrome",
+   "frame"
+  ],
+  "triangles": 168,
+  "budget": 168
+ },
+ {
+  "id": "server_lower",
+  "group": "furniture",
+  "sheet": "concepts/server_lower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.38999998569488525,
+    0,
+    -0.3499999940395355
+   ],
+   [
+    0.38999998569488525,
+    1,
+    0.3700000047683716
+   ]
+  ],
+  "slots": [
+   "frame",
+   "screen"
+  ],
+  "triangles": 156,
+  "budget": 156
+ },
+ {
+  "id": "server_upper",
+  "group": "furniture",
+  "sheet": "concepts/server_upper.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.38999998569488525,
+    0,
+    -0.3499999940395355
+   ],
+   [
+    0.38999998569488525,
+    1,
+    0.38749998807907104
+   ]
+  ],
+  "slots": [
+   "frame",
+   "screen",
+   "lamp"
+  ],
+  "triangles": 204,
+  "budget": 204
+ },
+ {
+  "id": "escape_rail",
+  "group": "circulation",
+  "sheet": "concepts/escape_rail.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5249999761581421,
+    -0.05999999865889549,
+    0.38499999046325684
+   ],
+   [
+    0.5249999761581421,
+    0.9200000166893005,
+    0.4950000047683716
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 120,
+  "budget": 120
+ },
+ {
+  "id": "steel_post",
+  "group": "circulation",
+  "sheet": "concepts/steel_post.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.07500000298023224,
+    0,
+    -0.07500000298023224
+   ],
+   [
+    0.07500000298023224,
+    1,
+    0.07500000298023224
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 12,
+  "budget": 12
+ },
+ {
+  "id": "grate",
+  "group": "circulation",
+  "sheet": "concepts/grate.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0.8999999761581421,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "column",
+  "group": "structure",
+  "sheet": "concepts/column.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.17000000178813934,
+    0,
+    -0.17000000178813934
+   ],
+   [
+    0.17000000178813934,
+    1,
+    0.17000000178813934
+   ]
+  ],
+  "slots": [
+   "iron"
+  ],
+  "triangles": 24,
+  "budget": 24
+ },
+ {
+  "id": "ladder_bottom",
+  "group": "structure",
+  "sheet": "concepts/ladder_bottom.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.25,
+    -0.03999997302889824,
+    -0.5600000023841858
+   ],
+   [
+    0.25,
+    1.0199999809265137,
+    -0.33250001072883606
+   ]
+  ],
+  "slots": [
+   "chrome",
+   "steel_yellow",
+   "iron"
+  ],
+  "triangles": 120,
+  "budget": 120
+ },
+ {
+  "id": "ladder_foot",
+  "group": "structure",
+  "sheet": "concepts/ladder_foot.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    -0.06000000238418579,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    0.5,
+    -0.20000000298023224
+   ]
+  ],
+  "slots": [
+   "iron",
+   "steel_yellow",
+   "chrome"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "ladder_top",
+  "group": "structure",
+  "sheet": "concepts/ladder_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.33000001311302185,
+    -0.019999980926513672,
+    -0.800000011920929
+   ],
+   [
+    0.33000001311302185,
+    1.2400000095367432,
+    -0.33250001072883606
+   ]
+  ],
+  "slots": [
+   "chrome",
+   "steel_yellow",
+   "iron"
+  ],
+  "triangles": 192,
+  "budget": 192
+ },
+ {
+  "id": "ladder_wall_brace",
+  "group": "structure",
+  "sheet": "concepts/ladder_wall_brace.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.2475000023841858,
+    0.44999998807907104,
+    -0.8399999737739563
+   ],
+   [
+    0.2475000023841858,
+    0.5049999952316284,
+    -0.36000001430511475
+   ]
+  ],
+  "slots": [
+   "iron"
+  ],
+  "triangles": 24,
+  "budget": 24
+ },
+ {
+  "id": "climb_pipe_bottom",
+  "group": "structure",
+  "sheet": "concepts/climb_pipe_bottom.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.1420000046491623,
+    -0.03999997302889824,
+    -0.5799999833106995
+   ],
+   [
+    0.1420000046491623,
+    1.0199999809265137,
+    -0.1979999989271164
+   ]
+  ],
+  "slots": [
+   "chrome",
+   "steel_yellow",
+   "iron"
+  ],
+  "triangles": 168,
+  "budget": 168
+ },
+ {
+  "id": "climb_pipe_foot",
+  "group": "structure",
+  "sheet": "concepts/climb_pipe_foot.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.23000000417232513,
+    -0.06000000238418579,
+    -0.5699999928474426
+   ],
+   [
+    0.23000000417232513,
+    0.5,
+    -0.10999999940395355
+   ]
+  ],
+  "slots": [
+   "iron",
+   "steel_yellow",
+   "chrome"
+  ],
+  "triangles": 144,
+  "budget": 144
+ },
+ {
+  "id": "climb_pipe_top",
+  "group": "structure",
+  "sheet": "concepts/climb_pipe_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.2199999988079071,
+    -0.019999980926513672,
+    -0.9399999976158142
+   ],
+   [
+    0.2199999988079071,
+    1.379052758216858,
+    -0.1979999989271164
+   ]
+  ],
+  "slots": [
+   "chrome",
+   "steel_yellow",
+   "iron"
+  ],
+  "triangles": 532,
+  "budget": 532
+ },
+ {
+  "id": "highway_y_strut",
+  "group": "decor",
+  "sheet": "concepts/highway_y_strut.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.8500000238418579,
+    -0.3065131604671478,
+    -0.280958890914917
+   ],
+   [
+    0.8500000238418579,
+    2.346513271331787,
+    1.8009588718414307
+   ]
+  ],
+  "slots": [
+   "plinth"
+  ],
+  "triangles": 24,
+  "budget": 24
+ },
+ {
+  "id": "sofa",
+  "group": "furniture",
+  "sheet": "concepts/sofa.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -7.450580707946131e-10,
+    -0.41999998688697815
+   ],
+   [
+    0.5,
+    0.7797236442565918,
+    0.4399999976158142
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame",
+   "accent"
+  ],
+  "triangles": 480,
+  "budget": 480
+ },
+ {
+  "id": "sofa_end_l",
+  "group": "furniture",
+  "sheet": "concepts/sofa_end_l.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -7.450580707946131e-10,
+    -0.41999998688697815
+   ],
+   [
+    0.5,
+    0.7797236442565918,
+    0.4399999976158142
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame",
+   "accent"
+  ],
+  "triangles": 588,
+  "budget": 588
+ },
+ {
+  "id": "sofa_end_r",
+  "group": "furniture",
+  "sheet": "concepts/sofa_end_r.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -7.450580707946131e-10,
+    -0.41999998688697815
+   ],
+   [
+    0.5,
+    0.7797236442565918,
+    0.4399999976158142
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame"
+  ],
+  "triangles": 480,
+  "budget": 480
+ },
+ {
+  "id": "booth",
+  "group": "furniture",
+  "sheet": "concepts/booth.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -2.9802322831784522e-9,
+    -0.45000001788139343
+   ],
+   [
+    0.5,
+    0.9600000381469727,
+    0.3500000238418579
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame"
+  ],
+  "triangles": 228,
+  "budget": 228
+ },
+ {
+  "id": "bed_head",
+  "group": "furniture",
+  "sheet": "concepts/bed_head.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0.03999998793005943,
+    -0.5
+   ],
+   [
+    0.5,
+    0.8899999856948853,
+    0.5
+   ]
+  ],
+  "slots": [
+   "wood",
+   "linen",
+   "self"
+  ],
+  "triangles": 348,
+  "budget": 348
+ },
+ {
+  "id": "bed_foot",
+  "group": "furniture",
+  "sheet": "concepts/bed_foot.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5089736580848694,
+    0.03999999910593033,
+    -0.5
+   ],
+   [
+    0.5089736580848694,
+    0.5299999713897705,
+    0.5
+   ]
+  ],
+  "slots": [
+   "wood",
+   "linen",
+   "self",
+   "accent"
+  ],
+  "triangles": 336,
+  "budget": 336
+ },
+ {
+  "id": "bed_head_single",
+  "group": "furniture",
+  "sheet": "concepts/bed_head_single.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    0.03999999910593033,
+    -0.5
+   ],
+   [
+    0.44999998807907104,
+    0.7400000095367432,
+    0.5
+   ]
+  ],
+  "slots": [
+   "wood",
+   "linen",
+   "self"
+  ],
+  "triangles": 348,
+  "budget": 348
+ },
+ {
+  "id": "bed_foot_single",
+  "group": "furniture",
+  "sheet": "concepts/bed_foot_single.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    0.03999999910593033,
+    -0.5
+   ],
+   [
+    0.44999998807907104,
+    0.5,
+    0.5
+   ]
+  ],
+  "slots": [
+   "wood",
+   "linen",
+   "self"
+  ],
+  "triangles": 228,
+  "budget": 228
+ },
+ {
+  "id": "kitchen",
+  "group": "furniture",
+  "sheet": "concepts/kitchen.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    8.940696516468449e-10,
+    -0.5
+   ],
+   [
+    0.5,
+    1.8600000143051147,
+    0.1600000113248825
+   ]
+  ],
+  "slots": [
+   "lacquer",
+   "plinth",
+   "worktop",
+   "frame",
+   "chrome"
+  ],
+  "triangles": 96,
+  "budget": 96
+ },
+ {
+  "id": "kitchen_sink",
+  "group": "furniture",
+  "sheet": "concepts/kitchen_sink.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    8.940696516468449e-10,
+    -0.5
+   ],
+   [
+    0.5,
+    1.8600000143051147,
+    0.1600000113248825
+   ]
+  ],
+  "slots": [
+   "lacquer",
+   "plinth",
+   "worktop",
+   "frame",
+   "chrome"
+  ],
+  "triangles": 144,
+  "budget": 144
+ },
+ {
+  "id": "kitchen_hob",
+  "group": "furniture",
+  "sheet": "concepts/kitchen_hob.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    8.940696516468449e-10,
+    -0.5
+   ],
+   [
+    0.5,
+    1.8600000143051147,
+    0.1600000113248825
+   ]
+  ],
+  "slots": [
+   "lacquer",
+   "plinth",
+   "worktop",
+   "frame",
+   "chrome",
+   "screen"
+  ],
+  "triangles": 120,
+  "budget": 120
+ },
+ {
+  "id": "island",
+  "group": "furniture",
+  "sheet": "concepts/island.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5099999904632568,
+    6.705522803684971e-10,
+    -0.4699999988079071
+   ],
+   [
+    0.5099999904632568,
+    0.8999999761581421,
+    0.5099999904632568
+   ]
+  ],
+  "slots": [
+   "lacquer",
+   "plinth",
+   "worktop"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "fridge_lower",
+  "group": "furniture",
+  "sheet": "concepts/fridge_lower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    0,
+    -0.4699999988079071
+   ],
+   [
+    0.44999998807907104,
+    1.0199999809265137,
+    0.3149999976158142
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame",
+   "chrome"
+  ],
+  "triangles": 156,
+  "budget": 156
+ },
+ {
+  "id": "fridge_upper",
+  "group": "furniture",
+  "sheet": "concepts/fridge_upper.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    1.1920929132713809e-8,
+    -0.4699999988079071
+   ],
+   [
+    0.44999998807907104,
+    0.8999999761581421,
+    0.3149999976158142
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame",
+   "chrome"
+  ],
+  "triangles": 144,
+  "budget": 144
+ },
+ {
+  "id": "washer",
+  "group": "furniture",
+  "sheet": "concepts/washer.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    -7.1525572131747595e-9,
+    -0.44999998807907104
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.28999999165534973
+   ]
+  ],
+  "slots": [
+   "self",
+   "chrome",
+   "glass"
+  ],
+  "triangles": 492,
+  "budget": 492
+ },
+ {
+  "id": "tv_unit",
+  "group": "furniture",
+  "sheet": "concepts/tv_unit.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -7.450580707946131e-10,
+    -0.44999998807907104
+   ],
+   [
+    0.5,
+    0.5199999809265137,
+    0.05999999865889549
+   ]
+  ],
+  "slots": [
+   "wood",
+   "frame"
+  ],
+  "triangles": 168,
+  "budget": 168
+ },
+ {
+  "id": "wardrobe_lower",
+  "group": "furniture",
+  "sheet": "concepts/wardrobe_lower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.49000000953674316,
+    0,
+    -0.48000001907348633
+   ],
+   [
+    0.49000000953674316,
+    1,
+    0.1550000011920929
+   ]
+  ],
+  "slots": [
+   "lacquer",
+   "frame",
+   "chrome"
+  ],
+  "triangles": 60,
+  "budget": 60
+ },
+ {
+  "id": "wardrobe_upper",
+  "group": "furniture",
+  "sheet": "concepts/wardrobe_upper.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.49000000953674316,
+    1.1920929132713809e-8,
+    -0.48000001907348633
+   ],
+   [
+    0.49000000953674316,
+    0.8999999761581421,
+    0.12999999523162842
+   ]
+  ],
+  "slots": [
+   "lacquer",
+   "frame"
+  ],
+  "triangles": 24,
+  "budget": 24
+ },
+ {
+  "id": "desk_end_l",
+  "group": "furniture",
+  "sheet": "concepts/desk_end_l.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    5.9604645663569045e-9,
+    -0.36000001430511475
+   ],
+   [
+    0.5,
+    0.75,
+    0.36000001430511475
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "desk_end_r",
+  "group": "furniture",
+  "sheet": "concepts/desk_end_r.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    5.9604645663569045e-9,
+    -0.36000001430511475
+   ],
+   [
+    0.5,
+    0.75,
+    0.36000001430511475
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "workbench",
+  "group": "furniture",
+  "sheet": "concepts/workbench.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    1.4305114426349519e-8,
+    -0.48500001430511475
+   ],
+   [
+    0.5,
+    1.559999942779541,
+    0.22999998927116394
+   ]
+  ],
+  "slots": [
+   "wood",
+   "iron",
+   "goods_a"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "bookcase_lower",
+  "group": "furniture",
+  "sheet": "concepts/bookcase_lower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.49000000953674316
+   ],
+   [
+    0.5,
+    1,
+    -0.11999998986721039
+   ]
+  ],
+  "slots": [
+   "wood",
+   "goods_a",
+   "goods_b",
+   "goods_c"
+  ],
+  "triangles": 180,
+  "budget": 180
+ },
+ {
+  "id": "bookcase_upper",
+  "group": "furniture",
+  "sheet": "concepts/bookcase_upper.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    1.1920929132713809e-8,
+    -0.49000000953674316
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    -0.11999998986721039
+   ]
+  ],
+  "slots": [
+   "wood",
+   "goods_a",
+   "goods_b",
+   "goods_c"
+  ],
+  "triangles": 180,
+  "budget": 180
+ },
+ {
+  "id": "store_shelf_lower",
+  "group": "furniture",
+  "sheet": "concepts/store_shelf_lower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "frame",
+   "goods_a",
+   "goods_b",
+   "goods_c"
+  ],
+  "triangles": 288,
+  "budget": 288
+ },
+ {
+  "id": "store_shelf_upper",
+  "group": "furniture",
+  "sheet": "concepts/store_shelf_upper.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -1.8626451769865326e-10,
+    -0.3499999940395355
+   ],
+   [
+    0.5,
+    0.7599999904632568,
+    0.3499999940395355
+   ]
+  ],
+  "slots": [
+   "frame",
+   "goods_a",
+   "goods_b",
+   "goods_c"
+  ],
+  "triangles": 288,
+  "budget": 288
+ },
+ {
+  "id": "market_stall",
+  "group": "furniture",
+  "sheet": "concepts/market_stall.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    5.9604645663569045e-9,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    0.9700000286102295,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "wood",
+   "goods_a",
+   "accent"
+  ],
+  "triangles": 168,
+  "budget": 168
+ },
+ {
+  "id": "bakery_case",
+  "group": "furniture",
+  "sheet": "concepts/bakery_case.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    0.9800000190734863,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "wood",
+   "frame",
+   "glass"
+  ],
+  "triangles": 432,
+  "budget": 432
+ },
+ {
+  "id": "chest_freezer",
+  "group": "furniture",
+  "sheet": "concepts/chest_freezer.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -5.9604645663569045e-9,
+    -0.44999998807907104
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    0.44999998807907104
+   ]
+  ],
+  "slots": [
+   "lacquer",
+   "glass",
+   "chrome",
+   "accent"
+  ],
+  "triangles": 72,
+  "budget": 72
+ },
+ {
+  "id": "packing_table",
+  "group": "furniture",
+  "sheet": "concepts/packing_table.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -3.5762786065873797e-9,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    0.9900000095367432,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "iron",
+   "wood",
+   "goods_c",
+   "chrome"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "conveyor",
+  "group": "furniture",
+  "sheet": "concepts/conveyor.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -2.38418573772492e-9,
+    -0.38499999046325684
+   ],
+   [
+    0.5,
+    0.9399999976158142,
+    0.38499999046325684
+   ]
+  ],
+  "slots": [
+   "iron",
+   "chrome",
+   "goods_a"
+  ],
+  "triangles": 276,
+  "budget": 276
+ },
+ {
+  "id": "cable_spool",
+  "group": "decor",
+  "sheet": "concepts/cable_spool.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.36000001430511475,
+    6.705522803684971e-10,
+    -0.36000001430511475
+   ],
+   [
+    0.36000001430511475,
+    0.6600000262260437,
+    0.36000001430511475
+   ]
+  ],
+  "slots": [
+   "wood",
+   "self_dark"
+  ],
+  "triangles": 144,
+  "budget": 144
+ },
+ {
+  "id": "parts_bin",
+  "group": "furniture",
+  "sheet": "concepts/parts_bin.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    6.705522803684971e-10,
+    -0.4350000023841858
+   ],
+   [
+    0.5,
+    0.8100000023841858,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "frame",
+   "goods_c",
+   "chrome"
+  ],
+  "triangles": 180,
+  "budget": 180
+ },
+ {
+  "id": "produce_display",
+  "group": "furniture",
+  "sheet": "concepts/produce_display.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.42500001192092896
+   ],
+   [
+    0.5,
+    0.9599999785423279,
+    0.42500001192092896
+   ]
+  ],
+  "slots": [
+   "wood",
+   "goods_a",
+   "goods_b"
+  ],
+  "triangles": 588,
+  "budget": 588
+ },
+ {
+  "id": "pegboard_lower",
+  "group": "furniture",
+  "sheet": "concepts/pegboard_lower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.46000000834465027
+   ],
+   [
+    0.5,
+    1,
+    0.004999993834644556
+   ]
+  ],
+  "slots": [
+   "frame",
+   "chrome",
+   "goods_c"
+  ],
+  "triangles": 144,
+  "budget": 144
+ },
+ {
+  "id": "pegboard_upper",
+  "group": "furniture",
+  "sheet": "concepts/pegboard_upper.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    1.1920929132713809e-8,
+    -0.46000000834465027
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    -0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "frame",
+   "chrome"
+  ],
+  "triangles": 84,
+  "budget": 84
+ },
+ {
+  "id": "warehouse_rack_lower",
+  "group": "furniture",
+  "sheet": "concepts/warehouse_rack_lower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.41999998688697815
+   ],
+   [
+    0.5,
+    1,
+    0.41999998688697815
+   ]
+  ],
+  "slots": [
+   "iron",
+   "wood",
+   "goods_a"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "warehouse_rack_upper",
+  "group": "furniture",
+  "sheet": "concepts/warehouse_rack_upper.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    5.9604645663569045e-9,
+    -0.41999998688697815
+   ],
+   [
+    0.5,
+    0.949999988079071,
+    0.41999998688697815
+   ]
+  ],
+  "slots": [
+   "iron",
+   "wood",
+   "goods_c"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "cooler_lower",
+  "group": "furniture",
+  "sheet": "concepts/cooler_lower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -7.450580707946131e-10,
+    -0.4399999976158142
+   ],
+   [
+    0.5,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "goods_a",
+   "goods_b",
+   "goods_c",
+   "glass"
+  ],
+  "triangles": 180,
+  "budget": 180
+ },
+ {
+  "id": "cooler_upper",
+  "group": "furniture",
+  "sheet": "concepts/cooler_upper.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -4.76837147544984e-9,
+    -0.4399999976158142
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.41999998688697815
+   ]
+  ],
+  "slots": [
+   "self",
+   "goods_a",
+   "goods_b",
+   "goods_c",
+   "glass",
+   "lamp"
+  ],
+  "triangles": 204,
+  "budget": 204
+ },
+ {
+  "id": "checkout",
+  "group": "furniture",
+  "sheet": "concepts/checkout.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -5.9604645663569045e-9,
+    -0.3499999940395355
+   ],
+   [
+    0.5,
+    0.8299999833106995,
+    0.3700000047683716
+   ]
+  ],
+  "slots": [
+   "lacquer",
+   "screen",
+   "accent"
+  ],
+  "triangles": 132,
+  "budget": 132
+ },
+ {
+  "id": "counter",
+  "group": "furniture",
+  "sheet": "concepts/counter.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -7.1525572131747595e-9,
+    -0.3799999952316284
+   ],
+   [
+    0.5,
+    0.9100000262260437,
+    0.4599999785423279
+   ]
+  ],
+  "slots": [
+   "accent",
+   "lacquer",
+   "worktop"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "vanity",
+  "group": "furniture",
+  "sheet": "concepts/vanity.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    0.30000001192092896,
+    -0.5
+   ],
+   [
+    0.44999998807907104,
+    1.75,
+    0.029999990016222
+   ]
+  ],
+  "slots": [
+   "wood",
+   "porcelain",
+   "chrome"
+  ],
+  "triangles": 168,
+  "budget": 168
+ },
+ {
+  "id": "pallet",
+  "group": "cover",
+  "sheet": "concepts/pallet.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.47999998927116394,
+    3.3527614018424856e-10,
+    -0.47999998927116394
+   ],
+   [
+    0.47999998927116394,
+    0.9100000262260437,
+    0.47999998927116394
+   ]
+  ],
+  "slots": [
+   "wood",
+   "cardboard"
+  ],
+  "triangles": 600,
+  "budget": 600
+ },
+ {
+  "id": "pallet_top",
+  "group": "cover",
+  "sheet": "concepts/pallet_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    -1.7881393032936899e-9,
+    -0.44999998807907104
+   ],
+   [
+    0.44999998807907104,
+    0.699999988079071,
+    0.44999998807907104
+   ]
+  ],
+  "slots": [
+   "cardboard"
+  ],
+  "triangles": 324,
+  "budget": 324
+ },
+ {
+  "id": "locker_lower",
+  "group": "furniture",
+  "sheet": "concepts/locker_lower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5401999950408936,
+    0,
+    -0.49000000953674316
+   ],
+   [
+    0.5401999950408936,
+    1,
+    0.020999999716877937
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame"
+  ],
+  "triangles": 96,
+  "budget": 96
+ },
+ {
+  "id": "locker_upper",
+  "group": "furniture",
+  "sheet": "concepts/locker_upper.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.49000000953674316,
+    -7.1525572131747595e-9,
+    -0.49000000953674316
+   ],
+   [
+    0.49000000953674316,
+    0.8600000143051147,
+    0.016999999061226845
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "planter",
+  "group": "cover",
+  "sheet": "concepts/planter.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5370282530784607,
+    -2.38418573772492e-9,
+    -0.4000000059604645
+   ],
+   [
+    0.49000000953674316,
+    1.0068867206573486,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil",
+   "leaves",
+   "flowers"
+  ],
+  "triangles": 340,
+  "budget": 340
+ },
+ {
+  "id": "privacy_fence",
+  "group": "cover",
+  "sheet": "concepts/privacy_fence.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.05000000074505806
+   ],
+   [
+    0.5,
+    1,
+    0.05000000074505806
+   ]
+  ],
+  "slots": [
+   "post",
+   "self"
+  ],
+  "triangles": 84,
+  "budget": 84
+ },
+ {
+  "id": "privacy_fence_top",
+  "group": "cover",
+  "sheet": "concepts/privacy_fence_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -7.1525572131747595e-9,
+    -0.05000000074505806
+   ],
+   [
+    0.5,
+    0.8700000047683716,
+    0.05000000074505806
+   ]
+  ],
+  "slots": [
+   "post",
+   "self"
+  ],
+  "triangles": 84,
+  "budget": 84
+ },
+ {
+  "id": "chainlink",
+  "group": "cover",
+  "sheet": "concepts/chainlink.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.029999999329447746
+   ],
+   [
+    0.5,
+    1,
+    0.029999999329447746
+   ]
+  ],
+  "slots": [
+   "iron",
+   "mesh"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "chainlink_top",
+  "group": "cover",
+  "sheet": "concepts/chainlink_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    -7.1525572131747595e-9,
+    -0.029999999329447746
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.029999999329447746
+   ]
+  ],
+  "slots": [
+   "iron",
+   "mesh"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "jersey",
+  "group": "cover",
+  "sheet": "concepts/jersey.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.49000000953674316,
+    0,
+    -0.3199999928474426
+   ],
+   [
+    0.49000000953674316,
+    0.7799999713897705,
+    0.3199999928474426
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 28,
+  "budget": 28
+ },
+ {
+  "id": "bench",
+  "group": "cover",
+  "sheet": "concepts/bench.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    6.556510889765832e-9,
+    -0.3835964798927307
+   ],
+   [
+    0.5,
+    0.8199999928474426,
+    0.23000000417232513
+   ]
+  ],
+  "slots": [
+   "self",
+   "iron"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "bin",
+  "group": "cover",
+  "sheet": "concepts/bin.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.31608453392982483,
+    1.7881393032936899e-9,
+    -0.35499998927116394
+   ],
+   [
+    0.31608453392982483,
+    0.9700000286102295,
+    0.33972787857055664
+   ]
+  ],
+  "slots": [
+   "self",
+   "lid",
+   "tyre"
+  ],
+  "triangles": 308,
+  "budget": 308
+ },
+ {
+  "id": "pump",
+  "group": "cover",
+  "sheet": "concepts/pump.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    1.3411045607369942e-9,
+    -0.3499999940395355
+   ],
+   [
+    0.44999998807907104,
+    1,
+    0.3499999940395355
+   ]
+  ],
+  "slots": [
+   "plinth",
+   "self",
+   "screen",
+   "red",
+   "tyre"
+  ],
+  "triangles": 408,
+  "budget": 408
+ },
+ {
+  "id": "shelf_unit",
+  "group": "furniture",
+  "sheet": "concepts/shelf_unit.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.25
+   ],
+   [
+    0.5,
+    1,
+    0.25
+   ]
+  ],
+  "slots": [
+   "frame"
+  ],
+  "triangles": 12,
+  "budget": 12
+ },
+ {
+  "id": "hvac",
+  "group": "cover",
+  "sheet": "concepts/hvac.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.49000000953674316,
+    5.9604645663569045e-9,
+    -0.4399999976158142
+   ],
+   [
+    0.49000000953674316,
+    0.8149999976158142,
+    0.4410000145435333
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame",
+   "chrome"
+  ],
+  "triangles": 280,
+  "budget": 280
+ },
+ {
+  "id": "car",
+  "group": "vehicle",
+  "sheet": "concepts/car.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -2.040621519088745,
+    -2.38418573772492e-9,
+    -0.9200000166893005
+   ],
+   [
+    2.0224876403808594,
+    1.3702595233917236,
+    0.9200000166893005
+   ]
+  ],
+  "slots": [
+   "carpaint",
+   "glass_dark",
+   "tyre",
+   "chrome",
+   "frame",
+   "lamp",
+   "tail"
+  ],
+  "triangles": 704,
+  "budget": 600
+ },
+ {
+  "id": "container",
+  "group": "vehicle",
+  "sheet": "concepts/container.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -2.4600000381469727,
+    -1.907348590179936e-8,
+    -0.9700000286102295
+   ],
+   [
+    2.490000009536743,
+    1.9600000381469727,
+    0.9700000286102295
+   ]
+  ],
+  "slots": [
+   "self",
+   "frame",
+   "chrome"
+  ],
+  "triangles": 732,
+  "budget": 600
+ },
+ {
+  "id": "dumpster",
+  "group": "cover",
+  "sheet": "concepts/dumpster.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.0309947729110718,
+    -2.98023217215615e-10,
+    -0.46000000834465027
+   ],
+   [
+    1.0309947729110718,
+    0.9276672005653381,
+    0.4960223436355591
+   ]
+  ],
+  "slots": [
+   "self",
+   "lid",
+   "tyre"
+  ],
+  "triangles": 196,
+  "budget": 196
+ },
+ {
+  "id": "wreck",
+  "group": "vehicle",
+  "sheet": "concepts/wreck.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -0.4699999988079071,
+    0.11999998986721039,
+    -0.44999998807907104
+   ],
+   [
+    0.4699999988079071,
+    0.9344766736030579,
+    0.44999998807907104
+   ]
+  ],
+  "slots": [
+   "wreck"
+  ],
+  "triangles": 128,
+  "budget": 128
+ },
+ {
+  "id": "tree_round",
+  "group": "foliage",
+  "sheet": "concepts/tree_round.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.118903398513794,
+    2.3841858265427618e-8,
+    -1.3292365074157715
+   ],
+   [
+    1.1697627305984497,
+    4.721685886383057,
+    1.4870326519012451
+   ]
+  ],
+  "slots": [
+   "bark",
+   "leaves"
+  ],
+  "triangles": 644,
+  "budget": 600
+ },
+ {
+  "id": "tree_conifer",
+  "group": "foliage",
+  "sheet": "concepts/tree_conifer.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.0542635917663574,
+    -1.1920929132713809e-8,
+    -0.9539591670036316
+   ],
+   [
+    1.0138328075408936,
+    5.699999809265137,
+    1.082718014717102
+   ]
+  ],
+  "slots": [
+   "bark",
+   "needles"
+  ],
+  "triangles": 208,
+  "budget": 208
+ },
+ {
+  "id": "tree_oak",
+  "group": "foliage",
+  "sheet": "concepts/tree_oak.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.7317450046539307,
+    -4.7683716530855236e-8,
+    -2.216590166091919
+   ],
+   [
+    2.301039218902588,
+    4.208487510681152,
+    2.288482904434204
+   ]
+  ],
+  "slots": [
+   "bark",
+   "leaves"
+  ],
+  "triangles": 1096,
+  "budget": 600
+ },
+ {
+  "id": "tree_birch",
+  "group": "foliage",
+  "sheet": "concepts/tree_birch.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.6518718004226685,
+    -4.7683716530855236e-8,
+    -0.7638075351715088
+   ],
+   [
+    0.8097391724586487,
+    5.79638671875,
+    0.4223403036594391
+   ]
+  ],
+  "slots": [
+   "bark",
+   "leaves"
+  ],
+  "triangles": 612,
+  "budget": 600
+ },
+ {
+  "id": "tree_ornamental",
+  "group": "foliage",
+  "sheet": "concepts/tree_ornamental.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.910551130771637,
+    4.7683716530855236e-8,
+    -0.9545709490776062
+   ],
+   [
+    0.9692123532295227,
+    3.3577709197998047,
+    0.812579333782196
+   ]
+  ],
+  "slots": [
+   "bark",
+   "leaves"
+  ],
+  "triangles": 432,
+  "budget": 432
+ },
+ {
+  "id": "tree_cypress",
+  "group": "foliage",
+  "sheet": "concepts/tree_cypress.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.6617998480796814,
+    1.1920929132713809e-8,
+    -0.6622567176818848
+   ],
+   [
+    0.6587555408477783,
+    5.831972599029541,
+    0.598767876625061
+   ]
+  ],
+  "slots": [
+   "bark",
+   "needles"
+  ],
+  "triangles": 668,
+  "budget": 600
+ },
+ {
+  "id": "checkpoint_sign",
+  "group": "decor",
+  "sheet": "concepts/checkpoint_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    1.1920929132713809e-8,
+    -0.02250000089406967
+   ],
+   [
+    0.4000000059604645,
+    0.8999999761581421,
+    0.02250000089406967
+   ]
+  ],
+  "slots": [
+   "iron",
+   "canvas_white",
+   "red"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "rooftop_vent",
+  "group": "decor",
+  "sheet": "concepts/rooftop_vent.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3499999940395355,
+    1.3411045607369942e-9,
+    -0.3499999940395355
+   ],
+   [
+    0.3499999940395355,
+    0.6299999952316284,
+    0.3499999940395355
+   ]
+  ],
+  "slots": [
+   "frame"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "rug",
+  "group": "decor",
+  "sheet": "concepts/rug.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.49989116191864014,
+    0.001000000280328095,
+    -0.49989116191864014
+   ],
+   [
+    0.49989116191864014,
+    0.020999999716877937,
+    0.49989116191864014
+   ]
+  ],
+  "slots": [
+   "rug"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "coffee_table",
+  "group": "decor",
+  "sheet": "concepts/coffee_table.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4497278928756714,
+    3.5762786065873797e-9,
+    -0.24972787499427795
+   ],
+   [
+    0.4497278928756714,
+    0.3700000047683716,
+    0.24972787499427795
+   ]
+  ],
+  "slots": [
+   "wood",
+   "frame"
+  ],
+  "triangles": 156,
+  "budget": 156
+ },
+ {
+  "id": "floor_lamp",
+  "group": "decor",
+  "sheet": "concepts/floor_lamp.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.16573774814605713,
+    -2.3841858265427618e-8,
+    -0.17000000178813934
+   ],
+   [
+    0.16573774814605713,
+    1.6399999856948853,
+    0.17000000178813934
+   ]
+  ],
+  "slots": [
+   "frame",
+   "shade"
+  ],
+  "triangles": 128,
+  "budget": 128
+ },
+ {
+  "id": "plant",
+  "group": "decor",
+  "sheet": "concepts/plant.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.23336684703826904,
+    3.5762786065873797e-9,
+    -0.25152647495269775
+   ],
+   [
+    0.24177516996860504,
+    0.8444792628288269,
+    0.24124141037464142
+   ]
+  ],
+  "slots": [
+   "pot",
+   "leaves"
+  ],
+  "triangles": 128,
+  "budget": 128
+ },
+ {
+  "id": "plant_tall",
+  "group": "decor",
+  "sheet": "concepts/plant_tall.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3059938848018646,
+    -7.1525572131747595e-9,
+    -0.26726534962654114
+   ],
+   [
+    0.30104780197143555,
+    1.5895018577575684,
+    0.2838672697544098
+   ]
+  ],
+  "slots": [
+   "pot",
+   "bark",
+   "leaves"
+  ],
+  "triangles": 228,
+  "budget": 228
+ },
+ {
+  "id": "wall_art",
+  "group": "decor",
+  "sheet": "concepts/wall_art.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3499999940395355,
+    0.20000000298023224,
+    -0.054999999701976776
+   ],
+   [
+    0.3499999940395355,
+    0.699999988079071,
+    -0.012500000186264515
+   ]
+  ],
+  "slots": [
+   "frame",
+   "canvas"
+  ],
+  "triangles": 24,
+  "budget": 24
+ },
+ {
+  "id": "stool",
+  "group": "decor",
+  "sheet": "concepts/stool.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.1599999964237213,
+    -2.38418573772492e-9,
+    -0.1599999964237213
+   ],
+   [
+    0.1599999964237213,
+    0.6700000166893005,
+    0.1599999964237213
+   ]
+  ],
+  "slots": [
+   "self_dark",
+   "chrome"
+  ],
+  "triangles": 120,
+  "budget": 120
+ },
+ {
+  "id": "nightstand",
+  "group": "decor",
+  "sheet": "concepts/nightstand.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.20999999344348907,
+    0.020000005140900612,
+    -0.4399999976158142
+   ],
+   [
+    0.20999999344348907,
+    0.7599999904632568,
+    -0.06000000238418579
+   ]
+  ],
+  "slots": [
+   "wood",
+   "shade",
+   "frame"
+  ],
+  "triangles": 168,
+  "budget": 168
+ },
+ {
+  "id": "monitor",
+  "group": "decor",
+  "sheet": "concepts/monitor.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.25,
+    -2.98023217215615e-10,
+    -0.20999999344348907
+   ],
+   [
+    0.25,
+    0.42000001668930054,
+    -0.09000000357627869
+   ]
+  ],
+  "slots": [
+   "screen",
+   "frame"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "toilet",
+  "group": "decor",
+  "sheet": "concepts/toilet.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.18000000715255737,
+    -2.9802322831784522e-9,
+    -0.28999999165534973
+   ],
+   [
+    0.18000000715255737,
+    0.699999988079071,
+    0.2199999988079071
+   ]
+  ],
+  "slots": [
+   "porcelain"
+  ],
+  "triangles": 216,
+  "budget": 216
+ },
+ {
+  "id": "shower",
+  "group": "decor",
+  "sheet": "concepts/shower.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    6.705522803684971e-10,
+    -0.46000000834465027
+   ],
+   [
+    0.4300000071525574,
+    1.7599999904632568,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "porcelain",
+   "glass",
+   "chrome"
+  ],
+  "triangles": 96,
+  "budget": 96
+ },
+ {
+  "id": "cafe_table",
+  "group": "decor",
+  "sheet": "concepts/cafe_table.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3199999928474426,
+    2.2351741291171123e-10,
+    -0.3199999928474426
+   ],
+   [
+    0.3199999928474426,
+    0.7400000095367432,
+    0.3199999928474426
+   ]
+  ],
+  "slots": [
+   "worktop",
+   "chrome"
+  ],
+  "triangles": 136,
+  "budget": 136
+ },
+ {
+  "id": "register",
+  "group": "decor",
+  "sheet": "concepts/register.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.15000000596046448,
+    1.3411045607369942e-9,
+    -0.22999998927116394
+   ],
+   [
+    0.15000000596046448,
+    0.30000001192092896,
+    0.029999995604157448
+   ]
+  ],
+  "slots": [
+   "screen"
+  ],
+  "triangles": 24,
+  "budget": 24
+ },
+ {
+  "id": "streetlight_double",
+  "group": "decor",
+  "sheet": "concepts/streetlight_double.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.20000000298023224,
+    2.6822091214739885e-9,
+    -1.3300000429153442
+   ],
+   [
+    0.20000000298023224,
+    4.514862060546875,
+    1.3300000429153442
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp_cool"
+  ],
+  "triangles": 768,
+  "budget": 600
+ },
+ {
+  "id": "highway_gantry_light",
+  "group": "decor",
+  "sheet": "concepts/highway_gantry_light.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.1599999964237213,
+    -9.536743306171047e-8,
+    -0.1599999964237213
+   ],
+   [
+    0.1599999964237213,
+    4.684469223022461,
+    1.3799999952316284
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp_cool"
+  ],
+  "triangles": 392,
+  "budget": 392
+ },
+ {
+  "id": "park_lamp",
+  "group": "decor",
+  "sheet": "concepts/park_lamp.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.1899999976158142,
+    -2.3841858265427618e-8,
+    -0.1899999976158142
+   ],
+   [
+    0.1899999976158142,
+    3.059999942779541,
+    0.1899999976158142
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp_amber"
+  ],
+  "triangles": 368,
+  "budget": 368
+ },
+ {
+  "id": "sodium_mast",
+  "group": "decor",
+  "sheet": "concepts/sodium_mast.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.23999999463558197,
+    -2.3841858265427618e-8,
+    -0.18000000715255737
+   ],
+   [
+    0.23999999463558197,
+    3.9816856384277344,
+    1.0199999809265137
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp_amber"
+  ],
+  "triangles": 388,
+  "budget": 388
+ },
+ {
+  "id": "bollard_light",
+  "group": "decor",
+  "sheet": "concepts/bollard_light.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.14000000059604645,
+    4.4703482582342247e-10,
+    -0.14000000059604645
+   ],
+   [
+    0.14000000059604645,
+    0.8600000143051147,
+    0.14000000059604645
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp"
+  ],
+  "triangles": 240,
+  "budget": 240
+ },
+ {
+  "id": "wall_sconce",
+  "group": "decor",
+  "sheet": "concepts/wall_sconce.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.10999999940395355,
+    0.10999999940395355,
+    -0.47999998927116394
+   ],
+   [
+    0.10999999940395355,
+    0.46000000834465027,
+    -0.2849999964237213
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp"
+  ],
+  "triangles": 200,
+  "budget": 200
+ },
+ {
+  "id": "work_light",
+  "group": "decor",
+  "sheet": "concepts/work_light.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3400000035762787,
+    -0.01019401103258133,
+    -0.17445680499076843
+   ],
+   [
+    0.3400000035762787,
+    1.7799999713897705,
+    0.32282721996307373
+   ]
+  ],
+  "slots": [
+   "steel_yellow",
+   "iron",
+   "lamp_cool"
+  ],
+  "triangles": 356,
+  "budget": 356
+ },
+ {
+  "id": "pendant_lamp",
+  "group": "decor",
+  "sheet": "concepts/pendant_lamp.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.23398269712924957,
+    0.36000001430511475,
+    -0.23999999463558197
+   ],
+   [
+    0.23398269712924957,
+    0.9599999785423279,
+    0.23999999463558197
+   ]
+  ],
+  "slots": [
+   "iron",
+   "lamp"
+  ],
+  "triangles": 220,
+  "budget": 220
+ },
+ {
+  "id": "floodlight",
+  "group": "decor",
+  "sheet": "concepts/floodlight.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4749999940395355,
+    -4.7683716530855236e-8,
+    -1.0230205059051514
+   ],
+   [
+    0.4749999940395355,
+    4.46999979019165,
+    0.2199999988079071
+   ]
+  ],
+  "slots": [
+   "plinth",
+   "iron",
+   "lamp_cool"
+  ],
+  "triangles": 324,
+  "budget": 324
+ },
+ {
+  "id": "mailbox",
+  "group": "decor",
+  "sheet": "concepts/mailbox.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.10999999940395355,
+    1.1920929132713809e-8,
+    -0.20000000298023224
+   ],
+   [
+    0.10999999940395355,
+    1.159999966621399,
+    0.20000000298023224
+   ]
+  ],
+  "slots": [
+   "frame",
+   "self_dark"
+  ],
+  "triangles": 120,
+  "budget": 120
+ },
+ {
+  "id": "hydrant",
+  "group": "decor",
+  "sheet": "concepts/hydrant.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.18000000715255737,
+    0,
+    -0.11999999731779099
+   ],
+   [
+    0.18000000715255737,
+    0.6000000238418579,
+    0.11999999731779099
+   ]
+  ],
+  "slots": [
+   "red"
+  ],
+  "triangles": 172,
+  "budget": 172
+ },
+ {
+  "id": "flowers",
+  "group": "decor",
+  "sheet": "concepts/flowers.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.306354284286499,
+    -0.016419874504208565,
+    -0.3596583604812622
+   ],
+   [
+    0.33860495686531067,
+    0.26782897114753723,
+    0.34874820709228516
+   ]
+  ],
+  "slots": [
+   "leaves",
+   "flowers"
+  ],
+  "triangles": 180,
+  "budget": 180
+ },
+ {
+  "id": "shrub",
+  "group": "decor",
+  "sheet": "concepts/shrub.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5592659115791321,
+    -0.09117861837148666,
+    -0.5290558934211731
+   ],
+   [
+    0.5150437951087952,
+    0.7032722234725952,
+    0.46115243434906006
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 80,
+  "budget": 80
+ },
+ {
+  "id": "patio_set",
+  "group": "decor",
+  "sheet": "concepts/patio_set.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.6000000238418579,
+    5.9604645663569045e-9,
+    -0.8199999928474426
+   ],
+   [
+    0.6000000238418579,
+    0.8600000143051147,
+    0.8199999928474426
+   ]
+  ],
+  "slots": [
+   "wood",
+   "frame"
+  ],
+  "triangles": 348,
+  "budget": 348
+ },
+ {
+  "id": "umbrella",
+  "group": "decor",
+  "sheet": "concepts/umbrella.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.100000023841858,
+    4.7683716530855236e-8,
+    -1.100000023841858
+   ],
+   [
+    1.100000023841858,
+    2.2750000953674316,
+    1.100000023841858
+   ]
+  ],
+  "slots": [
+   "chrome",
+   "canvas_white"
+  ],
+  "triangles": 32,
+  "budget": 32
+ },
+ {
+  "id": "drain",
+  "group": "decor",
+  "sheet": "concepts/drain.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.25,
+    0.001999999862164259,
+    -0.1599999964237213
+   ],
+   [
+    0.25,
+    0.014000000432133675,
+    0.1599999964237213
+   ]
+  ],
+  "slots": [
+   "frame"
+  ],
+  "triangles": 12,
+  "budget": 12
+ },
+ {
+  "id": "bus_stop",
+  "group": "decor",
+  "sheet": "concepts/bus_stop.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -1.5,
+    -2.3841858265427618e-8,
+    -0.6000000238418579
+   ],
+   [
+    1.5,
+    2.2799999713897705,
+    0.6000000238418579
+   ]
+  ],
+  "slots": [
+   "iron",
+   "glass",
+   "frame"
+  ],
+  "triangles": 96,
+  "budget": 96
+ },
+ {
+  "id": "gate_sign",
+  "group": "decor",
+  "sheet": "concepts/gate_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.550000011920929,
+    1.1920929132713809e-8,
+    -0.029999999329447746
+   ],
+   [
+    0.550000011920929,
+    1.899999976158142,
+    0.029999999329447746
+   ]
+  ],
+  "slots": [
+   "iron",
+   "canvas_white"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "crane_leg",
+  "group": "decor",
+  "sheet": "concepts/crane_leg.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.20000000298023224,
+    0,
+    -0.20000001788139343
+   ],
+   [
+    0.20000000298023224,
+    6.099999904632568,
+    4.072485446929932
+   ]
+  ],
+  "slots": [
+   "steel_yellow"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "price_sign",
+  "group": "decor",
+  "sheet": "concepts/price_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.699999988079071,
+    -2.3841858265427618e-8,
+    -0.06499999761581421
+   ],
+   [
+    0.699999988079071,
+    3.700000047683716,
+    0.06499999761581421
+   ]
+  ],
+  "slots": [
+   "iron",
+   "canvas_white",
+   "lamp"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "air_pump",
+  "group": "decor",
+  "sheet": "concepts/air_pump.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.15000000596046448,
+    -1.1920929132713809e-8,
+    -0.11999999731779099
+   ],
+   [
+    0.15000000596046448,
+    1.100000023841858,
+    0.11999999731779099
+   ]
+  ],
+  "slots": [
+   "red"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "motel_sign",
+  "group": "decor",
+  "sheet": "concepts/motel_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.800000011920929,
+    0,
+    -0.10000000149011612
+   ],
+   [
+    0.800000011920929,
+    4.599999904632568,
+    0.10000000149011612
+   ]
+  ],
+  "slots": [
+   "iron",
+   "red",
+   "lamp"
+  ],
+  "triangles": 132,
+  "budget": 132
+ },
+ {
+  "id": "canopy",
+  "group": "decor",
+  "sheet": "concepts/canopy.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5019999742507935,
+    0.019999999552965164,
+    -0.5019999742507935
+   ],
+   [
+    0.5019999742507935,
+    0.4000000059604645,
+    0.5019999742507935
+   ]
+  ],
+  "slots": [
+   "lacquer",
+   "red",
+   "lamp"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "stepping",
+  "group": "decor",
+  "sheet": "concepts/stepping.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.25,
+    3.3527614018424856e-10,
+    -0.20000000298023224
+   ],
+   [
+    0.25,
+    0.029999999329447746,
+    0.20000000298023224
+   ]
+  ],
+  "slots": [
+   "plinth"
+  ],
+  "triangles": 108,
+  "budget": 108
+ },
+ {
+  "id": "cash_stack",
+  "group": "decor",
+  "sheet": "concepts/cash_stack.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.21000000834465027,
+    6.705522803684971e-10,
+    -0.15000000596046448
+   ],
+   [
+    0.1899999976158142,
+    0.11999999731779099,
+    -0.009999998845160007
+   ]
+  ],
+  "slots": [
+   "flowers"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "rifle_rack",
+  "group": "decor",
+  "sheet": "concepts/rifle_rack.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0.019999999552965164,
+    -0.17000000178813934
+   ],
+   [
+    0.41999998688697815,
+    0.10000000149011612,
+    0.10999999940395355
+   ]
+  ],
+  "slots": [
+   "iron"
+  ],
+  "triangles": 48,
+  "budget": 48
+ },
+ {
+  "id": "papers",
+  "group": "decor",
+  "sheet": "concepts/papers.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.2589467763900757,
+    0.001999999862164259,
+    -0.2000652253627777
+   ],
+   [
+    0.36555016040802,
+    0.009999999776482582,
+    0.33151400089263916
+   ]
+  ],
+  "slots": [
+   "canvas_white"
+  ],
+  "triangles": 36,
+  "budget": 36
+ },
+ {
+  "id": "debris",
+  "group": "decor",
+  "sheet": "concepts/debris.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3105331063270569,
+    -0.03655503690242767,
+    -0.28011900186538696
+   ],
+   [
+    0.2746559977531433,
+    0.12250056862831116,
+    0.3220234811306
+   ]
+  ],
+  "slots": [
+   "wood",
+   "plinth"
+  ],
+  "triangles": 64,
+  "budget": 64
+ },
+ {
+  "id": "cordon",
+  "group": "decor",
+  "sheet": "concepts/cordon.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    1.1920929132713809e-8,
+    -0.15000000596046448
+   ],
+   [
+    0.5,
+    1,
+    0.15000000596046448
+   ]
+  ],
+  "slots": [
+   "iron",
+   "red",
+   "lamp"
+  ],
+  "triangles": 60,
+  "budget": 60
+ },
+ {
+  "id": "wall_sign",
+  "group": "decor",
+  "sheet": "concepts/wall_sign.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.44999998807907104,
+    0.29999998211860657,
+    -0.03999999910593033
+   ],
+   [
+    0.44999998807907104,
+    0.6800000071525574,
+    0.054999999701976776
+   ]
+  ],
+  "slots": [
+   "canvas_white",
+   "lamp"
+  ],
+  "triangles": 120,
+  "budget": 120
+ },
+ {
+  "id": "wall_vent",
+  "group": "decor",
+  "sheet": "concepts/wall_vent.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.25,
+    0.20000000298023224,
+    -0.019999999552965164
+   ],
+   [
+    0.25,
+    0.6000000238418579,
+    0.2983810305595398
+   ]
+  ],
+  "slots": [
+   "frame"
+  ],
+  "triangles": 60,
+  "budget": 60
+ },
+ {
+  "id": "car_sedan",
+  "group": "vehicle",
+  "sheet": "concepts/car_sedan.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -2.0364036560058594,
+    7.1525572131747595e-9,
+    -0.9574999809265137
+   ],
+   [
+    2.2850000858306885,
+    1.3351188898086548,
+    0.9574999809265137
+   ]
+  ],
+  "slots": [
+   "carpaint",
+   "glass_dark",
+   "frame",
+   "tyre",
+   "chrome",
+   "lamp",
+   "tail"
+  ],
+  "triangles": 1144,
+  "budget": 600
+ },
+ {
+  "id": "car_pickup",
+  "group": "vehicle",
+  "sheet": "concepts/car_pickup.png",
+  "frontAxis": "+X",
+  "bounds": [
+   [
+    -2.030878782272339,
+    5.9604645663569045e-9,
+    -0.9975000023841858
+   ],
+   [
+    2.319999933242798,
+    1.434999942779541,
+    0.9975000023841858
+   ]
+  ],
+  "slots": [
+   "carpaint",
+   "glass_dark",
+   "self_dark",
+   "frame",
+   "tyre",
+   "chrome",
+   "lamp",
+   "tail"
+  ],
+  "triangles": 1180,
+  "budget": 600
+ },
+ {
+  "id": "joined_hedge_0_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_0_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 92,
+  "budget": 92
+ },
+ {
+  "id": "joined_hedge_0_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_0_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.4300000071525574,
+    1,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 92,
+  "budget": 92
+ },
+ {
+  "id": "joined_hedge_1_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_1_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    0.8600000143051147,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_hedge_1_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_1_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    1,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_hedge_2_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_2_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_hedge_2_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_2_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.4300000071525574,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_hedge_3_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_3_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    0.8600000143051147,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_hedge_3_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_3_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_hedge_4_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_4_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_hedge_4_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_4_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.4300000071525574,
+    1,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_hedge_5_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_5_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    0.8600000143051147,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_hedge_5_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_5_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    1,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_hedge_6_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_6_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_hedge_6_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_6_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.4300000071525574,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_hedge_7_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_7_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    0.8600000143051147,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_hedge_7_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_7_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4300000071525574
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_hedge_8_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_8_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.5
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_hedge_8_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_8_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.5
+   ],
+   [
+    0.4300000071525574,
+    1,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_hedge_9_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_9_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.8600000143051147,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_hedge_9_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_9_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_hedge_10_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_10_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.5
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_hedge_10_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_10_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.5
+   ],
+   [
+    0.4300000071525574,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_hedge_11_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_11_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.8600000143051147,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_hedge_11_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_11_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4300000071525574,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_hedge_12_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_12_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_hedge_12_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_12_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.4300000071525574,
+    1,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_hedge_13_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_13_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.8600000143051147,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_hedge_13_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_13_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.4300000071525574
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_hedge_14_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_14_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.4300000071525574,
+    0.8600000143051147,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_hedge_14_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_14_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.4300000071525574,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_hedge_15_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_15_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.8600000143051147,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 116,
+  "budget": 116
+ },
+ {
+  "id": "joined_hedge_15_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_hedge_15_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "hedge"
+  ],
+  "triangles": 116,
+  "budget": 116
+ },
+ {
+  "id": "joined_planter_0_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_0_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.4000000059604645,
+    0.6140000224113464,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 114,
+  "budget": 114
+ },
+ {
+  "id": "joined_planter_0_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_0_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.4000000059604645,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 92,
+  "budget": 92
+ },
+ {
+  "id": "joined_planter_1_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_1_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    0.6140000224113464,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_planter_1_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_1_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_planter_2_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_2_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.4000000059604645,
+    0.6140000224113464,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_planter_2_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_2_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.4000000059604645,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_planter_3_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_3_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    0.6140000224113464,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 70,
+  "budget": 70
+ },
+ {
+  "id": "joined_planter_3_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_3_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_planter_4_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_4_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.4000000059604645,
+    0.6140000224113464,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_planter_4_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_4_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.4000000059604645,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_planter_5_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_5_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    0.6140000224113464,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 10,
+  "budget": 10
+ },
+ {
+  "id": "joined_planter_5_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_5_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_planter_6_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_6_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.4000000059604645,
+    0.6140000224113464,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 70,
+  "budget": 70
+ },
+ {
+  "id": "joined_planter_6_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_6_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.4000000059604645,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_planter_7_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_7_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    0.6140000224113464,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 78,
+  "budget": 78
+ },
+ {
+  "id": "joined_planter_7_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_7_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.4000000059604645
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_planter_8_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_8_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.5
+   ],
+   [
+    0.4000000059604645,
+    0.6140000224113464,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_planter_8_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_8_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.5
+   ],
+   [
+    0.4000000059604645,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_planter_9_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_9_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.6140000224113464,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 70,
+  "budget": 70
+ },
+ {
+  "id": "joined_planter_9_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_9_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_planter_10_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_10_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.5
+   ],
+   [
+    0.4000000059604645,
+    0.6140000224113464,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 10,
+  "budget": 10
+ },
+ {
+  "id": "joined_planter_10_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_10_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.5
+   ],
+   [
+    0.4000000059604645,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_planter_11_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_11_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.6140000224113464,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 78,
+  "budget": 78
+ },
+ {
+  "id": "joined_planter_11_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_11_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4000000059604645,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_planter_12_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_12_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.4000000059604645,
+    0.6140000224113464,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 70,
+  "budget": 70
+ },
+ {
+  "id": "joined_planter_12_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_12_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.4000000059604645,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_planter_13_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_13_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.6140000224113464,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 78,
+  "budget": 78
+ },
+ {
+  "id": "joined_planter_13_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_13_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.4000000059604645
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_planter_14_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_14_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.4000000059604645,
+    0.6140000224113464,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 78,
+  "budget": 78
+ },
+ {
+  "id": "joined_planter_14_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_14_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.4000000059604645,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_planter_15_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_15_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.6140000224113464,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self",
+   "soil"
+  ],
+  "triangles": 146,
+  "budget": 146
+ },
+ {
+  "id": "joined_planter_15_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_planter_15_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "self"
+  ],
+  "triangles": 116,
+  "budget": 116
+ },
+ {
+  "id": "joined_sandbag_0_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_0_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    0.8999999761581421,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 92,
+  "budget": 92
+ },
+ {
+  "id": "joined_sandbag_0_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_0_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 92,
+  "budget": 92
+ },
+ {
+  "id": "joined_sandbag_1_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_1_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_sandbag_1_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_1_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_sandbag_2_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_2_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    0.8999999761581421,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_sandbag_2_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_2_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_sandbag_3_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_3_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_sandbag_3_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_3_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_sandbag_4_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_4_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    0.8999999761581421,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_sandbag_4_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_4_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_sandbag_5_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_5_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_sandbag_5_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_5_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_sandbag_6_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_6_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    0.8999999761581421,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_sandbag_6_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_6_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_sandbag_7_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_7_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_sandbag_7_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_7_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_sandbag_8_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_8_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    0.8999999761581421,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_sandbag_8_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_8_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_sandbag_9_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_9_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_sandbag_9_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_9_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_sandbag_10_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_10_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    0.8999999761581421,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_sandbag_10_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_10_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_sandbag_11_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_11_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_sandbag_11_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_11_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_sandbag_12_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_12_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    0.8999999761581421,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_sandbag_12_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_12_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_sandbag_13_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_13_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_sandbag_13_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_13_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_sandbag_14_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_14_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    0.8999999761581421,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_sandbag_14_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_14_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_sandbag_15_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_15_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.8999999761581421,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 116,
+  "budget": 116
+ },
+ {
+  "id": "joined_sandbag_15_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_sandbag_15_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "sandbag"
+  ],
+  "triangles": 116,
+  "budget": 116
+ },
+ {
+  "id": "joined_drystone_0_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_0_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    0.9200000166893005,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 92,
+  "budget": 92
+ },
+ {
+  "id": "joined_drystone_0_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_0_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 92,
+  "budget": 92
+ },
+ {
+  "id": "joined_drystone_1_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_1_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_drystone_1_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_1_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_drystone_2_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_2_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    0.9200000166893005,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_drystone_2_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_2_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_drystone_3_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_3_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_drystone_3_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_3_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_drystone_4_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_4_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    0.9200000166893005,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_drystone_4_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_4_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_drystone_5_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_5_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_drystone_5_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_5_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_drystone_6_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_6_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    0.9200000166893005,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_drystone_6_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_6_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_drystone_7_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_7_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_drystone_7_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_7_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.3100000023841858
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_drystone_8_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_8_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    0.9200000166893005,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_drystone_8_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_8_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 50,
+  "budget": 50
+ },
+ {
+  "id": "joined_drystone_9_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_9_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_drystone_9_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_9_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_drystone_10_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_10_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    0.9200000166893005,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_drystone_10_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_10_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 8,
+  "budget": 8
+ },
+ {
+  "id": "joined_drystone_11_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_11_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_drystone_11_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_11_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.3100000023841858,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_drystone_12_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_12_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    0.9200000166893005,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_drystone_12_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_12_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 56,
+  "budget": 56
+ },
+ {
+  "id": "joined_drystone_13_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_13_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_drystone_13_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_13_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.3100000023841858
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_drystone_14_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_14_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    0.9200000166893005,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_drystone_14_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_14_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.3100000023841858,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 62,
+  "budget": 62
+ },
+ {
+  "id": "joined_drystone_15_top",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_15_top.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    0.9200000166893005,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 116,
+  "budget": 116
+ },
+ {
+  "id": "joined_drystone_15_full",
+  "group": "connected-cover",
+  "sheet": "concepts/joined_drystone_15_full.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.5,
+    0,
+    -0.5
+   ],
+   [
+    0.5,
+    1,
+    0.5
+   ]
+  ],
+  "slots": [
+   "drystone"
+  ],
+  "triangles": 116,
+  "budget": 116
+ },
+ {
+  "id": "planter_plants",
+  "group": "connected-cover",
+  "sheet": "concepts/planter_plants.png",
+  "frontAxis": "+Z",
+  "bounds": [
+   [
+    -0.4970282316207886,
+    0.46487709879875183,
+    -0.24598440527915955
+   ],
+   [
+    0.45739519596099854,
+    0.986886739730835,
+    0.2977539002895355
+   ]
+  ],
+  "slots": [
+   "leaves",
+   "flowers"
+  ],
+  "triangles": 200,
+  "budget": 200
+ }
+]

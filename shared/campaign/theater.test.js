@@ -64,7 +64,6 @@ test('progressive theater rewards, seed overrides, and roster experience updates
     assert.equal(cat[1].status, 'available');
     assert.equal(cat[2].status, 'locked');
 
-    // Replaying an already completed op yields partial salvage without duplicate completion entry
     const resReplay = applyOperationOutcome(st, cat[0].id, {
         outcome: { winner: 'player', reason: 'recovered' },
         squad: []
@@ -86,7 +85,6 @@ test('regional contracts rotate daily and buildLaunchDescriptor produces sanitiz
     assert.equal(desc.operation.plot, 'canal_district');
     assert.equal(desc.operation.verticalFlow, 'low_to_high_to_low');
 
-    // Verify OP-01 (Canal Locks), OP-02 (Hillside Ascent), and OP-03 (Basin Sweep) build & pass all gates!
     for (const id of ['op-canal-locks', 'op-ridge-ascent', 'op-basin-sweep']) {
         const op = findTheaterOp(id);
         const m = buildMission(sanitizeDesc(buildLaunchDescriptor(op)));

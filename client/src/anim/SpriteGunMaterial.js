@@ -6,7 +6,6 @@ const PALETTE = {
     scope: 0x384249, receiver: 0x586367, body: 0x505c58,
 };
 
-/** Shared by each assembly's parts; nearest sampling keeps the three cel bands distinct. */
 export function gunCelRamp() {
     const ramp = new THREE.DataTexture(new Uint8Array([72, 160, 255]), 3, 1, THREE.RedFormat);
     ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
@@ -23,7 +22,6 @@ export function gunCelMaterial(partName, gradientMap) {
     });
 }
 
-/** One thin back-face shell follows the same mesh and sockets; no separately scaled gun parts. */
 export function gunInkMaterial() {
     const material = new THREE.MeshBasicMaterial({ color: 0x171e1c, side: THREE.BackSide, depthWrite: false });
     material.onBeforeCompile = shader => {

@@ -1,11 +1,3 @@
-// PLAN-15: the enemy plays as a pod. Once per pod per round it agrees on one focus target among the soldiers the side
-// knows about and gives every member a role from where it stands and what it carries (instead of by id):
-//
-//   support  the member holding a useful grenade or gadget — it acts first, to break cover or smoke the pod in;
-//   flanker  the member furthest round the side of the line to the focus — it works for the flank;
-//   anchor   everyone else — holds cover and shoots, preferring the focus.
-//
-// Everything is read-only and deterministic (ties broken by id), so lockstep and the sim are unchanged in kind.
 import { WALKERS } from './Walker.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { projectileDamage, roundsFor } from './FireControl.js';
@@ -21,7 +13,6 @@ export function podMembers(battle, group) {
     return battle.units.filter(o => o.side === 'enemy' && alive(o) && !o.drone && !WALKERS[o.type] && (o.group ?? 0) === group).sort(byId);
 }
 
-/** The pod's plan for this round (cached on battle.podPlans; recomputed when the round, the focus or the intel changes). */
 export function podPlan(battle, group) {
     battle.podPlans ||= {};
     const members = podMembers(battle, group);
@@ -31,8 +22,7 @@ export function podPlan(battle, group) {
     const cached = battle.podPlans[group];
     if (cached?.key === key && (!cached.focusId || alive(battle.unit(cached.focusId)))) return cached;
     const plan = { key, round: battle.round, focusId: null, roles: {} };
-    // Focus: the soldier the pod can hurt most this round — summed expected damage over members, weighted toward
-    // wounded soldiers (a likely kill) and away from soldiers nobody can see.
+
     let best = null;
     for (const t of threats) {
         let value = 0;
@@ -54,7 +44,7 @@ export function podPlan(battle, group) {
     }
     plan.focusId = best?.t.u.id ?? null;
     const focus = best?.t || null;
-    // Roles.
+
     const left = [...members];
     if (members.length >= 2) {
         const support = left.find(m => ['officer', 'medic', 'demolisher'].includes(m.type))
@@ -74,15 +64,14 @@ export function podPlan(battle, group) {
     return plan;
 }
 
-/** Role of `u` in its pod plan (null when the unit is not in a pod with a plan). */
 export function planRole(battle, u) {
     if (u.side !== 'enemy' || u.drone || WALKERS[u.type]) return null;
     return podPlan(battle, u.group ?? 0)?.roles[u.id] || null;
 }
-/** The pod's focus target id for `u`, if any. */
+
 export function planFocus(battle, u) {
     if (u.side !== 'enemy') return null;
     return podPlan(battle, u.group ?? 0)?.focusId || null;
 }
-/** Action order inside the enemy phase: support first (cover-breaking), then flankers, then anchors. */
+
 export const ROLE_ORDER = { support: 0, flanker: 1, anchor: 2 };

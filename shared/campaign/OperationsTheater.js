@@ -1,9 +1,7 @@
-// Designated Campaign Operations Theater (shared pure state + progression across maps & vertical flows).
 import { CALLSIGNS, CLASSES, SQUADS } from '../content/units.js';
 import { PLOT_FAMILIES } from '../mapgen/PlotCatalogue.js';
 import { OPERATION_FLOWS } from '../mapgen/TerrainFeatures.js';
 
-/** Test-environment flag: unlock every campaign operation immediately for open mapgen & roster testing. */
 export const TEST_UNLOCK_ALL_OPERATIONS = true;
 
 export const THREAT_FORCE_LEVEL = Object.freeze({
@@ -142,7 +140,6 @@ const CONTRACT_OBJECTIVES = ['recover', 'extract', 'hold', 'eliminate'];
 const CONTRACT_FLOWS = ['high_to_low', 'low_to_high_to_low', 'bottom_to_top', 'top_to_bottom'];
 const CONTRACT_TIMES = ['day', 'dawn', 'dusk', 'overcast'];
 
-/** Generate 3 rotating regional contracts tied to the current campaign day. */
 export function regionalContracts(day = 1) {
     const out = [];
     for (let i = 0; i < 3; i++) {
@@ -174,7 +171,6 @@ export function regionalContracts(day = 1) {
     return out;
 }
 
-/** Create fresh initial Campaign Theater state. */
 export function createTheaterState() {
     const baseSquad = [...SQUADS.standard, 'vanguard', 'marksman'];
     const roster = baseSquad.map((type, idx) => ({
@@ -200,7 +196,6 @@ export function createTheaterState() {
     };
 }
 
-/** Normalize loaded/persisted state safely against older or partial records. */
 export function normalizeTheaterState(raw) {
     const base = createTheaterState();
     if (!raw || typeof raw !== 'object') return base;
@@ -220,7 +215,6 @@ export function normalizeTheaterState(raw) {
     };
 }
 
-/** List flagship operations + their live unlock/completion state. */
 export function theaterCatalog(state, { unlockAll = TEST_UNLOCK_ALL_OPERATIONS } = {}) {
     const done = new Set(state.completedIds || []);
     const unlockedCount = Math.min(THEATER_OPERATIONS.length, done.size + 1);
@@ -237,14 +231,12 @@ export function theaterCatalog(state, { unlockAll = TEST_UNLOCK_ALL_OPERATIONS }
     });
 }
 
-/** Resolve an operation object by ID (flagship campaign op or current regional contract). */
 export function findTheaterOp(opId, state = null) {
     return THEATER_OPERATIONS.find(o => o.id === opId)
         || (state ? regionalContracts(state.day).find(o => o.id === opId) : null)
         || null;
 }
 
-/** Build a sanitized scenario launch descriptor for deploying a designated operation. */
 export function buildLaunchDescriptor(op, { squad = 'standard', seed = null, extra = {} } = {}) {
     if (!op) throw Error('theater: unknown operation');
     const flow = OPERATION_FLOWS.includes(op.verticalFlow) ? op.verticalFlow : 'auto';
@@ -266,7 +258,6 @@ export function buildLaunchDescriptor(op, { squad = 'standard', seed = null, ext
     };
 }
 
-/** Next recommended unlocked campaign op for "Deploy Next Operation" flow. */
 export function nextRecommendedOp(state, excludeId = null) {
     const cat = theaterCatalog(state);
     return cat.find(o => o.id !== excludeId && o.status === 'available')
@@ -274,7 +265,6 @@ export function nextRecommendedOp(state, excludeId = null) {
         || cat[0];
 }
 
-/** Apply battle report outcome to campaign theater state and return delta summary. */
 export function applyOperationOutcome(rawState, opId, report) {
     const prev = normalizeTheaterState(rawState);
     const op = findTheaterOp(opId, prev) || { id: opId, name: report?.scenario?.name || opId, plot: report?.scenario?.operation?.plot || 'downtown', reward: { materials: 4, intel: 1, supplies: 25 } };

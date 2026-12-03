@@ -1,7 +1,3 @@
-// PLAN-04 §5.3 step 1 — plots: the backbone of a map (roads, blocks, the street datum, map edges, insertion and the
-// objective block), organized as a plot-and-parcel layout. A plot is an authored family with sockets; the seed picks a
-// variant (which row the main road runs on, where the cross street meets it, which end the squad drops in), and the
-// picture read picks the family. Everything snaps to the kit metric: roads and blocks are whole 8-cell lots.
 import { LOT } from './KitMetric.js';
 import { createRng, hashString } from '../util/Rng.js';
 
@@ -9,10 +5,6 @@ const SIDES = ['n', 'e', 's', 'w'];
 export const SIDE_VEC = Object.freeze({ n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] });
 export const OPPOSITE = Object.freeze({ n: 's', s: 'n', e: 'w', w: 'e' });
 
-/**
- * Plot families (P2 ships three). Each has a theme (prop palette, materials), district weights, the times of day it
- * suits and a road layout generator on the lot grid.
- */
 export const PLOT_FAMILIES = Object.freeze({
     downtown: {
         name: 'Downtown grid', theme: 'Downtown', size: [48, 40], times: ['noir', 'dusk', 'night-ops', 'overcast', 'night'],
@@ -46,7 +38,7 @@ export const PLOT_FAMILIES = Object.freeze({
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, LD - 3]), col = rng.int(2, LW - 3), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = 1; ly < row; ly++) cells.push([col, ly]);          // the close: a dead end with a turning circle
+            for (let ly = 1; ly < row; ly++) cells.push([col, ly]);
             cells.push([col < LW - 2 ? col + 1 : col - 1, 1]);
             return { cells, exits: [['w', row], ['e', row]], main: row };
         }
@@ -182,7 +174,6 @@ export const PLOT_FAMILIES = Object.freeze({
 });
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
 
-/** The picture read picks a family: its theme first, then road cues. */
 export function familyForSite(site) {
     const LEGACY = { metro_hub: 'metro_line', hillside_ridge: 'hillside_avenue', sunken_basin: 'canal_district' };
     if (site?.plot && LEGACY[site.plot]) return LEGACY[site.plot];
@@ -195,7 +186,6 @@ export function familyForSite(site) {
     }[site?.theme] || 'downtown';
 }
 
-/** Road connections of a road lot to its road neighbours (and off-map exits). */
 function connections(isRoad, exits, lx, ly, LW, LD) {
     const c = {};
     for (const side of SIDES) {
@@ -206,11 +196,6 @@ function connections(isRoad, exits, lx, ly, LW, LD) {
     return c;
 }
 
-/**
- * Build a plot: lot grid, road lots with their connections, blocks (4-connected non-road lots), the insertion cell
- * (on the main road, at one end), the objective group (a 2 × 2 block-lot group far from the insertion, fronting a road)
- * and the off-map road exits that the world edge closes with barricades.
- */
 export function createPlot(family, seed = 1, { size = null } = {}) {
     const F = PLOT_FAMILIES[family];
     if (!F) throw Error(`plot.family: unknown family ${family}`);
@@ -225,7 +210,7 @@ export function createPlot(family, seed = 1, { size = null } = {}) {
         lots.push({ lx, ly, x0: lx * LOT, y0: ly * LOT, road: r ? connections(isRoad, exits, lx, ly, LW, LD) : null, block: -1 });
     }
     const lotAt = (lx, ly) => (lx >= 0 && ly >= 0 && lx < LW && ly < LD ? lots[lx + ly * LW] : null);
-    // Blocks: 4-connected components of non-road lots.
+
     const blocks = [];
     for (const lot of lots) {
         if (lot.road || lot.block >= 0) continue;
@@ -236,10 +221,10 @@ export function createPlot(family, seed = 1, { size = null } = {}) {
         }
         blocks.push({ id, lots: members.map(l => [l.lx, l.ly]) });
     }
-    // Insertion: on the main road, three cells in from one end (the squad's dropship side).
+
     const fromWest = rng.next() < 0.5, iy = main * LOT + 3;
     const insertion = { x: fromWest ? 3 : W - 4, y: iy, side: fromWest ? 'w' : 'e' };
-    // Objective: the 2 × 2 non-road group that fronts a road and lies farthest from the insertion.
+
     let objective = null;
     for (let ly = 0; ly < LD - 1; ly++) for (let lx = 0; lx < LW - 1; lx++) {
         const group = [[lx, ly], [lx + 1, ly], [lx, ly + 1], [lx + 1, ly + 1]];
@@ -265,5 +250,4 @@ export function createPlot(family, seed = 1, { size = null } = {}) {
     };
 }
 
-/** Lot lookup for a plot (kept off the serialisable object). */
 export const plotLot = (plot, lx, ly) => (lx >= 0 && ly >= 0 && lx < plot.LW && ly < plot.LD ? plot.lots[lx + ly * plot.LW] : null);

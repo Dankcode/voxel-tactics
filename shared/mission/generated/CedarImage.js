@@ -1,5 +1,3 @@
-// Recorded analysis of docs/design/cedar-close-concept.png, viewed and transcribed for an offline regression.
-// Footprints are intentionally adapted to combat scale; flow follows sidewalk → shared drive → back gardens.
 export const CEDAR_IMAGE_SITE = {
     version: 2, id: 'cedar-image', name: 'Cedar Close · Image Study', theme: 'Suburbs', timeOfDay: 'dusk',
     frame:{width:48,height:40},

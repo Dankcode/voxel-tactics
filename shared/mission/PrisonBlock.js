@@ -1,6 +1,3 @@
-// Black-Site Prison (id 'prison-block'): armored maximum-security detention block replacing the old Spaceship Deck,
-// featuring a West Booking/Intake airlock vestibule, central yard flanked by North & South cell wings with raised
-// two-tier railed cellblock galleries (+3 blocks via ladders & steel stairs), and an East Warden Command Tower.
 import { MAT, AIR } from '../voxel/Materials.js';
 import { createMap } from './modern/MapKit.js';
 import { DOCKS_PROPS } from './PropCatalog.js';
@@ -12,10 +9,8 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     const m = createMap({ id: PRISON_BLOCK_ID, width: W, depth: D, height: 14, seed, datum: 1, ground: 'concrete' });
     const { store } = m;
 
-    // Force crisp square architectural corners across the cellblock so straight observation windows never warp or emit curved glass.
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) store.squareCorners.add(`${x},${y}`);
 
-    // 1. Clean rectangular maximum-security detention perimeter inside outer margin (x = 3..54, y = 3..34).
     const inCompound = (x, y) => x >= 3 && x <= 54 && y >= 3 && y <= D - 4;
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
         if (!inCompound(x, y)) {
@@ -26,7 +21,6 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         }
     }
 
-    // 2. Reinforced Perimeter Walls (concrete_wall + straight framed observation windows along outer walls, zero corner glass).
     for (let y = 3; y <= D - 4; y++) for (let x = 3; x <= 54; x++) {
         const edge = x === 3 || x === 54 || y === 3 || y === D - 4;
         if (!edge) continue;
@@ -41,19 +35,16 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         }
     }
 
-    // 3. Wing Flooring & Detention Cell Partitioning.
-    // North Cell Wing (y = 5..10, x = 15..36) in ceramic; South Security Wing (y = 27..32) in concrete; Central Yard in concrete/paving.
     m.ground(15, 5, 36, 10, 'ceramic', 1);
     m.ground(15, 27, 36, 32, 'concrete', 1);
     m.ground(15, 12, 38, 25, 'paving', 1);
 
-    // West Security Airlock Partition (x = 14) separating Intake Vestibule (x = 4..13) from Central Cellblock Yard (x = 15..38).
     for (let y = 4; y <= D - 5; y++) {
         if (y === 8 || y === 17 || y === 20 || y === 30) {
             store.set(14, y, 2, MAT.door);
             store.set(14, y, 3, MAT.door);
         } else if (y === 18 || y === 19) {
-            // Flat 2-wide observation glass between concrete_wall frames.
+
             store.set(14, y, 2, MAT.concrete_wall);
             store.set(14, y, 3, MAT.glass);
         } else {
@@ -62,7 +53,6 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         }
     }
 
-    // Cellblock North & South Wing walls (y = 11 & y = 26) with heavy cell doors & barred chainlink security bays (no flaky glass).
     for (const wy of [11, 26]) {
         for (let x = 15; x <= 36; x++) {
             if (x === 18 || x === 25 || x === 33) {
@@ -78,7 +68,6 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         }
     }
 
-    // Individual detention cell dividers inside North (y = 5..10) & South (y = 27..32) wings + prison bunks & benches.
     for (const cx of [21, 29]) {
         for (let y = 4; y <= 9; y++) {
             store.set(cx, y, 2, MAT.brick);
@@ -94,14 +83,13 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         store.set(bx + 1, by, 2, MAT.bed);
     }
 
-    // 4. Elevated 2nd-Tier Cellblock Guard Galleries (z = 4) + Safety Cover Railings & Vertical Ladders.
     for (const cy0 of [12, 24]) {
         for (let y = cy0; y <= cy0 + 1; y++) for (let x = 16; x <= 38; x++) {
             store.set(x, y, 4, MAT.grate);
         }
         const railY = cy0 === 12 ? 13 : 24;
         for (let x = 16; x <= 36; x++) {
-            if (x === 21 || x === 30) continue; // Keep ladder & stair openings clear
+            if (x === 21 || x === 30) continue;
             store.set(x, railY, 5, MAT.railing);
             m.ctx.hints[`${x},${railY},5`] = { railType: 'industrial' };
         }
@@ -113,7 +101,7 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         store.set(25, cy0 === 12 ? 12 : 25, 5, MAT.crate);
         store.set(34, cy0 === 12 ? 12 : 25, 5, MAT.crate);
     }
-    // North & South Gallery vertical ladders at x = 21.
+
     store.set(21, 13, 4, MAT.concrete); store.set(21, 12, 4, MAT.concrete);
     store.set(21, 14, 2, MAT.ladder); store.set(21, 14, 3, MAT.ladder); store.set(21, 14, 4, MAT.ladder);
     for (let z = 2; z <= 4; z++) store.set(21, 13, z, MAT.steel_post);
@@ -121,7 +109,6 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     store.set(21, 23, 2, MAT.ladder); store.set(21, 23, 3, MAT.ladder); store.set(21, 23, 4, MAT.ladder);
     for (let z = 2; z <= 4; z++) store.set(21, 24, z, MAT.steel_post);
 
-    // 5. Elevated East Warden Control Tower (x = 40..52, y = 11..26 at z = 4) reached by Twin Steel Stairways + Center Ladder.
     for (let y = 11; y <= 26; y++) for (let x = 40; x <= 52; x++) {
         if (!inCompound(x, y)) continue;
         if (x >= 40 && x <= 42 && (y === 14 || y === 23)) continue;
@@ -145,13 +132,11 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     store.set(40, 18, 5, AIR);
     m.ladder(39, 18, 1, 0);
 
-    // 6. Intake Checkpoints, Yard Barricades, Cafeteria/Yard Cover, & Warden Consoles (ZERO glowing crystal blocks).
     m.line(10, 15, 2, 'y', 'crate', 2, 1);
     m.line(10, 21, 2, 'y', 'crate', 2, 1);
     m.line(7, 13, 3, 'x', 'sandbag', 1, 1);
     m.line(7, 24, 3, 'x', 'sandbag', 1, 1);
 
-    // Central Detention Yard cover & guard booths.
     m.line(18, 17, 3, 'x', 'crate', 2, 1);
     m.line(26, 20, 3, 'x', 'crate', 2, 1);
     m.line(23, 15, 2, 'x', 'bench', 1, 1);
@@ -159,21 +144,18 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     store.set(27, 16, 2, MAT.barrel_powder);
     store.set(34, 21, 2, MAT.barrel_powder);
 
-    // Cell Wing security desks & lockers (no crystals).
     m.line(17, 9, 2, 'x', 'desk', 1, 1);
     m.line(32, 9, 2, 'x', 'cabinet', 1, 1);
     m.line(17, 28, 2, 'x', 'appliance', 1, 1);
     m.line(25, 28, 2, 'x', 'crate', 1, 1);
     store.set(34, 29, 2, MAT.barrel_powder);
 
-    // East Warden Control desks, lockers & barricades (z = 4).
     m.line(44, 16, 2, 'y', 'desk', 1, 4);
     m.line(44, 20, 2, 'y', 'desk', 1, 4);
     m.line(47, 17, 3, 'y', 'cabinet', 1, 4);
     store.set(49, 18, 5, MAT.desk);
     store.set(49, 19, 5, MAT.desk);
 
-    // Prison lighting & vents: bulkhead emergency strobes, high-mast yard floodlights, portable worklights, and corridor pendants.
     for (const [lx, ly, z] of [[8, 12, 2], [8, 25, 2], [17, 6, 2], [35, 6, 2], [17, 31, 2], [35, 31, 2], [45, 13, 5], [45, 24, 5]]) {
         store.set(lx, ly, z, MAT.emergency_light);
     }
@@ -190,8 +172,6 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         m.decorAt('wall_vent', dx, dy, { z, free: true });
     }
 
-    // PLAN-17: sandbags in the open bay under the warden tower deck. Without them seed 3's random scatter left that
-    // ground-level bay 7 cells from any cover (design gate: ≤ 6).
     m.line(48, 19, 2, 'y', 'sandbag', 1, 1);
 
     m.reserve(4, 15, 13, 22);

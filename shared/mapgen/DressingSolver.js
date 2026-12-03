@@ -1,7 +1,5 @@
 import { solveWaveFunctionCollapse } from '../generation/WaveFunctionCollapse.js';
 
-// Pre-authored furnishing recipes choose baked pieces; placement still obeys the builder's
-// collision, door clearance and connected-circulation gates. Adjacent dense rooms are forbidden.
 export const DRESSING_KITS = Object.freeze([
     {id:'circulation', kinds:['hall'], items:[], density:'open', weight:1},
     {id:'office-work', kinds:['office','study','open_office'], items:['desk','server_rack','filing'], density:'dense', weight:2},

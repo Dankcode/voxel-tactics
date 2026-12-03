@@ -1,4 +1,3 @@
-// PLAN-15: enemy pods spread along the line of play (tactical encounter zones) instead of piling into the objective.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateOperation } from './Generator.js';

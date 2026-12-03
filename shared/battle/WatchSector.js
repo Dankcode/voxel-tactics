@@ -3,7 +3,6 @@ import { WEAPONS } from '../content/weapons.js';
 import { CLASSES, ENEMIES } from '../content/units.js';
 import { B } from '../content/balance.js';
 
-// Spotting stays panoramic; the equipment-dependent reaction sector is a planar wedge.
 export function visionProfile(unit, weaponId = unit.weapon) {
     const weapon = WEAPONS[weaponId]&&weaponBuild(unit,WEAPONS[weaponId]);
     const armor = unit.equipment?.armor?.replace('armor_', '') || unit.armorId || (CLASSES[unit.type] || ENEMIES[unit.type])?.armor || 'light';

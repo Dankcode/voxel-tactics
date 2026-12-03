@@ -1,4 +1,3 @@
-// Guarded browser persistence for the active Campaign Operations Theater state.
 import {
     createTheaterState,
     normalizeTheaterState,

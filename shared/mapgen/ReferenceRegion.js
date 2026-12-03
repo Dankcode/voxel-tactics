@@ -1,4 +1,3 @@
-// Crop an observed map region before rasterisation. Physical scale stays uniform in both axes.
 function clipLine(a,b,box) {
     const [x0,y0,x1,y1]=box,dx=b[0]-a[0],dy=b[1]-a[1];let lo=0,hi=1;
     for(const [p,q] of [[-dx,a[0]-x0],[dx,x1-a[0]],[-dy,a[1]-y0],[dy,y1-a[1]]]) {

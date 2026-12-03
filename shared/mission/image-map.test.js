@@ -45,7 +45,6 @@ test('reference compiler uses industrial architecture and cover instead of a sub
     assert.deepEqual(mission.visual.slate.flow,mission.meta.flow);
 });
 
-
 test('design flow follows walkable outdoor voxel routes rather than cutting through a building', () => {
     const site=structuredClone(CEDAR_IMAGE_SITE);
     site.flow=[[0.02,0.47],[0.44,0.47],[0.47,0.16]];

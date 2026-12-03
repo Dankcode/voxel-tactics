@@ -1,18 +1,9 @@
-// The voxel elemental system.
-//
-// Carries vibe-game's element model (ELEMENTS on every voxel, PLAN 15A §7.5 surface interactions:
-// fire lights timber and oil, water douses, cold freezes wet ground) into the tactical layer and
-// extends it to voxels: fire burns and spreads through flammable voxels, cold freezes water into
-// walkable ice, heat melts ice, wind fans fires and clears smoke, earth (concussion) cracks stone.
-//
-// State lives in an ElementField next to the VoxelStore. All randomness comes from the battle RNG.
 import { MAT, AIR, materialById } from '../voxel/Materials.js';
 import { destroyVoxel, damageBand } from '../voxel/Destruction.js';
 
 export const ELEMENT_IDS = Object.freeze(['pyro', 'hydro', 'cryo', 'anemo', 'geo']);
 export const ELEMENT_COLORS = Object.freeze({ pyro: '#ff7a3d', hydro: '#4fc3f7', cryo: '#bfefff', anemo: '#b7f5c9', geo: '#e0c28a', physical: '#ffffff' });
 
-/** Surface-effect interactions, ported verbatim from vibe-game shared/combat/Encounter.js. */
 export function combineSurface(current, incoming) {
     if (!current) return incoming;
     if (incoming === 'burning' && current === 'wet') return null;
@@ -23,17 +14,16 @@ export function combineSurface(current, incoming) {
     return incoming;
 }
 
-/** Unit statuses (data, like vibe-game shared/content/statuses.js). */
 export const STATUS_DEFS = Object.freeze({
     burning: { rounds: 2, dotPerRound: 3, removes: [], tags: ['fire'] },
     wet: { rounds: 2, removes: ['burning'], tags: ['water'] },
-    chilled: { rounds: 2, maxStacks: 2, tags: ['cold'] },             // cryo on a dry unit: slower (B.chillMobility per stack)
-    frozen: { rounds: 1, rooted: true, apPenalty: -2, tags: ['cold'] },   // cryo on a WET unit: rooted, -2 AP, easier to hit
+    chilled: { rounds: 2, maxStacks: 2, tags: ['cold'] },
+    frozen: { rounds: 1, rooted: true, apPenalty: -2, tags: ['cold'] },
     stunned: { rounds: 1, apPenalty: -2, tags: ['concussion'] },
     bleeding: { rounds: 3, dotPerRound: 2, tags: ['wound'] },
     suppressed: { rounds: 1, accuracyMult: 0.6, tags: ['fear'] },
-    braced: { rounds: 1, armorBonus: 2, tags: ['buff'] },   // PLAN-15: was 4
-    staggered: { rounds: 1, accuracyMult: 0.8, untilOwnTurn: true, tags: ['move'] },          // landed a jump: off balance until the next turn
+    braced: { rounds: 1, armorBonus: 2, tags: ['buff'] },
+    staggered: { rounds: 1, accuracyMult: 0.8, untilOwnTurn: true, tags: ['move'] },
     surprised: { rounds: 1, apPenalty: -1, noReaction: true, tags: ['breach'] },
     marked: { rounds: 2, spreadMult: 0.78, damageBonus: 2, tags: ['debuff'] },
     panicked: { rounds: 1, apMult: 0.5, noAbilities: true, tags: ['stress'] }
@@ -47,9 +37,9 @@ export class ElementField {
     constructor(store, { canBurn = null } = {}) {
         this.store = store;
         this.canBurn = canBurn;
-        this.surfaces = new Map();  // surface voxel key → { effect, rounds }
-        this.fires = new Map();     // burning voxel key → rounds left
-        this.smoke = new Map();     // air voxel key → rounds left (blocks sight)
+        this.surfaces = new Map();
+        this.fires = new Map();
+        this.smoke = new Map();
     }
     surfaceAt(x, y, z) { return this.surfaces.get(key(x, y, z))?.effect || null; }
     isSmoke(x, y, z) { return this.smoke.has(key(x, y, z)); }
@@ -80,10 +70,6 @@ export class ElementField {
         return out;
     }
 
-    /**
-     * An element arriving in a sphere (a flask, a blast, an elemental round's impact).
-     * Returns a list of world changes for the event log.
-     */
     applyArea(element, cx, cy, ch, radius) {
         const store = this.store, changes = [];
         const r2 = radius * radius;
@@ -107,7 +93,7 @@ export class ElementField {
                             break;
                         case 'hydro':
                             if (this.extinguish(x, y, z)) changes.push({ t: 'extinguish', x, y, z });
-                            if (id === MAT.lava) { store.set(x, y, z, MAT.stone_floor); changes.push({ t: 'cool', x, y, z }); break; }   // cooled lava is ground, not a wall module
+                            if (id === MAT.lava) { store.set(x, y, z, MAT.stone_floor); changes.push({ t: 'cool', x, y, z }); break; }
                             if (isSurface && !m.liquid) { const s = this.setSurface(x, y, z, 'wet', 3); changes.push({ t: 'surface', x, y, z, effect: s }); }
                             break;
                         case 'cryo':
@@ -119,22 +105,18 @@ export class ElementField {
                             if (isSurface && this.surfaceAt(x, y, z) === 'wet') { this.setSurface(x, y, z, 'frozen', 3); changes.push({ t: 'surface', x, y, z, effect: 'frozen' }); }
                             break;
                         case 'anemo':
-                            // Wind fans flames into neighbouring flammable voxels.
+
                             if (this.fires.has(key(x, y, z))) for (const [dx, dy, dz] of NEIGHBOURS) {
                                 if (this.ignite(x + dx, y + dy, z + dz)) changes.push({ t: 'ignite', x: x + dx, y: y + dy, z: z + dz });
                             }
                             break;
                         case 'geo':
-                            break;   // concussion is handled by voxel damage multipliers
+                            break;
                     }
                 }
         return changes;
     }
 
-    /**
-     * Round tick: fires burn their voxel (1 hp per round), may spread, and burn out; surfaces and smoke
-     * fade. `rng` is the battle RNG. Returns change events and voxels destroyed by fire.
-     */
     tick(rng, { spreadChance = 0.3, maxFires = 220 } = {}) {
         const store = this.store, changes = [], burnedOut = [], explosions = [];
         const keys = [...this.fires.keys()].sort();
@@ -146,7 +128,7 @@ export class ElementField {
             if (hp <= 0) {
                 this.fires.delete(k);
                 if (m.burnTo && m.burnTo !== 'ash') store.set(x, y, z, MAT[m.burnTo]); else destroyVoxel(store, x, y, z);
-                // Burn marks: the floor under it and the cells around it are blackened (PLAN-07).
+
                 store.addScorch?.(x, y, z - 1, 2);
                 for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1]]) store.addScorch?.(x + dx, y + dy, z + dz, 1);
                 burnedOut.push([x, y, z, m.key]);
@@ -174,7 +156,6 @@ export class ElementField {
     }
 }
 
-/** What an element does to a unit it hits (statuses only; damage is resolved by the battle). */
 export function elementStatusesFor(element, unit) {
     const has = id => unit.statuses?.some(s => s.id === id);
     switch (element) {

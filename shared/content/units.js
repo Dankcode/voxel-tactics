@@ -1,17 +1,11 @@
-// Squad classes and hostile types (modern setting with experimental climbing constructs). Ids are stable (saves, art folders, tests);
-// names are what the player sees. `art` names the placeholder sprite set in client/public/assets/characters.
-/** Human characters have the same small pool; constructs have larger pools; classes differ by armour, mobility, accuracy and kit. Gun damage comes
- *  from the round (shared/content/calibers.js), so a rifle hit is a third of anyone's health. */
 export const UNIT_HP = 30;
 export const BODY = Object.freeze({
-    // Part hit points as a fraction of the unit's hp pool (Phoenix Point: parts share the pool).
+
     head: { share: 0.4, label: 'Head' }, torso: { share: 1.0, label: 'Torso' },
     armL: { share: 0.4, label: 'Left arm' }, armR: { share: 0.4, label: 'Right arm' }, legs: { share: 0.55, label: 'Legs' }
 });
 export const PARTS = Object.freeze(['head', 'torso', 'armL', 'armR', 'legs']);
 
-// `name` is the classic (default) role. Intel co-op rules (experimental, opt-in) add sensing abilities and show
-// `intelName` / `intelRole` instead; see displayName().
 export const CLASSES = Object.freeze({
     vanguard: { id: 'vanguard', name: 'Assault', role: 'Close quarters: shotgun, sidearm, knife', intelName: 'Faultfinder', intelRole: 'Seismic sensing through grounded terrain; terrain shaping', art: 'vanguard', hp: UNIT_HP, accuracy: 0.95, mobility: 3.4, will: 6, armor: 'medium',
         weapons: ['blunderbuss', 'handcannon', 'sword'], items: { fire_flask: 1, smoke_pot: 1 }, abilities: ['seismic_sense', 'earth_cover', 'dash'] },
@@ -36,8 +30,7 @@ export const ENEMIES = Object.freeze({
         weapons: ['maul'], items: { smoke_pot: 1 }, abilities: [] },
     warden_foe: { id: 'warden_foe', name: 'Riot Guard', faction: 'syndicate', art: 'guard', hp: UNIT_HP, accuracy: 0.64, mobility: 2.8, will: 6, armor: 'plate',
         weapons: ['musket', 'sword'], items: {}, abilities: ['brace', 'earth_cover'] },
-    // PLAN-14: the drone tech runs search drones ahead of the pod. The drones are unarmed eyes: they sweep toward noise
-    // and last-known positions, everything they see the whole enemy side sees, and one hit brings one down.
+
     tech: { id: 'tech', name: 'Drone Tech', faction: 'syndicate', art: 'tech', hp: UNIT_HP, accuracy: 0.64, mobility: 3, will: 5, armor: 'light',
         weapons: ['handcannon'], items: { smoke_pot: 1 }, abilities: ['launch_drone'], role: 'Launches and steers search drones (two in the air at most); keeps back and relays what they see.' },
     search_drone: { id: 'search_drone', name: 'Search Drone', faction: 'syndicate', art: 'drone', drone: true, hp: 1, accuracy: 0, mobility: 4.2, will: 9, armor: 'drone',
@@ -90,7 +83,7 @@ export const ABILITIES = Object.freeze({
     quick_aim: { id: 'quick_aim', name: 'Snap Shot', wp: 2, ap: 0, text: 'Next shot costs 1 AP less.' },
     deadeye: { id: 'deadeye', name: 'Deadeye', wp: 3, ap: 0, text: 'Next shot has half the spread.' },
     brace: { id: 'brace', name: 'Shield Wall', wp: 1, ap: 1, text: '+2 armour on every part until your next turn.' },
-    // PLAN-14
+
     recon_scan: { id: 'recon_scan', name: 'Recon Scan', squad: true, wp: 1, ap: 1, range: 40, radius: 3, cooldown: 3, text: 'Sweep for hostiles within 40 tiles. Each contact shows as a red search circle (3-tile radius) around its approximate position for two rounds, on its floor; the exact tile stays hidden. Any soldier can use it; the squad shares one cooldown of 3 rounds.' },
     launch_drone: { id: 'launch_drone', name: 'Launch Drone', wp: 0, ap: 1, cooldown: 3, max: 2, text: 'Enemy techs: put a search drone in the air beside them (two at most, one launch every 3 rounds).' },
     mark_target: { id: 'mark_target', name: 'Mark Target', targeting: 'enemy', wp: 1, ap: 1, range: 20, text: 'Paint a visible hostile (+22% hit chance and +2 incoming damage per hit for two rounds).' },
@@ -116,14 +109,12 @@ export const ENEMY_PODS = Object.freeze({
     drone_hunter: ['tech', 'search_drone', 'gun_drone']
 });
 
-/** Factions (human only for now). Themes pick a faction and flavour the hostile names. */
 export const FACTIONS = Object.freeze({
     syndicate: { id: 'syndicate', name: 'The Syndicate', text: 'Organised crime crews holding homes, shops and warehouses.' }
 });
-/** Squad callsigns, dealt in order. */
+
 export const CALLSIGNS = Object.freeze(['Reyes', 'Kowalski', 'Okafor', 'Tanaka', 'Moreau', 'Lindqvist', 'Haddad', 'Novak']);
 
-/** The name a unit type shows: its intel role name under the opt-in intel co-op rules, else the classic name. */
 export function displayName(type, intelMode = false) {
     const def = CLASSES[type] || ENEMIES[type];
     return (intelMode && def?.intelName) || def?.name || type;

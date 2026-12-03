@@ -1,4 +1,3 @@
-// Package the newly painted reference pose; no legacy body/limb pixels are read or composited.
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
 const dir='tools/art/sprites/ranger-01/',out='client/public/assets/characters/ranger-01/';

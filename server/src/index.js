@@ -1,5 +1,3 @@
-// Voxel Tactics server: Express + Colyseus 0.15 (the backend pattern carried over from vibe-game),
-// hosting lockstep co-op mission rooms. Static client build is served too when present.
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -22,31 +20,29 @@ const app = express();
 app.use(express.json({ limit: '64kb' }));
 app.get('/health', (_, res) => res.json({ ok: true }));
 registerLobbyRoutes(app, matchMaker);
-aiCacheRoutes(app);   // PLAN-09: GET/POST /api/ai-cache -> server/data/ai-cache.json
+aiCacheRoutes(app);
 const dist = path.join(ROOT, 'client/dist');
 if (development) {
-    // One origin for the live UI, authored map packages, and multiplayer rules.
-    // Vite owns only its HMR socket; gameplay HTTP and WebSockets use :2567.
+
     const { createServer } = await import('vite');
     const vite = await createServer({
         configFile: path.join(ROOT, 'client/vite.config.js'),
         server: { middlewareMode: true },
         appType: 'mpa'
     });
-    // PLAN-17: big public files (tile set, map packages, bakes) go out gzipped; Vite still owns source modules.
+
     app.use(staticCompression([path.join(ROOT, 'client/public')], { only: /\.(glb|gltf|json|bin|wav)$/ }));
     app.use(vite.middlewares);
 } else if (fs.existsSync(dist)) { app.use(staticCompression([dist])); app.use(express.static(dist)); warnIfStale(); }
 else console.log('No client build: run `npm run play` (build + server) or `npm run dev` (live client + server).');
 
-/** The page on this port is the last `npm run build`, while the rules here are live source: warn when they differ. */
 function warnIfStale() {
     const newest = dir => { let t = 0; for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); t = Math.max(t, e.isDirectory() ? newest(p) : fs.statSync(p).mtimeMs); } return t; };
     try {
         const built = fs.statSync(path.join(dist, 'index.html')).mtimeMs;
         const source = Math.max(...['client/src', 'shared', 'client/public'].map(d => newest(path.join(ROOT, d))));
         if (source > built) console.warn('WARNING: client/dist is older than the source. This port serves that old build while the server runs the new rules, so online games can desync and look different from `npm run dev`. Run `npm run play` (build + server).');
-    } catch { /* best effort */ }
+    } catch {  }
 }
 
 const server = http.createServer(app);
@@ -56,7 +52,7 @@ gameServer.define('staging', StagingRoom);
 server.listen(PORT, () => console.log(`Fireteam ${development ? 'live development' : 'production build'}: http://localhost:${PORT}/ (UI + maps + co-op)\nShared baseline: http://localhost:${PORT}/?play=burger-district&seed=1`));
 
 if (PORT !== 5173) {
-    // Keep old preview bookmarks on the shared environment, including their deep links.
+
     const legacy = http.createServer((req, res) => {
         const target = new URL(`http://${req.headers.host || 'localhost'}`);
         target.port = String(PORT);

@@ -5,7 +5,7 @@ import { applyRelayIntent } from '../../../shared/session/RelayStep.js';
 import { preloadBaked } from '../../../shared/mission/BakedMaps.js';
 import { PLACE_IDS } from '../../../shared/mission/PlaceMaps.js';
 import { ensureOperation } from './MapGeneration.js';
-import { openMissionRoom, reconnectMissionRoom } from './CoopTransport.js';
+import { openMissionRoom, reconnectMissionRoom, getViewerId } from './CoopTransport.js';
 
 export class OnlineSession {
     static async hydrateBattle(snapshot) {
@@ -36,7 +36,8 @@ export class OnlineSession {
             name,
             support,
             ticket,
-            contract: CONTENT_CONTRACT
+            contract: CONTENT_CONTRACT,
+            viewerId: getViewerId()
         });
         const early = [];
         room.onMessage('intent', m => early.push(m));
@@ -70,6 +71,8 @@ export class OnlineSession {
         this.closed = false;
         this.timers = init.timers || null;
         this.clockOffset = init.timers?.serverNow ? init.timers.serverNow - Date.now() : 0;
+        this._onPageHide = () => this.leave();
+        if (typeof window !== 'undefined') window.addEventListener('pagehide', this._onPageHide);
         this.bind(room);
     }
 
@@ -185,6 +188,10 @@ export class OnlineSession {
 
     leave() {
         this.closed = true;
+        if (this._onPageHide && typeof window !== 'undefined') {
+            window.removeEventListener('pagehide', this._onPageHide);
+            this._onPageHide = null;
+        }
         for (const [nonce] of this.pending) this.settle(nonce, { ok: false, reason: 'left_room', events: [] });
         this.room.leave();
     }

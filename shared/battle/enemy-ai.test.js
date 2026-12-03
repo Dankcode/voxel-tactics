@@ -1,5 +1,3 @@
-// PLAN-09: directional cover, chill/freeze, the enemy brain (intel, hiding, overwatch, gadgets), walker
-// monsters and the playstyle cache that tunes the AI.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from './Battle.js';
@@ -24,7 +22,6 @@ function arena({ squad = ['grenadier', 'marksman'], players = [{ x: 10, y: 16, z
 }
 const wall = (store, x0, y0, x1, y1, h = 3, mat = MAT.brick) => { for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = 2; z < 2 + h; z++) store.set(x, y, z, mat); };
 
-// ------------------------------------------------------------------------------------------------ physical ballistics
 test('ballistic evaluation: cover, flanking, high ground stability and overwatch spread penalty', () => {
     const open = arena({ players: [{ x: 10, y: 14, z: 1 }, { x: 11, y: 14, z: 1 }] }), s = open.unit('e0'), t = open.unit('p0'), w = WEAPONS.musket;
     const bare = evaluateBallisticShot(open, s, t, w, { samples: 64 });
@@ -84,7 +81,6 @@ test('concrete wall physically intercepts bullet trajectory while open line of s
     assert.ok(shotWall.projectiles.some(p => p.kind === 'voxel'), 'wall voxel absorbs shot');
 });
 
-// ----------------------------------------------------------------------------------------------- chill/freeze
 test('cryo freezes only wet units; dry units are chilled and slowed without losing AP', () => {
     const b = arena(), u = b.unit('p0'), v = b.unit('p1');
     const base = b.mobility(u);
@@ -99,7 +95,6 @@ test('cryo freezes only wet units; dry units are chilled and slowed without losi
     assert.equal(b.mobility(v), 0);
 });
 
-// ------------------------------------------------------------------------------------------------ enemy brain
 test('NPCs freeze a soaked squad member with cryo instead of shooting', () => {
     const b = arena({ enemies: [{ type: 'archer', pos: { x: 10, y: 8, z: 1 }, group: 1, alerted: true }] });
     b.apply({ type: 'endTurn', side: 'player' });
@@ -159,7 +154,7 @@ test('noise and sightings feed the enemy intel deterministically; searching the 
 });
 
 test('pods split into anchor, flanker and support roles', () => {
-    // PLAN-15: roles come from the pod plan (gadget holder supports, the widest member flanks), not from id order.
+
     const b = arena({ enemies: ['cultist', 'cultist', 'archer'].map((type, i) => ({ type, pos: { x: 8 + i * 2, y: 4, z: 1 }, group: 2, alerted: true })) });
     assert.deepEqual(['e0', 'e1', 'e2'].map(id => podRole(b, b.unit(id))).sort(), ['anchor', 'flanker', 'support']);
 });
@@ -175,7 +170,6 @@ test('the enemy side plays whole turns with the new brain without errors', () =>
     }
 });
 
-// ---------------------------------------------------------------------------------------------- monsters
 test('the four-legged walker is a melee monster: it claws soldiers in reach', () => {
     const b = arena({ players: [{ x: 10, y: 12, z: 1 }, { x: 20, y: 22, z: 1 }], enemies: [{ type: 'wall_strider', pos: { x: 10, y: 9, z: 1 }, group: 5, alerted: true }] });
     b.apply({ type: 'endTurn', side: 'player' });
@@ -202,7 +196,6 @@ test('walker monsters smash through a building wall toward their prey (blunt: no
     assert.equal(b.store.get(10, 14, 2), 0, 'the wall at the impact is gone');
 });
 
-// --------------------------------------------------------------------------------------------- playstyle
 test('the playstyle reads a flanking, overwatch-heavy match and the AI tunes against it', () => {
     const b = arena();
     const log = (e) => b.emit(e);
@@ -217,7 +210,7 @@ test('the playstyle reads a flanking, overwatch-heavy match and the AI tunes aga
     assert.equal(p.matches, 3); assert.equal(p.history.length, 3);
     assert.ok(p.tuning.flankGuard > 1.5 && p.tuning.overwatchCaution > 1.2, JSON.stringify(p.tuning));
     assert.ok(adaptationNotes(p).some(l => l.includes('flank')));
-    // The tuning travels in the descriptor: same profile -> same AI -> same hash.
+
     const a1 = arena({ aiProfile: p }), a2 = arena({ aiProfile: JSON.parse(JSON.stringify(p)) });
     assert.deepEqual(a1.aiTuning, aiTuningFrom(p)); assert.equal(a1.hash(), a2.hash());
     assert.notEqual(a1.hash(), arena().hash());
@@ -226,7 +219,6 @@ test('the playstyle reads a flanking, overwatch-heavy match and the AI tunes aga
     assert.equal(sanitizeAiProfile({ traits: { flanking: 7 }, matches: -3 }).traits.flanking, 1);
 });
 
-// ---------------------------------------------------------------------------------------------- PLAN-10 pursuit
 const far = (extra = {}) => arena({ squad: ['grenadier', 'marksman', 'vanguard', 'warden'],
     players: [{ x: 22, y: 25, z: 1 }, { x: 23, y: 25, z: 1 }, { x: 24, y: 25, z: 1 }, { x: 25, y: 25, z: 1 }],
     enemies: [{ type: 'cultist', pos: { x: 2, y: 2, z: 1 }, group: 1, alerted: true }], ...extra });
@@ -273,7 +265,7 @@ test('PLAN-10: a soldier against a full-cover corner sees and shoots past it fro
     const shot = r.events.find(x => x.t === 'shot');
     assert.ok(shot.muzzle.step || shot.muzzle.lean, 'fired leaning or stepping out past the corner');
     assert.deepEqual([p.x, p.y], [4, 9], 'and stepped back');
-    // In the open there is no peeking.
+
     const open = arena({ players: [{ x: 4, y: 9, z: 1 }, { x: 1, y: 20, z: 1 }] });
     assert.deepEqual(open.peekEyes(open.unit('p0'), open.unit('e0')), []);
 });
@@ -282,9 +274,9 @@ test('PLAN-10: free aim lands on what the crosshair line meets, so leaning out n
     const { resolveAimPoint, partCentre, aimedUnit } = await import('./Ballistics.js');
     const b = arena({ players: [{ x: 10, y: 20, z: 1 }, { x: 1, y: 26, z: 1 }], enemies: [{ type: 'cultist', pos: { x: 10, y: 5, z: 1 }, group: 1, alerted: true }] });
     const p = b.unit('p0'), e = b.unit('e0'), c = partCentre(e, 'torso');
-    const lean = { x: p.x + 0.5 + 0.55, y: p.y + 0.5, h: p.z + 2.35 };                 // leaning right out of cover
+    const lean = { x: p.x + 0.5 + 0.55, y: p.y + 0.5, h: p.z + 2.35 };
     const dir = [c.x - lean.x, c.y - lean.y, c.h - lean.h], L = Math.hypot(...dir);
-    const near = { x: lean.x + dir[0] / L * 5, y: lean.y + dir[1] / L * 5, h: lean.h + dir[2] / L * 5 };   // reticle on him, point 5 m out
+    const near = { x: lean.x + dir[0] / L * 5, y: lean.y + dir[1] / L * 5, h: lean.h + dir[2] / L * 5 };
     const r = resolveAimPoint(b, p, lean, near, 60);
     assert.ok(Math.hypot(r.x - c.x, r.y - c.y) < 0.8, `resolved onto the target (${r.x.toFixed(2)},${r.y.toFixed(2)})`);
     const cross = ((r.x - lean.x) * dir[1] - (r.y - lean.y) * dir[0]) / L;
@@ -339,7 +331,7 @@ test('PLAN-11: the free-aim reticle sticks to a nearby enemy body part, never th
     const { stickyAim, partCentre } = await import('./Ballistics.js');
     const b = arena({ players: [{ x: 10, y: 20, z: 1 }, { x: 1, y: 26, z: 1 }], enemies: [{ type: 'cultist', pos: { x: 10, y: 8, z: 1 }, group: 1, alerted: true }] });
     const p = b.unit('p0'), e = b.unit('e0'), o = { x: p.x + 0.5, y: p.y + 0.5, h: p.z + 2.35 }, c = partCentre(e, 'torso');
-    const near = { x: c.x + 0.45, y: c.y + 0.3, h: c.h + 0.1 };                         // just beside him
+    const near = { x: c.x + 0.45, y: c.y + 0.3, h: c.h + 0.1 };
     assert.equal(stickyAim(b, p, o, near)?.unit.id, 'e0');
     assert.equal(stickyAim(b, p, o, { x: c.x + 4, y: c.y, h: c.h }), null, 'far off: free aim');
     const walled = arena({ build: st => wall(st, 6, 12, 14, 12, 4), players: [{ x: 10, y: 20, z: 1 }, { x: 1, y: 26, z: 1 }], enemies: [{ type: 'cultist', pos: { x: 10, y: 8, z: 1 }, group: 1, alerted: true }] });
@@ -382,14 +374,12 @@ test('squad autopilot heals wounded allies with medkits or Water Mend and avoids
     assert.equal(mendFirst.itemId, 'medkit');
     assert.equal(mendFirst.targetId, grenadier.id);
 
-    // Self-heal via water_mend when critical and warden has no AP
     warden.ap = 0;
     const selfHeal = decide(b, grenadier);
     assert.equal(selfHeal?.type, 'ability');
     assert.equal(selfHeal.abilityId, 'water_mend');
     assert.equal(selfHeal.targetId, grenadier.id);
 
-    // Healthy firefight: mid-range burst targets torso rather than low-percentage headshots
     grenadier.hp = 30;
     grenadier.movedThisTurn = true; grenadier.moveOnlyAp = 0; grenadier.ap = 2;
     b.updateVisibility();

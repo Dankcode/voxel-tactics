@@ -4,8 +4,7 @@ export class TacticalMarks{
     constructor(scene){this.scene=scene;this.group=new THREE.Group();scene.scene.add(this.group);this.items=new Map();this.sequence=null;}
     update(battle,cut,time,selected=null){
         if(!battle){this.group.visible=false;return;}this.group.visible=true;
-        // Formation spots: always while a formation assembles; once formed, when one of its members is selected (click a
-        // spot to trade places for free). Your own spot is green, squadmates' blue, empty spots red.
+
         const key=`${battle.seq}:${selected}`;
         if(this.sequence!==key){this.sequence=key;const sel=battle.unit(selected),mine=sel&&battle.formations.of(sel);
             const formations=[...battle.formations.list.values()].filter(f=>f.side==='player'&&(f.assembling||f===mine)&&battle.formations.plannedSlots(f).length).flatMap(f=>{const asg=battle.formations.assignmentsOf(f),held=new Set(Object.values(asg));

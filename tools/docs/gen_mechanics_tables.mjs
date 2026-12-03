@@ -1,13 +1,5 @@
 #!/usr/bin/env node
-// Markdown tables for docs/mechanics/, generated from the shared rules so the docs can't drift from the data.
-//
-//   node tools/docs/gen_mechanics_tables.mjs              # every section
-//   node tools/docs/gen_mechanics_tables.mjs weapons      # one section (see SECTIONS below)
-//   node tools/docs/gen_mechanics_tables.mjs --list       # section names
-//   node tools/docs/gen_mechanics_tables.mjs --write      # refresh the generated blocks in docs/mechanics/*.md
-//
-// The docs carry each table between `<!-- generated:<name> -->` and `<!-- /generated:<name> -->` markers; paste the
-// printed output there by hand, or let --write replace every marked block in place.
+
 import { WEAPONS, THROWABLES, ARMOR } from '../../shared/content/weapons.js';
 import { CALIBERS } from '../../shared/content/calibers.js';
 import { CLASSES, ENEMIES, ABILITIES, BODY, PARTS, SQUADS, ENEMY_PODS } from '../../shared/content/units.js';
@@ -149,7 +141,7 @@ const SECTIONS = {
 
 const arg = process.argv[2];
 if (arg === '--write') {
-    // Refresh every `<!-- generated:name -->…<!-- /generated:name -->` block in docs/mechanics/*.md in place.
+
     const fs = await import('node:fs');
     const path = await import('node:path');
     const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../docs/mechanics');

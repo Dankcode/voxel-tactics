@@ -1,16 +1,7 @@
-// PLAN-17 environmental sound: a bed loop per map design and time of day, an interior room tone crossfaded in when
-// the camera is inside a building, random one-shots (distant sirens, dogs, gulls…) and positional loops on map props
-// (AC units, fountains, neon). Everything plays through SoundPlayer cues (SoundCues.js) on the 'ambience' bus, so a
-// profile whose cues have no clips yet is simply silent — fill the cue's `files` and it starts playing.
 import { themeProfile } from '../../../shared/content/ThemeProfiles.js';
 
 const NIGHT = new Set(['night', 'night-ops', 'noir', 'dusk']);
 
-/**
- * Soundscapes by ambience id (ThemeProfiles.js picks one per map design). Each has
- *   bed / bedNight   loop cue for day / dusk-to-night
- *   spots            one-shots: { cue, every: [min, max] seconds, night?: true|false (only then), volume? }
- */
 export const AMBIENCES = {
     urban: { bed: 'ambCityDay', bedNight: 'ambCityNight', spots: [
         { cue: 'ambSirenFar', every: [35, 80] }, { cue: 'ambCarPass', every: [12, 30] }, { cue: 'ambHorn', every: [40, 90], night: false },
@@ -28,20 +19,20 @@ export const AMBIENCES = {
     canal: { bed: 'ambWaterfront', spots: [{ cue: 'ambCarPass', every: [25, 60] }, { cue: 'ambDogBark', every: [50, 110] }] },
     underground: { bed: 'ambUnderground', spots: [{ cue: 'ambMetalCreak', every: [20, 40] }] }
 };
-/** Weather layers (ThemeProfiles `weather`): a loop plus optional one-shots. */
+
 export const WEATHER_SOUNDS = {
     rain: { bed: 'ambRain', spots: [{ cue: 'ambThunder', every: [45, 120] }] },
     snow: { bed: 'ambWind' },
     storm: { bed: 'ambRain', spots: [{ cue: 'ambThunder', every: [20, 50] }] }
 };
-/** Positional loops on placed decor (mission.visual.decor kind → cue); the sound twin of DECOR_LIGHT_SPEC. */
+
 export const DECOR_SOUND_SPEC = {
     hvac: 'emitAcHum', rooftop_vent: 'emitAcHum', wall_vent: 'emitAcHum',
     motel_sign: 'emitNeonBuzz', price_sign: 'emitNeonBuzz', wall_sign: 'emitNeonBuzz',
     fountain: 'emitFountain', generator: 'emitGenerator', work_light: 'emitGenerator',
     radio: 'emitRadio', tv: 'emitTvStatic', traffic_signal: 'emitTrafficSignal'
 };
-const MAX_EMITTERS = 6;   // nearest props only: loops are cheap but not free
+const MAX_EMITTERS = 6;
 
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 
@@ -53,7 +44,7 @@ export class AmbienceDirector {
         this.emitters = [];
         this.active = false;
     }
-    /** Pick the soundscape for a mission (theme, time of day, weather, underground) and start it. */
+
     start(mission) {
         this.stop();
         const meta = mission?.meta || {};
@@ -78,20 +69,20 @@ export class AmbienceDirector {
         this.emitterKey = '';
         this.fireSpots = [];
         this.fireCheck = 0;
-        // Music: exploration until first contact, then combat (setCombat). Silent until the music slots have clips.
+
         this.combat = false;
         this.musicStop = this.audio.play('musicExplore', { loop: true });
     }
-    /** Switch the music layer when contact is made (EventPlayer 'discovery') or the fight is over. */
+
     setCombat(on) {
         if (!this.active || !!on === this.combat) return;
         this.combat = !!on;
         this.musicStop?.();
         this.musicStop = this.audio.play(this.combat ? 'musicCombat' : 'musicExplore', { loop: true });
     }
-    /** Stop the music layer (the victory / defeat sting takes over). */
+
     stopMusic() { this.musicStop?.(); this.musicStop = null; }
-    /** Burning cells of the element field (fires + burning surfaces), deduped per tile; refreshed once a second. */
+
     static fireCells(field) {
         const seen = new Map();
         const add = k => { const [x, y] = k.split(',').map(Number); seen.set(`${x},${y}`, { cue: 'fireLoop', x, y }); };
@@ -99,10 +90,7 @@ export class AmbienceDirector {
         for (const [k, s] of field?.surfaces || []) if (s?.effect === 'burning') add(k);
         return [...seen.values()];
     }
-    /**
-     * Per frame: `listener` is the camera focus in map tiles {x, y}; `indoor` true when it sits inside a building
-     * (Game passes store.roomAt at the focus). Schedules one-shots and keeps the nearest prop emitters running.
-     */
+
     update(dt, { listener = null, indoor = false, field = null } = {}) {
         if (!this.active) return;
         if (field && (this.fireCheck -= dt) <= 0) { this.fireCheck = 1; this.fireSpots = AmbienceDirector.fireCells(field); }

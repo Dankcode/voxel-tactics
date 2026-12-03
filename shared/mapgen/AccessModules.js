@@ -1,7 +1,3 @@
-// Uniform vertical access: exterior fire escapes use ladder-linked platforms;
-// internal storeys and underground service shafts use stairs.
-// Module frame: u along the facade (0..5), r outward (wall = 0).
-// Each 6×2 platform wraps the same ladder well and bolts directly to the facade.
 import { MAT, AIR, materialById } from '../voxel/Materials.js';
 import { ladderAttachment } from '../world/LadderAttachment.js';
 import { STOREY } from './KitMetric.js';
@@ -19,19 +15,14 @@ export const STREET_STAIR = Object.freeze({ length: 4, width: 1, rise: 3 });
 const at = (f, u, r) => [f.origin[0] + f.a[0] * u + f.o[0] * r, f.origin[1] + f.a[1] * u + f.o[1] * r];
 const key3 = (x, y, z) => `${x},${y},${z}`;
 
-/** The wall cell at u = 0 for a facade `side` of building b, `offset` cells from the facade's first corner. */
 export function facadeOrigin(b, side, offset) {
     return side === 'e' ? [b.x0 + b.w - 1, b.y0 + offset] : side === 'w' ? [b.x0, b.y0 + offset]
         : side === 'n' ? [b.x0 + offset, b.y0] : [b.x0 + offset, b.y0 + b.d - 1];
 }
 export const facadeLength = (b, side) => (side === 'n' || side === 's' ? b.w : b.d);
-/** Facade door end (also used by service stairs) of level s: 0 = left (u 0–1), 4 = right (u 4–5). The street landing (s = 0) is the left end. */
+
 export const landingEnd = s => (s % 2 ? 4 : 0);
 
-/**
- * The complete fire escape for `storeys` storeys as a cell list. params: { side, origin, datum, storeys, doors }
- * doors: { [storey]: u } — the facade cell behind the landing that becomes a door on that storey.
- */
 export function fireEscapeTemplate({ side, origin, datum, storeys, doors = {} }) {
     const f = { ...SIDE_FRAME[side], origin }, cells = [];
     const put = (u, r, z, mat, role, level) => { const [x, y] = at(f, u, r); cells.push({ x, y, z, mat, role, level, u, r }); };
@@ -39,19 +30,18 @@ export function fireEscapeTemplate({ side, origin, datum, storeys, doors = {} })
     for (let level=1;level<=storeys;level++) {
         const incoming=2;
         for(let u=0;u<6;u++)for(const r of [1,2]) {
-            if(r===2&&u===incoming)continue; // Incoming ladder passes through this well.
+            if(r===2&&u===incoming)continue;
             put(u,r,z(level),MAT.grate,'landing',level);
         }
         if(level<storeys&&doors[level]!=null)for(const h of [1,2])put(doors[level],0,z(level)+h,MAT.door,'door',level);
         if(level===storeys)for(const u of [landingEnd(level),landingEnd(level)+1])put(u,0,z(level)+1,AIR,'gap',level);
     }
-    // One aligned ladder well runs through every platform.
+
     for(let level=0;level<storeys;level++)for(let h=z(level)+1;h<=z(level+1);h++)put(2,2,h,MAT.ladder,'rung',level+1);
     const last=new Map();for(const c of cells)last.set(key3(c.x,c.y,c.z),c);
     return { cells:[...last.values()],frame:f };
 }
 
-/** Write a fire escape into the store; returns its record (params + landings + support groups). */
 export function compileFireEscape(store, params) {
     const { cells } = fireEscapeTemplate(params);
     for (const c of cells) store.set(c.x, c.y, c.z, c.mat);
@@ -60,7 +50,7 @@ export function compileFireEscape(store, params) {
     for (let s = 1; s <= params.storeys; s++) {
         const own = cells.filter(c => c.level === s && ['landing', 'lip', 'rail', 'rung'].includes(c.role));
         const land = own.filter(c => c.role === 'landing');
-        // A full platform links the ladder well to the facade door.
+
         const door = params.doors?.[s], end = landingEnd(s);
         const stand = land.find(c => c.r === 1 && c.u === (door ?? (end ? 4 : 1))) || land[0];
         landings.push({ storey: s, z: params.datum + STOREY * s, end, cells: land.map(c => [c.x, c.y, c.z]), stand: { x: stand.x, y: stand.y, z: stand.z }, door: door ?? null, toRoof: s === params.storeys });
@@ -73,7 +63,6 @@ export function compileFireEscape(store, params) {
     return { module: 'fire_escape', params: structuredClone(params), landings };
 }
 
-/** Cell-for-cell check of a compiled access record against its template. Throws on any mismatch. */
 export function validateAccessModule(store, rec) {
     const tpl = rec.module === 'fire_escape' ? fireEscapeTemplate(rec.params)
         : rec.module === 'roof_ladder' ? roofLadderTemplate(rec.params)
@@ -98,12 +87,6 @@ export function validateAccessModule(store, rec) {
     return true;
 }
 
-/**
- * Find a facade for the uniform fire escape on building b (already compiled: shell, rooms, doors) and build it.
- * opts: { prefer: ['e','s',…] facade order (approach lanes first), exitFloors: storeys with a door (default: all upper),
- *         blocked(x, y) → true where the module or its apron may not go, rooms: room records by id }
- * Never resizes: if no facade fits, it throws and the caller regenerates the building.
- */
 export function placeFireEscape(m, b, { prefer = ['e', 's', 'w', 'n'], exitFloors = null, blocked = () => false, roomById } = {}) {
     const s = m.store, S = b.storeys, G = b.baseZ ?? m.G;
     const exits = exitFloors ?? Array.from({ length: S - 1 }, (_, i) => i + 1);
@@ -112,7 +95,7 @@ export function placeFireEscape(m, b, { prefer = ['e', 's', 'w', 'n'], exitFloor
     const tried = [];
     for (const side of sides) {
         const len = facadeLength(b, side);
-        // Odd offsets put the module on a bay line; corners (0 and len − 1) are never used.
+
         for (let offset = 1; offset + FIRE_ESCAPE.along - 1 <= len - 2; offset += 2) {
             const origin = facadeOrigin(b, side, offset), f = { ...SIDE_FRAME[side], origin };
             let ok = true;
@@ -150,12 +133,10 @@ export function placeFireEscape(m, b, { prefer = ['e', 's', 'w', 'n'], exitFloor
     throw Error(`escape.placement: ${b.id} has no facade for the uniform 6×2 fire escape (${tried.slice(0, 6).join(' ')})`);
 }
 
-/** Keep the module, a walkway along its face and the 2-cell street apron at its foot clear of scattered props. */
 export function reserveFireEscape(m, f) {
     for (let u = -1; u <= FIRE_ESCAPE.along; u++) for (let r = 1; r <= FIRE_ESCAPE.out + FIRE_ESCAPE.lip + (u <= 2 ? FIRE_ESCAPE.apron : 1); r++) { const [x, y] = at(f, u, r); m.keep.add(`${x},${y}`); }
 }
 
-/** Roof ladder: one cell, rungs from the street to the roof slab, through a one-cell parapet gap. */
 export function roofLadderTemplate({ side, origin, datum, storeys }) {
     const f = { ...SIDE_FRAME[side], origin }, cells = [], top = datum + STOREY * storeys;
     const [x, y] = at(f, 0, 1);
@@ -169,7 +150,7 @@ export function placeRoofLadder(m, b, { prefer = ['w', 'n', 'e', 's'], blocked =
     const doorCells = new Set(b.doors.filter(d => d.exterior).map(d => `${d.x},${d.y}`));
     for (const side of [...new Set([...prefer, 'w', 'n', 'e', 's'])]) {
         const len = facadeLength(b, side);
-        // The first blank bay from the facade's corner: ladders hug a building's corner, clear of its doors.
+
         for (let offset = 1; offset <= len - 2; offset++) {
             const origin = facadeOrigin(b, side, offset), f = { ...SIDE_FRAME[side], origin };
             const near = [-1, 0, 1].some(u => { const [x, y] = at(f, u, 0); return doorCells.has(`${x},${y}`); });
@@ -197,7 +178,6 @@ export function placeRoofLadder(m, b, { prefer = ['w', 'n', 'e', 's'], blocked =
     throw Error(`access.placement: ${b.id} has no blank facade bay for a roof ladder`);
 }
 
-/** Manhole: ladder against one shaft wall from the tunnel floor (z = 1) to the street datum. */
 export function manholeTemplate({ x, y, dir = [1, 0], datum }) {
     const cells = [];
     for (let z = 2; z <= datum; z++) cells.push({ x, y, z, mat: MAT.ladder, role: 'rung' });
@@ -210,7 +190,6 @@ export function compileManhole(store, params) {
     return { module: 'manhole', params: structuredClone(params), opening: { from: { x: x + dir[0], y: y + dir[1], z: datum }, to: { x, y, z: 1 }, kind: 'climb' } };
 }
 
-/** Subway stair: 1 × 4 straight run from the tunnel floor to the street (the PLAN-03 way down). */
 export function streetStairTemplate({ x, y, dir, datum }) {
     const cells = [];
     for (let i = 0; i < STREET_STAIR.length; i++) {
@@ -222,11 +201,6 @@ export function streetStairTemplate({ x, y, dir, datum }) {
     return { cells };
 }
 
-/**
- * Service stair: the fire-escape module turned inward inside a shaft, for 1–2 underground levels. The shaft walls
- * are concrete; the bottom landing opens into the tunnel at its left end; a railing rings the street opening.
- * params: { side, origin (cell at u = 0, r = 0 — the shaft wall line), datum, levels }
- */
 export function serviceStairTemplate({ side, origin, datum, levels = 1 }) {
     const f = { ...SIDE_FRAME[side], origin }, cells = [], base = datum - STOREY * levels;
     const put = (u, r, z, mat, role) => { const [x, y] = at(f, u, r); cells.push({ x, y, z, mat, role, u, r }); };
@@ -239,12 +213,12 @@ export function serviceStairTemplate({ side, origin, datum, levels = 1 }) {
     for (let l = 0; l < levels; l++) { const row = 1 + (l % 2), order = l % 2 ? [3, 2] : [2, 3]; order.forEach((u, i) => put(u, row, z(l) + 1 + i, MAT.steel_stair, 'flight')); }
     for (let u = -1; u <= 6; u++) for (const r of [0, 3]) for (let h = base + 1; h < datum; h++) put(u, r, h, MAT.concrete_wall, 'wall');
     for (const r of [1, 2]) for (let h = base + 1; h < datum; h++) put(topEnd ? -1 : 6, r, h, MAT.concrete_wall, 'wall');
-    // The bottom landing opens into the tunnel through the shaft's left end.
+
     for (const r of [1, 2]) for (let h = base + 1; h <= base + 2; h++) put(topEnd ? 6 : -1, r, h, AIR, 'portal');
-    // Railings ring the open part of the street opening.
+
     for (let u = 0; u < 6; u++) if (u < topEnd || u > topEnd + 1) for (const r of [0, 3]) put(u, r, datum + 1, MAT.railing, 'rail');
     put(topEnd ? -1 : 6, 1, datum + 1, MAT.railing, 'rail'); put(topEnd ? -1 : 6, 2, datum + 1, MAT.railing, 'rail');
-    // Later entries override earlier ones on the same voxel (the template is applied in order).
+
     const last = new Map(); for (const c of cells) last.set(key3(c.x, c.y, c.z), c);
     return { cells: [...last.values()], frame: f };
 }
@@ -256,17 +230,13 @@ export function compileServiceStair(store, params) {
     return { module: 'service_stair', params: structuredClone(params), opening: { from: { x: tx, y: ty, z: params.datum }, to: { x: bx, y: by, z: base }, kind: 'stairs' } };
 }
 
-/**
- * Access gate (PLAN-03 D3 + PLAN-04 §5.2): every structure matches its template, buildings of 3–4 storeys climb by
- * ladder-linked fire escapes; standalone roof ladders serve only 1–2 storey flat roofs.
- */
 export function checkAccess(mission) {
     const s = mission.store, out = { accessTemplates: true, accessByHeight: true };
     const terrainLadderKeys = new Set((mission.meta?.terrainLadders || []).map(c => key3(c.x, c.y, c.z)));
     for (const b of mission.buildings) {
         if (b.closedRoof) continue;
         for (const rec of b.access || []) {
-            if (rec.module === 'roof_stair' || rec.module === 'closed_roof') continue;   // PLAN-14: the core's own roof flight or sealed roof
+            if (rec.module === 'roof_stair' || rec.module === 'closed_roof') continue;
             try { validateAccessModule(s, rec); } catch { out.accessTemplates = false; }
             if (rec.module === 'roof_ladder' && b.storeys > ROOF_LADDER.maxStoreys) out.accessByHeight = false;
             if (rec.module === 'fire_escape' && b.storeys < 3) out.accessByHeight = false;

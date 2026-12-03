@@ -1,12 +1,3 @@
-// PLAN-04 §5.4 — local repair by re-collapse (after Merrell's model synthesis). When a gate fails, only the region
-// around the failure is un-collapsed and re-solved with weights or pins pushed toward the fix; the rest of the map is
-// kept. Every repair is deterministic and recorded in layout.repairs, so peers and the offline builder agree.
-//
-//   coverGap / killingField   pin a cover piece facing the objective in the bay nearest the worst cell; re-solve its lot
-//   sightlineMedian (too long) pin full cover in the longest-sightline open bays; re-solve those lots
-//   dropSafe / flankHidden    move the street drop along the tunnel to a point no pod can see; clear pieces over it
-//   firstContact / spawnSafe  move the nearest outdoor pod to a later pocket (or drop it)
-//   floorsReachable … (rooms) re-plan that building's interiors with a new interior seed
 import { compileV3Map } from './ExteriorCompiler.js';
 import { evaluateGeneratedGates } from './Gates.js';
 import { solveBays, piecesFromBays } from './ExteriorSolver.js';
@@ -23,7 +14,6 @@ import { wearOf } from './ExteriorCompiler.js';
 const BAY = 2;
 const OUTDOOR_GATES = new Set(['advanceCover', 'coverGap', 'killingField', 'outdoorCover', 'coverDensity', 'fullCoverShare', 'sightlineMedian', 'destructibleCover']);
 
-/** Compile with gates evaluated (not thrown) and finish the mission the same way compileV3Map does. */
 export function compileEvaluated(op, seed) {
     const m = compileV3Map(op, { seed, gates: false });
     const gates = evaluateGeneratedGates(m, op);
@@ -31,7 +21,6 @@ export function compileEvaluated(op, seed) {
     return { m, failures: Object.entries(gates).filter(([, ok]) => !ok).map(([k]) => k) };
 }
 
-/** Outdoor cells farthest from cover (the coverGap BFS of MissionMetrics, on reachable street cells). */
 function worstGapCells(m) {
     const s = m.store, search = reachable(s, m.spawns.player[0], Infinity, AGENT_PROFILES.player);
     const out = [...search.nodes.values()].filter(n => s.roomAt(n.x, n.y, n.z + 1) < 0);
@@ -42,14 +31,13 @@ function worstGapCells(m) {
     return out.map(n => ({ ...n, d: gap.get(k(n)) ?? 99 })).sort((a, b) => b.d - a.d || a.y - b.y || a.x - b.x);
 }
 
-/** Re-solve the lots holding `pins` (bay id → piece), or the given lots, keeping every other lot as fixed context. */
 function resolveLots(op, pins, reason, { lots: only = null, boost = null } = {}) {
     const ctx = op.context; if (!ctx) return false;
     const lots = only || [...new Set([...pins.keys()].map(id => { const [bx, by] = id.split(',').map(Number); return `${Math.floor(bx / 4)},${Math.floor(by / 4)}`; }))].map(id => id.split(',').map(Number));
     const allPins = new Map([...ctx.pins, ...pins]);
-    for (const k of pins.keys()) ctx.solveArgs.soft?.delete(k);   // PLAN-13: a repair pin outranks a parcel-layout pin
+    for (const k of pins.keys()) ctx.solveArgs.soft?.delete(k);
     ctx.pins = allPins;
-    // Un-collapse the chosen lots (drop their bays from the previous result) and re-solve only those.
+
     const previous = new Map([...ctx.bays].filter(([id]) => { const [bx, by] = id.split(',').map(Number); return !lots.some(([lx, ly]) => Math.floor(bx / 4) === lx && Math.floor(by / 4) === ly); }));
     ctx.bays = solveBays({ ...ctx.solveArgs, pins: allPins, lots, previous, ...(boost ? { weightBoost: boost } : {}) });
     op.layout.pieces = piecesFromBays(ctx.bays, ctx.bayGrid);
@@ -57,18 +45,17 @@ function resolveLots(op, pins, reason, { lots: only = null, boost = null } = {})
     return true;
 }
 
-/** Pin a cover piece facing the objective in the first unblocked bay (by distance) around a cell. */
 function pinCoverNear(op, cell, { full = false, destructible = false } = {}) {
     const ctx = op.context, obj = op.layout.objective.cell;
     const dx = obj.x - cell.x, dy = obj.y - cell.y, toward = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
-    // PLAN-10: no crates or pallets. PLAN-13: no vending boxes, bins or sandbags either — cover a street really has.
+
     const bases = destructible ? ['planter', 'bench', 'hedge', 'fence', 'low_wall'] : full ? ['tall_planter', 'fence'] : ['planter', 'low_wall', 'hedge', 'bollard', 'bench'];
     const bx0 = Math.floor(cell.x / BAY), by0 = Math.floor(cell.y / BAY);
     for (let r = 0; r <= 3; r++) for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
         if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
         const bay = ctx.bayGrid.at(bx0 + ox, by0 + oy);
         if (!bay || bay.blocked || ctx.pins.has(`${bay.bx},${bay.by}`)) continue;
-        if (bay.cls === 'carriageway' || bay.cls.startsWith('lane_') || bay.cls.startsWith('parking_')) continue;   // PLAN-10/11: never in the road
+        if (bay.cls === 'carriageway' || bay.cls.startsWith('lane_') || bay.cls.startsWith('parking_')) continue;
         for (const facing of [toward, ...['n', 'e', 's', 'w'].filter(f => f !== toward)]) for (const base of bases) {
             const id = `${base}_${facing}`, p = BAY_PIECES[id];
             if (!p || p.cells.some(([x, y]) => bay.protected.some(([px, py]) => px === x && py === y))) continue;
@@ -79,7 +66,6 @@ function pinCoverNear(op, cell, { full = false, destructible = false } = {}) {
     return null;
 }
 
-/** Move the street drop to a tunnel point hidden from every pod; clear any piece over it. */
 function moveDrop(op, m) {
     const layers = op.layout.layers; if (!layers) return false;
     const route = layers.route, G = m.meta.streetDatum;
@@ -91,7 +77,7 @@ function moveDrop(op, m) {
         const from = { x: p.x + 1, y: p.y, z: G };
         if (m.spawns.enemy.some(e => sees(e, from) || sees(e, { x: p.x, y: p.y, z: G }))) continue;
         if (Math.hypot(p.x - layers.entrances[0].x, p.y - layers.entrances[0].y) < 5 || Math.hypot(p.x - layers.entrances[1].x, p.y - layers.entrances[1].y) < 5) continue;
-        // Prefer an opening on clear ground: removing a prop could open the very sightline we are avoiding.
+
         if (op.layout.pieces.some(pc => pc.cells.some(([cx, cy]) => cx >= p.x - 1 && cx <= p.x + 2 && cy >= p.y - 1 && cy <= p.y + 1))) continue;
         if (m.store.isSolid(p.x, p.y, G + 1) || m.store.isSolid(p.x + 1, p.y, G + 1) || m.store.roomAt(p.x, p.y, G + 1) >= 0) continue;
         op.layout.repairs.push({ kind: 'move-drop', from: layers.drop ? { ...layers.drop } : null, to: { x: p.x, y: p.y } });
@@ -102,7 +88,6 @@ function moveDrop(op, m) {
     return false;
 }
 
-/** Un-collapse the bays over an opening and keep them clear in every later re-solve. */
 function clearAround(op, p) {
     const near = c => c[0] >= p.x - 1 && c[0] <= p.x + 2 && Math.abs(c[1] - p.y) <= 1;
     op.layout.pieces = op.layout.pieces.filter(pc => !pc.cells.some(near));
@@ -110,7 +95,6 @@ function clearAround(op, p) {
     for (const bay of op.context.bayGrid.bays) if (bay.x + 1 >= p.x - 1 && bay.x <= p.x + 2 && bay.y + 1 >= p.y - 1 && bay.y <= p.y + 1) { bay.blocked = true; op.context.bays.set(`${bay.bx},${bay.by}`, 'open'); op.context.pins.delete(`${bay.bx},${bay.by}`); }
 }
 
-/** Screen the drop from the pods that see it: full cover pinned between them, two cells out (at most twice). */
 function shieldDrop(op, m) {
     const layers = op.layout.layers; if (!layers?.drop || !op.context) return false;
     if ((op.layout.repairs || []).filter(r => r.kind === 'shield-drop').length >= 2) return false;
@@ -122,7 +106,7 @@ function shieldDrop(op, m) {
         const cell = { x: Math.round(from.x + dx / l * 3), y: Math.round(from.y + dy / l * 3) };
         const facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
         const bay = op.context.bayGrid.at(Math.floor(cell.x / BAY), Math.floor(cell.y / BAY));
-        if (!bay || bay.blocked || bay.cls === 'carriageway' || bay.cls.startsWith('lane_') || bay.cls.startsWith('parking_')) continue;   // PLAN-10: nothing in the road
+        if (!bay || bay.blocked || bay.cls === 'carriageway' || bay.cls.startsWith('lane_') || bay.cls.startsWith('parking_')) continue;
         for (const base of ['tall_planter', 'fence', 'low_wall', 'planter']) {
             const id = `${base}_${facing}`, p = BAY_PIECES[id];
             const surf = bay.cls === 'lane_x' || bay.cls === 'lane_y' ? 'lane' : bay.cls;
@@ -135,7 +119,6 @@ function shieldDrop(op, m) {
     return resolveLots(op, pins, 'dropSafe');
 }
 
-/** No hidden drop point exists: close the street drop (the tunnel keeps its stairs and manhole). */
 function closeDrop(op) {
     const layers = op.layout.layers; if (!layers?.drop) return false;
     op.layout.repairs.push({ kind: 'close-drop', at: { ...layers.drop } });
@@ -143,7 +126,6 @@ function closeDrop(op) {
     return true;
 }
 
-/** Put the tunnel guard where it (and every pod) sees the least of the flank, still on the route's far half. */
 function moveGuard(op, m) {
     const layers = op.layout.layers, u = m.meta.underground; if (!layers || !u) return false;
     if ((op.layout.repairs || []).some(r => r.kind === 'move-guard')) return false;
@@ -161,7 +143,6 @@ function moveGuard(op, m) {
     return true;
 }
 
-/** One more staggered tunnel baffle between the guard and the open run (hides the flank from its guard). */
 function addBaffle(op) {
     const layers = op.layout.layers; if (!layers) return false;
     const have = layers.baffles || [0.3, 0.6], next = [0.85, 0.45, 0.15].find(f => !have.some(h => Math.abs(h - f) < 0.08));
@@ -171,10 +152,6 @@ function addBaffle(op) {
     return true;
 }
 
-/**
- * The enemy that starts nearest the squad moves away: an outdoor pod to a later pocket (or it is dropped), a building
- * pod to the building farthest from the insertion that has no pod yet (or it is dropped).
- */
 function movePod(op, m) {
     const ins = op.layout.insertion, spawn = m.spawns.player[0];
     const nearest = m.spawns.enemy.filter(e => e.group !== 99).sort((a, b) => Math.hypot(a.pos.x - spawn.x, a.pos.y - spawn.y) - Math.hypot(b.pos.x - spawn.x, b.pos.y - spawn.y))[0];
@@ -185,7 +162,7 @@ function movePod(op, m) {
         const later = (op.layout.pockets || []).filter(p => !used.has(p.id) && Math.hypot(p.x - ins.x, p.y - ins.y) > d + 4).sort((a, b) => a.along - b.along)[0];
         if (later) { op.layout.repairs.push({ kind: 'move-pod', from: enc.pocket, to: later.id }); enc.pocket = later.id; enc.at = { x: later.x, y: later.y }; return true; }
     } else if (enc.building === op.layout.objective.building) {
-        // A pod in the objective moves to the room of that building farthest from the squad (same floor or above).
+
         const b = op.layout.buildings.find(x => x.id === enc.building);
         let best = null;
         for (const f of b.floors.filter(f => f.floor >= enc.floor)) for (const r of f.rooms.filter(r => r.gameplay !== false)) {
@@ -206,10 +183,6 @@ function movePod(op, m) {
     return true;
 }
 
-/**
- * Compile an operation and repair it locally until every gate passes (bounded). Returns the mission; throws with the
- * remaining failures when the budget runs out, and the caller reseeds.
- */
 export function buildWithRepair(op, { seed = 1, budget = Math.min(28,8*Math.ceil(Math.max(op.layout.width,op.layout.depth)/64)) } = {}) {
     let last = null;
     for (let i = 0; i <= budget; i++) {
@@ -222,8 +195,7 @@ export function buildWithRepair(op, { seed = 1, budget = Math.min(28,8*Math.ceil
         if (failures.includes('dropSafe') || (failures.includes('flankHidden') && !fixed)) fixed = moveDrop(op, m) || (failures.includes('dropSafe') && ((m.spawns.enemy.every(e => e.pos.z <= m.meta.streetDatum) && shieldDrop(op, m)) || closeDrop(op))) || fixed;
         if (failures.some(f => f === 'firstContact' || f === 'spawnSafe' || f === 'enemiesReachable')) fixed = movePod(op, m) || fixed;
         if (!fixed && failures.some(f => OUTDOOR_GATES.has(f))) {
-            // Which way to push: too much clutter (density over the gate, sightlines too short) thins cover out;
-            // gaps, open squares and long sightlines add it.
+
             const M = m.metrics, G = DEFAULT_GATES;
             const thin = (failures.includes('coverDensity') && M.coverDensity > G.coverDensity[1]) || (failures.includes('sightlineMedian') && M.sightlineMedian < G.sightlineMedian[0]) || (failures.includes('outdoorCover') && M.outdoorCover > G.outdoorCover[1]);
             if (thin) fixed = thinCover(op, m, failures.join('+'));
@@ -231,9 +203,9 @@ export function buildWithRepair(op, { seed = 1, budget = Math.min(28,8*Math.ceil
                 let pins = null;
                 if (failures.includes('sightlineMedian') && !failures.some(f => f === 'coverGap' || f === 'destructibleCover')) pins = sightlinePins(op);
                 else {
-                    // Up to three separate trouble spots per pass (the worst gap cells, or a spread for destructible cover).
+
                     const cells = worstGapCells(m), spots = [];
-                    // PLAN-11: an open dash along the line of advance gets cover at its middle first.
+
                     if (failures.includes('advanceCover') && m.metrics.advanceExposureAt) spots.push({ ...m.metrics.advanceExposureAt, d: 9 });
                     const list = failures.includes('coverGap') || failures.includes('killingField') ? cells.filter(c => c.d >= 3) : cells.filter((_, k) => k % 11 === i % 11).slice(0, 30);
                     for (const c of list) if (spots.length < 3 && spots.every(o => Math.hypot(o.x - c.x, o.y - c.y) > 6)) spots.push(c);
@@ -248,7 +220,6 @@ export function buildWithRepair(op, { seed = 1, budget = Math.min(28,8*Math.ceil
     throw Error(`repair.exhausted: ${last?.join(', ')}`);
 }
 
-/** Re-solve the two most cluttered lots (pocket pins kept) with cover weights cut to a quarter. */
 function thinCover(op, m, reason) {
     const ctx = op.context; if (!ctx) return false;
     const load = new Map();
@@ -259,7 +230,6 @@ function thinCover(op, m, reason) {
     return resolveLots(op, new Map(), `thin:${reason}`, { lots, boost: (bx, by, p) => (p.cover ? 0.25 : p.id === 'open' ? 2 : 1) });
 }
 
-/** Full-cover pins in the open bays with the longest sightlines (sightline breakers). */
 function sightlinePins(op) {
     const ctx = op.context; if (!ctx) return null;
     const bays = ctx.bayGrid.bays.filter(b => !b.blocked && !ctx.pins.has(`${b.bx},${b.by}`) && !b.protected.length).sort((a, b) => ctx.fields.sight(b.x + 1, b.y + 1) - ctx.fields.sight(a.x + 1, a.y + 1)).slice(0, 3);

@@ -9,7 +9,7 @@ import { fitGunPose, gunPoint, spriteGunParts, gunPoseSample, sortedSpriteLayers
 import { sideCutin, CutInDirector } from '../../anim/CutInDirector.js';
 const json = name => JSON.parse(readFileSync(new URL(`../../../public/assets/characters/ranger-01/${name}`,import.meta.url)));
 const field=json('field.json'), cutin=JSON.parse(readFileSync(new URL('../../../../tools/art/archive/ranger-puppet/cutin.json',import.meta.url)));
-// The old rigid-IK regressions use the retained orthographic registration, not the perspective puppet.
+
 const sourceFormula=JSON.parse(readFileSync(new URL('../../../../tools/art/archive/ranger-puppet/formula.json',import.meta.url)));
 const sideView=sourceFormula.poses.aim.sideView;
 const legacy=sideView?{...cutin,muzzle:sideView.muzzle,rig:{...cutin.rig,...sideView.rig}}:cutin;
@@ -32,7 +32,7 @@ test('flat and composited parts share the same anatomical occlusion order',()=>{
 
 test('movement uses only running; downed plays every frame once and holds the settled pose',()=>{
  assert.equal(EVENT_TO_CLIP.move,'run');assert.equal(field.clips.walk,undefined);
- // PLAN-14: a four-frame stride (left foot, passing, right foot, passing) that loops back to the first frame.
+
  assert.equal(field.clips.run.frames,4);assert.equal(field.clips.run.loop,true);
  const a=new SpriteAnimator(field,new THREE.Texture());a.play('run');
  for(const want of [1,2,3,0,1]){a.update(1/field.clips.run.fps+1e-6);assert.equal(a.frame,want);}
@@ -102,7 +102,6 @@ test('legacy side-view shooting arms bend below the wrists throughout the live i
  }
 });
 
-// Exercise the actual stock-fixed projection and workspace constraint, not only palm pinning.
 test('legacy IK aiming range and recoil preserve both wrists, every bone length, stock contact and mirroring',()=>{
  const guns=JSON.parse(readFileSync(new URL('../../../public/assets/weapons/ranger-preview/gun-kit.json',import.meta.url)));
  let samples=0;
@@ -199,7 +198,7 @@ test('gloves come per gun family and every variant file exists',()=>{
   for(const fam of ['sniper','shotgun']){const v=l.variants?.[fam];assert.ok(v,`${id} ${fam}`);
    for(const k of ['image','normal','lightingMask'])readFileSync(new URL(`../../../../tools/art/archive/ranger-puppet/${v[k]}`,import.meta.url));}
  }
- // The thumb sits behind the gun and the support fingers in front of it.
+
  for(const art of [legacy]){
   assert.equal(art.layers.find(l=>l.id==='support-fingers').stage,'front');assert.equal(art.layers.find(l=>l.id==='support-hand').stage,'back');
   assert.equal(art.layers.find(l=>l.id==='trigger-hand').stage,'front');assert.equal(art.layers.find(l=>l.id==='trigger-fingers').stage,'back');
@@ -233,8 +232,7 @@ test('the trigger finger rests on top of the trigger guard and its contact point
  for(const art of [legacy]){
   const contact=art.rig.triggerContact,tip=art.rig.arms.trigger.fingertip;assert.ok(contact?.rifle&&contact.sniper&&contact.shotgun);assert.ok(tip);
   const gun=guns.assemblies.rifle,camera=new THREE.OrthographicCamera(),stock=gunPoint(gun.stock);fitGunPose(camera,art.rig,stock,art.width/art.height);
-  // Exact at rest. (In the over-the-shoulder pose the gripping hand sits under the upper arm, so only its rest
-  // contact is checked.)
+
   let worst=0;const sway=[[0,0]];
   for(const [yaw,pitch] of sway){
    const sample=input=>{const m=gunPoseSample(art,gun,camera,input).matrix,uv=p=>{p=p.clone().applyMatrix4(m).project(camera);return[(p.x+1)/2,(1-p.y)/2];};

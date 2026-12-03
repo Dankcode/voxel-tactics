@@ -1,5 +1,3 @@
-// Upgraded tactical deployment loading screen: native <progress>, 4-step live checklist,
-// mission badges, briefing snippet, and live top-down preview map canvas when operation data is ready.
 import { drawOperationPreview } from './OperationPreview.js';
 
 const TIPS = [
@@ -21,7 +19,7 @@ const STAGES = {
     done: ['Battlefield ready', 1]
 };
 const STEP_ORDER = ['generate', 'art', 'world', 'squad'];
-/** PLAN-18: fade-out length of the loading card (matches .loading-screen transition in game.css). */
+
 export const LOADING_FADE_MS = 240;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nextPaint = () => new Promise(r => requestAnimationFrame(() => r()));
@@ -51,13 +49,12 @@ export class LoadingScreen {
             </div>`;
         }
         this.shown = !this.root.classList.contains('hidden');
-        // PLAN-18: reserve the preview slot from the start (see show()).
+
         const slot = this.root.querySelector('.ld-preview-wrap');
         if (slot && this.shown) { slot.hidden = false; slot.classList.add('empty'); }
         if (this.shown) this.root.querySelector('.ld-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
     }
 
-    /** Show (or advance) the loading overlay with optional badges, briefing, and live minimap preview. */
     async show(stage = 'generate', { title = null, badges = null, briefing = null, previewData = null } = {}) {
         if (this.shown && stage === this.lastStage && title === null && !previewData && !badges && !briefing) return;
         this.lastStage = stage;
@@ -66,8 +63,7 @@ export class LoadingScreen {
             clearTimeout(this._hideTimer);
             const wasGone = this.root.classList.contains('hidden');
             this.root.querySelector('.ld-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
-            // PLAN-18: the preview slot keeps its size while empty (.ld-preview-wrap.empty) so the card does not jump
-            // when the map preview arrives, and a card coming back from hidden fades in instead of popping.
+
             const wrap = this.root.querySelector('.ld-preview-wrap');
             if (wrap) { wrap.hidden = false; wrap.classList.add('empty'); }
             this.root.classList.remove('hidden', 'out');

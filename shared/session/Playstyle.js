@@ -1,12 +1,3 @@
-// PLAN-09: what the player's gameplay says about them, and how the enemy AI adapts to it.
-//
-// playstyleFromBattle(battle)   one match -> raw metrics + traits (0..1), read from the event log and battle.stats
-// mergeProfile(profile, style)  rolls a match into the cached profile (moving average, recent history)
-// aiTuningFrom(profile)         cached profile -> the AI weights a Battle runs with (deterministic: rounded numbers)
-// adaptationNotes(profile)      plain-language "you do X -> the AI now does Y" lines for the post-match report
-//
-// Pure and deterministic (no clock, no Math.random): the client and the server both run it, and the tuning a battle
-// uses travels in the scenario descriptor (desc.aiProfile) so every lockstep peer builds the same AI.
 import { THROWABLES } from '../content/weapons.js';
 import { ABILITIES } from '../content/units.js';
 import {
@@ -17,7 +8,7 @@ import {
 export const PLAYSTYLE_VERSION = 1;
 export const ALL_TRAITS = EXTENDED_TRAITS;
 export { BIOME_DOCTRINE_NOTES };
-/** Every trait, 0..1, with what a high value means. */
+
 export const TRAITS = Object.freeze({
     aggression: 'pushes forward and fights up close',
     flanking: 'shoots targets that have no cover toward the shooter',
@@ -36,7 +27,6 @@ const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, Number.isFinite(x
 const clamp01 = x => clamp(x, 0, 1);
 const r2 = x => Math.round(x * 100) / 100;
 
-/** One finished (or abandoned) battle -> { version, metrics, traits, extendedTraits }. Delegates log parsing to AdaptivePolicy. */
 export function playstyleFromBattle(b) {
     const res = analyzeSideBehavior(b, 'player');
     const traits = {};
@@ -50,7 +40,6 @@ export function playstyleFromBattle(b) {
     };
 }
 
-/** The 1-3 traits that stand out most (far from neutral), as short labels. */
 export function headline(traits) {
     const label = { aggression: ['Aggressive', 'Patient'], flanking: ['Flanker', 'Frontal'], overwatch: ['Overwatch trapper', 'Never waits'],
         explosives: ['Demolitions', null], elements: ['Elementalist', null], stealth: ['Ghost', 'Loud'], range: ['Long range', 'Close range'],
@@ -59,10 +48,6 @@ export function headline(traits) {
         .sort((a, b) => b.d - a.d).map(t => label[t.k]?.[t.v >= 0.5 ? 0 : 1]).filter(Boolean).slice(0, 3);
 }
 
-/**
- * Roll a match into the cached profile. Newer matches weigh more (at least 30 %), the first few settle quickly.
- * `meta` stores { outcome, scenario, biome, tuning, margin, at }.
- */
 export function mergeProfile(profile, style, meta = {}) {
     const p = sanitizeAiProfile(profile) || { version: PLAYSTYLE_VERSION, matches: 0, traits: { ...NEUTRAL }, extendedTraits: { ...NEUTRAL_EXT }, biomeMemory: {}, history: [] };
     const k = Math.max(0.3, 1 / (p.matches + 1));
@@ -87,13 +72,8 @@ export function mergeProfile(profile, style, meta = {}) {
 }
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o?.[k] != null).map(k => [k, String(o[k]).slice(0, 80)]));
 
-/** Default AI weights (no cached profile). */
 export const DEFAULT_TUNING = Object.freeze(aiTuningFrom(null));
 
-/**
- * Cached profile -> the weights the AI plays with this match. Blends legacy player traits, extended ballistic/vertical/indoor
- * traits, learned `biomeMemory`, and distilled `BIOME_PRIORS` / `ARENA_BIOME_PRIORS` deterministically.
- */
 export function aiTuningFrom(profile, { biome = null, biomeMemory = null } = {}) {
     const p = sanitizeAiProfile(profile);
     const t = p ? p.traits : NEUTRAL;
@@ -122,7 +102,6 @@ export function aiTuningFrom(profile, { biome = null, biomeMemory = null } = {})
     };
 }
 
-/** Plain-language adaptation lines for the report. */
 export function adaptationNotes(profile, { biome = null } = {}) {
     const p = sanitizeAiProfile(profile);
     const out = [];
@@ -165,7 +144,6 @@ function sanitizeBiomeMemory(raw) {
     return out;
 }
 
-/** Validate an untrusted profile (cache file, network, descriptor). Returns null when unusable. */
 export function sanitizeAiProfile(p) {
     if (!p || typeof p !== 'object' || !p.traits || typeof p.traits !== 'object') return null;
     const traits = {};
@@ -182,7 +160,7 @@ export function sanitizeAiProfile(p) {
     const biomeMemory = sanitizeBiomeMemory(p.biomeMemory);
     return { version: PLAYSTYLE_VERSION, matches, traits, extendedTraits, biomeMemory, history };
 }
-/** The part of a profile a battle needs (keeps scenario descriptors compact & deterministic). */
+
 export function profileForDesc(p) {
     const s = sanitizeAiProfile(p);
     if (!s) return null;
@@ -190,7 +168,7 @@ export function profileForDesc(p) {
     if (Object.keys(s.biomeMemory).length) out.biomeMemory = s.biomeMemory;
     return out;
 }
-/** Average several players' profiles (co-op squads) into one the AI plays against. */
+
 export function blendProfiles(list) {
     const ps = list.map(sanitizeAiProfile).filter(Boolean);
     if (!ps.length) return null;

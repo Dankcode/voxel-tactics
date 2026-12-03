@@ -1,4 +1,3 @@
-// PLAN-15: peek while aiming (shot from the peek tile, exposed, back home), lighter armour with a damage floor.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from './Battle.js';
@@ -108,7 +107,7 @@ test('grenade preview: detonates where the arc is blocked, same damage the blast
     const blocked = b.throwPreview(u, 'powder_bomb', { x: 16, y: 20, z: 1 });
     assert.ok(blocked.blocked, 'a 7-high wall stops the arc');
     assert.ok(blocked.centre.x < 14, 'the preview detonates at the wall, not on the target');
-    // Open ground: preview damage equals what the blast deals with no scatter.
+
     const b2 = arena({ enemies: [{ type: 'cultist', pos: { x: 16, y: 20, z: 1 }, group: 0 }, { type: 'cultist', pos: { x: 17, y: 21, z: 1 }, group: 0 }],
         build: s => { for (let h = 2; h <= 3; h++) s.set(17, 19, h, MAT.concrete); } });
     const g = b2.unit('p0'); g.items.powder_bomb = 1;

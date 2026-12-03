@@ -1,4 +1,3 @@
-// The back shot's barrel tip lands on the crosshair, the figure stays left of it, and every camera switch uses it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

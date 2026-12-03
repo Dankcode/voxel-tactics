@@ -1,10 +1,5 @@
-// Building age and edge treatment are independent. Ordinary buildings are rectilinear; curves are opt-in.
 export const ERAS = Object.freeze(['modern', 'old']);
 
-/**
- * A building spec's era. An explicit `era` wins; the older `rounded` flag still works (false → old, true → modern);
- * otherwise `fallback` (present-day builders default to modern, the classic BuildingBuilder to old).
- */
 export function buildingEra(spec = {}, fallback = 'modern') {
     if (ERAS.includes(spec.era)) return spec.era;
     if (spec.rounded === false) return 'old';
@@ -12,20 +7,14 @@ export function buildingEra(spec = {}, fallback = 'modern') {
     return fallback;
 }
 
-/** Preserve the curved authoring method without applying it to every modern building. */
 export function roundedBuilding(spec={}) { return spec.edgeStyle==='curved' || (spec.edgeStyle!=='square' && spec.rounded===true); }
 
-/** Mark an old building's whole footprint as straight-edged. Modern buildings leave the cells as they are. */
 export function markBuildingEdges(store, { x0, y0, w, d }, era) {
     if (era !== 'old') return;
     for(const key of store.curveCells?.keys()||[]){const [x,y]=key.split(',').map(Number);if(x>=x0&&y>=y0&&x<x0+w&&y<y0+d)store.curveCells.delete(key);}
     for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) store.squareCorners.add(`${x},${y}`);
 }
 
-/**
- * Fast per-cell lookup for renderers that test every voxel: a W×D byte grid rebuilt when the set changes size.
- * Returns (x, y) → true when the cell is drawn with straight edges.
- */
 export function straightCells(store) {
     const set = store.squareCorners;
     if (!set?.size) return () => false;

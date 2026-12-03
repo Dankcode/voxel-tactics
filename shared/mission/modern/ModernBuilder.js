@@ -1,20 +1,6 @@
 import { curveBuildingCorners } from '../../voxel/DoubleTileCurves.js';
 import { solveDressing } from '../../mapgen/DressingSolver.js';
-// Present-day buildings on the tactical grid.
-//
-// A building is a PROGRAM (house, shop, diner, warehouse, motel, station, office …) laid out as rows of rooms from
-// the street front to the back, separated by 1-voxel partitions. Every storey is slab + 2 voxels of headroom
-// (STOREY = 3), like the legacy builder, so traversal, cover and destruction rules are unchanged.
-//
-// The builder writes voxels (the gameplay truth) and, alongside them, VISUAL data that never affects gameplay:
-//   hints  'x,y,z' → { piece, yaw, … }  how the tile set should draw a furniture / vehicle voxel (orientation, end
-//          pieces, which cell of a bed is the head). Missing hints fall back to the renderer's own autotiling.
-//   decor  [{ kind, x, y, z, yaw, w?, d? }] purely visual dressing: rugs, plants, lamps, TVs, stools, chairs,
-//          toilets … Drawn only while the cell is empty and the floor under it still exists.
-//
-// Doors: a spanning tree over room adjacency from the entry room, then extra doors until most rooms have two ways
-// in (tactical breaching). Open-plan pairs (living ↔ kitchen) get a 2-wide opening instead of a door. Furniture is
-// placed with a connectivity guard: every floor cell stays reachable from the entry.
+
 import { hashString } from '../../util/Rng.js';
 import { MAT, AIR } from '../../voxel/Materials.js';
 import { buildingEra, roundedBuilding, markBuildingEdges } from '../BuildingEra.js';
@@ -23,14 +9,9 @@ import { createStairRun } from '../../world/StairRun.js';
 export const STOREY = 3;
 const SIDES = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
 const OPP = { n: 's', s: 'n', e: 'w', w: 'e' };
-const YAW_OF = { e: 0, n: Math.PI / 2, w: Math.PI, s: -Math.PI / 2 };     // +X piece axis → world direction (see KitView DIRS)
+const YAW_OF = { e: 0, n: Math.PI / 2, w: Math.PI, s: -Math.PI / 2 };
 const k2 = (x, y) => `${x},${y}`;
 
-/**
- * Programs. rows: front → back; depth / w are fractions (or whole cells when ≥ 1).
- * glaze: room kind → facade treatment of the outer wall behind it ('full' floor-to-ceiling, 'band', 'punched',
- * 'clerestory', 'none'). open: kind pairs joined by a 2-wide opening. back: kinds that get a back door.
- */
 export const PROGRAMS = {
     house: {
         wall: 'stucco', floor: 'oak_floor', wet: 'ceramic', roof: 'flat',
@@ -97,28 +78,27 @@ export const PROGRAMS = {
         wall: 'concrete_wall', floor: 'concrete', wet: 'concrete', roof: 'flat',
         rows: [{ depth: 1, rooms: [{ kind: 'hall', w: 1 }] }], entry: 'hall', back: ['hall'], stairs: ['hall'], roofAccess: true
     },
-    // ---- new parcels (residential variety, commercial infill, garages, back of house)
-    // Duplex: two homes side by side, each with its own front door (frontEach) and back door.
+
     duplex: {
         wall: 'siding', floor: 'oak_floor', wet: 'ceramic', roof: 'flat', frontEach: 'living',
         rows: [{ depth: 0.55, rooms: [{ kind: 'living', w: 0.5 }, { kind: 'living', w: 0.5 }] },
             { depth: 0.45, rooms: [{ kind: 'kitchen', w: 0.4 }, { kind: 'bathroom', w: 3 }, { kind: 'kitchen', w: 0.4 }] }],
         upper: { living: 'bedroom', kitchen: 'bedroom', bathroom: 'bathroom' }, entry: 'living', back: ['kitchen'], stairs: ['living']
     },
-    // Single-wide mobile home: one row of rooms along a narrow box.
+
     trailer: {
         wall: 'siding', floor: 'carpet', wet: 'ceramic', roof: 'metal',
         rows: [{ depth: 1, rooms: [{ kind: 'bedroom', w: 0.3 }, { kind: 'living', w: 0.42 }, { kind: 'kitchen', w: 0.28 }] }],
         entry: 'living', back: ['kitchen', 'bedroom'], side: ['bedroom', 'kitchen']
     },
-    // Garden-apartment walk-up: a stair hall between two flats in front, two more behind; the same on the floor above.
+
     walkup: {
         wall: 'brick', floor: 'carpet', wet: 'ceramic', roof: 'flat',
         rows: [{ depth: 0.5, rooms: [{ kind: 'unit', w: 0.5 }, { kind: 'hall', w: 4 }, { kind: 'unit', w: 0.5 }] },
             { depth: 0.5, rooms: [{ kind: 'kitchen', w: 0.5 }, { kind: 'living', w: 0.5 }] }],
         upper: { unit: 'unit', hall: 'hall', kitchen: 'bedroom', living: 'unit' }, entry: 'hall', back: ['living', 'kitchen'], side: ['unit'], stairs: ['hall']
     },
-    // Corner store with a flat over it (the stair is in the back room).
+
     corner_store: {
         wall: 'brick', floor: 'tile_dark', wet: 'ceramic', roof: 'flat',
         rows: [{ depth: 0.68, rooms: [{ kind: 'convenience', w: 1 }] }, { depth: 0.32, rooms: [{ kind: 'storeroom', w: 0.62 }, { kind: 'office', w: 0.38 }] }],
@@ -134,7 +114,7 @@ export const PROGRAMS = {
         rows: [{ depth: 0.64, rooms: [{ kind: 'barroom', w: 1 }] }, { depth: 0.36, rooms: [{ kind: 'galley', w: 0.42 }, { kind: 'storeroom', w: 0.33 }, { kind: 'restroom', w: 0.25 }] }],
         upper: { barroom: 'unit', galley: 'office', storeroom: 'storeroom', restroom: 'bathroom' }, entry: 'barroom', back: ['storeroom', 'galley'], side: ['barroom'], stairs: ['storeroom', 'barroom']
     },
-    // One lock-up (or a detached garage): a single bay behind a roller door.
+
     lockup: {
         wall: 'concrete_wall', floor: 'concrete', wet: 'concrete', roof: 'metal', rollers: true, dim: ['garage_bay'],
         rows: [{ depth: 1, rooms: [{ kind: 'garage_bay', w: 1 }] }], entry: 'garage_bay', back: [], side: []
@@ -150,9 +130,6 @@ const GLAZE = {
 };
 const WET = new Set(['kitchen', 'bathroom', 'restroom', 'bath', 'galley']);
 
-// ------------------------------------------------------------------------------------------------ furniture
-// mat: voxel material; len along the wall (or the room's long axis for centre items); dep away from the wall; h tall.
-// piece(i, j, len, dep) → tile-set piece for footprint cell (i along, j away from the wall).
 const ITEMS = {
     sofa: { mat: 'sofa', len: 3, dep: 1, h: 1, place: 'wall', piece: (i, j, n) => (i === 0 ? 'sofa_end_l' : i === n - 1 ? 'sofa_end_r' : 'sofa'),
         decor: (f, add) => { add('rug', f.front(1.5), { w: f.len + 0.6, d: 2.2 }); add('coffee_table', f.front(1.6)); add('floor_lamp', f.beside(-1)); } },
@@ -205,7 +182,7 @@ const ITEMS = {
     workbench: { mat: 'desk', len: 2, dep: 1, h: 1, place: 'wall', piece: () => 'workbench' },
     lockers: { mat: 'shelving', len: 2, dep: 1, h: 2, place: 'wall', piece: (i, j, n, h) => (h === 0 ? 'locker_lower' : 'locker_upper') },
     bunks: { mat: 'bed', len: 1, dep: 2, h: 1, place: 'wall', piece: (i, j) => (j === 0 ? 'bed_head_single' : 'bed_foot_single'), across: true },
-    // new-parcel interiors (existing tile-set pieces)
+
     washer_bank: { mat: 'appliance', len: 3, minLen: 2, dep: 1, h: 1, place: 'wall', piece: () => 'washer' },
     dryer_stack: { mat: 'appliance', len: 2, dep: 1, h: 2, place: 'wall', piece: () => 'washer' },
     folding_table: { mat: 'desk', len: 2, dep: 1, h: 1, place: 'center', piece: () => 'packing_table' },
@@ -229,17 +206,17 @@ export const ROOM_FURNITURE = {
     loading: ['pallets', 'pallet_stack', 'crates'], workshop: ['workbench', 'drums', 'wall_shelf', 'pallet_stack'], lobby: ['reception', 'loveseat'],
     open_office: ['desk_pair', 'desk_pair', 'desk_pair', 'filing'], meeting: ['conference', 'tv'], hall: ['filing'], unit: ['bed', 'tv', 'desk'],
     barracks: ['bunks', 'bunks', 'lockers', 'bunks'], armory: ['lockers', 'crates', 'drums', 'wall_shelf'],
-    // landmark / civic room kinds (geo imports: GeoPrograms.GEO_PROGRAMS)
+
     vault: ['stock_rack', 'crates', 'filing'], gallery: ['counter', 'bookcase', 'counter'], nave: ['booth', 'booth', 'booth', 'booth'],
     vestry: ['wardrobe', 'bookcase'], chamber: ['conference', 'booth', 'booth'], classroom: ['desk_pair', 'desk_pair', 'bookcase'],
     reading: ['bookcase', 'bookcase', 'desk', 'bookcase'], ward: ['bed_single', 'bed_single', 'aid_station'],
-    // new parcels: laundromat, corner store, bar, lock-up garage
+
     laundry: ['washer_bank', 'dryer_stack', 'folding_table', 'washer_bank', 'vending', 'loveseat'],
     convenience: ['checkout', 'cooler', 'aisle', 'wall_shelf', 'aisle', 'vending'],
     barroom: ['counter', 'bar_back', 'booth', 'pool_table', 'booth', 'booth'],
     garage_bay: ['workbench', 'tool_chest', 'tyre_stack', 'drums', 'car_lift', 'parts_bin']
 };
-// A recipe changes functional clusters, not just their positions. Shared by geo and operation furnishing.
+
 export const INTERIOR_RECIPES = {
     office: [['desk', 'filing', 'loveseat'], ['desk', 'server_rack', 'bookcase'], ['desk_pair', 'filing', 'aid_station']],
     living: [['sofa', 'tv', 'loveseat'], ['loveseat', 'bookcase', 'desk'], ['sofa', 'bookcase', 'tv']],
@@ -254,21 +231,15 @@ export const INTERIOR_RECIPES = {
 export function furnitureForRoom(room, seed) {
     const recipes = INTERIOR_RECIPES[room.kind];
     const base = recipes ? recipes[(hashString(`${seed}:${room.buildingId || ''}:${room.id}:${room.kind}:${room.floorZ || 0}`) >>> 0) % recipes.length] : ROOM_FURNITURE[room.kind] || [];
-    // Big imported halls need more than the tiny-room kit, with one checkout and repeated working bays.
+
     if (!['sales', 'storeroom', 'grocery', 'market', 'hardware', 'warehouse', 'packing', 'cold_storage', 'dispatch', 'laundry', 'convenience'].includes(room.kind)) return base;
     const bays = Math.max(1, Math.min(12, Math.ceil((room.cells?.length || 0) / 100)));
     return [...base, ...Array.from({ length: bays - 1 }, () => base.filter(id => !['checkout', 'tool_chest', 'bakery_case'].includes(id))).flat()];
 }
 const PLANTS = new Set(['living', 'lobby', 'office', 'open_office', 'study', 'dining', 'meeting', 'unit', 'laundry']);
 
-// ------------------------------------------------------------------------------------------------ build
-/**
- * spec: { id, name, program, x0, y0, w, d, baseZ, storeys?, front: 'n'|'e'|'s'|'w', wall?, roof?, entryAt? (0..1 along
- *         the front), roofAccess?, furnish? }
- * ctx:  { rng, nextRoomId(), rooms: [], hints: {}, decor: [] }
- */
 export function buildModern(store, spec, ctx) {
-    // spec.programDef: a building may bring its own plan (same shape as a PROGRAMS entry — e.g. a geo landmark)
+
     const prog = spec.programDef || PROGRAMS[spec.program] || PROGRAMS.house;
     const { x0, y0, w, d, baseZ } = spec;
     const storeys = Math.max(1, Math.min(3, spec.storeys || 1));
@@ -280,18 +251,16 @@ export function buildModern(store, spec, ctx) {
     const hints = ctx.hints || (ctx.hints = {}), decor = ctx.decor || (ctx.decor = []);
     const result = { id: spec.id, name: spec.name || spec.id, role: spec.program, program: spec.program, x0, y0, w, d, baseZ, storeys, top, front, wall: wallKey,
         era: buildingEra(spec), rooms: [], doors: [], windows: [], stairs: [], approach: [] };
-    // Modern: rounded edges everywhere. Old: straight edges for the whole footprint, interior included.
+
     result.rounded = roundedBuilding(spec);
     markBuildingEdges(store, result, result.rounded ? 'modern' : 'old');
 
-    // Frame: local (u along the front, v from front to back) → world.
     const W = front === 'n' || front === 's' ? w : d, D = front === 'n' || front === 's' ? d : w;
     const toWorld = (u, v) => front === 's' ? [x0 + u, y0 + d - 1 - v] : front === 'n' ? [x0 + w - 1 - u, y0 + v]
         : front === 'e' ? [x0 + w - 1 - v, y0 + u] : [x0 + v, y0 + d - 1 - u];
     const inFoot = (x, y) => x >= x0 && y >= y0 && x < x0 + w && y < y0 + d;
     const perim = (x, y) => inFoot(x, y) && (x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + d - 1);
 
-    // 1. Shell: clear, foundation, slabs, outer walls.
     for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) {
         for (let z = 1; spec.foundation!==false && z < baseZ; z++) if (!store.isSolid(x, y, z)) store.set(x, y, z, MAT.concrete);
         for (let z = baseZ; z <= top + 4 && z < store.height; z++) store.set(x, y, z, AIR);
@@ -303,7 +272,6 @@ export function buildModern(store, spec, ctx) {
     }
     buildRoof(store, { x0, y0, w, d }, top, roof, wallKey);
 
-    // 2. Plan (shared by every storey so stairs and partitions line up).
     const plan = planRows(W - 2, D - 2, prog, spec);
     const L = (iu, iv) => toWorld(iu + 1, iv + 1);
     const wallSet = new Set([...plan.walls].map(c => { const [iu, iv] = c.split(',').map(Number); return k2(...L(iu, iv)); }));
@@ -313,14 +281,12 @@ export function buildModern(store, spec, ctx) {
     for (let y = y0 + 1; y < y0 + d - 1; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) if (!wallSet.has(k2(x, y)) || doorsW.some(dr => dr.x === x && dr.y === y)) floorCells.push([x, y]);
     for (const dr of doorsW) wallSet.delete(k2(dr.x, dr.y));
 
-    // Exterior doors (world): entry + back/side doors.
     const outward = (x, y) => Object.entries(SIDES).find(([, [dx, dy]]) => !inFoot(x + dx, y + dy))?.[0];
     const exterior = plan.exits.map(ex => {
         const [x, y] = toWorld(ex.u, ex.v);
         return { x, y, side: outward(x, y), room: ex.room, entry: ex.entry, roller: ex.roller };
     });
 
-    // 3. Per storey: partitions, doors, rooms.
     const byStorey = [];
     for (let s = 0; s < storeys; s++) {
         const fz = baseZ + STOREY * s;
@@ -340,7 +306,7 @@ export function buildModern(store, spec, ctx) {
             result.rooms.push(rec); ctx.rooms.push(rec);
             return rec;
         });
-        // Doorway cells belong to no room but are floor.
+
         byStorey.push(recs);
     }
     for (const ex of exterior) {
@@ -352,7 +318,6 @@ export function buildModern(store, spec, ctx) {
         if (ex.roller) hints[`${ex.x},${ex.y},${baseZ + 1}`] = { roller: true };
     }
 
-    // 4. Stairs between storeys (and to the roof when asked).
     const inactive = new Set(roomsW.filter(r => !r.gameplay).flatMap(r => r.cells.map(c => k2(...c))));
     for (const dr of doorsW) if (dr.locked) inactive.add(k2(dr.x, dr.y));
     const floorSet = new Set(floorCells.filter(c => !inactive.has(k2(...c))).map(([x, y]) => k2(x, y)));
@@ -372,14 +337,13 @@ export function buildModern(store, spec, ctx) {
         result.stairs.push({ storey: s, cells: run.cells.map(c => ({ x: c.x, y: c.y, z: c.z })), before: run.before, after: run.after, toRoof: s === storeys - 1 });
     }
 
-    // 5. Facade: glazing chosen by the room behind each outer wall cell.
     const roomOfCell = new Map();
     roomsW.forEach(r => r.cells.forEach(([x, y]) => roomOfCell.set(k2(x, y), r)));
     const doorNear = (x, y) => [...exterior, ...doorsW].some(dr => Math.abs(dr.x - x) + Math.abs(dr.y - y) <= 1);
     for (let s = 0; s < storeys; s++) {
         const fz = baseZ + STOREY * s;
         for (const side of ['n', 'e', 's', 'w']) {
-            // Runs of outer-wall cells that may take glass, grouped by the treatment of the room behind them.
+
             const runs = [];
             let cur = null;
             for (const [x, y] of sideCells({ x0, y0, w, d }, side).slice(1, -1)) {
@@ -404,7 +368,6 @@ export function buildModern(store, spec, ctx) {
         }
     }
 
-    // 6. Furniture and decor.
     if (spec.furnish !== false) for (let s = 0; s < storeys; s++) {
         const fz = baseZ + STOREY * s;
         const obstacles = new Set(), clear = new Set();
@@ -412,14 +375,14 @@ export function buildModern(store, spec, ctx) {
             if (run.storey === s) { run.cells.forEach(c => obstacles.add(k2(c.x, c.y))); [run.before, run.after].forEach(c => clear.add(k2(c.x, c.y))); }
             if (run.storey === s - 1) { [run.before, run.cells[0], run.cells[1]].forEach(c => obstacles.add(k2(c.x, c.y))); [run.cells[2], run.after].forEach(c => clear.add(k2(c.x, c.y))); }
         }
-        // Half windows are alternate entrances; keep a standing landing behind their sills.
+
         for(const window of result.windows.filter(w=>w.storey===s&&!w.full)) {
             const [dx,dy]=SIDES[window.side];clear.add(k2(window.x-dx,window.y-dy));
         }
         const keepFree = new Set([...reserved, ...obstacles, ...clear]);
         furnish(store, { floorSet, rooms: byStorey[s], fz, keepFree, obstacles, rng, hints, decor });
     }
-    // Decor placed early can be covered by furniture placed later, or fall outside the room: keep what sits free.
+
     const mine = new Set(result.rooms.map(r => r.id));
     for (let i = decor.length - 1; i >= 0; i--) {
         const dd = decor[i];
@@ -455,12 +418,10 @@ function buildRoof(store, { x0, y0, w, d }, top, style, wallKey) {
     for (let y = y0; y < y0 + d; y++) for (let x = x0; x < x0 + w; x++) {
         store.set(x, y, top, MAT[slab]);
         const edge = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + d - 1;
-        if (edge && style !== 'metal') store.set(x, y, top + 1, MAT[wallKey]);     // parapet; the tile set gives it a dark cap
+        if (edge && style !== 'metal') store.set(x, y, top + 1, MAT[wallKey]);
     }
 }
 
-// ------------------------------------------------------------------------------------------------ plan
-/** Fractions (< 1) share what fixed sizes (≥ 1 cells) leave; every part gets at least 2 cells. */
 function split(total, parts) {
     const n = parts.length, avail = total - (n - 1);
     const fixed = parts.reduce((s, p) => s + (p >= 1 ? p : 0), 0);
@@ -480,7 +441,6 @@ function split(total, parts) {
     return sizes;
 }
 
-/** Rooms, partitions, interior doors and exterior door slots in local interior coordinates. */
 export function planRows(IW, ID, prog, spec = {}) {
     const rows = prog.rows.map(r => {
         if (r.rooms === 'units' || r.rooms === 'baths') {
@@ -489,8 +449,7 @@ export function planRows(IW, ID, prog, spec = {}) {
         }
         return r;
     });
-    // A narrow interior holds at most ⌊(n + 1) / 3⌋ rooms across (two cells each plus a partition): keep that many
-    // rows / rooms instead of letting split() overflow them through the outer wall (real geo footprints are narrow).
+
     const fit = n => Math.max(1, Math.floor((n + 1) / 3));
     rows.splice(fit(ID));
     rows.forEach((r, i) => { if (r.rooms.length > fit(IW)) rows[i] = { ...r, rooms: r.rooms.slice(0, fit(IW)) }; });
@@ -511,7 +470,7 @@ export function planRows(IW, ID, prog, spec = {}) {
         v = v1 + 1;
         if (ri < rows.length - 1) { for (let uu = 0; uu < IW; uu++) walls.add(k2(uu, v)); v++; }
     });
-    // Adjacency through partitions: wall cells with room A and room B straight across.
+
     const pairs = new Map();
     for (const c of walls) {
         const [u, vv] = c.split(',').map(Number);
@@ -527,7 +486,7 @@ export function planRows(IW, ID, prog, spec = {}) {
     const doors = [], doorCount = new Map(), linked = new Set();
     const addDoor = (pair) => {
         const cs = pair.cells.slice().sort((p, q) => (p[0] - q[0]) || (p[1] - q[1]));
-        // Not at a partition junction: both neighbours along the wall must be wall cells too.
+
         const mid = cs[Math.floor(cs.length / 2)];
         if (openPair(pair.a, pair.b) && cs.length >= 3) {
             const i = Math.floor(cs.length / 2);
@@ -536,7 +495,7 @@ export function planRows(IW, ID, prog, spec = {}) {
         for (const r of [pair.a, pair.b]) doorCount.set(r, (doorCount.get(r) || 0) + 1);
         linked.add(`${pair.a}|${pair.b}`);
     };
-    // Exterior door slots.
+
     const exits = [];
     const hub = new Set(['living', 'sales', 'grocery', 'market', 'hardware', 'packing', 'cold_storage', 'dispatch', 'dining', 'lobby', 'hall', 'loading', 'open_office', 'warehouse', 'workshop', 'laundry', 'convenience', 'barroom', 'garage_bay']);
     const addExit = (room, side, entry = false) => {
@@ -555,7 +514,7 @@ export function planRows(IW, ID, prog, spec = {}) {
     };
     if (prog.unitsPerFront) rooms.forEach((r, i) => { if (r.kind === 'unit') addExit(i, 'front', i === 0); });
     else if (prog.frontEach) {
-        // one front door per front-row room of this kind (a duplex: each home its own), then their back doors
+
         let first = true;
         rooms.forEach((r, i) => { if (r.kind === prog.frontEach && r.v0 === 0 && addExit(i, 'front', first)) first = false; });
         if (first) { const i = rooms.findIndex(r => r.gameplay && r.v0 === 0); if (i < 0 || !addExit(i, 'front', true)) throw new Error('Building needs a playable front entry'); }
@@ -571,28 +530,28 @@ export function planRows(IW, ID, prog, spec = {}) {
             if (i >= 0 && (addExit(i, rooms[i].u0 === 0 ? 'left' : 'right') || addExit(i, rooms[i].u1 === IW - 1 ? 'right' : 'left'))) break;
         }
     }
-    // Spanning tree from rooms with exits, open-plan pairs and hubs first; then loops for breaching.
+
     const reached = new Set(exits.map(e => e.room));
     const plist = [...pairs.values()].filter(p => rooms[p.a].gameplay && rooms[p.b].gameplay).sort((p, q) => score(q) - score(p));
     function score(p) { return (openPair(p.a, p.b) ? 10 : 0) + (hub.has(rooms[p.a].kind) || hub.has(rooms[p.b].kind) ? 5 : 0) + Math.min(4, p.cells.length) * 0.1; }
     if (!reached.size) reached.add(0);
     for (let guard = 0; guard < 64 && reached.size < rooms.filter(r => r.gameplay).length; guard++) {
         const p = plist.find(p => !linked.has(`${p.a}|${p.b}`) && reached.has(p.a) !== reached.has(p.b));
-        if (!p) { // a room no partition reaches (motel units): it has its own exit
+        if (!p) {
             const lone = rooms.findIndex((r, i) => r.gameplay && !reached.has(i));
             if (lone < 0) break;
             reached.add(lone); continue;
         }
         addDoor(p); reached.add(p.a); reached.add(p.b);
     }
-    // Second ways in.
+
     for (const p of plist) {
         const wantA = (doorCount.get(p.a) || 0) < 2, wantB = (doorCount.get(p.b) || 0) < 2;
         if (linked.has(`${p.a}|${p.b}`) || !(wantA || wantB)) continue;
         if (rooms[p.a].kind === 'bath' && rooms[p.b].kind === 'bath') continue;
         addDoor(p);
     }
-    // Decorative rooms get a closed, locked door; they never form a route or a second entrance.
+
     rooms.forEach((r, i) => {
         if (r.gameplay) return;
         const pair = [...pairs.values()].find(p => (p.a === i && rooms[p.b].gameplay) || (p.b === i && rooms[p.a].gameplay));
@@ -600,7 +559,7 @@ export function planRows(IW, ID, prog, spec = {}) {
         const [iu, iv] = pair.cells[Math.floor(pair.cells.length / 2)];
         doors.push({ iu, iv, a: pair.a, b: pair.b, open: false, locked: true });
     });
-    // Doors may not sit on a partition junction (a wall cell touching 3+ wall cells) — slide along the wall.
+
     for (const dr of doors) {
         const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([du, dv]) => walls.has(k2(dr.iu + du, dr.iv + dv))).length;
         if (n <= 2) continue;
@@ -611,14 +570,13 @@ export function planRows(IW, ID, prog, spec = {}) {
     return { rooms, walls, doors, exits, cellRoom, IW, ID };
 }
 
-// ------------------------------------------------------------------------------------------------ stairs
 function placeStairRun(floorSet, reserved, stairCells, fz, roomOrder, rng) {
     const dirs = ['east', 'west', 'south', 'north'];
     const seen = new Set();
     for (const room of roomOrder) {
         if (seen.has(room)) continue; seen.add(room);
         const roomSet = new Set(room.cells.map(([x, y]) => k2(x, y)));
-        // Runs hug a wall: prefer origins whose side neighbour is outside the room.
+
         const origins = room.cells.slice().sort((a, b) => wallSides(roomSet, b) - wallSides(roomSet, a));
         for (const [ox, oy] of origins) for (const direction of dirs) {
             const run = createStairRun({ origin: { x: ox, y: oy }, direction, rise: STOREY, footprintSet: roomSet, reserved: stairCells, baseZ: fz });
@@ -649,7 +607,6 @@ export function connected(floorSet, blocked, start) {
     return seen.size === total;
 }
 
-// ------------------------------------------------------------------------------------------------ furnish
 export function furnish(store, { floorSet, rooms, fz, keepFree, obstacles, rng, hints, decor, wfc = false }) {
     const kits = wfc ? solveDressing(rooms, ROOM_FURNITURE, `dressing:${fz}:${rng.next()}`) : null;
     const blocked = new Set(obstacles);
@@ -662,7 +619,7 @@ export function furnish(store, { floorSet, rooms, fz, keepFree, obstacles, rng, 
         const cap = Math.ceil(room.cells.length * 0.38);
         let used = 0;
         const list = kits ? kits.get(room).items : furnitureForRoom(room, rng.next());
-        // Long axis of the room (centre items run along it).
+
         const xs = room.cells.map(c => c[0]), ys = room.cells.map(c => c[1]);
         const longX = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys);
         for (const itemKey of list) {
@@ -674,7 +631,7 @@ export function furnish(store, { floorSet, rooms, fz, keepFree, obstacles, rng, 
                     for (const side of ['n', 'e', 's', 'w']) {
                         const [bx, by] = SIDES[side];
                         if (!wallAt(x + bx, y + by)) continue;
-                        // Along the wall: perpendicular to the back direction. Away: opposite the back.
+
                         options.push({ x, y, along: [-by, bx], away: [-bx, -by], back: side });
                     }
                 } else options.push({ x, y, along: longX ? [1, 0] : [0, 1], away: longX ? [0, 1] : [1, 0], back: longX ? 's' : 'e', center: true });
@@ -691,7 +648,7 @@ export function furnish(store, { floorSet, rooms, fz, keepFree, obstacles, rng, 
                         return roomSet.has(k) && (!blocked.has(k) || cells.some(o2 => k2(o2.x, o2.y) === k));
                     }))) continue;
                     if (item.place === 'wall' && !cells.filter(c => c.j === 0).every(c => wallAt(c.x + SIDES[o.back][0], c.y + SIDES[o.back][1]))) continue;
-                    // Keep the cell in front of the item open (you can sit down / reach it).
+
                     const fx = o.away[0] * item.dep, fy = o.away[1] * item.dep;
                     if (!o.center && !cells.filter(c => c.j === item.dep - 1).some(c => isFree(c.x + fx, c.y + fy) || keepFree.has(k2(c.x + fx, c.y + fy)))) continue;
                     for (const c of cells) blocked.add(k2(c.x, c.y));
@@ -705,7 +662,7 @@ export function furnish(store, { floorSet, rooms, fz, keepFree, obstacles, rng, 
             if (!placed) continue;
             used += placed.cells.length;
             const { o, cells, len } = placed;
-            // Yaw: the piece's front (−Z in piece space) faces away from the wall; its +X runs along the wall.
+
             const yaw = Math.atan2(-o.along[1], o.along[0]);
             for (const c of cells) for (let h = 0; h < item.h; h++) {
                 store.set(c.x, c.y, fz + 1 + h, MAT[item.mat]);
@@ -717,7 +674,7 @@ export function furnish(store, { floorSet, rooms, fz, keepFree, obstacles, rng, 
             if (item.top) add(item.top, f.top((len - 1) / 2));
             item.decor?.(f, add);
         }
-        // Plants in free corners of living spaces.
+
         if (PLANTS.has(room.kind)) {
             const corners = room.cells.filter(([x, y]) => isFree(x, y) && Object.values(SIDES).filter(([dx, dy]) => wallAt(x + dx, y + dy)).length >= 2);
             for (const [x, y] of corners.slice(0, 1 + (rng.next() < 0.5 ? 1 : 0))) decor.push({ kind: rng.next() < 0.5 ? 'plant' : 'plant_tall', x, y, z: fz + 1, yaw: rng.next() * 6.28, room: room.id });
@@ -733,7 +690,6 @@ export function furnish(store, { floorSet, rooms, fz, keepFree, obstacles, rng, 
     }
 }
 
-/** Number of 4-connected pieces of floor left once `blocked` cells are taken out (furniture may never split one). */
 function components(floorSet, blocked) {
     const seen = new Set();
     let n = 0;
@@ -752,23 +708,20 @@ function components(floorSet, blocked) {
     return n;
 }
 
-/** Positions relative to a placed item, in world cells (fractional where useful). */
 function footprintApi(o, cells, len, dep, fz, yaw) {
     const base = (i, j) => ({ x: o.x + o.along[0] * i + o.away[0] * j, y: o.y + o.along[1] * i + o.away[1] * j });
     return {
         len, dep,
-        /** In front of the item, `dist` cells out from its front row, at position i along it (default: centre). */
+
         front: (dist, i = (len - 1) / 2, turn = 0) => ({ ...base(i, dep - 1 + dist), z: fz + 1, yaw: yaw + turn }),
-        /** Beside the item: i < 0 left of its first cell, i > 0 right of its last cell. */
+
         beside: (i) => ({ ...base(i < 0 ? i : len - 1 + i, 0), z: fz + 1 }),
-        /** On top of cell i. */
+
         top: (i, turn = 0) => ({ ...base(i, 0), z: fz + 2, yaw: yaw + turn })
     };
 }
 
-// Every material a program or furniture recipe names must exist (a typo would silently write air).
 for (const p of Object.values(PROGRAMS)) for (const k of [p.wall, p.floor, p.wet]) if (k && MAT[k] == null) throw new Error(`ModernBuilder: unknown material ${k}`);
 for (const [id, it] of Object.entries(ITEMS)) if (MAT[it.mat] == null) throw new Error(`ModernBuilder: item ${id} uses unknown material ${it.mat}`);
 
-// Shared with the PLAN-04 furnishing WFC (shared/mapgen/FurnishSolver.js), which places the same pre-baked clusters.
 export { ITEMS as FURNITURE_ITEMS, footprintApi, components as floorComponents, PLANTS as PLANT_ROOMS, YAW_OF, SIDES as BUILD_SIDES };

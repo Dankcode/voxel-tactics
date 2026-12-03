@@ -4,7 +4,7 @@ const DIRS=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const DECOR_HEIGHT={streetlight:3,streetlight_double:4,highway_gantry_light:4,sodium_mast:4,park_lamp:3,bollard_light:1,work_light:2,wall_sconce:0,pendant_lamp:0,floodlight:4,floor_lamp:1,nightstand:0,price_sign:3,motel_sign:4,wall_sign:1,canopy:0,lamp:1};
 const DECOR_COLOR={streetlight:0xffd49b,streetlight_double:0xdceeff,highway_gantry_light:0xd6ecff,sodium_mast:0xffa84a,park_lamp:0xffcb78,bollard_light:0xffe2ad,work_light:0xfff5e0,wall_sconce:0xffcf88,pendant_lamp:0xffe6bd,floodlight:0xeaf4ff,floor_lamp:0xffc680,nightstand:0xffbe75,price_sign:0xfff2d8,motel_sign:0xff8f7a,wall_sign:0xffe8c2,canopy:0xfff3de,lamp:0xffd49b};
 const chunk=(x,y,z)=>`${Math.floor(x/CHUNK)},${Math.floor(y/CHUNK)},${Math.floor(z/CHUNK)}`;
-/** Integer maximum-light propagation, radius eight. Shared by rules and both rendering paths. */
+
 export class LightField {
  constructor(store,{timeOfDay='day',decor=[],fires=null}={}) {
   this.store=store;this.timeOfDay=timeOfDay;this.decor=decor;this.fires=fires;this.values=new Uint8Array(store.mat.length);this.colors=new Uint32Array(store.mat.length);this.sources=new Map();this.dirty=new Set();this.fireSignature='';
@@ -38,14 +38,14 @@ export class LightField {
    if(cx<minCx)minCx=cx;if(cx>maxCx)maxCx=cx;if(cy<minCy)minCy=cy;if(cy>maxCy)maxCy=cy;if(cz<minCz)minCz=cz;if(cz>maxCz)maxCz=cz;
   }
   if(!dirtyList.length)return [];
-  // Snapshot old light values in dirty chunks so unchanged neighbor chunks skip mesh rebuilds.
+
   const prevSnapshots=dirtyList.map(([cx,cy,cz])=>{
    const x0=cx*CHUNK,y0=cy*CHUNK,z0=cz*CHUNK,x1=Math.min(W,x0+CHUNK),y1=Math.min(D,y0+CHUNK),z1=Math.min(H,z0+CHUNK);
    const n=(x1-x0)*(y1-y0)*(z1-z0),vals=new Uint8Array(n),cols=new Uint32Array(n);
    let p=0;for(let z=z0;z<z1;z++)for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const idx=(z*D+y)*W+x;vals[p]=this.values[idx];cols[p]=this.colors[idx];p++;}
    return vals.length?{vals,cols,x0,y0,z0,x1,y1,z1}:null;
   });
-  // Fast top-down ambient pass per dirty (cx, cy) column (O(H) instead of O(H^2)).
+
   const zMaxAll=Math.min(H-1,(maxCz+1)*CHUNK-1),zMinAll=minCz*CHUNK;
   for(const colKey of dirtyCols){
    const cy=Math.floor(colKey/cw),cx=colKey-cy*cw,x0=cx*CHUNK,y0=cy*CHUNK,x1=Math.min(W,x0+CHUNK),y1=Math.min(D,y0+CHUNK);
@@ -95,7 +95,7 @@ export class LightField {
     }
    }
   }
-  // Only chunks whose baked light actually changed need a mesh rebuild.
+
   for(let ci=0;ci<dirtyList.length;ci++){
    const snap=prevSnapshots[ci];if(!snap)continue;
    const {vals,cols,x0,y0,z0,x1,y1,z1}=snap;

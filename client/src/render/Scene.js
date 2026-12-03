@@ -1,5 +1,3 @@
-// Renderer, the tactical camera rig (perspective by default, orthographic on V; see CameraRig.js), lighting (sun with soft shadows, sky fill,
-// image-based reflections), tone mapping and the storey cutaway plane.
 import * as THREE from 'three';
 import { QUALITY } from './Quality.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -10,7 +8,6 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { missionBackdrop } from './MissionBackdrop.js';
 import { CameraRig } from './CameraRig.js';
 
-/** Lighting presets (debug panel can switch them). */
 export const LIGHTING = {
     dawn: { sun: 0xffd4ad, sunI: 1.9, sky: 0x98b7ce, ground: 0x454b4f, hemiI: 0.4, env: 0.3, exposure: 1.05, bgTop: '#455a70', bgBottom: '#b6afb0', fog: 0x7a8c9a, sunDir: [0.85, 0.35, -0.4] },
     overcast: { sun: 0xd0deea, sunI: 1.25, sky: 0x92a4b4, ground: 0x39434d, hemiI: 0.48, env: 0.24, exposure: 1.02, bgTop: '#364452', bgBottom: '#788894', fog: 0x5c6d7a, sunDir: [-0.45, 0.95, -0.35], fogNear: 40, fogFar: 132 },
@@ -41,8 +38,7 @@ export class Scene {
         this.sun.shadow.bias = -0.0004;
         this.sun.shadow.normalBias = 0.04;
         this.sun.shadow.radius = 3;
-        // A cool back light (no shadows) separates silhouettes and makes vertical faces facing away from the sun read
-        // as walls rather than voids.
+
         this.back = new THREE.DirectionalLight(0x9fb8ff, 0.55);
         this.scene.add(this.hemi, this.sun, this.sun.target, this.back, this.back.target);
         this.ao = QUALITY.ao;
@@ -53,7 +49,7 @@ export class Scene {
         this.resize();
         window.addEventListener('resize', () => this.resize());
     }
-    // ---- camera state lives on the rig; these keep the old Scene API (target, yaw, glide, shake, viewHeight).
+
     get camera() { return this.actionCamera || this.rig.camera; }
     get target() { return this.rig.target; }
     get yaw() { return this.rig.yaw; }
@@ -65,7 +61,7 @@ export class Scene {
     get viewHeight() { return this.rig.viewHeight; }
     set viewHeight(h) { this.rig.viewHeight = h; }
     get projection() { return this.rig.mode; }
-    /** 'perspective' (default) or 'ortho' (the old isometric look); the AO passes follow the active camera. */
+
     setProjection(mode) {
         this.rig.setMode(mode);
         this.syncPassCamera();
@@ -86,10 +82,7 @@ export class Scene {
             }
         }
     }
-    /**
-     * Apply a lighting preset. PLAN-17: `overrides` (any LIGHTING field) are merged on top — ThemeProfiles feeds
-     * per-theme tweaks through here, e.g. a denser harbour fog at dusk — without adding presets.
-     */
+
     setLighting(name, overrides = null) {
         const L = overrides ? { ...(LIGHTING[name] || LIGHTING.day), ...overrides } : (LIGHTING[name] || LIGHTING.day);
         this.lightingName = name;
@@ -122,7 +115,7 @@ export class Scene {
             this.scene.add(this.backdrop);
         }
     }
-    /** Fit the sun's shadow camera to the battlefield. */
+
     setBounds(w, d, h) {
         this.bounds = { w, d, h };
         this.rig.setBounds(w, d);
@@ -142,7 +135,7 @@ export class Scene {
         this.back.position.copy(c).add(new THREE.Vector3(-this.sunDir.x, 0.6, -this.sunDir.z).normalize().multiplyScalar(r));
         this.back.target.updateMatrixWorld();
     }
-    /** Ambient occlusion (GTAO) through an EffectComposer; overlays, sprites and transparent things are left out. */
+
     setAO(on) { this.ao = on; if (on && !this.composer) this.makeComposer(); }
     makeComposer() {
         const w = window.innerWidth, h = window.innerHeight;
@@ -175,25 +168,24 @@ export class Scene {
         this.rig.setAspect(this.aspect);
         this.updateCamera();
     }
-    /** Cut everything above world height `y` (storey cutaway); Infinity disables it. */
-    // Slightly above the cut so the dark section caps (y = cut + 0.001 … 0.026) survive and cut wall tops don't shimmer.
+
     setCut(y) { this.cutPlane.constant = Number.isFinite(y) ? y + 0.04 : 1000; this.cutLevel = y; }
     rotate(steps) { this.rig.rotate(steps); }
-    /** Smooth zoom: f > 1 zooms out (eased in updateCamera). */
+
     zoom(f, anchor = null) { this.rig.zoom(f, anchor); }
     pan(dx, dz) { this.rig.pan(dx, dz); }
     focus(x, y, z) { this.rig.target.set(x, y, z); this.rig.clamp(); }
-    /** Smoothly move the camera target (tactical camera follow). */
+
     glideTo(v, speed = 6) { this.rig.glideTo(v, speed); }
-    /** Screen-relative facing: world direction (dx, dy) seen from this camera. Returns radians, 0 = toward camera. */
+
     screenAngle(dx, dy) {
         const a = Math.atan2(dx, dy);
         return a - this.yaw;
     }
-    /** dt 0 snaps the eased yaw / zoom (used on resize and mission start). */
+
     updateCamera(dt = 0) {
         this.rig.update(dt);
-        // Keep the battlefield clear at map-scale zoom and in the fixed-distance orthographic camera.
+
         const distance = this.camera.position.distanceTo(this.rig.target);
         const nearBase = this.fogRange?.near ?? 45;
         const farBase = this.fogRange?.far ?? 145;
@@ -205,7 +197,7 @@ export class Scene {
         if (this.ao) { if (!this.composer) this.makeComposer(); this.composer.render(dt); }
         else this.renderer.render(this.scene, this.camera);
     }
-    /** Ray from the camera through a screen pixel, in world coordinates (three space). */
+
     rayAt(px, py) {
         const ndc = new THREE.Vector2(px / window.innerWidth * 2 - 1, -(py / window.innerHeight) * 2 + 1);
         const ray = new THREE.Raycaster();

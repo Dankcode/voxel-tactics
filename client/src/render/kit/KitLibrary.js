@@ -1,11 +1,7 @@
 import {MODERN_PIECES} from './ModernPieces.js';
 import { CONNECTED_PIECES, RUNTIME_CONNECTED } from './ConnectedPieces.js';
 import { RAILING_PIECES } from './RailingPieces.js';
-// Loads the baked tile set (assets/kit/tileset.glb, optionally overridden by tileset-art.glb) and resolves the
-// pieces' material slots to lit, textured materials. Falls back to building the pieces in the browser.
-//
-// Slots on wall-like pieces use WORLD-SPACE UVs (computed in the vertex shader from the instance's world position
-// and normal), so a wall made of a dozen instanced pieces reads as one continuous surface of stone or plaster.
+
 import * as THREE from 'three';
 import { materialByKey } from '../../../../shared/voxel/Materials.js';
 import { CONTINUOUS_SURFACES, surfaceFinish } from '../SurfaceFinish.js';
@@ -14,16 +10,15 @@ import { buildAllPieces,PIECES } from './KitPieces.js';
 import { withSharpEdges } from './Geo.js';
 import { RENDER, FALLBACK } from '../RenderTable.js';
 
-/** slot → { tex (or 'self' = the voxel's own), uv: 'world' | 'mesh', scale, color, rough, metal, emissive, … } */
 export const SLOTS = {
     self: { tex: 'self', uv: 'world' },
-    // Present-day set.
+
     frame_white: { tex: null, color: 0xcbd6d5, rough: 0.5, metal: 0.15 },
-    frame: { tex: null, color: 0x2c3134, rough: 0.45, metal: 0.35 },                 // window / door frames, caps, legs
+    frame: { tex: null, color: 0x2c3134, rough: 0.45, metal: 0.35 },
     plinth: { tex: 'concrete', uv: 'world', scale: 1.5, color: 0x6c7174, rough: 0.9 },
-    leaf: { tex: 'oak_floor', uv: 'mesh', color: 0x8a6a4c, rough: 0.6 },                // door leaves
+    leaf: { tex: 'oak_floor', uv: 'mesh', color: 0x8a6a4c, rough: 0.6 },
     chrome: { tex: null, color: 0xc9cdd1, rough: 0.22, metal: 0.9 },
-    lacquer: { tex: null, color: 0xeeeee9, rough: 0.38 },                                // kitchen fronts, wardrobes
+    lacquer: { tex: null, color: 0xeeeee9, rough: 0.38 },
     worktop: { tex: 'worktop', uv: 'world', scale: 1, rough: 0.28 },
     porcelain: { tex: null, color: 0xf3f2ec, rough: 0.25 },
     upholstery: { tex: 'upholstery', uv: 'world', scale: 1, rough: 0.95 },
@@ -61,7 +56,7 @@ export const SLOTS = {
     shutter: { tex: 'siding', uv: 'world', scale: 1, color: 0xc9cdd0, rough: 0.5, metal: 0.5 },
     wreck: { tex: 'metal', uv: 'world', scale: 1, color: 0x3a3330, rough: 0.9, metal: 0.4 },
     books: { tex: null, color: 0x8a5a44, rough: 0.8 },
-    // Legacy set (still used by the older pieces).
+
     trim: { tex: 'timber', uv: 'world', scale: 1.5, color: 0xa08468, rough: 0.8 },
     quoin: { tex: 'stone_floor', uv: 'world', scale: 1.5, color: 0xe8e0d0, rough: 0.85 },
     wood: { tex: 'oak_floor', uv: 'world', scale: 1.5, rough: 0.6 },
@@ -86,8 +81,8 @@ export const SLOTS = {
 
 export class KitLibrary {
     constructor(materials) {
-        this.mats = materials;               // MaterialLibrary (textures)
-        this.pieces = new Map();             // id → [{ slot, geometry }]
+        this.mats = materials;
+        this.pieces = new Map();
         this.cache = new Map();
         this.source = 'none';
     }
@@ -111,8 +106,7 @@ export class KitLibrary {
         ]);
         if (baseRes.status === 'fulfilled') { this.pieces = baseRes.value; this.source = 'tileset.glb'; }
         else { console.warn('[kit] baked tile set missing, building pieces in the browser:', baseRes.reason?.message || 'load failed'); this.pieces = buildAllPieces(); this.source = 'procedural'; }
-        if (artRes.status === 'fulfilled' && artRes.value) { for (const [k, v] of artRes.value) this.pieces.set(k, v); this.source += ' + tileset-art.glb'; }
-        for (const id of RUNTIME_CONNECTED) this.pieces.set(id, CONNECTED_PIECES[id].build());   // PLAN-18 softened square walls
+        for (const id of RUNTIME_CONNECTED) this.pieces.set(id, CONNECTED_PIECES[id].build());
         this.pieces.set('stair_block',PIECES.stair_block.build());
         this.pieces.set('stair_step',PIECES.stair_step.build());
         this.pieces.set('road_ramp',PIECES.road_ramp.build());
@@ -128,18 +122,19 @@ export class KitLibrary {
             'climb_pipe', 'climb_pipe_bottom', 'climb_pipe_top', 'climb_pipe_foot',
             'ladder', 'ladder_bottom', 'ladder_top', 'ladder_foot', 'ladder_wall_brace',
             'highway_y_strut', 'metro_track_tie', 'metro_catenary', 'metro_car',
-            'escape_rail', 'stair_rail', ...Object.keys(RAILING_PIECES)
+            'escape_rail', 'stair_rail', ...Object.keys(RAILING_PIECES),
+            'column', 'crate', 'jersey', 'dumpster', 'hvac'
         ]) {
             if (PIECES[id]) this.pieces.set(id, PIECES[id].build());
         }
+        if (artRes.status === 'fulfilled' && artRes.value) { for (const [k, v] of artRes.value) this.pieces.set(k, v); this.source += ' + tileset-art.glb'; }
+        this.artIds = new Set(artRes.value?.keys());
         for (const parts of this.pieces.values()) for (const p of parts) { p.geometry.computeBoundingSphere(); }
         return this;
     }
-    /**
-     * `<id>@sharp`: the same piece built with straight edges for old buildings (BuildingEra.js). Pieces without any
-     * bevel share the ordinary geometry.
-     */
+
     sharpPiece(id) {
+        if (this.artIds?.has(id)) return this.pieces.get(id);
         const key = `${id}@sharp`;
         if (!this.pieces.has(key)) {
             const def = MODERN_PIECES[id] || PIECES[id];
@@ -161,7 +156,7 @@ export class KitLibrary {
         }
         return this.pieces.get(id) || this.pieces.get(`${id}#0`) || null;
     }
-    /** Material for a slot; `selfKey` is the voxel material that 'self' (and barrels) resolve to. */
+
     material(slot, selfKey, clipping) {
         const def = SLOTS[slot] || SLOTS.self;
         const texName = def.tex === 'self' ? (RENDER[selfKey] || FALLBACK).tex : def.tex;
@@ -190,7 +185,6 @@ export class KitLibrary {
     }
 }
 
-/** Box-projected UVs from world position and normal (instancing-aware), for both the colour and normal maps. */
 function worldUv(material, scale) {
     material.onBeforeCompile = shader => {
         shader.uniforms.kitUvScale = { value: 1 / scale };

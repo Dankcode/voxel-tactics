@@ -1,7 +1,5 @@
 import { WALKERS } from './Walker.js';
-// Tactical AI shared by enemies, the player-side autopilot and the balance sim.
-// It scores reachable tiles by cover against known threats, flanking chances, range and hazards, then
-// shoots (expected damage from the same ballistic estimate the HUD uses), throws, overwatches or reloads.
+
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { FIRE_MODES, fireModes } from './FireControl.js';
 import { coverAgainst, hardCoverAgainst, COVER } from '../voxel/Cover.js';
@@ -21,7 +19,6 @@ import { planRole, ROLE_ORDER } from './PodPlanner.js';
 
 export const DEFAULT_POLICY = Object.freeze({ formations: false, breach: true, grenadeMinTargets: 2, shootThreshold: 0.9, samples: 24 });
 
-/** Play every unit of `side`, then end the turn. Returns the events produced. */
 export function runAiSide(battle, side, policy = DEFAULT_POLICY, { maxActions = 80 } = {}) {
     const start = battle.log.length;
     policy = { ...DEFAULT_POLICY, ...policy };
@@ -42,10 +39,9 @@ export function runAiSide(battle, side, policy = DEFAULT_POLICY, { maxActions = 
     return battle.log.slice(start);
 }
 
-/** Turn order for AI units: formation leaders first, so members follow the group move before acting themselves. */
 export function aiOrder(battle, side) {
     const lead = u => { const f = battle.formations.of(u); return f && f.leaderId === u.id ? 0 : f ? 2 : 1; };
-    // PLAN-15: inside the enemy phase a pod's support acts first (breaks cover / smokes), then its flanker, then anchors.
+
     const role = u => side === 'enemy' ? (ROLE_ORDER[planRole(battle, u)] ?? 1) : 0;
     return battle.unitsOf(side).map((u, i) => ({ u, i, k: lead(u), r: role(u) })).sort((a, b) => a.k - b.k || a.r - b.r || a.i - b.i).map(x => x.u);
 }
@@ -58,13 +54,13 @@ function knownEnemies(battle, u) {
 
 export function decide(battle, u, policy = DEFAULT_POLICY) {
     policy = { ...DEFAULT_POLICY, ...policy };
-    // PLAN-14: drones search and spot; techs keep a drone up; a pod that heard something goes to look.
+
     if (u.drone) return policy.patrol === false && !u.alerted ? null : decideDrone(battle, u);
     if (u.side === 'enemy' && policy.patrol !== false) { const l = launchIntent(battle, u); if (l) return l; }
-    // PLAN-10: unalerted pods patrol around their post (policy.patrol false keeps them still, e.g. scripted tests).
+
     if (u.side === 'enemy' && !u.alerted) return policy.patrol === false ? null : (investigateStep(battle, u) || patrolStep(battle, u));
     if (u.ap <= 0 && u.moveOnlyAp <= 0) return null;
-    // PLAN-09: the enemy side plays by its own intel, hit chances, roles, gadgets and the player's cached playstyle.
+
     if (u.side === 'enemy' && !policy.classicEnemies) return decideEnemy(battle, u, policy);
     const known = knownEnemies(battle, u);
     if(WALKERS[u.type] && !known.length){const target=nearest(u,battle.enemiesOf(u));if(!target)return null;const step=approach(battle,u,target,0);return step?{type:'move',unitId:u.id,to:step}:null;}
@@ -72,7 +68,6 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
     const ranged = guns.find(w => (u.ammo[w.id] || 0) > 0) || guns.find(w => !w.boltAction && reserveAmmo(u, w) > 0);
     const melee = u.weapons.map(id => WEAPONS[id]).find(w => w.kind === 'melee');
 
-    // Objectives (squad side): extract from the zone, pick up the item, and steer movement toward the goal.
     const o = battle.objective;
     const goal = u.side === 'player' && o ? objectiveGoal(o) : null;
     if (u.side === 'player' && o && u.ap >= 1) {
@@ -81,7 +76,6 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
         if (it && !it.carrier && !it.secured && Math.max(Math.abs(it.x - u.x), Math.abs(it.y - u.y)) <= 1 && Math.abs(it.z - u.z) <= 1) return { type: 'recover', unitId: u.id };
     }
 
-    // Melee specialists close in and strike.
     if (!ranged && melee) {
         const adj = known.find(e => Math.max(Math.abs(e.x - u.x), Math.abs(e.y - u.y)) <= 1 && Math.abs(e.z - u.z) <= 1);
         if (adj && u.ap >= melee.ap) return { type: 'melee', unitId: u.id, weaponId: melee.id, targetId: adj.id, part: 'torso' };
@@ -101,9 +95,8 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
     const coverBreakPrio = (doc?.coverBreakPriority ?? 1) * (pt.coverBreakPriority ?? 1);
     const overwatchEager = (doc?.overwatchWeight ?? 1) * (pt.overwatchCaution ?? 1);
 
-    // Breach a closed door to an unexplored room next to us (player autopilot / sim).
     if (doBreach && u.side === 'player' && u.ap >= 2) {
-        // Door entries only: floor charges (entry 'floor') have no room behind them and need their own intent.
+
         const bp = battle.breachPoints(u).find(p => p.entry === 'door' && !battle.revealedRooms.has(p.roomId));
         if (bp) {
             const squad = battle.unitsOf(u.side).filter(o => o.ap >= 1 && (!u.owner || u.owner === 'player' || o.owner === u.owner) && Math.max(Math.abs(o.x - bp.x), Math.abs(o.y - bp.y)) <= 2 && Math.abs(o.z - bp.z) <= 1);
@@ -122,7 +115,6 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
     if (u.weapon !== ranged.id) return { type: 'switchWeapon', unitId: u.id, weaponId: ranged.id };
     const shotAp = battle.shotAp(u, ranged);
 
-    // Grenades and flasks on clusters or dug-in targets.
     for (const [id, n] of Object.entries(u.items)) {
         const t = THROWABLES[id];
         if (!n || !t || t.placed || (!t.damage && !t.element) || u.ap < t.ap) continue;
@@ -140,7 +132,6 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
         if (best) return { type: 'throw', unitId: u.id, itemId: id, to: { x: best.e.x, y: best.e.y, z: best.e.z } };
     }
 
-    // Shoot now if there is a good shot and we would not gain by moving first.
     const shot = ammoOk && u.ap >= shotAp ? bestShot(battle, u, ranged, known, effPolicy) : null;
     const shotKills = !!(shot && shot.expectedDamage >= (battle.unit(shot.intent.aim.unitId)?.hp ?? Infinity));
     if (patient && !shotKills) return heal;
@@ -149,7 +140,6 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
     const wantFlankMove = (doc?.flankWeight ?? 1) >= 1.5 && !u.movedThisTurn && canMoveAndShoot && shot && shot.directHitRate < 0.55;
     if (shot && !wantOverwatchInstead && !wantFlankMove && (!canMoveAndShoot || shot.value >= thresh * 2 || u.movedThisTurn)) return shot.intent;
 
-    // Formation members hold their slots; the leader moves the whole formation (group move).
     const formation = battle.formations.of(u);
     const holdSlot = formation && formation.template !== 'crossfire' && formation.leaderId !== u.id;
     const group = !!formation && formation.leaderId === u.id;
@@ -159,13 +149,11 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
         return null;
     }
 
-    // Nothing in sight: advance on the objective, else the nearest hostile (patrol / search). On generated maps a
-    // third of the squad works up a flank of the line of play (PLAN-04 §5.4: the autopilot uses flanks).
     if (!known.length) {
         if (u.movedThisTurn >= 1 && u.ap < 2) return null;
         const target = (goal && flankTarget(battle, u, goal)) || (goal ? { ...goal, z: goal.z ?? u.z } : nearest(u, battle.enemiesOf(u)));
         if (!target || u.movedThisTurn > 12) return null;
-        // Closed doors stop squad movement until kicked (classic and intel rules): kick the one in the way.
+
         const door = closedDoorOnRoute(battle, u, target);
         if (door && u.ap >= 1 && Math.max(Math.abs(door.door.x - u.x), Math.abs(door.door.y - u.y)) <= 1 && Math.abs(door.door.z - u.z) <= 1)
             return { type: 'door', unitId: u.id, door: { x: door.door.x, y: door.door.y, z: door.door.z } };
@@ -174,7 +162,6 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
         return step ? { type: 'move', unitId: u.id, to: step, group } : null;
     }
 
-    // Move to a better tile, keeping enough AP to shoot (or overwatch when anchoring traps).
     const keepAp = ammoOk ? (wantOverwatchInstead ? ranged.ap : shotAp) : 0;
     if (u.ap + u.moveOnlyAp > keepAp && !u.movedThisTurn) {
         const budgetAp = Math.max(1, u.ap + u.moveOnlyAp - keepAp);
@@ -242,7 +229,7 @@ function bestShot(battle, u, w, known, policy) {
                 const modeBoost = preferMode === fm ? 1.18 : 1;
                 const coverFactor = est.throughCover > 0.5 ? 0.55 : 1;
                 let value = (est.expectedDamage * coverFactor * rPen * modeBoost) / apCost - est.friendly * 10;
-                if (est.expectedDamage >= e.hp) value *= 1.5;                    // likely kill
+                if (est.expectedDamage >= e.hp) value *= 1.5;
                 if (!best || value > best.value) {
                     best = {
                         value,
@@ -286,10 +273,10 @@ function bestTile(battle, u, w, threats, budgetAp, goal = null, policy = DEFAULT
         for (const e of threats) {
             const d = Math.hypot(e.x - n.x, e.y - n.y);
             if (d > 30) continue;
-            // PLAN-07: cover the threat's round would go straight through is worth half.
+
             const ew = WEAPONS[e.weapon], hc = hardCoverAgainst(battle.store, n.x, n.y, n.z, e.x, e.y, e.z, ew?.energy || 6), c = hc.level;
             s += (c === COVER.FULL ? 14 : c === COVER.HALF ? 8 : -9) * (c && hc.soft ? 0.5 : 1) * coverK;
-            if (d <= w.range && coverAgainst(battle.store, e.x, e.y, e.z, n.x, n.y, n.z) === COVER.NONE) s += 10 * flankK;  // flanks it
+            if (d <= w.range && coverAgainst(battle.store, e.x, e.y, e.z, n.x, n.y, n.z) === COVER.NONE) s += 10 * flankK;
         }
         const nearestD = Math.min(...threats.map(e => Math.hypot(e.x - n.x, e.y - n.y)), 99);
         s -= Math.abs(nearestD - w.range * 0.7 * rangeK) * 0.7;
@@ -299,7 +286,7 @@ function bestTile(battle, u, w, threats, budgetAp, goal = null, policy = DEFAULT
         for (const wU of watchers) if (inWatchSector(wU, wU.overwatch, n)) s -= 14 * (pt.overwatchCaution ?? 1);
         if (threats.length) s += Math.max(0, n.z - Math.min(...threats.map(e => e.z))) * 2 * highK;
         if (battle.roomOf(n) >= 0) s += 1.5 * indoorK;
-        // Enemies defend the engagement pockets the generator built along the line of play.
+
         if (u.side === 'enemy' && pockets.length && pockets.some(p => Math.hypot(p.x - n.x, p.y - n.y) <= 2.5)) s += 2.5;
         if (goal) {
             s -= Math.hypot(n.x - goal.x, n.y - goal.y) * pull;
@@ -308,7 +295,7 @@ function bestTile(battle, u, w, threats, budgetAp, goal = null, policy = DEFAULT
         scored.push({ n, s });
     }
     scored.sort((a, b) => b.s - a.s);
-    // Prefer tiles that can see a threat, minimize incoming ballistic exposure, and avoid enemy overwatch paths.
+
     for (const c of scored.slice(0, 14)) {
         const n = c.n, eye = { x: n.x + 0.5, y: n.y + 0.5, h: n.z + 2.4 }, chest = { x: n.x + 0.5, y: n.y + 0.5, h: n.z + 2.05 };
         if (threats.some(e => Math.hypot(e.x - n.x, e.y - n.y) <= w.maxRange && battle.sightLine(eye, battle.chest(e)))) c.s += 16;
@@ -331,7 +318,7 @@ function bestTile(battle, u, w, threats, budgetAp, goal = null, policy = DEFAULT
 }
 
 function advance(battle, u, target) {
-    // Follow the real path (stairs, doors) toward the target as far as this turn's budget allows.
+
     const available = (u.ap + u.moveOnlyAp) * battle.mobility(u);
     const budget = Math.max(1, u.ap + u.moveOnlyAp - 1) * battle.mobility(u);
     const full = battle.reach(u, Infinity);
@@ -350,14 +337,10 @@ function advance(battle, u, target) {
         }
         return best && (best.x !== u.x || best.y !== u.y || best.z !== u.z) ? best : null;
     };
-    // Ladders are atomic moves. If reserving an AP prevents any progress, allow a full-turn climb/dash.
+
     return stepWithin(Math.min(budget,available)) || stepWithin(available);
 }
 
-/**
- * When closed doors keep the squad from getting near `target`, the first closed door on the route that ignores doors,
- * and the cell to stand on to kick it. Null when the target is reachable already (or not at all).
- */
 function closedDoorOnRoute(battle, u, target) {
     if (u.side !== 'player') return null;
     const near = (search) => { let best = null, bd = Infinity; for (const n of search.nodes.values()) { const d = Math.hypot(n.x - target.x, n.y - target.y) + Math.abs(n.z - (target.z ?? n.z)) * 1.5; if (d < bd) { bd = d; best = n; } } return { best, bd }; };
@@ -374,7 +357,6 @@ function closedDoorOnRoute(battle, u, target) {
     return null;
 }
 
-/** Flankers (every third squad member) follow a flank path ~12 cells ahead of where they stand, then the goal. */
 function flankTarget(battle, u, goal) {
     const flanks = battle.mission.meta?.flanks;
     const idx = Number(String(u.id).replace(/\D/g, '')) || 0;
@@ -402,20 +384,15 @@ function approach(battle, u, target, keepAp) {
     return best && (best.x !== u.x || best.y !== u.y || best.z!==u.z) ? best : null;
 }
 
-/**
- * Sim/autopilot formation policy. Form a Shield Line only when enemies are known and the leader and its
- * slots already have cover toward them; break formations when nothing is in sight (to advance freely).
- */
 export function formationIntents(battle, side) {
     const intents = [];
     const known = [...battle.visibleTo(side)].map(id => battle.unit(id)).filter(Boolean);
     for (const f of battle.formations.snapshot().filter(f => f.side === side)) {
         if (!known.length && f.template === 'shield_line') intents.push({ type: 'formation_break', unitId: f.leaderId, formationId: f.id });
-        // Enemy pods advance in a wedge and spread into cover on contact.
+
         else if (side === 'enemy' && known.length && f.template === 'wedge') intents.push({ type: 'formation_break', unitId: f.leaderId, formationId: f.id });
     }
-    // PLAN-09: single-tile enemies use formations too (walker monsters never do). A squad that punishes clusters with
-    // grenades and elements (cached playstyle) makes them stay loose.
+
     if (side === 'enemy' && (battle.aiTuning || DEFAULT_TUNING).spread >= 1.5) return intents;
     if (!known.length) return side === 'enemy' ? [...intents, ...enemyWedges(battle)] : intents;
     const units = battle.unitsOf(side).filter(u => !u.formationId && u.ap >= 2 && !WALKERS[u.type] && (side !== 'enemy' || u.alerted));
@@ -435,7 +412,6 @@ export function formationIntents(battle, side) {
     return intents;
 }
 
-/** Alerted enemy pods with a lead on the squad (intel, nobody in sight) advance in a wedge toward it. */
 function enemyWedges(battle) {
     const out = [], used = new Set();
     const units = battle.unitsOf('enemy').filter(u => !u.formationId && u.ap >= 2 && u.alerted && !WALKERS[u.type]);
@@ -451,7 +427,7 @@ function enemyWedges(battle) {
         if (battle.validate(intent)) continue;
         out.push(intent);
         for (const id of intent.memberIds) used.add(id);
-        break;                                                 // one new formation per phase (the side's cap re-checks next phase)
+        break;
     }
     return out;
 }

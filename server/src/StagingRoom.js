@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { CONTENT_CONTRACT } from '../../shared/session/ContentContract.js';
 import { sanitizeDesc, playerLabel } from '../../shared/session/Scenarios.js';
 import { SQUADS } from '../../shared/content/units.js';
-/** Separate lobby: no battle, renderer, or campaign timers exist before launch. */
+
 export class StagingRoom extends colyseus.Room {
     onCreate(options = {}) {
         this.maxClients = 4; this.seats = []; this.revision = 0;

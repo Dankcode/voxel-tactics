@@ -103,7 +103,7 @@ describe('CameraDirector TPS 3D FOV & spring-arm continuity', () => {
     test('tps3d uses 50 deg Phoenix Point TPS FOV and smoothed SHOULDER_3D boom', () => {
         const { store } = flatMission({
             build: s => {
-                // Wall behind shooter across boom arc
+
                 for (let x = 9; x <= 12; x++) for (let z = 2; z <= 5; z++) s.set(x, 22, z, MAT.concrete);
             }
         });
@@ -120,7 +120,6 @@ describe('CameraDirector TPS 3D FOV & spring-arm continuity', () => {
         assert.equal(Math.round(dir.cam.fov), 50);
         assert.equal(dir.tps3d, true);
 
-        // Subtle aim sweep across the wall behind shooter eases smoothly (bounded arc step + smooth _armFrac compression)
         const posA = dir.cam.position.clone();
         dir.track(new THREE.Vector3(20.5, 3.2, 19.6), 0.016);
         const stepDist = dir.cam.position.distanceTo(posA);
@@ -242,7 +241,7 @@ describe('Step-out and half-cover lean overwatch exposure + multi-elevation Over
     test('leaning out from half cover triggers enemy overwatch during Battle.doShoot', () => {
         const b = makeBattle({
             build: s => {
-                // Half-height wall right in front of p0 at (11,20,2) plus solid flank walls at y=19 & y=21 so p0 leans over half cover
+
                 s.set(11, 20, 2, MAT.concrete);
                 for (let h = 2; h <= 4; h++) {
                     s.set(11, 19, h, MAT.concrete);
@@ -266,13 +265,13 @@ describe('Step-out and half-cover lean overwatch exposure + multi-elevation Over
     test('WatchPreview covers multi-elevation tiers below cutZ and corner step-out sightlines', () => {
         const b = makeBattle({
             build: s => {
-                // Raised upper ledge around x=16..18, y=18..22 at z=4 (surfaces top at z=4)
+
                 for (let x = 16; x <= 18; x++) {
                     for (let y = 18; y <= 22; y++) {
                         for (let z = 2; z <= 4; z++) s.set(x, y, z, MAT.concrete);
                     }
                 }
-                // Full wall pillar blocking straight LOS directly ahead at (12, 20), with open step-out beside at (10, 19)
+
                 for (let z = 2; z <= 4; z++) s.set(11, 20, z, MAT.concrete);
             }
         });
@@ -281,12 +280,12 @@ describe('Step-out and half-cover lean overwatch exposure + multi-elevation Over
         assert.ok(sector);
         const pv = buildWatchPreview(b, u, sector, { cutZ: 10 });
         assert.ok(Array.isArray(pv.tiles) && Array.isArray(pv.faces));
-        // Should include BOTH lower ground z=1 tiles AND raised z=4 ledge tiles within the sector
+
         const groundTiles = pv.tiles.filter(t => t.z === 1);
         const ledgeTiles = pv.tiles.filter(t => t.z === 4);
         assert.ok(groundTiles.length > 0, 'includes street-level watched tiles');
         assert.ok(ledgeTiles.length > 0, 'includes upper-elevation ledge watched tiles');
-        // Corner step-out from (10,19) sees behind the (11,20) pillar to (14,20)
+
         assert.ok(pv.tiles.some(t => t.x === 14 && t.y === 20), 'step-out sightline includes tile beyond cover corner');
     });
 });

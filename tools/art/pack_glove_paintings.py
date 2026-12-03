@@ -7,7 +7,6 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 ROOT=Path(__file__).parent/'sprites/ranger-01';OUT=ROOT/'source/gloves-cleaned'
-# Source pixels: anatomical wrist, grip contact, and the seam where the gun occludes this hand.
 HANDS={
  'rifle':{
   'trigger':dict(rect=[0,0,560,512],wrist=[172,325],socket=[365,285],fragment=[[241,159],[292,144],[361,159],[300,193],[242,194]]),
@@ -19,12 +18,7 @@ HANDS={
   'trigger':dict(rect=[0,1024,554,1536],wrist=[170,1290],socket=[370,1250],fragment=[[250,1107],[302,1081],[359,1102],[304,1140]]),
   'support':dict(rect=[555,1024,1024,1536],wrist=[697,1352],socket=[824,1233],fragment=[[858,1100],[1023,1090],[1023,1362],[843,1369],[812,1289]])}}
 
-# How much a hand is foreshortened along the barrel in each pose. The over-the-shoulder aim looks down the gun, so
-# a side-view painting must shrink along the barrel (index finger and knuckle row point away from the camera).
-# Only the aiming trigger hand needs it: seen from behind, its knuckles and index finger point away from the camera.
 FORESHORTEN={}
-# Trigger discipline: the index finger lies along the frame on top of the trigger guard. Gun-space contact point per
-# family (metres, x = right side, y = toward the muzzle, z = up; origin = the grip socket), from the gun-kit meshes.
 TRIGGER_CONTACT={'rifle':[0.019,0.065,0.028],'sniper':[0.018,0.070,0.035],'shotgun':[0.020,0.065,0.030]}
 GUIDES=ROOT/'gun-guides.json'
 
@@ -48,7 +42,7 @@ def contact_rest(guides,pname,family,axis_rest):
 def register3(image,src,dst,size):
  """Affine through three landmark pairs (wrist, grip socket, index fingertip)."""
  S=np.array([[x,y,1] for x,y in src],float);D=np.array(dst,float)
- A=np.linalg.solve(S,D).T                                        # dst = A @ [x, y, 1]
+ A=np.linalg.solve(S,D).T
  F,o=A[:,:2],A[:,2];inv=np.linalg.inv(F);b=-inv@o
  return image.transform(size,Image.Transform.AFFINE,(inv[0,0],inv[0,1],b[0],inv[1,0],inv[1,1],b[1]),Image.Resampling.BICUBIC)
 
@@ -59,12 +53,12 @@ def register(image,spec,wrist,socket,size,axis=None,foreshorten=1.0):
  scale=math.hypot(ux-tx,uy-ty)/math.hypot(ex-sx,ey-sy)
  angle=math.atan2(uy-ty,ux-tx)-math.atan2(ey-sy,ex-sx)
  c,s=math.cos(angle)*scale,math.sin(angle)*scale
- F=np.array([[c,-s],[s,c]]);o=np.array([ux,uy])-F@np.array([ex,ey])          # forward: target = F src + o
+ F=np.array([[c,-s],[s,c]]);o=np.array([ux,uy])-F@np.array([ex,ey])
  if axis is not None and foreshorten!=1.0:
   u=np.array(axis,float);u/=np.linalg.norm(u);v=np.array([-u[1],u[0]]);d=np.array([tx-ux,ty-uy])
   C=np.eye(2)-(1-foreshorten)*np.outer(u,u)
-  F=C@F;o=np.array([ux,uy])-F@np.array([ex,ey])                               # socket fixed; the wrist moves in
- inv=np.linalg.inv(F);b=-inv@o                                                  # PIL wants src = inv target + b
+  F=C@F;o=np.array([ux,uy])-F@np.array([ex,ey])
+ inv=np.linalg.inv(F);b=-inv@o
  return image.transform(size,Image.Transform.AFFINE,(inv[0,0],inv[0,1],b[0],inv[1,0],inv[1,1],b[1]),Image.Resampling.BICUBIC)
 
 def set_rest_wrist(arm,wrist,socket,axis,fs,W,H):
@@ -89,7 +83,6 @@ def pack():
   for family,hands in hands_by_family.items():
    for side,spec in hands.items():
     arm=pose['rig']['arms'][side];socket=[arm['palm'][0]*W,arm['palm'][1]*H]
-    # Register on the grip wrist (before any foreshortening) so re-running the packer is idempotent.
     reg=arm.setdefault('gripWrist',list(arm['wrist']));wrist=[reg[0]*W,reg[1]*H]
     fs=FORESHORTEN.get((pname,side),1.0)
     pixels=np.array(master);pixels[:,:,3]=np.uint8(np.clip((pixels[:,:,3].astype(float)-240)/10,0,1)*255)
@@ -100,14 +93,10 @@ def pack():
      part=pixels.copy();part[:,:,3]*=ownership
      ax=pose['rig']['handAxis'];axis=[(ax[1][0]-ax[0][0])*W,(ax[1][1]-ax[0][1])*H]
      if side=='trigger':
-      # Pin the grip socket and the index fingertip (on the trigger guard) with an undistorted similarity; the
-      # cuff lands where the painting puts it and the rig's rest wrist follows (elbow re-solved below).
       tip=contact_rest(guides,pname,family,axis);ft=fingertip(alpha,spec)
       if family=='rifle':
        register(Image.fromarray(part),{'wrist':spec['socket'],'socket':list(ft)},socket,list(tip),(W,H)).save(OUT/f'{pname}-{side}-{kind}{suffix}.png')
       else:
-       # Other guns share the rig's rest wrist (set by the carbine): pin the cuff and the fingertip with an
-       # undistorted similarity; the palm settles within a few pixels of the grip socket.
        rest=[arm['wrist'][0]*W,arm['wrist'][1]*H]
        register(Image.fromarray(part),{'wrist':spec['wrist'],'socket':list(ft)},rest,list(tip),(W,H)).save(OUT/f'{pname}-{side}-{kind}{suffix}.png')
       if family=='rifle':
@@ -122,7 +111,6 @@ def pack():
     if family=='rifle':
      if side=='trigger' and 'cuffWrist' in arm:set_rest_wrist(arm,[arm['cuffWrist'][0]*W,arm['cuffWrist'][1]*H],socket,axis,1.0,W,H)
      else:set_rest_wrist(arm,wrist,socket,axis,fs,W,H)
-     # The baked layers map the painting's cuff onto the rest wrist: keep the part anchor on the painted cuff.
      for part in pose['parts']:
       if part['id']==side+'-hand':part['start']=[arm['wrist'][0]*W,arm['wrist'][1]*H]
     audit.append(dict(pose=pname,family=family,hand='right' if side=='trigger' else 'left',wrist=wrist,socket=socket,sourceWrist=spec['wrist'],sourceSocket=spec['socket'],occlusion='main near / thumb far' if side=='trigger' else 'palm and thumb far / fingers near'))

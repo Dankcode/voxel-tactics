@@ -20,7 +20,7 @@ test('cover scatter turns an empty field into covered ground without cutting it 
     assert.ok(placed.length > 10, `placed ${placed.length}`);
     assert.ok(metrics.maxGap <= 5, `max gap ${metrics.maxGap}`);
     assert.ok(metrics.share >= 0.25, `share ${metrics.share}`);
-    // Every ground tile outside a prop's footprint is still reachable (props never seal anything off).
+
     const footprint = new Set(placed.flatMap(p => p.cells.map(([x, y]) => `${x},${y}`)));
     const costs = reachable(s, { x: 1, y: 1, z: 1 }, Infinity, AGENT_PROFILES.player).costs;
     for (let y = 0; y < s.depth; y++) for (let x = 0; x < s.width; x++) {

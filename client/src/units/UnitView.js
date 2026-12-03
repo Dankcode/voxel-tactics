@@ -3,10 +3,9 @@ import { WalkerModel } from './WalkerModel.js';
 import { DroneModel, DRONE_HOVER } from './DroneModel.js';
 import { createCharacterModel } from './CharacterModel.js';
 import { WALKERS } from '../../../shared/battle/Walker.js';
-// A 2D character standing in the voxel world: a camera-facing quad (depth-tested against voxels),
-// a ground ring, an HP/AP bar, and a SpriteAnimator driving the illustrated, relightable atlas.
+
 import * as THREE from 'three';
-import { dropAt } from '../render/Ground.js';
+import { dropAt, surfaceHeightAt } from '../render/Ground.js';
 import { SpriteAnimator } from '../anim/SpriteAnimator.js';
 import { FACING_VEC } from '../../../shared/battle/Units.js';
 import { ENEMIES } from '../../../shared/content/units.js';
@@ -15,7 +14,7 @@ import { characterArtId } from './CharacterArt.js';
 const loader = new THREE.TextureLoader();
 const atlasCache = new Map();
 const cutinCache = new Map();
-/** Floor cutaways select complete characters by their occupied cell, never by head pixels. */
+
 export const unitBelowCut = (z, cut = Infinity) => z < cut;
 export function unitSpriteMaterial(texture, normal) {
     return new THREE.MeshStandardMaterial({ map:texture, normalMap:normal, normalScale:new THREE.Vector2(.65,.65),
@@ -83,17 +82,16 @@ export class UnitView {
         this.selRing = new THREE.Mesh(new THREE.RingGeometry(0.47, 0.55, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
         this.selRing.rotation.x = -Math.PI / 2; this.selRing.position.y = 0.04; this.selRing.visible = false;
         this.group.add(this.selRing);
-        // PLAN-15: a bobbing chevron over the selected soldier, so who is in control is never in doubt.
+
         this.beacon = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0x5ff2d6, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
         this.beacon.renderOrder = 11; this.beacon.visible = false; this.group.add(this.beacon);
-        this.barCanvas = document.createElement('canvas'); this.barCanvas.width = 256; this.barCanvas.height = 128;   // PLAN-15: room for name + AP
+        this.barCanvas = document.createElement('canvas'); this.barCanvas.width = 256; this.barCanvas.height = 128;
         this.barTex = new THREE.CanvasTexture(this.barCanvas);
         this.barTex.colorSpace = THREE.SRGBColorSpace;
         this.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.barTex, depthTest: false, transparent: true, toneMapped: false }));
         this.bar.scale.set(1.3, 0.65, 1); this.bar.position.y = h + 0.25; this.bar.renderOrder = 10;
         this.group.add(this.bar);
-        // Height cue (PLAN 22 D7): a drop line and a ring on the ground below a unit standing on a roof or an upper
-        // floor, so its elevation reads at a glance.
+
         const lineMat = new THREE.LineDashedMaterial({ color: unit.side === 'player' ? 0x4fd3ff : 0xff5a4a, dashSize: 0.18, gapSize: 0.12, transparent: true, opacity: 0.85, depthTest: false, toneMapped: false });
         this.dropLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]), lineMat);
         this.dropRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: lineMat.color, transparent: true, opacity: 0.8, depthTest: false, side: THREE.DoubleSide, toneMapped: false }));
@@ -108,36 +106,31 @@ export class UnitView {
         this.drawBar();
         scene.scene.add(this.group);
     }
-    /** Visual position from the battle state (used after animations settle). */
+
     snap() { this.setCell(this.unit.x, this.unit.y, this.unit.z); this.facingVec = [...(FACING_VEC[this.unit.facing] || [0, 1])]; }
     setCell(x, y, z) {
         const distance = Math.hypot(x + .5 - this.pos.x, y + .5 - this.pos.z);
         if (distance > 1e-4) this.stridePhase = (this.stridePhase || 0) + distance * Math.PI * 1.35;
-        // Advance the two enemy stride drawings by distance, even on a single-tile move.
+
         if (this.striding() && this.animator) {
             const clip = this.animator.m.clips.run;
             this.animator.update(distance * clip.frames / clip.fps);
         }
         this.visualZ = z;
-        this.pos.set(x + 0.5, z + 1 - dropAt(x, y, z), y + 0.5); this.group.position.copy(this.pos);
+        this.pos.set(x + 0.5, surfaceHeightAt(x + 0.5, y + 0.5, z), y + 0.5); this.group.position.copy(this.pos);
     }
     striding() { return !this.model && !!this.animator && this.unit.side === 'enemy' && this.animator.clip === 'run'; }
     setWorld(x, y, h) { this.pos.set(x, h, y); this.group.position.copy(this.pos); }
     face(dx, dy) { if (dx || dy) this.facingVec = [dx, dy]; }
     worldPosition() { return this.pos.clone(); }
-    /**
-     * PLAN-11 status tag. Normally a slim segmented health bar only (unobtrusive); for a moment after selecting the
-     * soldier, reloading or picking a gadget (`flashStatus`) it opens into a small card: HP, AP, the weapon's rounds and
-     * spare magazines, and grenade / gadget counts.
-     */
+
     drawBar() {
         const u=this.unit,c=this.barCanvas.getContext('2d'),W=this.barCanvas.width,H=this.barCanvas.height;c.clearRect(0,0,W,H);
         const frac=Math.max(0,Math.min(1,u.hp/Math.max(1,u.maxHp))),hpColor=u.side!=='player'?'#ff6a5c':frac>0.6?'#7ee08a':frac>0.3?'#ffcf5a':'#ff6a5c';
         const segs=Math.max(1,Math.round(u.maxHp/5)),bw=150,bx=(W-bw)/2,by=H-16,sw=bw/segs;
         c.fillStyle='rgba(8,10,14,0.72)';c.fillRect(bx-3,by-3,bw+6,12);
         for(let i=0;i<segs;i++){const filled=(i+1)/segs<=frac+1e-6||(i/segs<frac);c.fillStyle=filled?hpColor:'rgba(255,255,255,0.12)';c.fillRect(bx+i*sw+1,by,sw-2,6);}
-        // PLAN-15: the selected soldier always carries its name and AP pips (unitTags: 'selected' | 'always' | 'flash');
-        // the full card (rounds, gadgets) still opens on selection, reload and gadget choice.
+
         const mode=this.tagMode||'selected',player=u.side==='player'&&!u.dead;
         const tag=player&&(mode==='always'||(mode==='selected'&&this.selected));
         const card=player&&this.detailUntil&&performance.now()<this.detailUntil;
@@ -170,7 +163,7 @@ export class UnitView {
         }
         this.barTex.needsUpdate = true;
     }
-    /** Open the status card for a moment (selection, reload, gadget choice). */
+
     flashStatus(ms=1800){this.detailUntil=performance.now()+ms;this.drawBar();clearTimeout(this.detailTimer);this.detailTimer=setTimeout(()=>this.drawBar(),ms+30);}
     inVisibleFloor() {
         return unitBelowCut(this.visualZ, this.scene.cutLevel)
@@ -179,13 +172,13 @@ export class UnitView {
     update(dt, yaw, camera = this.scene.camera, playbackSpeed = 1) {
         this.group.visible = this.visibilityRequested !== false && this.inVisibleFloor();
         this.breathTime=(this.breathTime||0)+dt;
-        // Screen-facing 2D art retains its drawn proportions; 3D models rotate cleanly on the world grid.
+
         if (this.model) {
             this.model.update(this.pos, dt, this.facingVec);
             this.bar.position.set(0, this.spriteHeight + 0.47, 0);
         } else if (camera) {
             this.sprite.quaternion.copy(camera.quaternion);
-            this.sprite.position.x = 0;   // PLAN-11: no idle breathing sway on the field sprites (it read as jitter)
+            this.sprite.position.x = 0;
             this.depthSlope.value = billboardDepthSlope(camera);
             this.billboardUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
             this.bar.position.copy(this.billboardUp).multiplyScalar(this.spriteHeight + 0.4);
@@ -193,7 +186,7 @@ export class UnitView {
         if (this.animator) {
             if (!this.model) this.animator.setScreenAngle(Math.atan2(this.facingVec[0], this.facingVec[1]) - yaw);
             if (!this.model && !this.striding()) this.animator.update(dt * playbackSpeed);
-            // Enemy atlases hold one drawing for short actions. Give that drawing a physical reaction.
+
             if (!this.model && this.unit.side === 'enemy') {
                 const side = Math.sin(Math.atan2(this.facingVec[0], this.facingVec[1]) - yaw);
                 if (this.actionPulse) {
@@ -222,7 +215,7 @@ export class UnitView {
             for (const map of [this.normal, this.lighting]) { if (map) { map.repeat.copy(this.texture.repeat); map.offset.copy(this.texture.offset); } }
         }
         this.bar.visible = !this.unit.dead;
-        // PLAN-15: the selection beacon bobs above the head; the selected ring breathes.
+
         this.pulseT=(this.pulseT||0)+dt;
         if(this.beacon.visible){this.beacon.position.set(0,this.spriteHeight+1.0+Math.sin(this.pulseT*4)*0.07,0);}
         if(this.selected||this.activeActor){
@@ -230,7 +223,7 @@ export class UnitView {
             this.selRing.scale.set(k,k,k);
         }
     }
-    /** groundY: height of the lowest walkable surface under the unit. */
+
     updateDrop(groundY) {
         const h = this.pos.y - groundY;
         const show = h >= 1.9 && !this.unit.dead && this.group.visible;
@@ -241,7 +234,7 @@ export class UnitView {
         this.dropLine.computeLineDistances();
         this.dropRing.position.y = -h + 0.03;
     }
-    /** Highlight the currently acting/shooting enemy on the tactical overview, or clear it. */
+
     setActiveActor(mode = null, label = null) {
         this.activeActor = mode || null;
         this.activeActionLabel = mode ? (label || null) : null;
@@ -257,7 +250,7 @@ export class UnitView {
         }
         this.drawBar();
     }
-    /** Trigger a smooth physical recoil / throw / hit impulse (3D clip or 2D sprite pulse). */
+
     pulseAction(kind) {
         if (this.model?.play) this.model.play(kind, { restart: true });
         this.actionPulse = { kind, t: 0, dur: kind === 'fire' ? 0.24 : kind === 'hit' ? 0.22 : 0.26 };
@@ -267,7 +260,7 @@ export class UnitView {
     setOpacity(alpha) { this.model?.setOpacity?.(alpha); }
     getMuzzleWorldPos() { return this.model?.getMuzzleWorldPos?.() || null; }
     setSelected(on) { this.selected = !!on; this.selRing.visible = on || !!this.hovered; this.beacon.visible = !!on && !this.unit.dead; this.drawBar(); }
-    /** PLAN-15: hovering a squad portrait lights the soldier's ring in the world. */
+
     setHovered(on) { this.hovered = !!on; this.selRing.visible = this.selected || this.hovered; this.selRing.material.opacity = this.selected ? 0.95 : 0.6; }
     setVisible(on) { this.visibilityRequested = on; this.group.visible = on && this.inVisibleFloor(); }
     dispose() {

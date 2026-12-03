@@ -11,7 +11,7 @@ import { MAPS } from '../../mission/Maps.js';
 import { PLACE_GENERATOR_VERSION } from '../../mission/PlaceImport.js';
 
 const third = PLACE_MAPS.find(g => g.id === 'baton-rouge-third-street');
-// the real buildings only (the game's parcel fill may add its own on open land)
+
 const built = buildCatalogPlace(third, 1), mission = { ...built, buildings: built.buildings.filter(b => !b.parcelBuilt) };
 
 test('prefab transform: four rotations come home, sides and yaw turn with the cells', () => {
@@ -30,10 +30,10 @@ test('prefab: a real building bakes and stamps back voxel for voxel (rotation 0)
     const b = mission.buildings.find(r => r.group === 'capitol-city-press-building') || mission.buildings[0];
     const pf = bakePrefab(mission, b.group || b.id);
     assert.ok(pf.rooms.length > 0 && pf.records.length > 0 && pf.voxels.length % 3 === 0);
-    const json = JSON.parse(JSON.stringify(pf));             // the asset is plain JSON
+    const json = JSON.parse(JSON.stringify(pf));
     const recs = mission.buildings.filter(r => (r.group || r.id) === (b.group || b.id)), z0 = Math.min(...recs.map(r => r.baseZ));
     const m = createMap({ id: 'stamp', width: mission.store.width, depth: mission.store.depth, height: mission.store.height, ground: 'paving', datum: 1 });
-    // back where it came from: the prefab origin is (world record x0 − local record x0)
+
     const at = { x: recs[0].x0 - json.records[0].x0, y: recs[0].y0 - json.records[0].y0, z: z0 };
     stampPrefab(m, json, at);
     let diff = 0, n = 0;

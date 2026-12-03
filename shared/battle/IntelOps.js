@@ -1,7 +1,7 @@
 import { sensorMarks } from './Markers.js';
 import { executeStrike } from './Strikes.js';
 import { occupiedCells } from './Walker.js';
-// Experimental intel rules. Contacts are observations, never permission to shoot through cover.
+
 import { ABILITIES, ENEMIES } from '../content/units.js';
 import { AIR } from '../voxel/Materials.js';
 import { alive, hasStatus } from './Units.js';
@@ -54,7 +54,7 @@ export function executeIntel(b,u,intent) {
         b.emit({t:'voxels',changes});
         b.checkFalls();
     } else {
-        // Airstrike / Orbital Laser: shared/battle/Strikes.js (highlight = footprint; crater depth rules there).
+
         executeStrike(b,u,id,t,intent.dir??null);
         b.supportReady[u.owner]=(b.personalTurns[u.owner]||0)+10;
         b.noise(t.x,t.y,t.z??0,30,u);

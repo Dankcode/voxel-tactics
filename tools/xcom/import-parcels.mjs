@@ -1,4 +1,3 @@
-// Read only INI definitions from an explicitly supplied mod archive. Never execute or import Unreal binaries.
 import {execFileSync} from 'node:child_process';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';

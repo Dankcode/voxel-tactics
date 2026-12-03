@@ -5,14 +5,8 @@ const P = (meta, build) => ({ meta, build });
 
 export const RAILING_STYLES = Object.freeze(['highway', 'canal', 'transit', 'industrial']);
 
-/**
- * Modular architectural and safety railing kits (4 styles × post + 1-unit +X span).
- * Every piece uses `overhang: true` so base curbs, coping stones, and bolted flange plates extend
- * cleanly below y = 0 into the supporting slab/road/grate, and spans remain slightly inset in Y/Z
- * relative to posts so connected corners and runs never Z-fight.
- */
 export const RAILING_PIECES = {
-    // 1. Highway W-Beam Crash Guardrail (anchored concrete curb + galvanized H-posts + corrugated beam + box rail)
+
     rail_highway_post: P({ group: 'railing', overhang: true, text: 'Highway W-beam guardrail H-post with anchored concrete curb' }, () => [
         { slot: 'plinth', geometry: box(0.22, 0.32, 0.22, 0, -0.10) },
         { slot: 'iron', geometry: merge([
@@ -38,7 +32,6 @@ export const RAILING_PIECES = {
         ]) }
     ]),
 
-    // 2. Canal & Street Municipal Steel Balustrade (anchored coping curb + lower steel apron + pickets + top rail)
     rail_canal_post: P({ group: 'railing', overhang: true, text: 'Municipal canal balustrade post anchored in coping curb' }, () => [
         { slot: 'plinth', geometry: box(0.20, 0.28, 0.20, 0, -0.10) },
         { slot: 'frame', geometry: merge([
@@ -59,7 +52,6 @@ export const RAILING_PIECES = {
         { slot: 'self', geometry: box(1, 0.055, 0.105, 0.5, 0.86) }
     ]),
 
-    // 3. Transit & Rooftop Glass-and-Stainless Platform Barrier (deck shoe + stainless stanchions + reinforced glass)
     rail_transit_post: P({ group: 'railing', overhang: true, text: 'Stainless steel transit stanchion anchored in deck shoe' }, () => [
         { slot: 'frame', geometry: merge([
             box(0.18, 0.22, 0.18, 0, -0.08),
@@ -79,7 +71,6 @@ export const RAILING_PIECES = {
         { slot: 'chrome', geometry: new THREE.CylinderGeometry(0.034, 0.034, 1, 10).rotateZ(Math.PI / 2).translate(0.5, 0.90, 0) }
     ]),
 
-    // 4. Industrial / Catwalk / Prison Safety Rail (bolted shoe + heavy toe-board + cover apron + yellow handrail)
     rail_industrial_post: P({ group: 'railing', overhang: true, text: 'Industrial bolted steel stanchion' }, () => [
         { slot: 'iron', geometry: merge([
             box(0.18, 0.16, 0.18, 0, -0.08),

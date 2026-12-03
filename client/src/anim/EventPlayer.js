@@ -1,5 +1,3 @@
-// Plays battle events in order as animation. The battle state is already final when events arrive;
-// this only decides what the player sees and when (cut-in → tracer → impact → destruction).
 import * as THREE from 'three';
 import { EVENT_TO_CLIP, CLIP_HOLD } from './AnimationClips.js';
 import { WEAPONS, THROWABLES } from '../../../shared/content/weapons.js';
@@ -22,9 +20,9 @@ const PART_LABEL = { head: 'HEAD', torso: 'TORSO', armL: 'L ARM', armR: 'R ARM',
 export class EventPlayer {
     constructor(game) { this.game = game; this.queue = []; this.busy = false; this.speed = 1; this.deferSettle = false; this.idleWaiters = []; this.activeEnemyId = null; }
     enqueue(events) { this.queue.push(...events); if (!this.busy) this.pump(); }
-    /** PLAN-17 optional cue: plays only once the slot has a clip (SoundCues.js), so empty slots cost nothing. */
+
     cue(name, opts) { return cueReady(name) ? this.game.audio?.play?.(name, opts) : null; }
-    /** Footstep loop for the floor under a cell: a surface cue when it has clips, else the generic loop. */
+
     stepCue(cell) {
         const st = this.game.battle?.store, m = st && cell ? materialById(st.get(cell.x, cell.y, cell.z)) : null;
         const name = !m ? null : m.liquid || m.element === 2 ? 'stepWater' : { wood: 'stepWood', metal: 'stepMetal', earth: 'stepGrass', plant: 'stepGrass', stone: 'stepConcrete' }[m.family];
@@ -54,7 +52,7 @@ export class EventPlayer {
         }
     }
     d(s) { return wait(s / this.speed); }
-    /** Drive a smooth animation callback across frames (`step(1)` immediately when duration is tiny). */
+
     async animate(durationSec, step) {
         if (durationSec <= 0.004) { step(1); return; }
         const start = performance.now(), ms = durationSec * 1000;
@@ -65,14 +63,14 @@ export class EventPlayer {
             await animateFrame();
         }
     }
-    /** Glide the tactical overview camera toward `pos` without changing camera angle or zoom. */
+
     focusOverview(pos, speed = 6.5) {
         const g = this.game;
         if (!pos || !g?.options?.followCamera) return;
         if (g.scene?.glideTo) g.scene.glideTo(pos, speed);
         else g.focusUnit?.({ x: pos.x - 0.5, y: pos.z - 0.5, z: pos.y - 1 }, true);
     }
-    /** Zoom and tilt toward a spotted enemy's top-down position with gentle dynamic turntable rotation. */
+
     focusEnemyOverview(u, pos, opts = {}) {
         const g = this.game;
         if (!pos || g?.options?.followCamera === false) return;
@@ -101,7 +99,7 @@ export class EventPlayer {
     lastSeenFor(unitId) {
         return unitId ? (this.game?.sightings?.seen?.get?.(unitId) || null) : null;
     }
-    /** Find the closest living player soldier within `maxDist` tiles of `pos`. */
+
     nearestListener(pos, maxDist = 14) {
         const units = this.game?.battle?.unitsOf?.('player');
         if (!pos || !Array.isArray(units) || !units.length) return null;
@@ -113,7 +111,7 @@ export class EventPlayer {
         }
         return best;
     }
-    /** Record a clickable location-tagged observation in the HUD tactical chatlog. */
+
     observeAt(kind, actionPrefix, pos, { suffix = '', estimated = false, cls = '', dedupeKey = null, unitId = null } = {}) {
         const g = this.game;
         if (!pos || !g?.hud?.observe) return null;
@@ -145,7 +143,7 @@ export class EventPlayer {
             dedupeKey
         });
     }
-    /** Log an incoming direction & estimated/last-seen origin alert when a friendly is hit from an unseen enemy position. */
+
     observeUnknownHit(victim, attacker) {
         const g = this.game;
         if (!victim || !attacker) return null;
@@ -181,7 +179,7 @@ export class EventPlayer {
             dedupeKey: `unk-hit:${victim.id}:${attacker.id}`
         });
     }
-    /** Highlight the active visible enemy on the overview and update HUD activity caption. */
+
     setActiveEnemy(unitId, label = null, kind = null) {
         const g = this.game;
         if (this.activeEnemyId && this.activeEnemyId !== unitId) {
@@ -198,7 +196,7 @@ export class EventPlayer {
         g.activeEnemyLabel = label || null;
         g.hud?.setEnemyActivity?.(label || null);
     }
-    /** Slide a unit view between two cells (step-out and back), keeping its facing. */
+
     async slide(v, a, b, seconds) {
         await this.animate(seconds / this.speed, k => {
             const e = k * k * (3 - 2 * k);
@@ -220,7 +218,7 @@ export class EventPlayer {
                 const group = (e.group || [e.unitId]).map(id => g.battle.unit(id)).filter(Boolean);
                 const target = e.targetIds?.[0] ? g.battle.unit(e.targetIds[0]) : null;
                 if (u?.side === 'enemy') {
-                    // Tactical overview style: never switch camera angle or play 2D cut-ins during enemy actions.
+
                     if (g.cameraDirector?.active) g.cameraDirector.end();
                     if (!g.isVisible?.(u)) {
                         if (target?.side === 'player' && g.options?.followCamera) { g.focusUnit?.(target); g.focusFloor?.(target); }
@@ -247,7 +245,7 @@ export class EventPlayer {
                     break;
                 }
                 if (!group.length) break;
-                // Ballistic shots execute immediately over the live battlefield camera without blocking 2D cut-in cards.
+
                 if (['shot', 'burst', 'heavy'].includes(e.kind)) {
                     if (u.side === 'player' && g.cameraDirector?.phase === 'prepare') g.cameraDirector.commitAim(u.id);
                     break;
@@ -342,7 +340,7 @@ export class EventPlayer {
                             if (e.t === 'move') v.animator?.play(enter.kind === 'vault' ? 'vault' : enter.kind === 'climb' ? 'climb' : 'run');
                             const audibleMover = e.t === 'move' && (v.unit.side === 'player' || g.isVisible(v.unit)) && !['wall_strider', 'siege_weaver'].includes(v.unit.type) && !v.unit.drone;
                             const walking = audibleMover && enter.kind === 'walk';
-                            // PLAN-17: the footstep loop follows the floor material (when those slots have clips).
+
                             const step = walking ? this.stepCue(enter.b) : null;
                             if (stopFootsteps && (!walking || step !== stepName)) { stopFootsteps(); stopFootsteps = null; }
                             if (audibleMover) {
@@ -443,7 +441,7 @@ export class EventPlayer {
                     const tv = hitId && this.view(hitId);
                     if (tv?.worldPosition) this.focusOverview(tv.worldPosition(), 7);
                 }
-                // Step out to the side tile, fire, step back (the soldier's tile never changes).
+
                 const step = e.muzzle?.step && v ? e.muzzle.step : null;
                 if (step && Math.hypot(v.pos.x - (step.x + 0.5), v.pos.z - (step.y + 0.5)) > 0.15) {
                     if (step.via) {
@@ -459,8 +457,6 @@ export class EventPlayer {
                 if (audible) g.audio.play(weaponSound(e.weaponId), { volume: e.weaponId === 'longrifle' ? 0.72 : 0.58 });
                 const tracerFrom = g.cutins?.tracerOrigin?.(e.muzzle, e.aim) || e.muzzle;
 
-                // PLAN-07 tracers: squad warm white, enemies red-orange, overwatch amber, elemental shots in colour.
-                // Burst/auto rounds leave BURST_GAP apart; pellets of one shell fly together.
                 const color = w?.element ? new THREE.Color(ELEMENT_COLORS[w.element]).getHex() : e.reaction ? 0xffb347 : isEnemyShooter ? 0xff6a4a : 0xfff0c8;
                 fx.flash(tracerFrom, color, isEnemyShooter ? 0.44 : 0.25, isEnemyShooter ? 0.18 : 0.12);
                 const tracerSpeed = (isEnemyShooter ? TRACER_SPEED * 0.65 : TRACER_SPEED) * this.speed;
@@ -480,7 +476,7 @@ export class EventPlayer {
                     fx.tracer(tracerFrom, p.to, color, { delay, speed: tracerSpeed, light: i === 0, arc: p.arc || null, onArrive: () => {
                         const family=p.kind==='voxel'?materialById(p.material ?? g.battle?.store.get(p.voxel?.x, p.voxel?.y, p.voxel?.z) ?? 0).family||'stone':p.kind==='unit'?'unit':null;
                         if(family){fx.impact(p.to,family);if(audible&&i%perRound===0)g.audio.play(impactSound(family),{volume:.28});}
-                        if (isEnemyShooter && p.kind !== 'unit' && i % perRound === 0) this.cue('miss', { at: { x: p.to.x, y: p.to.y } });   // PLAN-17 whizz-by
+                        if (isEnemyShooter && p.kind !== 'unit' && i % perRound === 0) this.cue('miss', { at: { x: p.to.x, y: p.to.y } });
                         if (p.kind === 'unit') {
                             if (p.headshot) fx.float(new THREE.Vector3(p.to.x, p.to.h - 1.6, p.to.y), 'HEADSHOT', '#ffd34d', 20);
                             else if (p.flanked && !flankFloatShown) { flankFloatShown = true; fx.float(new THREE.Vector3(p.to.x, p.to.h - 1.6, p.to.y), 'FLANK!', '#ff9f6b', 18); }
@@ -565,7 +561,7 @@ export class EventPlayer {
                 break;
             }
             case 'strike': {
-                // PLAN-12: the salvo drops out of the sky onto the strike area, all bombs together; the blasts follow.
+
                 const cx = e.bombs.reduce((s, b) => s + b.x, 0) / e.bombs.length, cy = e.bombs.reduce((s, b) => s + b.y, 0) / e.bombs.length;
                 const h = e.bombs.reduce((s, b) => s + b.h, 0) / e.bombs.length;
                 if (g.options.followCamera) g.scene.glideTo(new THREE.Vector3(cx, h, cy), 5);
@@ -654,7 +650,7 @@ export class EventPlayer {
                 fx.float(v.worldPosition(), dmgLabel, e.element ? ELEMENT_COLORS[e.element] : (e.amount ? '#ff8a8a' : '#cfd8dc'), e.amount ? 18 : 14);
                 v.drawBar();
                 if (e.amount) { v.animator?.play('hit', { restart: true }); v.pulseAction?.('hit'); }
-                g.audio?.play?.(e.amount ? 'damage' : 'armourHit', { at: v.unit });   // PLAN-17 cue slots
+                g.audio?.play?.(e.amount ? 'damage' : 'armourHit', { at: v.unit });
                 break;
             }
             case 'disabled': { const v = this.view(e.unitId); if (v) fx.float(v.worldPosition().add(new THREE.Vector3(0, 0.4, 0)), `${PART_LABEL[e.part] || e.part} DISABLED`, '#ffb74d', 14); break; }
@@ -696,7 +692,7 @@ export class EventPlayer {
                 e.unitIds.forEach(id => g.discoveryVisible.add(id));
                 g.updateEnemyVisibility();
                 g.hud.banner('ENEMY CONTACT', 'SCATTERING TO COVER', 'enemy');
-                g.ambience?.setCombat?.(true);   // PLAN-17 music: explore → combat
+                g.ambience?.setCombat?.(true);
                 const firstU = e.unitIds.map(id => g.battle?.unit?.(id)).find(Boolean);
                 if (firstU && g.hud?.observe) {
                     this.observeAt('contact', e.unitIds.length > 1 ? `${e.unitIds.length} hostiles spotted` : 'Enemy group spotted', firstU, {
@@ -712,7 +708,7 @@ export class EventPlayer {
             }
             case 'wait': this.view(e.unitId)?.animator?.play('idle');break;
             case 'alert': for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit)) fx.float(v.worldPosition(), '!', '#ff5252', 30); } break;
-            // PLAN-14: enemies that heard a loud sound and go to search it (only the ones you can see show it).
+
             case 'heard': { let shown = 0; for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit) && !v.unit.alerted) { fx.float(v.worldPosition(), '?', '#ffd54f', 28); shown++; } } if (shown) g.hud.log(`${shown} hostile${shown > 1 ? 's' : ''} heard that and ${shown > 1 ? 'are' : 'is'} coming to look.`, '', { tactical: true, kind: 'intel' }); break; }
             case 'scan': {
                 g.sightings.showScan(e);

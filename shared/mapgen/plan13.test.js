@@ -1,4 +1,3 @@
-// PLAN-13: designed parcels instead of random outdoor boxes; open metro entrances instead of floating roofed portals.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateOperation } from './Generator.js';
@@ -32,7 +31,7 @@ for (const plot of ['downtown', 'industrial', 'suburb']) test(`PLAN-13 ${plot}: 
             if (near(x, y)) continue;
             for (let z = G + 1; z < s.height; z++) { const k = materialById(s.get(x, y, z)).key; assert.ok(k !== 'roof' && k !== 'appliance', `${plot} ${seed}: ${k} at ${x},${y},${z}`); }
         }
-        // The stair entrance: railings at street level around the well, nothing overhead.
+
         const portal = m.meta.underground?.connectionParcels?.find(p => p.template === 'street-underpass-portal');
         if (portal) {
             assert.ok(portal.cells.length >= 2, `${plot} ${seed}: railings`);
@@ -43,7 +42,7 @@ for (const plot of ['downtown', 'industrial', 'suburb']) test(`PLAN-13 ${plot}: 
 
 test('PLAN-13 parcel pins never contradict: every pinned lot solves without the open-ground fallback', () => {
     const { layout } = generateOperation({ plot: 'suburb', seed: 2 });
-    // Fences and hedges come out as runs along parcel edges, not single pieces.
+
     const runs = layout.pieces.filter(p => ['fence', 'hedge', 'chainlink'].includes(p.base));
     const joined = runs.filter(p => runs.some(q => q !== p && q.base === p.base && q.facing === p.facing && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) === 2));
     assert.ok(runs.length >= 8 && joined.length / runs.length >= 0.6, `${joined.length}/${runs.length} edge pieces join a run`);

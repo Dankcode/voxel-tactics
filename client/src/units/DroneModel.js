@@ -1,6 +1,3 @@
-// PLAN-14: the enemy search drone — a small quadcopter hovering just over head height on its tile (the same body the
-// ballistics trace: Ballistics.DRONE_BODY), four spinning rotors, a red scanner eye and a soft search cone on the
-// ground under it. Built from primitives in the kit's flat-shaded style; no texture.
 import * as THREE from 'three';
 import { DRONE_BODY } from '../../../shared/battle/Ballistics.js';
 
@@ -27,12 +24,12 @@ export class DroneModel {
             const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.06, 8), shell); hub.position.set(x, 0.04, z); this.body.add(hub);
             const r = new THREE.Mesh(new THREE.CircleGeometry(0.15, 16).rotateX(-Math.PI / 2), blade); r.position.set(x, 0.075, z); this.body.add(r); this.rotors.push(r);
         }
-        // Scanner cone: a faint red footprint the drone sweeps across the ground.
+
         this.cone = new THREE.Mesh(new THREE.ConeGeometry(0.55, DRONE_HOVER - 0.05, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false, clippingPlanes: clipping }));
         this.cone.position.y = (DRONE_HOVER - 0.05) / 2; this.root.add(this.cone);
         this.root.traverse(o => { o.userData.unitId = unit.id; if (o.isMesh && o !== this.cone && !this.rotors.includes(o)) o.castShadow = true; });
     }
-    /** pos: world position of the unit's tile foot point; facing (dx, dy) turns the lens toward the move. */
+
     update(pos, dt, facing = null) {
         this.t += dt;
         const dead = this.unit.dead;

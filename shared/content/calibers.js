@@ -1,16 +1,3 @@
-// Ammunition. Gun damage comes from the round, not the gun: every ballistic weapon names a `caliber` and takes its
-// per-projectile damage, armour pierce and wall damage from here. Guns differ in how they deliver the round
-// (projectiles per shot, spread, range, AP, magazine, noise).
-//
-// Scale: every character has 30 HP (shared/content/units.js). Part HP are shares of that pool (head 12, arms 12,
-// legs 17, torso 30). Armour subtracts from each projectile after `pierce`, so heavy rounds keep their damage through
-// plates and buckshot loses most of it.
-//
-//   damage  per projectile that hits a body part, before armour
-//   pierce  armour points ignored per projectile
-//   voxel   damage to a voxel the projectile hits (wall penetration feel; the voxel's hp absorbs it)
-//
-// Ids are stable (weapons, tests, the sim report); names are what the player sees.
 export const CALIBERS = Object.freeze({
     '9mm': { id: '9mm', name: '9×19 mm', damage: 8, pierce: 0, voxel: 2, energy: 3, velocity: 380 },
     '5.56': { id: '5.56', name: '5.56×45 mm NATO', damage: 10, pierce: 2, voxel: 2, energy: 6, velocity: 820 },
@@ -24,7 +11,6 @@ export const CALIBERS = Object.freeze({
     '50bmg': { id: '50bmg', name: '.50 BMG Anti-Materiel', damage: 36, pierce: 6, voxel: 18, energy: 32, velocity: 890 }
 });
 
-/** Fill a ballistic weapon's damage, pierce, velocity and voxel from its caliber (explicit fields on the weapon win). */
 export function withCaliber(w) {
     const c = w.caliber && CALIBERS[w.caliber];
     if (!c) return w;

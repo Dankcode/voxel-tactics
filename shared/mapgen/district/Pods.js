@@ -1,16 +1,11 @@
-// PLAN-07 balance: generated districts field three enemy pods (7 hostiles) plus, since PLAN-09, one walker monster, like the hand-built maps (Cedar Close: 7
-// in 4 pods). Two pods hold the farthest buildings, one patrols the street near the target end of the map.
 export const DISTRICT_PODS = Object.freeze([
     { group: 0, units: ['warden_foe', 'cultist', 'archer'] },
     { group: 1, units: ['brute', 'cultist'] },
     { group: 2, units: ['archer', 'cultist'], street: true },
-    // PLAN-09: a walker monster prowls the street (melee; smashes through buildings). Left out if it cannot fit.
+
     { group: 5, units: ['wall_strider'], street: true, monster: true }
 ]);
-/**
- * far: buildings sorted farthest first; fallback: [{x,y,z}, {x,y,z}] when a pod has no building; street: {x,y,z}.
- * Returns spawn specs for MissionCommon (room specs spread over the building's rooms by index).
- */
+
 export function districtPods(far, { fallback = [], street = null } = {}) {
     const out = [];
     DISTRICT_PODS.forEach((pod, p) => {
@@ -28,15 +23,6 @@ export function districtPods(far, { fallback = [], street = null } = {}) {
     return out;
 }
 
-/**
- * PLAN-15: Tactical encounter zones for districts and real places. Instead of every pod holding the buildings farthest
- * from the insertion (which piles the whole force into one corner), the pods are posted along the line from the
- * insertion to the objective: the main pod holds the objective building, a second pod a building around two thirds
- * of the way, the street pod about 40 % of the way out, the walker beside the street near the objective — each at
- * least `spacing` tiles from the others and 16 from the insertion.
- *   buildings: building records (x0, y0, w, d, id, rooms); objective: the objective record (or null);
- *   roadCells: [{x, y, z}] street tiles; spawn, goal: {x, y}.
- */
 export function zonedDistrictPods(buildings, { spawn, goal, objective = null, roadCells = [], spacing = 12, fallback = [] } = {}) {
     const centre = b => ({ x: b.x0 + b.w / 2, y: b.y0 + b.d / 2 });
     const L = Math.hypot(goal.x - spawn.x, goal.y - spawn.y) || 1, ux = (goal.x - spawn.x) / L, uy = (goal.y - spawn.y) / L;

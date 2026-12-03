@@ -1,21 +1,7 @@
-// How each voxel material is drawn: which texture (client/public/assets/textures/pbr/<tex>.jpg + <tex>_n.jpg),
-// how many voxels one texture tile spans, its surface response, and per-face overrides.
-// Pure data (no THREE) so the chunk mesher can read it in a worker later.
 import { MATERIALS } from '../../../shared/voxel/Materials.js';
-//
-//   tex        texture name (albedo + _n normal map)
-//   scale      voxels per texture tile for world-space UVs (bigger = larger pattern)
-//   uv         'world' (continuous across voxels) or 'face' (0..1 on every face — barrels, grass sides)
-//   side       render key used for the side faces (grass → grass_side with its fringe)
-//   rough/metal  MeshStandardMaterial roughness / metalness
-//   normal     normal map strength
-//   kind       'opaque' | 'glass' | 'water' (draw group and blending)
-//   opacity, emissive (hex), emissiveIntensity, tint (hex multiplied into the texture), brightness (scalar boost)
-//   macro      large-scale brightness variation to hide tiling on big flat areas (0 = none)
-//   drop       how far an open top sits below the voxel top (roads below kerbs, lawns below paving); neighbours show a kerb
-//   bevel      fillet on exposed edges (default 0.07 voxel, at most 0.14 — ChunkMesher DEFAULT_BEVEL / MAX_BEVEL; 0 = sharp)
+
 export const RENDER = {
-    // Present-day set (tools/art/make_textures.py make_modern). Ground first, then walls, then props.
+
     lawn: { tex: 'lawn', scale: 3, rough: 0.95, normal: 0.6, side: 'soil', macro: 0.12, drop: 0.05, bevel: 0.12 },
     paving: { tex: 'paving', scale: 2, rough: 0.85, normal: 0.6, macro: 0.05 },
     concrete: { tex: 'concrete', scale: 3, rough: 0.85, normal: 0.5, macro: 0.06 },
@@ -74,9 +60,9 @@ export const RENDER = {
     door: { tex: 'door', scale: 2, rough: 0.8, normal: 1 },
     stairs_wood: { tex: 'stairs_wood', scale: 1.5, rough: 0.8, normal: 0.9 },
     stairs_stone: { tex: 'concrete', scale: 2, rough: 0.85, normal: 0.5, tint: 0xd8d8d4 },
-    water: { tex: 'water', scale: 4, rough: 0.06, normal: 0.6, kind: 'water', opacity: 0.78, drop: 0.45 },   // a wading unit stands knee deep
+    water: { tex: 'water', scale: 4, rough: 0.06, normal: 0.6, kind: 'water', opacity: 0.78, drop: 0.45 },
     deep_water: { tex: 'water', scale: 4, rough: 0.06, normal: 0.6, kind: 'water', opacity: 0.88, tint: 0x6f9fb2 },
-    ice: { tex: 'ice', scale: 3, rough: 0.15, normal: 0.6, kind: 'glass', opacity: 0.86, drop: 0.2 },        // frozen at water level
+    ice: { tex: 'ice', scale: 3, rough: 0.15, normal: 0.6, kind: 'glass', opacity: 0.86, drop: 0.2 },
     deep_ice: { tex: 'ice', scale: 3, rough: 0.15, normal: 0.6, kind: 'glass', opacity: 0.9, tint: 0xd8ecf4, drop: 0.2 },
     lava: { tex: 'lava', scale: 3, rough: 0.6, normal: 0.8, kind: 'water', opacity: 1, emissive: 0xff6a1f, emissiveIntensity: 1.6 },
     hedge: { tex: 'hedge', scale: 1.5, rough: 0.9, normal: 1, brightness: 1.25 },
@@ -103,13 +89,13 @@ export const RENDER = {
 };
 export const FALLBACK = { tex: 'stone', scale: 2, rough: 0.9, normal: 1 };
 export const renderFor = key => RENDER[key] || FALLBACK;
-/** How far below z + 1 a unit standing on voxel (x, y, z) has its feet (road recess, lawn). */
+
 export function groundDrop(store, x, y, z) {
     const id = store.get(x, y, z);
     if (!id || store.isSolid(x, y, z + 1)) return 0;
     const key = MATERIALS[id]?.key;
     if (key === 'road_slope' || key === 'cobble_slope') return 0.45;
-    if (MATERIALS[id]?.part === 4) return 1 / 3; // Six-tread mesh: cell centre stands on its fourth tread.
+    if (MATERIALS[id]?.part === 4) return 1 / 3;
     return RENDER[key]?.drop || 0;
 }
 export const KIND_GROUP = { opaque: 0, glass: 1, water: 2 };

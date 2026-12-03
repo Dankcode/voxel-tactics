@@ -1,5 +1,3 @@
-// Static sprite and separate gun reference export. No arm rig or deformation.
-// Export screen projections and metre-space geometry for independent Blender alignment checks.
 import fs from 'node:fs';
 import * as THREE from 'three';
 import {aimGunCamera,gunPoint,gunPoseSample,lowerGunRearPoint,gunStockDrop} from '../../client/src/anim/SpriteWeapon.js';

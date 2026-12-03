@@ -1,13 +1,7 @@
 import { rasterRoadNetwork,pointInRegion } from './RoadGeometry.js';
 import { B } from '../content/balance.js';
 import { solveReferenceParcels } from './ParcelFormula.js';
-// PLAN-04 — the v3 map generator: plot → guide fields → districts → lots → buildings → line of play → layers →
-// programmes → interiors → facades → bays (cover as WFC) → world edges → dressing. The result is a layout v3 (data:
-// every choice is saved, so a package rebuilds byte-identically) that PackageBuilder compiles into voxels.
-//
-// Two entry points share everything after the plot:
-//   generateOperation({ plot: 'downtown' | 'industrial' | 'suburb', seed, … })  the game's generated-map mode
-//   solveLayoutV3(site, { seed, design })                                        a picture read (site.json) → map
+
 import { LOT, BAY, STOREY } from './KitMetric.js';
 import { createPlot, familyForSite, PLOT_FAMILIES, plotLot, SIDE_VEC, OPPOSITE } from './PlotCatalogue.js';
 import { LOT_KINDS, DISTRICT_WALLS, DISTRICT_PALETTE, lotKindsFor } from './LotCatalogue.js';
@@ -32,7 +26,6 @@ const unit = s => (hashString(s) >>> 0) / 4294967296;
 const SIDES = ['n', 'e', 's', 'w'];
 const k2 = (x, y) => `${x},${y}`;
 
-// ------------------------------------------------------------------------------------------------ ground
 function groundFromPlot(plot, lotKind) {
     const { W, D, family } = plot, mat = new Array(W * D).fill('concrete'), cls = new Array(W * D).fill('concrete');
     const roadMat = {
@@ -70,7 +63,7 @@ function groundFromPlot(plot, lotKind) {
 }
 
 const DRIVEWAY_LOTS = new Set(['parking_lot', 'transit_bay', 'fuel_forecourt', 'depot_yard', 'loading_yard', 'motor_pool']);
-/** Carve an open 4-cell driveway apron across the sidewalk connecting parking/depot lots to their street. */
+
 function carveDriveways(plot, ground, lotKind, protect) {
     const { W, family } = plot;
     const apronMat = family === 'old_quarter' || family === 'canal_district' ? 'cobble' : 'asphalt';
@@ -106,16 +99,13 @@ function carveDriveways(plot, ground, lotKind, protect) {
     }
 }
 
-/** Parking-bay stripes on parking lots (visual + road marks, no gameplay effect). */
 function markParking(plot, ground, lotKind) {
     for (const lot of plot.lots) {
         if (lot.road || lotKind(lot) !== 'parking_lot') continue;
-        void lot;   // PLAN-12: bay lines are drawn by the client road-paint overlay, not as voxel cells
+        void lot;
     }
 }
 
-// ------------------------------------------------------------------------------------------------ buildings
-/** Exits by lot socket: the street door on the frontage, a back/side door where a margin leaves an alley. */
 function planExits(b, seed) {
     const exits = [], side = b.front, len = side === 'n' || side === 's' ? b.w : b.d;
     const mid = Math.floor(len / 2), pos = (mid % 2 ? mid : mid + 1) + 2 * Math.round((unit(`${seed}:${b.id}:door`) - 0.5) * 2);
@@ -131,7 +121,6 @@ function planExits(b, seed) {
 }
 const inwardBay = (b, e) => [Math.max(0, Math.min(bayGridOf(b.w, b.d).nbx - 1, (e.x === 0 ? 1 : e.x === b.w - 1 ? b.w - 2 : e.x) - 1 >> 1)), Math.max(0, Math.min(bayGridOf(b.w, b.d).nby - 1, (e.y === 0 ? 1 : e.y === b.d - 1 ? b.d - 2 : e.y) - 1 >> 1))];
 
-/** Whether a 3×2-bay stair core fits clear of all avoided exit and escape bays. */
 function canPlaceCore(b, avoid) {
     const { nbx, nby } = bayGridOf(b.w, b.d);
     if (nbx < 3 || nby < 2) return false;
@@ -144,19 +133,13 @@ function canPlaceCore(b, avoid) {
     return false;
 }
 
-/**
- * Access plan in the uniform kit: 3–4 storeys get the 6 × 2 fire escape on the widest non-frontage margin (≥ 5 cells:
- * module, lip and apron), centred on a bay line, never across an exit; 1–2 storeys get a roof ladder on a blank bay
- * next to a corner. Returns null when no facade fits, and the building is regenerated rather than resized.
- */
 function planAccess(b, exits, W, D, seed = 1, allowClosedRoof = false) {
     if (b.storeys <= 2 && b.roof === 'pitched') return null;
     if (allowClosedRoof && !b.objective && unit(`${seed}:${b.id}:closedRoof`) < 0.45) {
         return { module: 'closed_roof' };
     }
     const sides = SIDES.filter(s => s !== b.front).sort((a, c) => b.margins[c] - b.margins[a] || (a === OPPOSITE[b.front] ? -1 : 1));
-    // PLAN-14: fire escapes only on some tall blocks (the objective always keeps one: it is the flank into it); the rest
-    // carry their stair core on up to the roof (a railed roof hatch), so not every building wears the same escape.
+
     if (b.storeys >= 3 && !b.objective && unit(`${seed}:${b.id}:escape`) >= 0.35) return { module: 'roof_stair' };
     if (b.storeys >= 3) {
         for (const side of sides) {
@@ -174,7 +157,7 @@ function planAccess(b, exits, W, D, seed = 1, allowClosedRoof = false) {
             const doors = {}; for (let s = 1; s < b.storeys; s++) doors[s] = landingEnd(s) ? 4 : 0;
             return { module: 'fire_escape', side, offset, doors };
         }
-        return { module: 'roof_stair' };   // PLAN-14: no facade fits an escape: the core reaches the roof instead
+        return { module: 'roof_stair' };
     }
     for (const side of sides) {
         if (b.margins[side] < 3) continue;
@@ -187,19 +170,14 @@ function planAccess(b, exits, W, D, seed = 1, allowClosedRoof = false) {
     }
     return null;
 }
-/** Local facade cells the access module needs solid (roof ladder column) or turns into doors (escape landings). */
+
 function accessSlots(b, access) {
-    if (!access || !access.side) return [];   // PLAN-14: a roof stair has no facade slots
+    if (!access || !access.side) return [];
     const at = off => access.side === 'n' ? { x: off, y: 0 } : access.side === 's' ? { x: off, y: b.d - 1 } : access.side === 'w' ? { x: 0, y: off } : { x: b.w - 1, y: off };
     if (access.module === 'roof_ladder') return [at(access.offset)];
     return [0, 4].map(u => at(access.offset + u));
 }
 
-// ------------------------------------------------------------------------------------------------ picture plots
-/**
- * A picture read as a plot: the picture's buildings (bay-snapped, footprint IoU kept ≥ .85), surfaces and flow are
- * pinned; the map grows to whole lots; lots the picture leaves open are solved by the lot WFC.
- */
 export function plotFromSite(site, seed) {
     const s = solveSite(site, seed);
     const cap=site.maxDimension??64;
@@ -217,19 +195,14 @@ export function plotFromSite(site, seed) {
         underground: site.underground?.kind || (family === 'downtown' ? 'subway' : 'storm-drain'), times: F.times, districts: F.districts };
 }
 
-// ------------------------------------------------------------------------------------------------ the generator
-/**
- * Solve a complete v3 layout. src: { plot } (a created plot) — picture plots carry their site solve.
- * opts: { seed, design (picture fixtures may pin one), objectiveKind, timeOfDay, id, name }
- */
 export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, objectiveKind = null, verticalFlow = 'auto', timeOfDay = null, forceLevel = null, id = null, name = null, siteRead = null, floorSpecs = [] } = {}) {
     const { W, D } = plot, repairs = [];
     const inRegion=(x,y)=>pointInRegion(plot.site?.boundary,x,y);
     const toCell = ([u, v]) => plot.picture ? [Math.round(plot.site.transform.margin + u * plot.site.transform.frame.width * plot.site.transform.scale), Math.round(plot.site.transform.margin + v * plot.site.transform.frame.height * plot.site.transform.scale)] : [Math.round(u * W), Math.round(v * D)];
-    // ---- guide fields
+
     const prior = picturePrior(siteRead, W, D, toCell);
     if (!plot.picture) {
-        // No picture: the family's own prior. Roads are known; building density is high along roads and varied by noise.
+
         const density = {
             downtown: 0.75, industrial: 0.6, suburb: 0.55, harbor: 0.62, winter_outpost: 0.55,
             old_quarter: 0.72, metro_hub: 0.76, arid_compound: 0.56,
@@ -249,7 +222,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const passPlot = (x, y) => x > 0 && y > 0 && x < W - 1 && y < D - 1;
     const prelim = objectiveCell ? lineOfPlay(W, D, passPlot, plot.insertion, objectiveCell) : null;
     const fields = { prior, height: heightIntent(prior, heightNoise, objectiveCell), play: prelim || { dist: new Field(W, D, 20), flank: new Field(W, D, 20), along: new Field(W, D) } };
-    // ---- districts, lots, buildings
+
     let parcels, lotKindAt, buildings, districts;
     if (!plot.picture) {
         districts = solveDistricts(plot, fields, seed);
@@ -260,14 +233,14 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         plot.lotKinds = Object.fromEntries([...lots.byLot].map(([k, p]) => [k, p.kind]));
     } else {
         ({ parcels, lotKindAt, buildings, districts } = pictureLots(plot, fields, seed, siteRead));
-        // A pinned design decides the played heights (its floor programmes) and the objective building.
+
         if (pinnedDesign) for (const b of buildings) {
             const floors = pinnedDesign.programs.filter(p => p.building === b.id).length;
             if (floors && floors !== b.storeys) { repairs.push({ kind: 'played-height', id: b.id, observed: b.storeys, played: floors }); b.storeys = floors; }
             b.objective = b.id === pinnedDesign.mission.target.building;
         }
     }
-    // ---- terraces & building base elevations (set before exits/access/designProgrammes so storey heights respect ceiling headroom)
+
     const lotDz = plot.picture ? null : planLotTerraces({ plot, buildings, flow: verticalFlow, seed });
     if (lotDz) for (const b of buildings) {
         const cx = Math.max(0, Math.min(plot.LW - 1, Math.floor((b.x0 + b.w / 2) / LOT)));
@@ -277,9 +250,9 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         const maxStoreys = Math.max(1, Math.floor((plot.height - 2 - b.baseZ) / STOREY));
         if (b.storeys > maxStoreys) { repairs.push({ kind: 'terrace-clamp', id: b.id, from: b.storeys, to: maxStoreys }); b.storeys = maxStoreys; }
     }
-    // ---- exits, access, core (geometry first; the interiors keep these bays playable)
+
     for (const b of buildings) {
-        // Street door first, then the uniform access module, then a back/side door that keeps clear of the module.
+
         const [street, alley] = planExits(b, seed);
         b.access = planAccess(b, [street], W, D, seed, !plot.picture);
         if (!b.access && b.storeys >= 3) { repairs.push({ kind: 'storeys-for-access', id: b.id, from: b.storeys, to: 2 }); b.storeys = 2; b.access = planAccess(b, [street], W, D, seed, !plot.picture); }
@@ -291,7 +264,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
             else for (const p of [span[0] - 1, span[1] + 1, span[0] - 3, span[1] + 3]) if (p >= 1 && p <= len - 2 && p % 2 === 1) { b.exits.push(alley.side === 'n' || alley.side === 's' ? { ...alley, x: p } : { ...alley, y: p }); break; }
         }
     }
-    // ---- line of play on the real footprints: insertion → the objective's street door
+
     const target = buildings.find(b => b.objective) || buildings.slice().sort((a, c) => c.storeys - a.storeys || c.w * c.d - a.w * a.d)[0];
     target.objective = true;
     if (target.access?.module === 'closed_roof') {
@@ -303,13 +276,13 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const goal = { x: target.x0 + door.x + ox * 3, y: target.y0 + door.y + oy * 3 };
     const accessObstacles=new Set(buildings.filter(b=>b.access?.module==='fire_escape').flatMap(b=>fireEscapeTemplate({side:b.access.side,origin:facadeOrigin(b,b.access.side,b.access.offset),datum:0,storeys:b.storeys}).cells.filter(c=>c.role==='post'&&c.z===1).map(c=>k2(c.x,c.y))));
     const passable = (x, y) => inRegion(x,y)&&!accessObstacles.has(k2(x,y)) && x > 0 && y > 0 && x < W - 1 && y < D - 1 && !inside(x, y);
-    // A picture's designer flow is kept: its waypoints must be on open ground, and the main route threads them.
+
     const waypoints = plot.picture ? plot.site.flow.slice(1).map(([x, y]) => ({ x, y })) : [];
     for (const w of waypoints) if (!passable(w.x, w.y)) throw Error(`Gameplay waypoint ${w.x},${w.y} is blocked; revise image analysis flow`);
     const play = lineOfPlay(W, D, passable, plot.insertion, goal, { via: waypoints });
     fields.play = play;
     objectiveCell = { x: target.x0 + (target.w >> 1), y: target.y0 + (target.d >> 1) };
-    // ---- protected cells: spawn, routes, exits, access aprons
+
     const protectedCells = new Set(), protect = (x, y, r = 0) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) protectedCells.add(k2(x + dx, y + dy)); };
     for (let dy = -1; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) protect(plot.insertion.x + dx, plot.insertion.y + dy);
     for (const p of play.main.path) protect(p.x, p.y);
@@ -322,8 +295,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
             for (let u = span[0]; u <= span[1]; u++) for (let r = 1; r <= span[2]; r++) protectedCells.add(k2(origin[0] + f.a[0] * u + f.o[0] * r, origin[1] + f.a[1] * u + f.o[1] * r));
         }
     }
-    // ---- layers: only authored picture/fixture plots with an underground kind get a flank tunnel. Generated
-    // operation families stay on the surface; their layout.layers remains null.
+
     const moduleCells = new Set();
     for (let dy = -2; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) moduleCells.add(k2(plot.insertion.x + dx, plot.insertion.y + dy));
     for (const b of buildings) if (b.access?.side) {
@@ -336,12 +308,11 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         parcels4.push({ id: `${px},${py}`, kind: inside(cx, cy) ? 'building' : prior.road.get(cx, cy) > 0.5 ? 'street' : 'sidewalk' });
     }
     const flank = play.flanks.slice().sort((a, c) => a.cost - c.cost)[0];
-    // The manhole comes up beside the objective on the flank side nearest the squad (not its front door), so the
-    // tunnel is a real alternative to the street rather than a detour.
+
     const freeCell = (x, y) => passable(x, y) && !moduleCells.has(k2(x, y)) && !buildings.some(b => x >= b.x0 - 1 && x <= b.x0 + b.w && y >= b.y0 - 1 && y <= b.y0 + b.d);
     const sideMid = s => s === 'n' ? { x: target.x0 + (target.w >> 1), y: target.y0 - 3 } : s === 's' ? { x: target.x0 + (target.w >> 1), y: target.y0 + target.d + 2 } : s === 'w' ? { x: target.x0 - 3, y: target.y0 + (target.d >> 1) } : { x: target.x0 + target.w + 2, y: target.y0 + (target.d >> 1) };
     const sideOrder = SIDES.filter(s => s !== target.front).sort((a, c) => Math.hypot(sideMid(a).x - plot.insertion.x, sideMid(a).y - plot.insertion.y) - Math.hypot(sideMid(c).x - plot.insertion.x, sideMid(c).y - plot.insertion.y));
-    // …but never so close to the insertion that the tunnel is a few steps long (its guard would sit beside the squad).
+
     const approaches = sideOrder.map(sd => nearestFree(W, D, sideMid(sd), freeCell)).filter(Boolean);
     const approach = approaches.find(p => Math.hypot(p.x - plot.insertion.x, p.y - plot.insertion.y) >= 14) || approaches[0];
     const toward = (() => { const dx = approach.x - plot.insertion.x, dy = approach.y - plot.insertion.y, l = Math.hypot(dx, dy) || 1; return { x: Math.round(plot.insertion.x + dx / l * 8), y: Math.round(plot.insertion.y + dy / l * 8) }; })();
@@ -362,9 +333,9 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         const run = stairRun(layers.entrances[0], buildings, W, D);
         for (const c of run?.cells || []) protect(c.x, c.y, 1);
     }
-    // ---- design: programmes, objective, beats, pods
+
     const design = pinnedDesign || designProgrammes({ buildings, target, plot, seed, objectiveKind, verticalFlow, timeOfDay, forceLevel, name, pockets: [], spread: !!plot.operation });
-    // ---- interiors and facades
+
     for (const b of buildings) {
         const programmes = design.programs.filter(p => p.building === b.id).sort((a, c) => a.floor - c.floor);
         if (programmes.length !== b.storeys) throw Error(`design.program: ${b.id} needs ${b.storeys} floor programmes, got ${programmes.length}`);
@@ -372,18 +343,18 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         const escapeBays = b.access?.module === 'fire_escape' ? slots.map(sl => inwardBay(b, sl)) : [];
         let core = null;
         if (b.storeys >= 2) {
-            // PLAN-14: narrow footprint variants: when the back door blocks every core position, the back door goes.
+
             try { core = placeCore(b, { seed, avoid: [...exitBays, ...escapeBays] }); }
             catch (e) { if (b.exits.length < 2) throw e; b.exits = b.exits.slice(0, 1); repairs.push({ kind: 'drop-back-door', id: b.id }); core = placeCore(b, { seed, avoid: [inwardBay(b, b.exits[0]), ...escapeBays] }); }
         }
         b.floors = programmes.map(p => solveInteriorPlan(b, p, { seed, core, keepGameplay: [...(p.floor === 0 ? exitBays : []), ...(p.floor > 0 ? escapeBays : [])],
             prior: floorSpecs.find(f => f.building === b.id && f.floor === p.floor) || null }));
         b.facade = solveFacadeV3(b, b.floors, { seed, exits: b.exits, blank: slots });
-        // Fire-escape doors land on bay cells: the end landing's u = 0 / 4 (odd facade offsets).
+
         if (b.access?.module === 'fire_escape') for (let s = 1; s < b.storeys; s++) b.access.doors[s] = landingEnd(s) ? 4 : 0;
     }
     reconcileDesign(design, buildings);
-    // ---- bays: cover and props as WFC tiles, pockets pinned along the line of play
+
     const blocked = (x, y) => !inRegion(x,y)||buildings.some(b => x >= b.x0 - 1 && y >= b.y0 - 1 && x <= b.x0 + b.w && y <= b.y0 + b.d);
     const ground = plot.picture ? pictureGround(plot, siteRead, W, D) : groundFromPlot(plot, lotKindAt);
     if (!plot.picture) { markParking(plot, ground, lotKindAt); carveDriveways(plot, ground, lotKindAt, protect); }
@@ -393,11 +364,11 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const sight = sightlineField(W, D, (x, y) => !blocked(x, y));
     fields.sight = (x, y) => sight.get(x, y);
     const { pins, pockets } = planPockets(play.main.path, bayGrid, { seed: `${plot.family}:${seed}` });
-    if (!pinnedDesign) addPocketPods(design, pockets.filter(p => Math.hypot(p.x - plot.insertion.x, p.y - plot.insertion.y) >= 16), seed, { buildings, target, insertion: plot.insertion, route: play.main.path, spacing: plot.operation ? B.podSpacing : 0, forceLevel });   // PLAN-15 encounter zones
-    // The street drop goes where no pod will see it: early on the tunnel, as far as possible from every pod.
+    if (!pinnedDesign) addPocketPods(design, pockets.filter(p => Math.hypot(p.x - plot.insertion.x, p.y - plot.insertion.y) >= 16), seed, { buildings, target, insertion: plot.insertion, route: play.main.path, spacing: plot.operation ? B.podSpacing : 0, forceLevel });
+
     if (layers) {
         const pods = [...design.encounters.filter(e => e.at).map(e => ({ ...e.at, own: null })), ...design.encounters.filter(e => !e.at).map(e => { const b = buildings.find(x => x.id === e.building); return b ? { x: b.x0 + b.w / 2, y: b.y0 + b.d / 2, own: b } : null; }).filter(Boolean)];
-        // 2D occlusion by footprints (a building a pod is not inside blocks its view): a lower bound on cover.
+
         const hidden = (q, p) => {
             const d = Math.hypot(p.x - q.x, p.y - q.y); if (d >= 24) return true;
             for (let t = 0.5; t < d; t += 0.5) { const x = Math.floor(q.x + (p.x - q.x) * t / d), y = Math.floor(q.y + (p.y - q.y) * t / d); if (buildings.some(b => b !== q.own && x >= b.x0 && y >= b.y0 && x < b.x0 + b.w && y < b.y0 + b.d)) return true; }
@@ -429,7 +400,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         return plot.picture ? (ground.axisAt?.(lot) ?? null) : null;
     };
     const solveArgs = { plot, bayGrid, lotPool, roadAxis, fields, seed, objectiveAt: objectiveCell };
-    // PLAN-13: designed parcels (ParcelTemplates) and street trees first; line-of-play pockets win where they meet.
+
     if (!plot.picture) {
         const treePins = planStreetTrees(bayGrid);
         for (const span of [terrain?.overpass, terrain?.metro].filter(Boolean)) {
@@ -444,7 +415,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     }
     const bays = solveBays({ ...solveArgs, pins });
     const pieces = piecesFromBays(bays, bayGrid);
-    // ---- world edges and dressing
+
     const edges = planEdges(plot, ground, buildings, districts, seed, protectedCells);
     const dressing = planDressing(plot, buildings, parcels, seed);
     const layout = {
@@ -463,15 +434,11 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         layout.reference = plot.site.reference; layout.congruence = plot.site.congruence.map(c => ({ ...c, iou: footprintIoU(plot.site.reference.find(r => r.id === c.id), buildings.find(b => b.id === c.id)) }));
         layout.repairs.push(...plot.site.repairs);
     }
-    // The solver state stays beside the layout (never serialised) so the repair loop can re-collapse single lots.
+
     const context = { plot, bayGrid, bays, fields, pins: new Map(pins), solveArgs };
     return { layout, design, context };
 }
 
-/**
- * Keep the design's located references valid after interior repairs merged or dropped rooms: a beat, pod or the
- * objective that names a room no longer on its floor moves to that floor's largest gameplay room.
- */
 function reconcileDesign(design, buildings) {
     const fix = ref => {
         const b = buildings.find(x => x.id === ref.building); if (!b) return;
@@ -499,7 +466,6 @@ function nearestFree(W, D, p, ok) {
     return p;
 }
 
-/** The subway stairs: an open cell near the insertion, a few cells off the main route, with a clear 4-cell run. */
 function pickEntrance(plot, buildings, protectedCells, flank, W, D, passable) {
     const near = (x, y) => buildings.some(b => x >= b.x0 - 1 && x <= b.x0 + b.w && y >= b.y0 - 1 && y <= b.y0 + b.d);
     const start = flank?.path?.[Math.min(flank.path.length - 1, 6)] || { x: plot.insertion.x, y: plot.insertion.y - 4 };
@@ -515,7 +481,7 @@ function pickEntrance(plot, buildings, protectedCells, flank, W, D, passable) {
     }
     return best ? { x: best.x, y: best.y, dir: best.dir } : { x: plot.insertion.x, y: plot.insertion.y - 3 };
 }
-/** The subway stair run: the first side whose 4 cells are in bounds, off every footprint and allowed by `ok`. */
+
 function stairRun(e, buildings, W, D, ok = () => true) {
     for (const [dx, dy] of e.dir ? [e.dir] : [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
         const cells = Array.from({ length: 4 }, (_, i) => ({ x: e.x + dx * (i + 1), y: e.y + dy * (i + 1) }));
@@ -539,7 +505,6 @@ const GROUND_KEYS = Object.fromEntries(Object.entries(GROUND_CODES).map(([k, v])
 export const encodeGround = mat => mat.map(m => GROUND_CODES[m] || 'c').join('');
 export const decodeGround = str => [...str].map(c => GROUND_KEYS[c] || 'concrete');
 
-// ------------------------------------------------------------------------------------------------ picture mode
 function pictureLots(plot, fields, seed, siteRead) {
     const theme = plot.theme, district = { Suburbs: 'residential', Downtown: 'commercial', Industrial: 'industrial', Roadside: 'commercial' }[theme] || 'commercial';
     const programPool = { house: 'yard_garden', office: 'yard_paved', shop: 'yard_paved', diner: 'yard_paved', warehouse: 'yard_industrial', garage: 'yard_industrial' };
@@ -555,7 +520,7 @@ function pictureLots(plot, fields, seed, siteRead) {
     const parcelAssignments=solveReferenceParcels(siteRead||{},buildings,seed);
     plot.parcelAssignments=parcelAssignments;
     for(const p of parcelAssignments){const b=buildings.find(b=>b.id===p.slot);b.parcel=p.prototype;b.wall=p.wall;}
-    // Real margins: distance to the next footprint on each side (or the map edge).
+
     for (const b of buildings) for (const o of buildings) if (o !== b) {
         const overlapX = Math.min(b.x0 + b.w, o.x0 + o.w) > Math.max(b.x0, o.x0), overlapY = Math.min(b.y0 + b.d, o.y0 + o.d) > Math.max(b.y0, o.y0);
         if (overlapX && o.y0 >= b.y0 + b.d) b.margins.s = Math.min(b.margins.s, o.y0 - (b.y0 + b.d));
@@ -563,7 +528,7 @@ function pictureLots(plot, fields, seed, siteRead) {
         if (overlapY && o.x0 >= b.x0 + b.w) b.margins.e = Math.min(b.margins.e, o.x0 - (b.x0 + b.w));
         if (overlapY && o.x0 + o.w <= b.x0) b.margins.w = Math.min(b.margins.w, b.x0 - (o.x0 + o.w));
     }
-    // Lot kinds: lots under a footprint are the picture's; the rest is a small WFC over open kinds for the theme.
+
     const kinds = new Map(), open = lotKindsFor(plot.family).filter(k => !LOT_KINDS[k].building && LOT_KINDS[k].districts.includes(district));
     const nodes = [], domains = new Map();
     for (const lot of plot.lots) {
@@ -592,7 +557,7 @@ function pictureGround(plot, siteRead, W, D) {
     const mat = new Array(W * D).fill(base), cls = new Array(W * D).fill(base);
     for (const lot of plot.lots) { const k = plot.pictureLots?.get(k2(lot.lx, lot.ly))?.kind; if (k) { const g = LOT_KINDS[k].ground; for (let y = lot.y0; y < lot.y0 + LOT; y++) for (let x = lot.x0; x < lot.x0 + LOT; x++) { mat[x + y * W] = g; cls[x + y * W] = g; } } }
     for (const s of site.surfaces) for (let y = s.y0; y < Math.min(D, s.y0 + s.d); y++) for (let x = s.x0; x < Math.min(W, s.x0 + s.w); x++) { mat[x + y * W] = s.material; cls[x + y * W] = s.material === 'concrete' ? 'sidewalk' : s.material; }
-    // Picture roads: carriageway cells within two of a kerb run along the road are the parking lane.
+
     for (const s of site.surfaces) if (s.material === 'asphalt') {
         const alongX = s.w >= s.d;
         for (let y = s.y0; y < Math.min(D, s.y0 + s.d); y++) for (let x = s.x0; x < Math.min(W, s.x0 + s.w); x++) {
@@ -609,12 +574,6 @@ function pictureGround(plot, siteRead, W, D) {
     return { mat, cls, axisAt: lot => { const c = cls[lot.x0 + 4 + (lot.y0 + 4) * W]; return c === 'lane_x' ? 'x' : c === 'lane_y' ? 'y' : null; } };
 }
 
-// ------------------------------------------------------------------------------------------------ world edges
-/**
- * A map is a window into a city (PLAN-04 §5.3 step 7): open map borders are closed by world pieces (a neighbouring
- * building face downtown, fences and hedges in the suburbs, chain-link and containers in the yards), and every
- * road that leaves the map ends in a police barricade, so the plot reads as continuous.
- */
 export function planEdges(plot, ground, buildings, districts, seed, protectedCells) {
     const { W, D } = plot, out = [];
     const isAsphalt = (x, y) => (['asphalt', 'road_mark', 'cobble', 'road'].includes(ground.mat[x + y * W]) && (plot.picture || !!plotLot(plot, Math.floor(x / LOT), Math.floor(y / LOT))?.road));
@@ -641,7 +600,6 @@ export function planEdges(plot, ground, buildings, districts, seed, protectedCel
     return out;
 }
 
-/** Texture variants by low-frequency noise: whole buildings and lots age together (no per-tile flicker). */
 function planDressing(plot, buildings, parcels, seed) {
     const tint = (n, base) => { const v = 1 - 0.18 * n; return [v * base[0], v * base[1], v * base[2]].map(c => Math.round(c * 1000) / 1000); };
     const wear = n => (n < 0.33 ? 'clean' : n < 0.66 ? 'worn' : 'dirty');
@@ -653,7 +611,7 @@ function planDressing(plot, buildings, parcels, seed) {
 
 export const OPERATION_OBJECTIVES = Object.freeze(['recover', 'extract', 'hold', 'eliminate']);
 export const OPERATION_TIMES = Object.freeze(['day', 'dawn', 'dusk', 'overcast', 'night', 'night-ops', 'noir']);
-/** Validate and normalise an operation descriptor (menu, URL, server room): unknown values fall back to auto. */
+
 export function operationOptions(o = {}) {
     const ALIAS = { metro_hub: 'metro_line', hillside_ridge: 'hillside_avenue', sunken_basin: 'canal_district' };
     const req = ALIAS[o.plot] || o.plot;
@@ -663,11 +621,6 @@ export function operationOptions(o = {}) {
     return opt;
 }
 
-/**
- * The game's generated-map mode: plot family + seed (+ objective, vertical flow, time of day) → a playable, gate-checked mission.
- * Solve, compile, repair locally; if the repair budget runs out, reseed deterministically (bounded).
- * Returns { site, layout, design, mission }.
- */
 export function generateOperation({ plot: family = 'downtown', seed = 1, objective = null, verticalFlow = 'auto', timeOfDay = null, forceLevel = null, compile = true } = {}) {
     if (!PLOT_FAMILIES[family]) throw Error(`operation.plot: unknown plot ${family}`);
     if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw Error('operation.seed: integer 0–4294967295 required');
@@ -676,7 +629,7 @@ export function generateOperation({ plot: family = 'downtown', seed = 1, objecti
         const s = (seed + attempt * 7919) >>> 0;
         try {
             const plot = createPlot(family, s);
-            plot.operation = true;   // PLAN-15: player maps — real-place profiles and spread pods (fixture maps keep their old rules)
+            plot.operation = true;
             const time = timeOfDay || plot.times[Math.floor(unit(`${family}:${seed}:time`) * plot.times.length)];
             const { layout, design, context } = solveLayoutV3(plot, { seed: s, objectiveKind: objective, verticalFlow, timeOfDay: time, forceLevel, id: 'operation', name: null });
             if (attempt) layout.repairs.push({ kind: 'reseed-operation', from: seed, attempt, reason: last?.message?.slice(0, 160) });
@@ -690,11 +643,10 @@ export function generateOperation({ plot: family = 'downtown', seed = 1, objecti
     throw Error(`operation.generate: ${last?.message}`);
 }
 
-/** A synthetic "read" for an operation, so the package compiler and its validators see the same contract as a picture map. */
 export function siteFromLayout(layout, { family, time, seed }) {
     const W = layout.width, D = layout.depth;
     const n = (x, y) => [Math.min(0.999, Math.max(0.001, x / W)), Math.min(0.999, Math.max(0.001, y / D))];
-    const PROGRAM = { apartment: 'house', motel: 'house', bar: 'diner', duplex: 'house', walkup: 'house', trailer: 'house', corner_store: 'shop', laundromat: 'shop', lockup: 'garage', clinic: 'office', library: 'office', fire_station: 'garage', police_precinct: 'office', pharmacy: 'shop' };   // PLAN-14 / new-parcel programmes map to the site contract's
+    const PROGRAM = { apartment: 'house', motel: 'house', bar: 'diner', duplex: 'house', walkup: 'house', trailer: 'house', corner_store: 'shop', laundromat: 'shop', lockup: 'garage', clinic: 'office', library: 'office', fire_station: 'garage', police_precinct: 'office', pharmacy: 'shop' };
     return {
         version: 2, id: layout.id, name: `${PLOT_FAMILIES[family].name} · ${seed}`, theme: PLOT_FAMILIES[family].theme, timeOfDay: time, frame: { width: W, height: D }, plot: family,
         buildings: layout.buildings.map(b => ({ id: b.id, bounds: [...n(b.x0, b.y0), ...n(b.x0 + b.w, b.y0 + b.d)], program: PROGRAM[b.program] || b.program, front: b.front, storeys: b.storeys })),

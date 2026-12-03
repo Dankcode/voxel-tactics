@@ -123,6 +123,10 @@ test('Cloudflare CoopHubCore + RelayStep supports lobby list, ready up, markers,
     assert.equal(p1.battle.hash(), p2.battle.hash());
 
     assert.ok(scheduledAlarm > 0);
+    hub.handleMissionMessage(launched1.roomId, 'c1', 'hb', {}, 30000);
+    hub.handleMissionMessage(launched1.roomId, 'c2', 'hb', {}, 30000);
+    hub.handleMissionMessage(launched1.roomId, 'c1', 'hb', {}, 50000);
+    hub.handleMissionMessage(launched1.roomId, 'c2', 'hb', {}, 50000);
     const battleLogBefore = p1.battle.log.length;
     hub.onAlarm(61500);
     assert.equal(p1.timeouts.length, 1);
@@ -137,6 +141,109 @@ test('Cloudflare CoopHubCore + RelayStep supports lobby list, ready up, markers,
 
     // 6. Export / import persistence preserves state for late sync / snapshot.
     const hub2 = new CoopHubCore();
-    hub2.importState(hub.core ? hub.core.exportState() : hub.exportState());
+    hub2.importState(hub.core ? hub.core.exportState() : hub.exportState(), 62000);
     assert.equal(hub2.missionRooms.get(launched1.roomId).log.length, p1.seq);
+});
+
+test('CoopHubCore avoids double-counting viewers, removes rooms on leave, and evicts dead/ghost sockets', () => {
+    const closed = [];
+    let seq = 1;
+    const hub = new CoopHubCore({
+        randomId: () => `id-${seq++}`,
+        close: (connId, code, reason) => closed.push({ connId, code, reason })
+    });
+
+    // 1. Unjoined 0-seat staging room is hidden from lobby directory and pruned after 15s.
+    const { roomId: emptyId } = hub.createStagingRoom({ contract: CONTENT_CONTRACT }, 1000);
+    assert.equal(hub.getLobbies('v1', 1050).lobbies.length, 0);
+    hub.reconcileConnections(new Set(), 17000);
+    assert.equal(hub.stagingRooms.has(emptyId), false);
+
+    // 2. Viewer polls /api/lobbies -> joins staging with same viewerId -> onlineCount stays 1 (not 2!).
+    const l1 = hub.getLobbies('tab-1', 20000);
+    assert.equal(l1.onlineCount, 1);
+    assert.equal(l1.browsingCount, 1);
+    const { roomId: sId } = hub.createStagingRoom({ contract: CONTENT_CONTRACT }, 20100);
+    hub.joinStaging(sId, 'c1', { contract: CONTENT_CONTRACT, viewerId: 'tab-1' }, 20200);
+    const l2 = hub.getLobbies('', 20300);
+    assert.equal(l2.onlineCount, 1);
+    assert.equal(l2.browsingCount, 0);
+    assert.equal(l2.lobbies.length, 1);
+
+    // Consented leave removes staging room immediately.
+    hub.leaveStaging(sId, 'c1');
+    const l3 = hub.getLobbies('', 20400);
+    assert.equal(l3.onlineCount, 0);
+    assert.equal(l3.lobbies.length, 0);
+    assert.equal(hub.stagingRooms.has(sId), false);
+
+    // 3. Ghost socket missing from liveConnIds is evicted from staging and mission immediately/gracefully.
+    const { roomId: s2 } = hub.createStagingRoom({ contract: CONTENT_CONTRACT }, 30000);
+    hub.joinStaging(s2, 'ghost-s', { contract: CONTENT_CONTRACT }, 30100);
+    assert.equal(hub.reconcileConnections(new Set(), 30200), true);
+    assert.equal(hub.stagingRooms.has(s2), false);
+
+    const { roomId: m1 } = hub.createMissionRoom({ contract: CONTENT_CONTRACT, desc: { scenario: 'proving-grounds', asyncCoop: true, turnTimeLimit: 60 } }, 40000);
+    hub.joinMission(m1, 'ghost-m', { contract: CONTENT_CONTRACT }, 40100);
+    // Socket disappears from liveConnIds -> disconnected immediately (0 active matches), then pruned after 15s grace.
+    assert.equal(hub.reconcileConnections(new Set(), 41000), true);
+    assert.equal(hub.getLobbies('', 41000).activeMatches.length, 0);
+    assert.equal(hub.reconcileConnections(new Set(), 57000), true);
+    assert.equal(hub.missionRooms.has(m1), false);
+
+    // 4. Half-open socket silent past heartbeat timeout (>60s staging, >60s mission) is closed & evicted.
+    const { roomId: s3 } = hub.createStagingRoom({ contract: CONTENT_CONTRACT }, 60000);
+    hub.joinStaging(s3, 'stale-s', { contract: CONTENT_CONTRACT }, 60000);
+    hub.handleStagingMessage(s3, 'stale-s', 'hb', {}, 70000);
+    hub.onAlarm(100000); // 30s since hb -> still alive
+    assert.equal(hub.stagingRooms.has(s3), true);
+    hub.onAlarm(131000); // 61s since hb -> evicted
+    assert.equal(hub.stagingRooms.has(s3), false);
+
+    const { roomId: m2 } = hub.createMissionRoom({ contract: CONTENT_CONTRACT, desc: { scenario: 'proving-grounds', asyncCoop: true, turnTimeLimit: 60 } }, 140000);
+    hub.joinMission(m2, 'stale-m', { contract: CONTENT_CONTRACT }, 140000);
+    hub.handleMissionMessage(m2, 'stale-m', 'hb', {}, 150000);
+    hub.onAlarm(211000); // 61s since hb -> disconnected
+    assert.equal(hub.getLobbies('', 211000).activeMatches.length, 0);
+    hub.onAlarm(227000); // >15s empty disconnected grace -> room deleted
+    assert.equal(hub.missionRooms.has(m2), false);
+    assert.ok(closed.some(c => c.connId === 'stale-s' && c.code === 4008));
+    assert.ok(closed.some(c => c.connId === 'stale-m' && c.code === 4008));
+
+    // 5. Beacon leave=1 clears viewer immediately.
+    assert.equal(hub.getLobbies('tab-2', 240000).onlineCount, 1);
+    assert.equal(hub.getLobbies('tab-2', 240100, { leave: true }).onlineCount, 0);
+});
+
+test('CoopHubCore clears orphan alarms on leave, preserves heartbeat across hibernation, and isolates alarms across rooms', () => {
+    const alarms = [];
+    const hub = new CoopHubCore({
+        setAlarm: ms => alarms.push(ms)
+    });
+
+    // Room A create -> join -> leave clears the alarm with null.
+    const { roomId: roomA } = hub.createStagingRoom({ contract: CONTENT_CONTRACT }, 1000);
+    hub.joinStaging(roomA, 'cA', { contract: CONTENT_CONTRACT, viewerId: 'vA' }, 1100);
+    alarms.length = 0;
+    hub.leaveStaging(roomA, 'cA', 1200);
+    assert.equal(hub.stagingRooms.has(roomA), false);
+    assert.equal(alarms.at(-1), null);
+
+    // Room B create -> join -> ready -> stale alarm check from Room A's window does NOT evict Room B.
+    const { roomId: roomB } = hub.createStagingRoom({ contract: CONTENT_CONTRACT }, 1500);
+    hub.joinStaging(roomB, 'cB', { contract: CONTENT_CONTRACT, viewerId: 'vA' }, 1600);
+    hub.handleStagingMessage(roomB, 'cB', 'ready', { revision: 1, ready: true }, 1700);
+    hub.onAlarm(36000); // 34.3s after ready -> within 60s hb window, Room B stays open
+    assert.equal(hub.stagingRooms.has(roomB), true);
+    assert.equal(hub.stagingRooms.get(roomB).seats[0].ready, true);
+
+    // Heartbeat at +20s survives DO hibernation (exportState -> importState) so +70s does not evict Room B.
+    hub.handleStagingMessage(roomB, 'cB', 'hb', {}, 20000);
+    const saved = hub.exportState();
+    const hibernated = new CoopHubCore({ setAlarm: ms => alarms.push(ms) });
+    hibernated.importState(saved, 55000);
+    hibernated.reconcileConnections(new Set(['cB']), 65000); // 45s since hb at 20000 < 60s
+    assert.equal(hibernated.stagingRooms.has(roomB), true);
+    hibernated.onAlarm(81000); // 61s since hb -> now evicted
+    assert.equal(hibernated.stagingRooms.has(roomB), false);
 });

@@ -1,24 +1,5 @@
 #!/usr/bin/env node
-// Real places: import Geo-voxel exports into the game, and keep the catalog, profiles and bakes in step.
-// The real-world side (OSM, terrain, footprints, tenants, road paint) is Geo-voxel's job — this repo only imports.
-//
-//   node tools/places/places.mjs import <layers.json|source.json|blender-export.json> --id <id> --name "<name>"
-//                                       --theme <theme> [--objective "<building>"] [--text "<briefing>"]
-//                                       [--reference <png>] [--geo-voxel <path to the Geo-voxel checkout>]
-//                                                          layers.json is used as is; a source (the app's / `fetch`'s
-//                                                          source.json or a Blender export) is built by Geo-voxel first
-//                                                          (`geo-voxels build`). Then the layers are copied in, the
-//                                                          catalog entry added or refreshed: catalog → profiles →
-//                                                          audit → bake
-//   node tools/places/places.mjs catalog                   regenerate shared/mission/generated/PlaceCatalog.js
-//   node tools/places/places.mjs profiles                  regenerate shared/mapgen/geo/PlaceProfiles.generated.js
-//   node tools/places/places.mjs audit [<id>]              build with the district gates and report
-//   node tools/places/places.mjs bake [<id>]               baked map packages + building prefabs
-//   node tools/places/places.mjs list
-//
-// Themes: Downtown · Suburbs · Strip centre · Industrial · Roadside · Landmark (PlaceImport THEME_FAMILY decides the
-// parcel mixes that fill the open land; Landmark keeps open lawn as grounds).
-// Geo-voxel: `geo-voxels build <export> --out <dir>` writes <dir>/layers.json; the app's place export is a map.json.
+
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { mkdtempSync } from 'node:fs';
@@ -35,7 +16,6 @@ const writeList = l => writeFileSync(LIST, JSON.stringify(l, null, 2) + '\n');
 const mod = p => import(pathToFileURL(join(ROOT, p)).href);
 const camel = id => id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase()).replace(/^[0-9]/, c => `p${c}`);
 
-/** Round every float to 3 decimals (paint quads and centrelines arrive with 15): a third of the bytes, same map. */
 function compact(v) {
     if (typeof v === 'number') return Number.isInteger(v) ? v : Math.round(v * 1000) / 1000;
     if (Array.isArray(v)) return v.map(compact);
@@ -51,7 +31,7 @@ const stages = {
         let input = JSON.parse(readFileSync(file, 'utf8'));
         if (input?.format === 'geo-voxels/map@1') throw Error('import: this is a built map.json (geo-voxels/map@1: voxels, no layers). Export source.json from the Geo-voxel app (or `geo-voxels fetch`) and import that, or import the layers.json of `geo-voxels build`.');
         if (!input?.layers && !String(input?.format || '').startsWith('geo-voxels/layers') && Array.isArray(input?.buildings) && Array.isArray(input?.highways)) {
-            // a real-place source: Geo-voxel builds it (the game never generates real places itself)
+
             const gv = resolve(opt('--geo-voxel') || join(ROOT, '..', 'Geo-voxel')), cli = join(gv, 'bin/geo-voxels.mjs');
             if (!existsSync(cli)) throw Error(`import: ${file} is a source; Geo-voxel is needed to build it (looked for ${cli}; pass --geo-voxel <path>)`);
             const out = mkdtempSync(join(tmpdir(), 'place-'));
@@ -132,12 +112,12 @@ ${have.map(p => `    { id: ${JSON.stringify(p.id)}, name: ${JSON.stringify(p.nam
                 writeFileSync(join(PUBLIC, g.id, `baked-s${seed}.json`), JSON.stringify(bakeMission(m, { id: g.id, seed, generator: PLACE_GENERATOR_VERSION, source: placeSource(g) })));
                 console.log(`bake: client/public/places/${g.id}/baked-s${seed}.json`);
             }
-            // the real (mapped) buildings as reusable prefabs; parcel-built ones are the game's own, not the place's
+
             const pdir = join(ROOT, 'client/public/assets/buildings', g.id); mkdirSync(pdir, { recursive: true });
             const prefabs = bakePlacePrefabs({ ...first, buildings: first.buildings.filter(b => !b.parcelBuilt) }, { place: g.id });
             for (const pf of prefabs) writeFileSync(join(pdir, `${pf.id.split('--')[1]}.json`), JSON.stringify(pf));
             const keep = new Set(prefabs.map(pf => `${pf.id.split('--')[1]}.json`));
-            for (const f of readdirSync(pdir)) if (f.endsWith('.json') && !keep.has(f)) unlinkSync(join(pdir, f));   // buildings the place no longer has
+            for (const f of readdirSync(pdir)) if (f.endsWith('.json') && !keep.has(f)) unlinkSync(join(pdir, f));
             idx.prefabs = idx.prefabs.filter(p => p.place !== g.id).concat(prefabs.map(pf => ({ id: pf.id, place: g.id, name: pf.name, program: pf.program, storeys: pf.storeys, size: pf.size, front: pf.front, rooms: pf.rooms.length, file: `/assets/buildings/${g.id}/${pf.id.split('--')[1]}.json`, generator: PLACE_GENERATOR_VERSION })));
             console.log(`bake: ${prefabs.length} building prefabs → client/public/assets/buildings/${g.id}`);
         }
@@ -149,7 +129,7 @@ ${have.map(p => `    { id: ${JSON.stringify(p.id)}, name: ${JSON.stringify(p.nam
         for (const p of readList().places) console.log(`${p.id.padEnd(34)} ${p.theme.padEnd(13)} ${p.name}${existsSync(join(PUBLIC, p.id, 'layers.json')) ? '' : '  (no layers)'}`);
     }
 };
-// each stage in its own process: the catalog module a stage imports is the one the previous stage wrote
+
 async function run(...a) {
     const { spawnSync } = await import('node:child_process');
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...a], { stdio: 'inherit' });

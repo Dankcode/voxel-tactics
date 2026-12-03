@@ -1,10 +1,9 @@
-// Player shots retain their prepared shoulder camera; other actions use the lower back-shot camera.
 import * as THREE from 'three';
 import { castRay, blocksSight } from '../../../shared/voxel/Raycast.js';
 export const MAX_YAW = 35 * Math.PI / 180;
-/** PLAN-14: the over-the-shoulder offset while aiming (tiles): behind the shoulder, to its side, above it. */
+
 export const SHOULDER = Object.freeze({ back: 3.4, side: 0.95, up: 0.45 });
-/** Phoenix Point TPS over-the-shoulder framing for 3D character models. */
+
 export const SHOULDER_3D = Object.freeze({ back: 2.45, side: 0.72, up: 0.34 });
 export const TPS_DEFAULT_FOV = 50;
 export const TPS_MIN_FOV = 14;
@@ -14,19 +13,19 @@ export class CameraDirector {
         this.scene=scene; this.cam=new THREE.PerspectiveCamera(38,1,0.08,300);
         this.active=false; this.phase=null; this.tps3d=false; this.aimFov=null;
         this.from=new THREE.Vector3();this.to=new THREE.Vector3();this.look=new THREE.Vector3();
-        // Shooting uses the complete map; the camera moves to a clear position instead of hiding map voxels.
+
         this.cutZ=Infinity;this.xray=null;this.xrayCells=null;
     }
     solid(store,x,y,z){return z<this.cutZ&&store.isSolid(x,y,z)&&!this.xrayCells?.has(`${x},${y},${z}`);}
-    /** Allied billboards close to the shoulder camera must not fill the aiming viewport. */
+
     foregroundUnit(position) {
         if(!this.active)return false;
         const p=position.clone().add(new THREE.Vector3(0,1,0)).applyMatrix4(this.cam.matrixWorldInverse);
         const depth=-p.z, halfHeight=Math.max(.1,depth)*Math.tan(THREE.MathUtils.degToRad(this.cam.fov/2));
-        // Cull allies whose billboard occupies at least a quarter of the screen height.
+
         return depth>-.8 && depth<14 && 1.8/(2*halfHeight)>.25 && Math.abs(p.x)<halfHeight*this.cam.aspect+1 && Math.abs(p.y)<halfHeight+1.5;
     }
-    /** True when a friendly character's billboard sits near the shoulder camera or overlaps the aiming reticle. */
+
     obstructsAim(position, aimWorld = null, { height = 2.4, radius = 0.9 } = {}) {
         if (!this.active) return false;
         const feet = position.clone().applyMatrix4(this.cam.matrixWorldInverse);
@@ -52,7 +51,7 @@ export class CameraDirector {
         }
         return false;
     }
-    /** Screen-space clearance behind the shooter's shoulder. This never changes collision or cover. */
+
     foregroundCells(at,look,pivot) {
         if(!this.store)return new Set();
         const camera=new THREE.PerspectiveCamera(this.cam.fov,this.scene.aspect||1,.01,30);
@@ -71,7 +70,7 @@ export class CameraDirector {
         const s=this.store;
         return !s || (!this.solid(s,Math.floor(v.x),Math.floor(v.z),Math.floor(v.y)) && !castRay(s,this.head,{x:v.x,y:v.z,h:v.y},{blocks:(store,x,y,z)=>this.solid(store,x,y,z)}).hit);
     }
-    /** True when nothing opaque stands between camera position `v` and the look point (its last 1.2 tiles excepted). */
+
     sees(v,look=this.look) {
         const s=this.store;if(!s)return true;
         const a={x:v.x,y:v.z,h:v.y},b={x:look.x,y:look.z,h:look.y},d=Math.hypot(b.x-a.x,b.y-a.y,b.h-a.h);
@@ -79,11 +78,7 @@ export class CameraDirector {
         const k=(d-1.2)/d;
         return !castRay(s,a,{x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,h:a.h+(b.h-a.h)*k},{blocks:(st,x,y,z)=>z<this.cutZ&&!this.xrayCells?.has(`${x},${y},${z}`)&&blocksSight(st,x,y,z)}).hit;
     }
-    /**
-     * PLAN-10 interior x-ray: every voxel between camera position `v` and the given points, from the shooter's body
-     * level up to the storey cut (floors under the feet are never hidden), plus the voxels around the camera itself.
-     * A small fan of rays per point keeps the gap wide enough to read the room.
-     */
+
     occluders(v,points,floorZ){
         const s=this.store,out=new Set();if(!s)return out;
         const keep=(x,y,z)=>{if(z>floorZ&&z<this.cutZ&&s.isSolid(x,y,z))out.add(`${x},${y},${z}`);};
@@ -98,7 +93,7 @@ export class CameraDirector {
     }
     prepareAim(shooter,target,{side='right',preserveDirection=false,tps3d=this.tps3d}={}){
         this.tps3d=!!tps3d;
-        // A strafe translates the shot and keeps its viewing direction even when a wall changes the shoulder offset.
+
         if(this.active&&this.phase==='prepare'&&this.following){this.side=side;this.fixedDir=preserveDirection?this.cam.getWorldDirection(new THREE.Vector3()):null;this.shooter=shooter.clone();this.head={x:shooter.x,y:shooter.z,h:shooter.y+1.7};return;}
         this.side=side;this.fixedDir=null;this.following=false;this._armFrac=null;this._sideSign=null;this._smoothPivot=null;
         if(!this.begin(shooter,target.clone().add(new THREE.Vector3(0,-1.1,0)),'prepare',{side,tps3d:this.tps3d}))return;
@@ -107,7 +102,7 @@ export class CameraDirector {
     }
     zoomAim(factor) { const base=this.tps3d?TPS_DEFAULT_FOV:38,maxFov=this.tps3d?TPS_MAX_FOV:48; this.aimFov=THREE.MathUtils.clamp((this.aimFov??base)*factor,TPS_MIN_FOV,maxFov); }
     flatDir(a,b){const d=b.clone().sub(a);d.y=0;return d.lengthSq()<1e-6?new THREE.Vector3(0,0,1):d.normalize();}
-    /** Continuous spring-arm raycast fraction from shoulder pivot toward desired boom point. */
+
     springArmFraction(pivot,desired){
         const s=this.store;if(!s)return 1;
         const len=pivot.distanceTo(desired);if(len<1e-4)return 1;
@@ -115,11 +110,7 @@ export class CameraDirector {
         if(!r.hit)return 1;
         return THREE.MathUtils.clamp((r.t-0.32)/len,0.28,1);
     }
-    /**
-     * PLAN-14 / TPS: third-person-shooter aiming. The camera smoothly tracks behind the shooter's shoulder with a
-     * spring-arm boom that compresses gently on walls/corners without sudden angle or elevation snaps, keeping
-     * interior foreground x-ray with hysteresis while leaving distant target cover intact.
-     */
+
     track(point,dt){
         if(this.phase!=='prepare'||!this.shooter)return;
         this.clock=(this.clock||0)+(dt||0);
@@ -127,7 +118,7 @@ export class CameraDirector {
         if(!dt||!this.following||!this._smoothPivot)this._smoothPivot=rawPivot.clone();
         else this._smoothPivot.lerp(rawPivot,1-Math.exp(-12*dt));
         const pivot=this._smoothPivot.clone();
-        // PLAN-15: always test walls from the current shooter (home or peek tile), never from where aiming began.
+
         this.head={x:pivot.x,y:pivot.z,h:pivot.y+0.15};
         const dir=point.clone().sub(rawPivot),dist=dir.length();if(dist<1e-3)return;dir.multiplyScalar(1/dist);
         if(this.fixedDir)dir.copy(this.fixedDir);
@@ -154,7 +145,7 @@ export class CameraDirector {
             this.xrayT=0.12;this.xrayAt=at.clone();this.xrayLook=look.clone();
             const fresh=this.foregroundCells(at,look,pivot);
             if(cramped||!this.sees(at,look))for(const cell of this.occluders(at,[pivot],Math.floor(this.shooter.y)-1))fresh.add(cell);
-            // Hysteresis: a cut cell stays cut for 0.4 s after it stops blocking, so fast swings do not flash walls back.
+
             this.xrayKeep||=new Map();for(const c of fresh)this.xrayKeep.set(c,this.clock+0.4);
             for(const [c,until] of this.xrayKeep)if(until<this.clock)this.xrayKeep.delete(c);
             const cells=this.xrayKeep.size?new Set(this.xrayKeep.keys()):null,old=this.xrayCells;
@@ -179,7 +170,7 @@ export class CameraDirector {
         this.phase='prepare';this.elapsed=0;this.following=true;this.from.copy(this.cam.position);this.to.copy(this.cam.position);
         return true;
     }
-    /** PLAN-15: the farthest clear spot on the line pivot → desired (then the same line raised 0.6), or null. */
+
     pullIn(pivot,desired){
         for(const lift of [0,0.6]){
             const d=desired.clone().add(new THREE.Vector3(0,lift,0));
@@ -187,20 +178,14 @@ export class CameraDirector {
         }
         return null;
     }
-    /** PLAN-15: the farthest camera position on this line that is not inside a solid voxel. */
+
     openSpot(pivot,desired){
         const s=this.store;if(!s)return desired;
         for(let k=1;k>=0.2;k-=0.1){const v=pivot.clone().lerp(desired,k);if(!this.solid(s,Math.floor(v.x),Math.floor(v.z),Math.floor(v.y)))return v;}
         return pivot.clone().add(new THREE.Vector3(0,0.4,0));
     }
     prepare(shooter,target) { this.begin(shooter,target,'prepare'); }
-    /**
-     * Over-the-shoulder framing from `shooter` (the tile the shot leaves from, i.e. the step-out tile round a corner)
-     * toward `target`. The camera stays over the same shoulder (`side`, right by default, so the back-shot sprite
-     * always matches) and must see the target past walls: from the full distance inward it tries the full shoulder
-     * offset, then less, then straight behind; only if nothing there sees the target does it try the other shoulder,
-     * and only then any clear spot.
-     */
+
     begin(shooter,target,phase='action',{side:shoulder='right',tps3d=this.tps3d}={}){
         this.phase=phase; this.elapsed=0; this.aimContinuity=false; this.aimUnitId=null; this.tps3d=!!tps3d;
         const dir=target.clone().sub(shooter);dir.y=0;if(dir.lengthSq()<1e-6)dir.set(0,0,1);dir.normalize();
@@ -215,8 +200,7 @@ export class CameraDirector {
         };
         this.xrayCells=null;this.xrayT=0;this.xrayAt=null;this.xrayLook=null;this.xrayKeep=null;
         let safe=pick([main],[1,0.6,0.3,0],true)||pick([-main],[1,0.6,0.3],true)||pick([main,-main],[1],false);
-        // PLAN-10: cramped interiors. Keep shoulder camera at a readable distance and cut away walls/furniture
-        // blocking the view from the camera to the shooter while leaving target cover intact.
+
         let xray=null;
         const shooterFocus=shooter.clone().add(new THREE.Vector3(0,1.4,0));
         const blind=!!safe&&!this.sees(safe,shooterFocus);
@@ -237,7 +221,7 @@ export class CameraDirector {
         if(!this.clear(this.to)||!this.sees(this.to,look))this.to.copy(this.from);
         this.look.copy(target).add(new THREE.Vector3(0,1.1,0));
         this.cam.fov=phase==='prepare'?(this.aimFov??defaultFov):44;this.cam.aspect=this.scene.aspect || 1;this.cam.updateProjectionMatrix();
-        // Keep whoever is hidden (the aiming shooter): re-framing while the reticle moves must not reveal them.
+
         this.active=true;this.scene.actionCamera=this.cam;this.hidden||=new Set();this.apply(0);return true;
     }
     update(dt) {if(this.active&&this.phase==='prepare'){this.elapsed+=dt;const targetFov=this.aimFov??(this.tps3d?TPS_DEFAULT_FOV:38);this.cam.fov+=(targetFov-this.cam.fov)*(1-Math.exp(-dt/.15));if(this.following){this.cam.updateProjectionMatrix();return;}this.apply(Math.min(1,this.elapsed/0.65));}}

@@ -1,5 +1,3 @@
-// Real places: Geo-voxel layers (geo-voxels/layers@1) → a playable mission. Geo-voxel owns the real-world side; the
-// game reads the layers, builds the real buildings with generated interiors and fills the open land with its parcels.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPlaceMission, readLayers, gameProgram, PLACE_GENERATOR_VERSION } from './PlaceImport.js';
@@ -15,7 +13,6 @@ import { B } from '../content/balance.js';
 const k2 = (x, y) => `${x},${y}`;
 const rectCells = (x0, y0, x1, y1) => { const out = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push([x, y]); return out; };
 
-/** A small synthetic layers@1 export: a street along the north, an L building, a two-tenant strip, a car park, open land. */
 function sampleLayers() {
     const W = 72, D = 60, codes = Array(W * D).fill('.'), set = (cells, c) => { for (const [x, y] of cells) codes[x + y * W] = c; };
     set(rectCells(0, 2, W - 1, 6), 'R'); set(rectCells(0, 1, W - 1, 1), 'K'); set(rectCells(0, 7, W - 1, 7), 'K');

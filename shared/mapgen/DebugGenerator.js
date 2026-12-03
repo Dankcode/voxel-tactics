@@ -1,4 +1,3 @@
-// Local map-builder sandbox: regenerate architecture rather than re-scatter a saved layout.
 import { createRng } from '../util/Rng.js';
 import { validateSite, buildPackagedMap } from './PackageBuilder.js';
 import { solveLayout } from './LayoutSolver.js';
@@ -27,7 +26,7 @@ export function generateDebugMap(options = {}) {
     const site = debugSite(options);
     const { layout, design } = solveLayout(site, { seed });
     const mission = buildPackagedMap({ site, layout, design }, { seed });
-    // Keep the exact inputs and solver output available for inspection/export in the console.
+
     mission.meta.debugGeneration = { options: { seed, program: site.buildings[0].program, storeys: site.buildings[0].storeys, timeOfDay: site.timeOfDay }, site, layout, design };
     return mission;
 }

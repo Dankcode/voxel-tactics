@@ -12,13 +12,8 @@ import {buildTerraceDistrict} from '../mapgen/district/TerraceLevels.js';
 import {districtPods} from '../mapgen/district/Pods.js';
 import {interiorHoldZone,secureHoldSpawns} from '../mapgen/district/HoldZone.js';
 
-/** Every map id built by the district generator (descriptors carry width/depth/shape/remix for these). */
 export const DISTRICT_MAP_IDS=Object.freeze(['park-district','mall-district','drainage-district','terrace-district','suburb-district','downtown-district','dockside-district','highway-district']);
-// PLAN-06: large districts are a road skeleton plus landmark features (the merged arcade, the
-// drainage channels, the insertion cordon), and everything between the roads is solved as parcel mixes. There is
-// no scatter pass and no free-placed cover: every prop has an origin, every vehicle a slot.
 
-/** Bounds are gameplay geometry, rather than an invisible rectangular extension. */
 export function districtParameters({width=96,depth=72,shape='rectangle',remix}={}) {
  const result={width:Math.max(96,Math.min(128,Math.round(Number(width)||96))),depth:Math.max(72,Math.min(96,Math.round(Number(depth)||72))),shape:['rectangle','L','T'].includes(shape)?shape:'rectangle'};
  if(remix)result.remix=remixParameters(remix);return result;
@@ -41,7 +36,7 @@ function lane(m,id,x,y,dx,dy,length,z) {
  for(const c of cells){m.store.set(c.x,c.y,z,MAT.paving);for(let h=1;h<=2;h++)m.store.set(c.x,c.y,z+h,0);}
  return connector(m,id,cells);
 }
-/** Merge adjacent shells through a wide shared passage, retaining each shop's room ownership. */
+
 export function mergeDistrictBuildings(m,a,b) {
  if(a.baseZ!==b.baseZ||a.x0+a.w!==b.x0)throw Error('Mall parcels require aligned adjacent shells');
  return mergeShells(m,a,b);
@@ -63,7 +58,7 @@ function drainage(m) {
  return {routes,dress(){
   const ladderTops=new Set();
   for(const [x,y,dx,dy] of ladders){const l=m.ladder(x,y,dx,dy);ladderTops.add(`${x+dx},${y+dy}`);registerSolids(m,{x0:x,y0:y,w:1,d:1},`${origin}/ladder`,{z0:l.foot+1});routes.push({id:`drain-ladder-${x}`,template:'bank-service-ladder',sockets:[{x,y,z:l.foot},{x:x+dx,y:y+dy,z:l.top}]});}
-  // Steep drainage rims get steel cover railings (keeping road bridge, ladder landings & corners clear).
+
   for(let x=6;x<=58;x++){if((x>=31&&x<=34)||ladderTops.has(`${x},39`))continue;if(s.isSolid(x,39,4)&&!s.isSolid(x,39,5))put(m,x,39,5,'railing','road:drainage/rim-rail');}
   for(let y=41;y<=68;y++){if((y>=55&&y<=58)||ladderTops.has(`60,${y}`))continue;if(s.isSolid(60,y,4)&&!s.isSolid(60,y,5))put(m,60,y,5,'railing','road:drainage/rim-rail');}
   for(let x=34;x<=58;x++){if(ladderTops.has(`${x},69`))continue;if(s.isSolid(x,69,4)&&!s.isSolid(x,69,5))put(m,x,69,5,'railing','road:drainage/rim-rail');}
@@ -74,7 +69,7 @@ function drainage(m) {
     if(Math.abs(w)===1&&i>0&&i<n-1)put(m,px,py,5,'railing',`${origin}/${id}`);
    }routes.push(connector(m,id,cells,'surface-bank-bridge'));
   }
-  // Bank buttresses: short concrete flood walls on the channel side of the dry banks (half cover, leaves rubble).
+
   for(let x=12;x<=51;x+=5)for(let i=0;i<2;i++)if(!s.isSolid(x+i,46,2))put(m,x+i,46,2,'brick',`${origin}/bank-buttress`);
   for(let y=49;y<64;y+=5)if(!s.isSolid(53,y,2))put(m,53,y,2,'brick',`${origin}/bank-buttress`);
  }};
@@ -85,8 +80,7 @@ function dressRoofs(m) {
  }if(cells.length)m.object('rooftop_ac',cells,{axis:'x',dir:1,size:[2,2]});}
  for(const b of m.buildings){for(const dx of [2,5])for(const dy of [2,5])m.decorAt(dx===2?'rooftop_vent':'cable_spool',b.x0+dx,b.y0+dy,{z:b.top+1});m.decorAt('wall_sign',b.x0-.5,b.y0+3,{z:b.baseZ+2,free:true});}
 }
-/** Road skeleton per theme: a main street, a cross street to the north edge and (dry themes) a rear service road. */
-/** The district themes: id, name, default footprint, family, the remix defaults and the road skeleton. */
+
 export const DISTRICT_THEMES=Object.freeze({
  park:{id:'park-district',name:'Civic District',family:'mixed'},
  mall:{id:'mall-district',name:'Market Arcade',family:'retail',shape:'L'},
@@ -96,7 +90,7 @@ export const DISTRICT_THEMES=Object.freeze({
  docks:{id:'dockside-district',name:'Dockside Yards',family:'industrial',bias:{'warehouse-yard':3,'scrapyard':1.4,'bus-depot':0.6,'strip-mall':0.2,'car-wash':0.3,'office-plaza':0.4},remix:{maxStoreys:2,terrain:'flat'}},
  highway:{id:'highway-district',name:'Interstate Strip',family:'roadside',bias:{'house-plot':0.2,'townhouse-row':0.2},remix:{maxStoreys:2,terrain:'flat',traffic:'heavy'}}
 });
-/** Road skeleton per theme. Every theme keeps the main street on rows 34–38 so the insertion stays at the west end. */
+
 export function districtRoads(p,theme,datum) {
  const W=p.width,D=p.depth,main={id:'main-street',axis:'x',lo:34,hi:38,from:0,to:W-1,z:datum,kind:'main',sidewalk:2};
  const service={id:'service-road',axis:'x',lo:D-9,hi:D-5,from:0,to:W-1,z:datum,kind:'service',sidewalk:1};
@@ -108,7 +102,7 @@ export function districtRoads(p,theme,datum) {
  if(theme!=='drainage')roads.push(service);
  return roads;
 }
-/** Dockside: deep water along the north edge with a quay wall and mooring bollards. */
+
 function quay(m,p) {
  const s=m.store;
  for(let y=0;y<=4;y++)for(let x=0;x<p.width;x++){s.set(x,y,1,MAT.deep_water);tag(m,x,y,'channel',{force:true});}
@@ -130,7 +124,7 @@ export function buildLargeDistrict({seed=1,theme='park',...options}={}) {
  const roads=districtRoads(p,theme,datum);
  for(const r of roads)r.axis==='x'?m.roadX(r.lo,r.hi,r.from,r.to):m.roadY(r.lo,r.hi,r.from,r.to);
  const connectors=[],features=[];
- // Landmark features first: they shape the blocks around them.
+
  if(theme==='mall'){
   const a=m.building({id:'market-west',program:'shop',x0:7,y0:7,w:24,d:22,rounded:false,furnish:remix.furnish,...(remix.wall!=='mixed'?{wall:remix.wall}:{})});
   const b=m.building({id:'market-east',program:'shop',x0:31,y0:7,w:24,d:22,rounded:false,furnish:remix.furnish,...(remix.wall!=='mixed'?{wall:remix.wall}:{})});
@@ -139,8 +133,7 @@ export function buildLargeDistrict({seed=1,theme='park',...options}={}) {
  }
  if(theme==='docks')features.push(quay(m,p));
  if(theme==='drainage'){const f=drainage(m);connectors.push(...f.routes);features.push(f);}
- // The insertion: a cordon of jersey barriers covering the drop zone (a story beat), and the promenade the squad
- // follows into the district.
+
  tagRect(m,{x0:0,y0:22,w:7,d:11},'insertion');
  m.reserve(1,23,5,32);
  const promenade=lane(m,'retail-promenade',5,33,1,0,50,datum);
@@ -155,7 +148,7 @@ export function buildLargeDistrict({seed=1,theme='park',...options}={}) {
  const report=fillDistrict(m,{seed,remix,family:family==='mixed'?T.family:family,roads,spawn,target,hold:remix.objective==='hold',glaze:GLAZE(remix),bias:T.bias||{}});
  dressRoofs(m);applyBoundary(m,p);
  connectors.push(...m.district.connectors.filter(c=>c.sockets?.length));
- // Enemies hold the two buildings farthest from the insertion; a hold mission keeps them away from the zone.
+
  if(remix.objective==='hold'&&!m.district.zones.length)interiorHoldZone(m,spawn);
  const zone=m.district.zones[0];if(zone)zone.objective=true;
  const far=[...m.buildings].filter(b=>b.rooms.length&&(!zone||Math.hypot(b.x0+b.w/2-(zone.x0+zone.x1)/2,b.y0+b.d/2-(zone.y0+zone.y1)/2)>=24)).sort((a,b)=>Math.hypot(b.x0-spawn.x,b.y0-spawn.y)-Math.hypot(a.x0-spawn.x,a.y0-spawn.y));
@@ -175,7 +168,7 @@ export function buildLargeDistrict({seed=1,theme='park',...options}={}) {
  finishDistrict(result,m,report);
  return result;
 }
-/** The lanes metric aims at the main enemy building's front door (outside it), like image-generated maps do. */
+
 const entryGoal=b=>{if(!b)return null;const e=b.exits?.find(e=>e.entry)||b.exits?.[0];if(!e)return null;const [dx,dy]={n:[0,-1],s:[0,1],e:[1,0],w:[-1,0]}[e.side]||[0,1];return {x:e.x+dx*2,y:e.y+dy*2,z:b.baseZ};};
 const nearest=(search,s)=>[0,1,-1].map(dz=>nodeKey({...s,z:s.z+dz})).find(k=>search.costs.has(k))||nodeKey(s);
 export const buildParkDistrict=o=>buildLargeDistrict({...o,theme:'park'});

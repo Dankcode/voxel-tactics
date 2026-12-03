@@ -1,22 +1,3 @@
-// Place import — a real place built by Geo-voxel (github.com/Dankcode/Geo-voxel) turned into a playable mission.
-//
-// Geo-voxel owns everything real-world: the OSM/DEM fetch, framing, straightening, terrain, footprints, tenants and
-// the road-paint plan. It exports them as `geo-voxels/layers@1` (layers.json, or map.json's `layers`). This module
-// reads those layers and does only the game's part:
-//
-//   terrain    the exported heightfield as is (already plateaued, every neighbouring step ≤ 1 voxel)
-//   streets    the exported land use (R/K/S) with each cell owned by its nearest centreline; kerb parking, trees,
-//              lamps, signals and signs on the local ground
-//   lots       the exported car parks → striped stall rows with planted islands
-//   buildings  each exported building's cells (its wing rectangles, then the rest of its 'B' land) → ModernBuilder
-//              wings, rooms, stairs, glazing and furniture; party walls shared; tenants become units; landmarks dressed
-//   parcels    the open land is the game's: the district parcel fill runs on it with the place theme's mix weights
-//              (yards, gardens, garages, sheds, back lots, service yards …); extra buildings are opt-in, off by default
-//   play       objective, insertion, cover repair and enemy pods along the line of play
-//
-// layers@1 extensions this reader also takes when present (Geo-voxel does not export them yet): a building's
-// `footprint` ([[x, y]] cells), `heightM` and `osmParts` ([{ cells, minM, maxM, roofM, roofShape }]); top-level
-// `furniture` ([{ kind, at: [x, y] }] in cells, e.g. real trees) and land-use codes G (lawn), P (plaza) and p (path).
 import { GEO_PROGRAMS } from '../mapgen/geo/GeoPrograms.js';
 import { createMap } from './modern/MapKit.js';
 import { MAT } from '../voxel/Materials.js';
@@ -40,10 +21,9 @@ import { dressLandmark, landmarkHeadroom, styleFamily, LANDMARK_MAX_HEIGHT } fro
 
 export const PLACE_GENERATOR_VERSION = 'place-import-2';
 export const LAYERS_FORMAT = 'geo-voxels/layers@1';
-/** Place theme → the district family whose parcel mixes fill the open land. */
+
 export const THEME_FAMILY = Object.freeze({ Downtown: 'urban', Landmark: 'urban', 'Strip centre': 'retail', Suburbs: 'suburban', Industrial: 'industrial', Roadside: 'roadside', Mixed: 'mixed' });
-/** Place theme → what happens to open land by default: 'parcels' (the game's parcel fill) or 'park' (lawn beyond the
- *  paved yards stays lawn — landmark grounds and malls; layers@1 does not tell a park from a vacant block). */
+
 export const THEME_OPEN_LAND = Object.freeze({ Landmark: 'park' });
 
 const k2 = (x, y) => `${x},${y}`;
@@ -51,10 +31,7 @@ const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const WALLS = { shop: 'brick', supermarket: 'brick', office: 'concrete_wall', warehouse: 'brick', diner: 'stucco', garage: 'brick', house: 'siding', bank: 'stone', museum: 'stone', chapel: 'stone', civic: 'stone', school: 'brick', library: 'brick', clinic: 'concrete_wall', hotel: 'brick' };
 const ROLE = { R: 'road', K: 'kerb', S: 'sidewalk' };
 const known = p => !!(p && (PROGRAMS[p] || GEO_PROGRAMS[p]));
-/**
- * What the game makes of a real building: Geo-voxel's programme, refined from its tenants' OSM tags and its size into
- * the game's own building types (a pub is a bar, a laundry a laundromat, a small garage a lock-up, a big house a walk-up).
- */
+
 export function gameProgram(program, { tenants = [], cells = 0 } = {}) {
     const tags = tenants.map(t => t?.tags || {});
     if (tags.some(t => /^(bar|pub|biergarten|nightclub)$/.test(t.amenity || ''))) return 'bar';
@@ -66,7 +43,6 @@ export function gameProgram(program, { tenants = [], cells = 0 } = {}) {
 }
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
-/** The layers of a Geo-voxel export: a layers.json, or a map.json carrying them under `layers`. Validates the shape. */
 export function readLayers(input) {
     const L = input?.layers && typeof input.layers === 'object' && !Array.isArray(input.layers) ? input.layers : input;
     if (!L || typeof L !== 'object') throw Error('place: no layers');
@@ -78,14 +54,6 @@ export function readLayers(input) {
     return L;
 }
 
-/**
- * Build the mission. opts: { layers (layers@1 or map.json), id, name, seed, objectiveName (building name, id or OSM id),
- *   theme ('Downtown' | 'Suburbs' | 'Strip centre' | 'Industrial' | 'Landmark' | 'Roadside'), family (district family
- *   override), programs ({ [building id]: program } — what the game makes of a building), maxStoreys (3),
- *   newBuildings ('auto' | n: small buildings the parcel fill may add on open land; 0 keeps the place as mapped),
- *   openLand ('parcels' | 'park'; default by theme), lotsToParcels (lot ids, or true for every lot, handed to the
- *   parcel fill instead of being striped as car parks), timeOfDay, audit, coverRepair, enforceGates }
- */
 export function buildPlaceMission({ layers, id = 'place', name = 'Imported place', seed = 1, objectiveName = null, theme = 'Downtown', family = null, programs = {}, maxStoreys = 3, newBuildings = 0, openLand = null, lotsToParcels = [], timeOfDay = 'dusk', audit = true, coverRepair = true, enforceGates = false } = {}) {
     const L = readLayers(layers), F = L.frame, W = F.width, D = F.depth, codes = L.landUse.codes;
     const fam = family || THEME_FAMILY[theme] || 'urban', openMode = openLand || THEME_OPEN_LAND[theme] || 'parcels';
@@ -95,7 +63,6 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     const hf = { z: Int16Array.from(L.heightfield) };
     const inner = (x, y) => x >= 1 && y >= 1 && x < W - 1 && y < D - 1;
 
-    // ------------------------------------------------------------------ buildings: cells per exported building
     const src = (L.buildings || []).filter(b => b && b.id);
     const owner = new Int32Array(W * D).fill(-1), queue = [];
     src.forEach((b, i) => {
@@ -103,7 +70,7 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
         else for (const r of b.wings || []) for (let y = r.y0; y < r.y0 + r.d; y++) for (let x = r.x0; x < r.x0 + r.w; x++)
             if (code(x, y) === 'B' && owner[x + y * W] < 0) { owner[x + y * W] = i; queue.push([x, y]); }
     });
-    // the rest of the building land (the outline beyond the wing rectangles) goes to the nearest building
+
     for (let q = 0; q < queue.length; q++) {
         const [x, y] = queue[q], o = owner[x + y * W];
         for (const [dx, dy] of N4) { const X = x + dx, Y = y + dy; if (code(X, Y) === 'B' && owner[X + Y * W] < 0) { owner[X + Y * W] = o; queue.push([X, Y]); } }
@@ -124,7 +91,7 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
         const info = { tags: b.name ? { name: b.name } : {}, facts: b.facts || null, landmark: !!b.landmark, tenants: b.tenants || [], parts: [], heightM: b.heightM || null };
         const fp = { id: slug(b.id) || `b${i}`, osm: b.osm || null, name: b.name || null, program, def, storeys, observed, baseZ: b.baseZ, front: b.front || null,
             cells, area: cells.length, exact: cells, info, osmParts: b.osmParts || [], wall: def?.wall || WALLS[program], floor: null, roof: def?.roof || null };
-        // one building, several tenants (a strip of shop units): one unit each, cut evenly along the long axis
+
         const units = !programs[b.id] && info.tenants.length >= 2 ? splitUnits(fp, info.tenants) : null;
         if (units) { fps.push(...units); report.units.push({ id: b.id, units: units.map(u => u.name) }); }
         else fps.push(fp);
@@ -134,7 +101,6 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     for (const f of fps.slice()) { f.cells = cleanMask(f.cells); if (f.cells.length < 20) { report.dropped.push({ id: f.id, reason: 'footprint below one room' }); fps.splice(fps.indexOf(f), 1); } }
     const occupied = new Set(fps.flatMap(f => f.cells.map(([x, y]) => k2(x, y))));
 
-    // ------------------------------------------------------------------ streets: the exported land use, owned by centrelines
     const roads = (L.roads || []).filter(r => r.line?.length >= 2).map(r => {
         const cls = r.cls ?? 1, link = !!r.link;
         return { kerbParking: !link && cls >= 1 && cls <= 2, id: r.id, name: r.name || null, cls, link, kind: cls >= 3 ? 'main' : cls >= 1 ? 'cross' : 'service', half: r.half ?? 3,
@@ -154,7 +120,6 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     }
     for (const r of roads) report.roads.push({ id: r.id, name: r.name, kind: r.kind, widthCells: +(2 * r.half).toFixed(1), cells: [...roadAt.values()].filter(v => v.road === r && v.role === 'road').length });
 
-    // ------------------------------------------------------------------ lots, storefront walks, open land
     const lots = [], repurposed = new Set();
     for (const l of L.lots || []) {
         const cells = (l.cells || []).filter(([x, y]) => inner(x, y) && !occupied.has(k2(x, y)) && !roadAt.has(k2(x, y)));
@@ -170,13 +135,12 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
         if (occupied.has(k) || roadAt.has(k) || lotCells.has(k)) continue;
         if (c === 'W') { walk.add(k); continue; }
         if (c === 'G') landAt.set(k, 'green'); else if (c === 'P') landAt.set(k, 'plaza'); else if (c === 'p') landAt.set(k, 'path');
-        else if (repurposed.has(k)) { landAt.set(k, 'open-paved'); open++; }                   // a car park the game re-parcels
-        else if (openMode === 'park' && !nearBuilding(x, y, 3)) landAt.set(k, 'green');          // grounds stay lawn
-        else { landAt.set(k, nearBuilding(x, y, 3) ? 'open-paved' : 'open-lawn'); open++; }   // the parcel fill's land
+        else if (repurposed.has(k)) { landAt.set(k, 'open-paved'); open++; }
+        else if (openMode === 'park' && !nearBuilding(x, y, 3)) landAt.set(k, 'green');
+        else { landAt.set(k, nearBuilding(x, y, 3) ? 'open-paved' : 'open-lawn'); open++; }
     }
     report.openLand = { mode: openMode, repurposedLots: repurposed.size, open, green: [...landAt.values()].filter(v => v === 'green').length, plaza: [...landAt.values()].filter(v => v === 'plaza').length, path: [...landAt.values()].filter(v => v === 'path').length, walk: walk.size };
 
-    // ------------------------------------------------------------------ terrain: the exported heightfield; plateaus pinned
     const plateaus = new Map();
     const median = cs => { const zs = cs.map(([x, y]) => hf.z[x + y * W]).sort((a, b) => a - b); return zs[Math.floor(zs.length / 2)] ?? 1; };
     for (const f of fps) { const z = Number.isInteger(f.baseZ) ? f.baseZ : median(f.cells); plateaus.set(f.id, z); for (const [x, y] of f.cells) hf.z[x + y * W] = z; }
@@ -186,7 +150,6 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     const headroom = Math.max(0, ...fps.map(f => f.info.landmark || styleFamily(f.info) ? landmarkHeadroom(f.info, { storeys: f.storeys, cell: F.cell || 0.9, storey: STOREY }) : 0));
     const H = Math.min(LANDMARK_MAX_HEIGHT + 2, Math.max(18, gMax + STOREY * maxStoreys + 5, gMax + STOREY * maxStoreys + headroom + 4));
 
-    // ------------------------------------------------------------------ voxels: ground, streets, lots
     const m = createMap({ id, width: W, depth: D, height: H, seed, datum: 1, ground: 'paving' }), s = m.store;
     initDistrict(m, { contains: () => true, family: fam, seed });
     const d = m.district;
@@ -203,7 +166,7 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
             d.roadOwnership.set(k2(x, y), [{ tag: r.role, z: g }]);
             d.roadKind.set(k2(x, y), r.road.kind);
         } else if (land === 'green' || land === 'plaza' || land === 'path') tag(m, x, y, land, { force: true });
-        // open land stays untagged ("plain"): the parcel fill below decides what it becomes
+
     }
     let realTrees = 0;
     const realTreeCells = [];
@@ -241,7 +204,7 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
             for (const st of d.stalls) if (st.origin?.startsWith(`place:${l.id}/`)) st.kind = 'retail';
             for (const [x, y] of l.cells) if (tagAt(m, x, y) === 'green' && s.topSolid(x, y) === z && !s.isSolid(x, y, z + 1) && !m.keep.has(k2(x, y))) put(m, x, y, z + 1, 'planter', `place:${l.id}/island-planter`);
         }
-        // a kerbed, planted island every 6th stall along each row (fewer cars; trees and planters for cover)
+
         let islands = 0;
         const rows = new Map();
         for (const st of d.stalls.filter(q => q.origin?.startsWith(`place:${l.id}/`))) { const key = `${st.origin}|${st.axis}|${st.axis === 'y' ? st.y : st.x}`; if (!rows.has(key)) rows.set(key, []); rows.get(key).push(st); }
@@ -260,7 +223,6 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
         report.lots.push({ id: l.id, name: l.name, implied: l.implied, cells: l.cells.length, sections, stalls: stalls - islands, islands });
     }
 
-    // ------------------------------------------------------------------ buildings
     const roadDist = (x, y) => { let best = Infinity; for (const r of roads) if (r.cls >= 1) best = Math.min(best, distToPolyline([x + 0.5, y + 0.5], r.line) - r.half - r.cls * 1.5); return best; };
     const built = [];
     for (const f of fps.slice().sort((a, b) => a.storeys - b.storeys || b.area - a.area)) {
@@ -272,7 +234,7 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
                 const lotFace = ['shop', 'supermarket', 'hardware', 'market', 'diner'].includes(f.program) ? cells.reduce((a, [x, y]) => { let n = 0; for (let t = 2; t < 26; t++) { const q = k2(x + ux * t, y + uy * t); if (lotCells.has(q) || roadAt.get(q)?.road.cls === 0) n++; } return a + n / 24; }, 0) / cells.length : 0;
                 const road = -Math.min(...cells.map(([x, y]) => roadDist(x + dx, y + dy)));
                 const unitEnd = f.unitAxis != null && (f.unitAxis === 0 ? (side === 'e' || side === 'w') : (side === 'n' || side === 's')) ? -1000 : 0;
-                // Geo-voxel's own front (its door side) is preferred; the street and car-park rules break ties
+
                 return (lotFace >= 0.3 ? 100 + 2 * lotFace * cells.length + 0.1 * road : road) + unitEnd + (side === f.front ? 60 : 0);
             }
         }, { occupied, party });
@@ -284,7 +246,7 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
         report.buildings.push({ id: f.id, osm: f.osm, name: f.name, program: f.program, storeys: f.storeys, observed: f.observed, baseZ: plateaus.get(f.id), cells: f.cells.length, wings: res.wings.length, massCells: res.mass.length, fringeCells: (res.fringe || []).length, wingDoors: res.doors.length, iou: +iou.toFixed(3), rooms: res.records.reduce((a, r) => a + r.rooms.length, 0) });
     }
     report.closedExits = closeDeadExits(m, m.buildings);
-    // a later wing's door approach can clear furniture an earlier wing placed: drop the tile hints left on empty cells
+
     for (const [k, h] of Object.entries(m.hints)) {
         if (h.roller || h.cells) continue;
         const [x, y, z] = k.split(',').map(Number);
@@ -299,7 +261,6 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     for (const { f } of built) for (const [x, y] of f.cells) setGround(m, x, y, plateaus.get(f.id));
     const mapped = m.buildings.length;
 
-    // ------------------------------------------------------------------ objective, insertion and line of play
     const objB = built.find(b => objectiveName && (b.f.name === objectiveName || b.f.osm === String(objectiveName) || b.f.id === objectiveName || b.f.id === slug(objectiveName)))?.f
         || built.map(b => b.f).sort((a, b) => b.storeys - a.storeys || b.area - a.area)[0];
     const oc = objB ? [objB.cells.reduce((a, c) => a + c[0], 0) / objB.cells.length, objB.cells.reduce((a, c) => a + c[1], 0) / objB.cells.length] : [W / 2, D / 2];
@@ -317,14 +278,13 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     tag(m, ins[0], ins[1], 'insertion', { force: false });
     const spawn = spawnCells[0], target = { x: Math.round(oc[0]), y: Math.round(oc[1]) };
 
-    // ------------------------------------------------------------------ the game's parcels on the open land
     const extra = newBuildings === 'auto' ? Math.max(0, Math.min(6, Math.floor(open / 1100))) : Math.max(0, newBuildings | 0);
     const remix = remixParameters({ buildingCount: mapped, maxStoreys: 2, terrain: 'flat', skybridges: false, elevated: false, traffic: 'normal', pedestrian: 'normal', parts: fam === 'retail' || fam === 'industrial' || fam === 'suburban' || fam === 'roadside' || fam === 'urban' ? fam : 'mixed', merges: false, objective: 'eliminate', timeOfDay });
     remix.buildingCount = mapped + extra;
     const fill = fillDistrict(m, { seed, remix, family: fam, roads: [], spawn: null, target });
     const added = m.buildings.slice(mapped);
     for (const b of added) b.parcelBuilt = true;
-    // open land no parcel took: lawn stays lawn, the paved apron by a building is its yard
+
     let leftover = 0;
     for (const [k, v] of landAt) {
         if (v !== 'open-lawn' && v !== 'open-paved') continue;
@@ -335,7 +295,6 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     report.parcels = { newBuildingCap: extra, newBuildings: added.map(b => ({ id: b.id, program: b.program, storeys: b.storeys })), leftoverOpen: leftover,
         mixes: Object.entries(fill.leaves.reduce((a, l) => (l.mix ? (a[l.mix] = (a[l.mix] || 0) + 1, a) : a), {})).sort((a, b) => b[1] - a[1]).map(([mix, n]) => ({ mix, n })) };
 
-    // ------------------------------------------------------------------ street dressing on the local ground
     let stallCount = 0;
     for (const r of roads) if (r.cls >= 1 && r.half >= 3 && r.kerbParking) {
         for (let i = 1; i < r.line.length; i++) {
@@ -376,7 +335,7 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     }
     report.streetTreesSuppressed = streetTreesSuppressed;
     const kerbVehicles = placeKerbVehicles(m, seed);
-    // road paint: Geo-voxel's plan as exported, plus the car-park stripes (thin lines, not painted voxels)
+
     const quads = (L.paint?.quads || []).map(q => ({ c: q.c, z: q.z, color: q.color }));
     const marked = []; for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) if (s.get(x, y, groundAt(m, x, y)) === MAT.road_mark) marked.push([x, y]);
     quads.push(...lotStripesToPaint(s, marked, MAT, (x, y) => groundAt(m, x, y)));
@@ -388,7 +347,6 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
         return best?.axis || null; };
     report.cover = coverRepair && spawn ? batchCoverRepair(m, spawn, { axisAt }) : null;
 
-    // ------------------------------------------------------------------ enemies, objective, finish
     const far = m.buildings.filter(b => b.rooms.length && (b.wing ?? 0) === 0).sort((a, b) => Math.hypot(b.x0 - spawn.x, b.y0 - spawn.y) - Math.hypot(a.x0 - spawn.x, a.y0 - spawn.y));
     const objRec = m.buildings.find(b => b.group === objB?.id && b.wing === 0);
     if (objRec) { far.splice(far.indexOf(objRec), 1); far.unshift(objRec); }
@@ -417,7 +375,7 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     m.lightRoutes = [];
     const result = m.finish({ name, spawns: { player: spawnCells, enemy }, objective, meta: {
         generatorVersion: PLACE_GENERATOR_VERSION, theme: `Real place · ${theme}`, lighting: timeOfDay, timeOfDay, remix,
-        // the lanes gate measures routes to the street in front of the objective (the pods' centroid can sit inside a block)
+
         ...(street ? { lanesGoal: { x: street.x, y: street.y, z: street.z } } : {}),
         place: { format: L.format, cell: F.cell || 0.9, theta: F.theta ?? 0, origin: F.origin || null, crs: F.crs || null, window: F.window || null, theme, family: fam },
         streetObjects: fill.streetObjects, cutLevels: [4, 7, 10, 13, Infinity], defaultCut: gMax + 3,
@@ -442,11 +400,6 @@ export function buildPlaceMission({ layers, id = 'place', name = 'Imported place
     return result;
 }
 
-/**
- * Cut one footprint into tenant units along its long axis, evenly, in the order Geo-voxel lists the tenants. Each
- * unit keeps the building's outline cells on its side and takes the tenant's name and use. null when a unit would be
- * too narrow to stand as a shop.
- */
 function splitUnits(fp, tenants) {
     const xs = fp.cells.map(c => c[0]), ys = fp.cells.map(c => c[1]);
     const ax = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys) ? 0 : 1;
@@ -462,12 +415,11 @@ function splitUnits(fp, tenants) {
     return out.every(u => u.cells.length >= 40) ? out : null;
 }
 
-/** Fill the kerb stalls added after fillDistrict with parked cars (same noise model as the district fill). */
 function placeKerbVehicles(m, seed) {
     const free = m.district.stalls.filter(st => st.kind === 'kerb' && !st.filled);
     let n = 0;
     free.forEach((st, i) => {
-        if ((i * 7 + seed) % 5 > 1 || !m.car) return;   // ~40 % occupancy, deterministic
+        if ((i * 7 + seed) % 5 > 1 || !m.car) return;
         const before = Object.keys(m.hints).length;
         m.car(st.x, st.y, st.axis, i % 2 ? 1 : -1, null, st.z);
         if (Object.keys(m.hints).length > before) { st.filled = true; n++; for (const [cx, cy] of st.cells) for (let z = st.z + 1; z <= st.z + 2; z++) if (m.store.isSolid(cx, cy, z)) m.district.origins.set(`${cx},${cy},${z}`, `vehicle:${st.origin}`); }
@@ -475,11 +427,6 @@ function placeKerbVehicles(m, seed) {
     return n;
 }
 
-/**
- * PLAN-06 cover repair, batched for large real maps: one path search, then a piece at every worst gap that is not
- * within 4 cells of a piece already placed this pass (the stock rule's land-use pieces, via tryPiece), then the stock
- * repairCover with a small budget for whatever gap is left.
- */
 function batchCoverRepair(m, spawn, { maxGap = 6, rounds = 8, axisAt = () => null, minShare = 0.215 } = {}) {
     const s = m.store, key = n => `${n.x},${n.y},${n.z}`, placed = [];
     for (let round = 0, shareRounds = 0; round < rounds + 6; round++) {
@@ -517,7 +464,6 @@ function batchCoverRepair(m, spawn, { maxGap = 6, rounds = 8, axisAt = () => nul
     return { batched: placed.length, finished: finish.length };
 }
 
-/** A tree on lawn near node n (≤ 3 cells), never on a kept approach or right against another solid. */
 function groundTree(m, n) {
     const s = m.store, d = m.district;
     for (let r = 1; r <= 3; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -531,7 +477,6 @@ function groundTree(m, n) {
     return null;
 }
 
-/** A cart corral (3 pipe-rail voxels) on car-park aisle near node n, never sealing a lane (both sides stay aisle). */
 function cartCorral(m, n) {
     const s = m.store, d = m.district, isAisle = (x, y) => x >= 1 && y >= 1 && x < d.W - 1 && y < d.D - 1 && d.tags[x + y * d.W] === 'aisle';
     for (let r = 0; r <= 3; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -551,7 +496,6 @@ function cartCorral(m, n) {
     return null;
 }
 
-/** PLAN-06's road repair piece (an abandoned car in a salvage slot) placed on the carriageway at a cover gap. */
 function stalledCar(m, n, along = null) {
     const s = m.store, d = m.district;
     for (const axis of along ? [along] : ['x', 'y']) for (let o = -3; o <= 0; o++) for (let w = -1; w <= 0; w++) {

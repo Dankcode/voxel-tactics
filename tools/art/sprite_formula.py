@@ -5,8 +5,8 @@ The editable formula owns grid layout, arm cutouts, pivots and separate lighting
 """
 import numpy as np, os, json, math, zlib, struct, copy
 try:
-    import bpy                      # Blender: previews, the editable .blend and the MCP workflow
-except ImportError:                 # plain Python: the bakes still run (PIL reads the sources)
+    import bpy
+except ImportError:
     bpy = None
 from collections import deque
 ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),'../..'))
@@ -39,22 +39,17 @@ def resample(a,w,h):
     ys=np.linspace(0,a.shape[0]-1,h);xs=np.linspace(0,a.shape[1]-1,w)
     y0=ys.astype(int);x0=xs.astype(int);y1=np.minimum(y0+1,a.shape[0]-1);x1=np.minimum(x0+1,a.shape[1]-1)
     fy=(ys-y0)[:,None,None];fx=(xs-x0)[None,:,None]
-    # Premultiply before filtering so hidden RGB cannot produce dark outlines.
     p=a.copy();p[:,:,:3]*=p[:,:,3:4]
     out=(p[y0[:,None],x0[None,:]]*(1-fx)+p[y0[:,None],x1[None,:]]*fx)*(1-fy)+(p[y1[:,None],x0[None,:]]*(1-fx)+p[y1[:,None],x1[None,:]]*fx)*fy
     out[:,:,:3]/=np.maximum(out[:,:,3:4],1e-5)
     return out.astype(np.float32)
 
 def cleaned_albedo(a):
-    # Keep the approved cleaned illustration's RGB, cel shading and fine ink intact.
-    # Lighting belongs in normal/response maps, not destructive palette quantization.
     out=a.copy()
     out[:,:,3]=np.where(out[:,:,3]<.04,0,out[:,:,3])
     return out
 
 def edge_response(alpha,width=6):
-    # Distance bands inside the silhouette, never around painted folds/colour changes.
-    # Pad instead of rolling so opposite atlas edges cannot illuminate one another.
     inside=alpha>.04;remaining=inside.copy();rim=np.zeros_like(alpha)
     for step in range(width):
         padded=np.pad(remaining,1);eroded=remaining.copy()
@@ -75,8 +70,6 @@ def lighting_passes(albedo,volumes=(),edge_width=6):
     gy,gx=np.gradient(height);n=np.stack([-gx*70,gy*70,np.ones_like(alpha)],axis=2)
     n/=np.maximum(np.linalg.norm(n,axis=2,keepdims=True),1e-5)
     normal=np.concatenate([n*.5+.5,alpha[:,:,None]],axis=2)
-    # G preserves the painted base. World light adds only a narrow, soft silhouette rim.
-    # The interior is exactly R=0, G=1, B=0; colour differences never produce new lighting.
     rim=edge_response(alpha,edge_width)
     mask=np.zeros_like(albedo);mask[:,:,0]=rim*.35;mask[:,:,1]=1;mask[:,:,2]=rim*.08;mask[:,:,3]=alpha
     return normal,mask
@@ -100,7 +93,6 @@ def largest(a):
     keep=np.zeros(mask.shape,dtype=bool)
     if best:
         y,x=zip(*best);keep[y,x]=True
-        # Keep antialiasing directly next to the connected ink silhouette.
         keep=keep|np.roll(keep,1,0)|np.roll(keep,-1,0)|np.roll(keep,1,1)|np.roll(keep,-1,1)
         a=a.copy();a[:,:,3]*=keep
     return a
@@ -150,12 +142,9 @@ def bake_field():
             sr,sc=divmod(source_index,count);x0,x1=round(w*sc/count),round(w*(sc+1)/count);y0,y1=cuts[sr],cuts[sr+1]
             cell=largest(a[y0:y1,x0:x1].copy());box=bounds(cell);cell=cell[box[1]:box[3],box[0]:box[2]]
             cells[col]=(kind,frame,cell,count,[x0,y0,x1,y1])
-        # One scale per source sheet, so a clip never changes the character's size: the standing frames of the
-        # field sheet are 232 px tall; the run/down sheet is scaled so its run cycle stands 0.94 of that.
         standing=[c[2].shape[0] for c in cells.values() if c[0] in ('idle','aim','fire','hit')]
         running=[c[2].shape[0] for c in cells.values() if c[0]=='run']
         sheet_scale={'field':232/float(np.median(standing)),'actions':232*.94/float(np.median(running))}
-        # The two sheets are painted with slightly different palettes: pull the field sheet toward the run/down one.
         ref=np.concatenate([c[2][c[2][:,:,3]>.5][:,:3] for c in cells.values() if c[0] in ('run','down')])
         ref_stats=(ref.mean(0),ref.std(0)+1e-4)
         shrunk=[]
@@ -172,7 +161,6 @@ def bake_field():
             atlas[row*fh+py:row*fh+py+th,col*fw+px:col*fw+px+tw]=cell
             sources.append({'facing':facing,'column':col,'clip':kind,'frame':frame,'source':('run-down-' if count==4 else 'field-')+facing+'.png','sourceRect':rect})
         report[facing]={'scales':{k:round(v,4) for k,v in sheet_scale.items()},'shrunkToFit':shrunk}
-    # Bake original cells first: compacting must not change scale, colour matching or source artwork.
     keep=[];compacted=[]
     for clip,(column,n,fps,loop) in CLIPS.items():
         for frame,source_frame in enumerate(MOVEMENT_FRAMES.get(clip,range(n))):
@@ -193,7 +181,6 @@ def bake_field():
         'clips':{k:dict(column=v[0],frames=v[1],fps=v[2],loop=v[3]) for k,v in CLIPS.items()},'events':{'fire':{'frame':0,'event':'muzzle'}},'notes':'One 2D anime identity; 8 illustrated facing sheets; cleaned source colours and line art + separate tangent normals and edge-only light-response mask. No 3D character.'}
     with open(os.path.join(OUT,'field.json'),'w') as f:json.dump(manifest,f,indent=2)
     with open(os.path.join(OUT,'sprite-list.json'),'w') as f:json.dump({'character':'ranger-01','frames':sources,'formula':'tools/art/sprite_formula.py','scale':report},f,indent=2)
-    # Matching UI head: the first front-facing illustrated frame, never an unrelated character.
     front=read_png(os.path.join(SRC,'field-s.png'));cuts=row_bounds(front);head=largest(front[:round(cuts[1]*.36),:round(front.shape[1]/7)])
     bb=bounds(head);head=head[bb[1]:bb[3],bb[0]:bb[2]];size=256;out=np.zeros((size,size,4),dtype=np.float32);sc=min(236/head.shape[1],236/head.shape[0]);head=resample(head,round(head.shape[1]*sc),round(head.shape[0]*sc));oy=(size-head.shape[0])//2;ox=(size-head.shape[1])//2;out[oy:oy+head.shape[0],ox:ox+head.shape[1]]=cleaned_albedo(head);write_png(os.path.join(OUT,'portrait.png'),out)
     return {'frames':len(sources),'size':[fw*columns,fh*8],'rowBounds':'auto from transparent gutters','report':report}
@@ -276,11 +263,8 @@ def bake_heroes():
     if os.path.exists(os.path.join(os.path.dirname(CONFIG),'static-backshot.json')):
         raise RuntimeError('The layered backshot is retired. Use node tools/art/build_static_backshot.mjs for the new single painting.')
     formula=json.load(open(CONFIG));poses={};contact_audit={}
-    # The world pose reuses the remade limb paintings at a smaller authored scale,
-    # with a complete full-body painting instead of a screen-edge torso crop.
     if formula.get('worldAim'):
         spec=formula['worldAim'];p=copy.deepcopy(formula['poses']['aim']);k=spec['scale'];ox,oy=spec['offset']
-        # The close-up may use the over-the-shoulder perspective view; the world pose keeps the side view it was painted for.
         side=p.pop('sideView',None);p.pop('crosshair',None);p.pop('screenHeight',None)
         if side:
             p['muzzle']=side['muzzle'];p['rig'].update(copy.deepcopy(side['rig']))
@@ -321,7 +305,6 @@ def bake_heroes():
             if bone:
                 side=bone.split('-')[0];layer['anatomicalSide']='right' if side=='trigger' else 'left'
                 if id.endswith('fingers'):layer['fragmentOf']=side+'-hand'
-            # Explicit stage-local draw order travels with the PNGs, including into future sprite packs.
             layer['order']=order if order is not None else (1 if id.endswith('upper') else 2 if id.endswith('forearm') else 3)
             if id in p.get('layerZ',{}):layer['zIndex']=p['layerZ'][id]
             layers.append(layer);images[id]=a
@@ -332,7 +315,6 @@ def bake_heroes():
             joints={'upper':('shoulder','elbow'),'forearm':('elbow','wrist'),'hand':('wrist','palm')}[kind]
             start,end=[arm[j] for j in joints]
             width=h*2*max(p['rig']['limbRadii'][kind]) if kind!='hand' else None
-            # A part may come from its own painting (e.g. the gloves painted on the gun guides, tools/art/paint_gloves.py).
             source=read_png(os.path.join(SRC,part['source'])) if part.get('source') else sheet
             a=place_section(source,part,start,end,w,h,width)
             emit(part['id'],a,part['stage'],part['id'],part.get('order',10 if part['id']=='support-hand' else None))
@@ -341,11 +323,8 @@ def bake_heroes():
                 hand_variants[side]={'rifle':a}
                 hand_layer=layers[-1]
                 if part.get('fingersSource'):
-                    # Fingers on the other side of the gun from the palm: their own layer and stage.
                     fingers=place_section(read_png(os.path.join(SRC,part['fingersSource'])),part,start,end,w,h)
                     finger_layer=emit(side+'-fingers',fingers,part.get('fingersStage','front'),part['id'],order=part.get('fingersOrder',0))
-                    # Per gun family gloves (a pump gun's straight wrist, the sniper's grip and forend): same anchors,
-                    # the runtime picks the variant for the gun in hand.
                     for family,v in part.get('variants',{}).items():
                         variant=place_section(read_png(os.path.join(SRC,v['source'])),part,start,end,w,h)
                         hand_variants[side][family]=variant
@@ -355,8 +334,6 @@ def bake_heroes():
                     front=sheet.copy();mask=np.maximum.reduce([poly_mask(poly,sheet.shape[1],sheet.shape[0]) for poly in part['wrapFingers']]);front[:,:,3]*=mask
                     fingers=place_section(front,part,start,end,w,h)
                     emit('support-fingers',fingers,'front','support-hand',order=0)
-        # The glove socket may be transparent: the gun occupies it. Check the wrist
-        # and actual glove pixels around that socket, not a filled-in palm silhouette.
         for side,arm in p['rig']['arms'].items():
             hand=hand_layers[side];ys,xs=np.where(hand[:,:,3]>.5);audit={}
             for point in ['palm','wrist']:
@@ -371,7 +348,6 @@ def bake_heroes():
                 coverage=float(variant[round(v*h),round(u*w),3])
                 assert coverage>.9,f'{name} {side} {family} cuff must cover the wrist'
                 audit['families'][family]={'wristCoverage':coverage,'wristDistancePixels':float(np.min(np.hypot(xs-u*w,ys-v*h)))}
-        # Compatibility diagnostic textures. Runtime uses each independent layer's maps.
         normal,mask=lighting_passes(body,p.get('normalVolumes',[]))
         write_png(os.path.join(OUT,name+'-normal.png'),normal);write_png(os.path.join(OUT,name+'-lighting.png'),mask)
         preview=np.zeros_like(body)

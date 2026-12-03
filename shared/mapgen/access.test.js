@@ -9,7 +9,6 @@ import { fireEscapeTemplate, compileFireEscape, validateAccessModule, roofLadder
 import { buildPackagedMap } from './PackageBuilder.js';
 import { MAP_PACKAGES } from '../mission/generated/PackageCatalog.js';
 
-/** A bare 4-storey shell on a flat street: wall line at the given facade, slabs every 3 voxels. */
 function shell(side, storeys = 4) {
     const s = new VoxelStore(40, 40, 18), G = 1;
     s.fill(0, 0, 0, 39, 39, 0, 'bedrock'); s.fill(0, 0, 1, 39, 39, 1, 'concrete');
@@ -36,12 +35,12 @@ test('the fire escape is one uniform 6×2 ladder-linked platforms on every facad
         const along = a[0] ? Math.max(...xs) - Math.min(...xs) + 1 : Math.max(...ys) - Math.min(...ys) + 1;
         const out = o[0] ? Math.max(...xs) - Math.min(...xs) + 1 : Math.max(...ys) - Math.min(...ys) + 1;
         sizes.add(`${along}x${out}`);
-        // Three rungs per storey and a full platform with one ladder well.
+
         assert.equal(cells.filter(c=>c.role==='rung').length,3*storeys);
         assert.equal(cells.filter(c=>c.role==='landing').length,11*storeys);
         const rec = compileFireEscape(s, params);
         assert.ok(validateAccessModule(s, rec));
-        // Every platform and roof are reachable only when ladder traversal is enabled.
+
         const [fx, fy] = [origin[0] + o[0], origin[1] + o[1]];
         const reach = reachable(s, { x: fx, y: fy, z: G }, Infinity, AGENT_PROFILES.player, { jump: false });
         for (const l of rec.landings) assert.ok(reach.costs.has(nodeKey(l.stand)), `${side}/${storeys}: storey ${l.storey}`);
@@ -49,7 +48,7 @@ test('the fire escape is one uniform 6×2 ladder-linked platforms on every facad
         assert.ok(rec.landings.every(l=>!noLadders.costs.has(nodeKey(l.stand))));
         const down=reachable(s,rec.landings.at(-1).stand,Infinity,AGENT_PROFILES.player,{jump:false});
         assert.ok(down.costs.has(nodeKey({x:fx,y:fy,z:G})));
-        // A tampered cell fails the template gate.
+
         const p = rec.landings[0].cells[0]; s.set(...p, MAT.concrete);
         assert.throws(() => validateAccessModule(s, rec), /access.template/);
     }
@@ -75,10 +74,10 @@ test('roof ladders serve 1–2 storey flat roofs only; manholes and service stai
     assert.ok(validateAccessModule(s, { module: 'roof_ladder', params }));
     const m = { store: s, G, keep: new Set(), buildings: [] };
     assert.throws(() => placeRoofLadder(m, { id: 'tall', x0: 12, y0: 12, w: 15, d: 15, storeys: 3, doors: [] }), /access.height/);
-    // Service stair: the fire-escape module turned inward in a shaft, street (z 4) to tunnel (z 1).
+
     const u = new VoxelStore(30, 30, 12);
     u.fill(0, 0, 0, 29, 29, 0, 'bedrock'); u.fill(0, 0, 1, 29, 29, 4, 'concrete');
-    for (let x = 2; x < 28; x++) for (let z = 2; z <= 3; z++) u.set(x, 6, z, 0);          // a tunnel along y = 6
+    for (let x = 2; x < 28; x++) for (let z = 2; z <= 3; z++) u.set(x, 6, z, 0);
     const st = compileServiceStair(u, { side: 's', origin: [8, 7], datum: 4, levels: 1 });
     assert.ok(validateAccessModule(u, st));
     const down = reachable(u, st.opening.from, Infinity, AGENT_PROFILES.player, { ladders: false, jump: false });

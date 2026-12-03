@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Put this repo on GitHub and push every branch.
-#
-#   tools/publish-github.sh <owner/name> [--public]
-#
-# Works with a repo that already exists on GitHub (for example one created in the web UI with a README or licence):
-# its history is merged in (our files win on conflicts) before pushing. If the repo doesn't exist it is created
-# (private unless --public). Needs git; creating a repo also needs the GitHub CLI signed in (gh auth login).
 set -euo pipefail
 REPO="${1:?usage: tools/publish-github.sh owner/name [--public]}"
 VISIBILITY="--private"; [[ "${2:-}" == "--public" ]] && VISIBILITY="--public"
@@ -14,7 +7,6 @@ cd "$(dirname "$0")/.."
 git checkout -q main
 if git remote get-url origin >/dev/null 2>&1; then git remote set-url origin "$URL"; else git remote add origin "$URL"; fi
 if git ls-remote --exit-code origin >/dev/null 2>&1 || git ls-remote origin >/dev/null 2>&1; then
-  # The repo exists. If it already has commits (README, licence), merge them in under ours.
   if [ -n "$(git ls-remote --heads origin 2>/dev/null)" ]; then
     DEFAULT="$(git ls-remote --symref origin HEAD | awk '/^ref:/ {sub("refs/heads/","",$2); print $2}')"
     DEFAULT="${DEFAULT:-main}"

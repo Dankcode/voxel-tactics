@@ -33,7 +33,7 @@ export class WalkerModel {
             const fallback={x:at.x+offset[0]+.5,y:at.y+offset[1]+.5,h:at.z+1};
             const target=contacts[i]||fallback;
             if(!this.feet[i])this.feet[i]={...target};
-            // Alternate pairs: planted toes hold in world space until the body stretches the stride.
+
             const foot=this.feet[i],error=Math.hypot(foot.x-target.x,foot.y-target.y,foot.h-target.h);
             if(error>.8||!moving){const k=Math.min(1,dt*(moving?12:20));for(const key of ['x','y','h'])foot[key]+=(target[key]-foot[key])*k;}
             const lifted={...foot,h:foot.h+(moving?Math.max(0,Math.sin(this.phase+i*Math.PI))*.22:0)};

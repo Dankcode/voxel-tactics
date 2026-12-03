@@ -11,10 +11,10 @@ export function layerCompatible(a,b,d) {
  }
  return true;
 }
-/** A single WFC graph spans all three parcel layers. Route priors pin vertical sockets, not isolated buildings. */
+
 export function solveLayers(layout,site,seed=1,opts={}) {
  const target=layout.buildings.slice().sort((a,b)=>b.storeys-a.storeys)[0],start=layout.flow[0];
- // v3 layouts name the stairs entrance and the objective-side manhole; v2 keeps its fixed west approach.
+
  const a=opts.entrance||{x:start[0],y:start[1]-3},b=opts.approach||{x:target.x0-2,y:target.y0+Math.floor(target.d/2)};
  const free=(x,y)=>x>=2&&y>=2&&x<layout.width-2&&y<layout.depth-2&&!layout.buildings.some(b=>x>=b.x0-1&&x<=b.x0+b.w&&y>=b.y0-1&&y<=b.y0+b.d)&&!(opts.avoid?.(x,y));
  const queue=[a],prev=new Map([[key(a.x,a.y),null]]);

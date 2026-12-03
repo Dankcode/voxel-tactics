@@ -1,6 +1,3 @@
-// Lint the Ranger aim puppet: every weapon at neutral and every sway/recoil corner, close-up, mirrored and world.
-//   node tools/art/lint_puppet.mjs [--json] [--pose close|world|all] [--file close-puppet.json] [--world-file world-puppet.json]
-// Exits 1 when any rule reports an error. apply_puppet.mjs runs the same check before writing.
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
@@ -12,7 +9,7 @@ async function channel(file,index){
   const {data,info}=await sharp(file).ensureAlpha().extractChannel(index).raw().toBuffer({resolveWithObject:true});
   return {width:info.width,height:info.height,data};
 }
-/** Gun-space triangles of each gun family, read from gun-kit.glb (same accessor layout as export_aim_layout.mjs). */
+
 export function loadGunTriangles(kit,file='client/public/assets/weapons/ranger-preview/gun-kit.glb'){
   const buffer=fs.readFileSync(file),jsonLength=buffer.readUInt32LE(12),gltf=JSON.parse(buffer.subarray(20,20+jsonLength)),bin=buffer.subarray(28+jsonLength);
   const accessor=index=>{const a=gltf.accessors[index],v=gltf.bufferViews[a.bufferView],size={SCALAR:1,VEC3:3}[a.type],bytes={5123:2,5125:4,5126:4}[a.componentType];
@@ -27,7 +24,7 @@ export function loadGunTriangles(kit,file='client/public/assets/weapons/ranger-p
   }
   return out;
 }
-/** Alpha (and the body depth map, if authored) for every painted layer of a pose. */
+
 export async function lintContext(art,base=BASE){
   const alpha={},depthMaps={};
   for(const l of art.layers.filter(l=>l.image))if(fs.existsSync(base+l.image))alpha[l.id]=await channel(base+l.image,3);
@@ -35,13 +32,13 @@ export async function lintContext(art,base=BASE){
   if(map&&fs.existsSync(base+map.image))depthMaps.body=await channel(base+map.image,0);
   return {alpha,depthMaps,gun:loadGunTriangles(JSON.parse(fs.readFileSync('client/public/assets/weapons/ranger-preview/gun-kit.json')))};
 }
-/** Lint the manifest, optionally with replacement close-up / world puppets. Returns {pose: issues[]}. */
+
 export async function lintManifest(art,kit,{pose='all',close=null,world=null,base=BASE}={}){
   if(art.staticPose)return {static:[]};
   const out={};
   const closeArt=close?{...art,puppet:close}:art,worldArt=world?{...art.worldAim,puppet:world}:art.worldAim;
   if(pose!=='world')out.close=lintPuppet(closeArt,kit,await lintContext(closeArt,base));
-  // WorldAimSprite.update() never passes yaw/pitch/recoil, so only the neutral world pose is ever shown.
+
   if(pose!=='close'&&worldArt)out.world=lintPuppet(worldArt,kit,{...await lintContext(worldArt,base),corners:['neutral']});
   if(pose!=='world'&&art.variants?.left){
     const left=art.variants.left;

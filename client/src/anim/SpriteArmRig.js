@@ -1,17 +1,16 @@
-// Two-bone IK for flat painted cutouts. All coordinates are in the untrimmed sprite frame.
 const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export function solveArm(shoulder, restElbow, restWrist, target, elbowDirection = null) {
     const a = distance(shoulder, restElbow), b = distance(restElbow, restWrist);
     const dx = target.x - shoulder.x, dy = target.y - shoulder.y;
-    // Screen-space limits avoid a singular straight or completely folded elbow. These are projected angles.
+
     const reach = angle => Math.sqrt(a*a+b*b-2*a*b*Math.cos(angle*Math.PI/180));
     const d = clamp(Math.hypot(dx, dy), reach(5), reach(175));
     const angle = Math.atan2(dy, dx);
     const side = Math.sign((restWrist.x-shoulder.x)*(restElbow.y-shoulder.y)-(restWrist.y-shoulder.y)*(restElbow.x-shoulder.x)) || 1;
     const bend = Math.acos(clamp((a*a+d*d-b*b)/(2*a*d),-1,1));
     let elbowAngle=angle+side*bend;
-    // The near shooting elbow stays outside the torso even when a longer gun lifts the grip above the shoulder.
+
     if(elbowDirection){
         const score=t=>Math.cos(t)*elbowDirection[0]+Math.sin(t)*elbowDirection[1];
         elbowAngle=score(angle+bend)>score(angle-bend)?angle+bend:angle-bend;
@@ -24,13 +23,12 @@ export function boneMatrix(start, end, posedStart, posedEnd) {
     const n=Math.max(1e-8,x*x+y*y),a=(x*xx+y*yy)/n,b=(x*yy-y*xx)/n;
     return [a,b,-b,a,posedStart.x-a*start.x+b*start.y,posedStart.y-b*start.x-a*start.y];
 }
-/** Report reach as well as transforms: pinning a palm alone must never conceal a disconnected wrist. */
+
 export function armRigPose(rig, targets, width, height) {
     const result={transforms:{},joints:{},maxGap:0};
     if (!rig || !targets) return result;
     const point=p=>({x:p[0]*width,y:p[1]*height});
-    // Hands cup the barrel, so orient them from the barrel axis, not the diagonal
-    // between the lower pistol grip and fore-end. Preserve legacy fixtures.
+
     const restAxis=rig.handAxis || [rig.grip,rig.support];
     const axis=rig.handAxis&&targets.muzzle?[targets.stock,targets.muzzle]:[targets.grip,targets.support];
     const restLine={x:(restAxis[1][0]-restAxis[0][0])*width,y:(restAxis[1][1]-restAxis[0][1])*height};
@@ -51,7 +49,6 @@ export function armRigPose(rig, targets, width, height) {
 }
 export const armTransforms=(rig,targets,width,height)=>armRigPose(rig,targets,width,height).transforms;
 
-/** Reduce gun sway to the arm workspace, preserving stock contact, both grips and fixed bone lengths. */
 export function constrainGunPose(sample, desired, rig, width, height) {
     const evaluate=t=>{
         const input={yaw:(desired.yaw||0)*t,pitch:(desired.pitch||0)*t,recoil:(desired.recoil||0)*t};
@@ -67,7 +64,7 @@ export function constrainGunPose(sample, desired, rig, width, height) {
         const mid=(low+high)/2,candidate=evaluate(mid);
         if(candidate.arms.maxGap<.001){low=mid;accepted=candidate;}else high=mid;
     }
-    // sample() mutates the gun root. Restore the exact accepted pose after the search.
+
     sample(accepted.input);
     return accepted;
 }

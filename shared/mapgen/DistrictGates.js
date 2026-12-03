@@ -1,14 +1,3 @@
-// PLAN-06 §5.11 — district gates. They read the land-use map, the origin registry and the compiled mission.
-//
-//   landUse      untagged ("plain") playable ground ≤ 8 %, no plain square larger than 8 × 8
-//   propOrigin   every exterior solid above the ground has an origin (no scatter, no stray boxes)
-//   vehicles     every vehicle stands in a registered slot
-//   roadAir      nothing solid over road, kerb, sidewalk or driveway cells except vehicles in kerb lanes, street
-//                furniture on sidewalks and skybridges at storey height
-//   skybridges   both ends reachable
-//   levels       (terraced maps) every level reachable, ≥ 2 routes per adjacent pair, ≥ 1 of them not a ladder
-//   warehouses   every warehouse hall passes its CQB gate
-//   hold         the hold zone passes its gate (HoldZone.js)
 import { reachable, nodeKey } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { materialById } from '../voxel/Materials.js';
@@ -23,7 +12,7 @@ export function evaluateDistrictGates(mission, m, { search = null } = {}) {
     const d = m.district, s = mission.store;
     search ||= reachable(s, mission.spawns.player[0], Infinity, AGENT_PROFILES.player);
     const inBuilding = (x, y) => mission.buildings.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d);
-    // Land use.
+
     let playable = 0, plain = 0;
     const dp = new Int16Array(d.W * d.D);
     let square = 0;
@@ -36,7 +25,7 @@ export function evaluateDistrictGates(mission, m, { search = null } = {}) {
         const v = 1 + Math.min(x ? dp[x - 1 + y * d.W] : 0, y ? dp[x + (y - 1) * d.W] : 0, x && y ? dp[x - 1 + (y - 1) * d.W] : 0);
         dp[x + y * d.W] = v; square = Math.max(square, v);
     }
-    // Origins and the road air column.
+
     const unregistered = [], roadAir = [];
     for (let y = 0; y < d.D; y++) for (let x = 0; x < d.W; x++) {
         if (!d.contains(x, y)) continue;
@@ -51,8 +40,7 @@ export function evaluateDistrictGates(mission, m, { search = null } = {}) {
             if (!inside && z > g && !o && unregistered.length < 50) unregistered.push({ x, y, z, material: mat.key, tag: t });
             for (const road of roads) {
                 if (z <= road.z) continue;
-                // Authored split-level road crossings are registered at both datums. Their
-                // upper road slab may bridge the lower one, with two cells of clearance.
+
                 const crossing = z >= road.z + 3 && roads.some(r => r.z > road.z && z <= r.z);
                 const rt = road.tag;
                 const ok = crossing || o && ((o.startsWith('vehicle:') || o.startsWith('roadset:')) && (rt === 'road' || rt === 'kerb') || (o.startsWith('road:') || o.startsWith('repair:')) && (rt === 'sidewalk' || rt === 'kerb') || o.includes('street-tree') && (mat.key === 'leaves' || mat.key === 'trunk') && z >= road.z + 3 || o.startsWith('skybridge:') && z >= road.z + 3);
@@ -62,16 +50,16 @@ export function evaluateDistrictGates(mission, m, { search = null } = {}) {
     }
     let unregisteredCount = 0;
     for (let y = 0; y < d.D; y++) for (let x = 0; x < d.W; x++) { if (!d.contains(x, y) || inBuilding(x, y)) continue; const g = groundAt(m, x, y); for (let z = g + 1; z < s.height; z++) if (materialById(s.get(x, y, z)).solid && !d.origins.has(k3(x, y, z))) unregisteredCount++; }
-    // Vehicles stand in slots.
+
     const offSlot = [];
     for (const [key, h] of Object.entries(mission.visual?.hints || {})) {
         if (!h.piece || !VEHICLES.has(h.piece)) continue;
         for (const c of h.cells || [key]) { const [x, y] = c.split(',').map(Number); if (!d.stallCells.has(k2(x, y))) { offSlot.push({ piece: h.piece, x, y }); break; } }
     }
-    // Skybridges and connector sockets.
+
     const reach = p => [0, 1, -1].some(dz => search.costs.has(nodeKey({ x: p.x, y: p.y, z: p.z + dz })));
     const bridges = d.bridges.map(b => ({ id: b.id, pass: b.sockets.every(reach) }));
-    // Catwalks: reachable from the floor (both stair tops) and from the building.
+
     const warehouses = d.warehouses.map(w => {
         const cw = w.catwalk, catwalk = !cw || (cw.top.length >= 1 && cw.top.every(reach));
         return { building: w.building, variant: w.variant, pass: w.pass && catwalk, gates: { ...w.gates, catwalk }, longestRun: w.longestRun, coverReach: w.coverReach, catwalk: cw ? { cells: cw.cells, stairs: cw.stairs } : null };
@@ -94,7 +82,6 @@ export function evaluateDistrictGates(mission, m, { search = null } = {}) {
     return { pass: Object.values(gates).every(Boolean), gates, metrics, samples: { unregistered: unregistered.slice(0, 12), roadAir: roadAir.slice(0, 12), offSlot: offSlot.slice(0, 12) }, bridges, warehouses, levels, hold };
 }
 
-/** Terraced maps: each level reachable; each adjacent pair joined by ≥ 2 routes ≥ 10 cells apart, ≥ 1 not a ladder. */
 export function evaluateLevels(m, search) {
     const d = m.district, levels = [...new Set(d.levels.map(l => l.z))].sort((a, b) => a - b);
     const reachedLevel = z => [...search.nodes.values()].some(n => n.z === z && groundAt(m, n.x, n.y) === z);

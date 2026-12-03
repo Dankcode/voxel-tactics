@@ -1,13 +1,5 @@
-// Elevated Rapid-Transit Metro Track generator & compiler for `metro_line`.
-// Builds an edge-to-edge elevated concrete rail viaduct (z = G + 5) over city blocks with open street
-// headroom underneath, twin steel rails on sleepers, overhead catenary portals, elevated station boarding
-// platforms with circular Metro Roundel emblems, parked 10-cell modern metro railcar, and vertical pier
-// climbing pipes & maintenance ladders.
 import { MAT, AIR } from '../voxel/Materials.js';
 
-/**
- * Plan deterministic elevated metro viaduct & station platform footprint during layout generation.
- */
 export function planMetroTrack(plot) {
     if (!plot?.metro) return null;
     const { W, mainRow, crossCols = [], datum = 4, insertion = null } = plot;
@@ -59,10 +51,6 @@ export function planMetroTrack(plot) {
     };
 }
 
-/**
- * Compile the elevated metro viaduct, steel rails, catenary portals, station platforms, parked metro car,
- * and vertical pier pipes/ladders onto `m.store`.
- */
 export function compileMetroTrack(m, metro, layout) {
     if (!metro) return null;
     const s = m.store;
@@ -72,7 +60,6 @@ export function compileMetroTrack(m, metro, layout) {
     const inCrossCarriageway = x => (metro.inCrossStreetCols || []).some(c => x >= c * 8 && x <= c * 8 + 7);
     const isBuildingAt = (x, y) => (layout.buildings || []).some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d);
 
-    // 1. Structural Piers along viaduct outer curbs + end abutments (grounded to bedrock, keeping street clear).
     const pierSet = new Set();
     for (const px of piers) {
         if (inCrossCarriageway(px)) continue;
@@ -94,7 +81,6 @@ export function compileMetroTrack(m, metro, layout) {
         pierSet.add(ex);
     }
 
-    // Extra support columns under elevated station platform corners (avoiding cross-street carriageways).
     for (const sx of [platX0, Math.floor((platX0 + platX1) / 2), platX1]) {
         if (inCrossCarriageway(sx)) continue;
         for (const py of [platY0, platY1]) {
@@ -104,7 +90,6 @@ export function compileMetroTrack(m, metro, layout) {
         }
     }
 
-    // 2. Elevated Track Viaduct + Ballasted Twin Track Bed (z = trackZ).
     for (let x = x0; x <= x1; x++) {
         const inPlat = x >= platX0 && x <= platX1;
         for (let y = y0; y <= y1; y++) {
@@ -133,7 +118,7 @@ export function compileMetroTrack(m, metro, layout) {
                 }
                 s.set(x, py, trackZ, MAT.tile_dark);
                 for (let z = trackZ + 1; z <= trackZ + 4 && z < s.height; z++) s.set(x, py, z, AIR);
-                // Continuous station platform outer safety railings along the elevated drop edge.
+
                 if (x !== x0 && x !== x1) {
                     s.set(x, py, trackZ + 1, MAT.railing);
                     m.ctx.hints[`${x},${py},${trackZ + 1}`] = { railType: 'transit' };
@@ -148,11 +133,9 @@ export function compileMetroTrack(m, metro, layout) {
         }
     }
 
-    // 3. Parked Elevated Metro Railcar (10 × 2 along center twin tracks at station) BEFORE reserving deck cells.
     const carX = Math.max(4, Math.min(W - 14, platX0 + Math.floor((platX1 - platX0 - 9) / 2)));
     m.vehicle('metro_car', carX, y0 + 1, 'x', 1, null, trackZ);
 
-    // Reserve elevated track & platform surfaces now that the railcar has claimed its cells.
     for (let x = x0; x <= x1; x++) {
         for (let y = y0; y <= y1; y++) m.reserve(x, y, x, y);
         if (x >= platX0 && x <= platX1) {
@@ -161,7 +144,6 @@ export function compileMetroTrack(m, metro, layout) {
         }
     }
 
-    // Map-edge buffer stops + circular no-entry signs at x = 0 and x = W - 1.
     for (const ex of [x0, x1]) {
         for (const ty of [y0 + 1, y0 + 2]) {
             s.set(ex, ty, trackZ + 1, MAT.jersey);
@@ -173,7 +155,6 @@ export function compileMetroTrack(m, metro, layout) {
         m.decorAt('no_entry_sign', W - 2, y0 + 2, { z: trackZ + 1, yaw: -Math.PI / 2, free: true });
     }
 
-    // 4. Vertical Pier Access Pipes & Ladders outside station platforms ascending ground G -> trackZ.
     const candidatePiers = piers.filter(px => px >= 5 && px <= W - 6 && !inCrossCarriageway(px) && (px < platX0 - 1 || px > platX1 + 1));
     const ladderSpots = [];
     for (const px of candidatePiers) {
@@ -211,7 +192,6 @@ export function compileMetroTrack(m, metro, layout) {
         s.set(lx, backY, trackZ + 2, AIR);
     }
 
-    // 5. Steel Running Rails, Overhead Catenary Portals, Platform Bollards & Circular Metro Roundels.
     for (let x = 2; x <= W - 3; x += 2) {
         if (x >= carX && x <= carX + 9) continue;
         m.decorAt('metro_track_tie', x, y0 + 1.5, { z: trackZ + 1, yaw: 0, free: true });
@@ -227,7 +207,7 @@ export function compileMetroTrack(m, metro, layout) {
         m.decorAt('bollard_light', bx, platY0, { z: trackZ + 1, free: true });
         m.decorAt('bollard_light', bx, platY1, { z: trackZ + 1, free: true });
     }
-    // Street-level Metro Roundel totems beside the station underneath.
+
     for (const [rx, ry, yaw] of [[platX0 + 1, platY0 - 1, Math.PI], [platX1 - 1, platY1 + 1, 0]]) {
         if (s.inBounds(rx, ry, G + 2) && !isBuildingAt(rx, ry) && !s.isSolid(rx, ry, G + 1)) {
             m.decorAt('metro_roundel', rx, ry, { z: G + 1, yaw, free: true });

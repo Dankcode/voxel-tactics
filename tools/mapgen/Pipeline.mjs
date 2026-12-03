@@ -25,7 +25,7 @@ export async function runPipeline({image,id,site:recorded=null,out='/tmp/mapgen'
     const original=`data:${mime(image)};base64,${bytes.toString('base64')}`;
     const directory=resolve(out,id||recorded?.id||'reference-map');
     await mkdir(resolve(directory,'concept'),{recursive:true});await mkdir(resolve(directory,'floorspec'),{recursive:true});
-    // Failed authoring attempts keep their stages but cannot masquerade as installable packages.
+
     await rm(resolve(directory,'manifest.json'),{force:true});
     let cache=await exists(resolve(directory,'cache.json'))?await jsonRead(resolve(directory,'cache.json')):{};
     const stage=async(name,inputs,make,force=false)=>{
@@ -38,7 +38,7 @@ export async function runPipeline({image,id,site:recorded=null,out='/tmp/mapgen'
     let site=await stage('site',{recorded,sourceHash,id,sitePrompt,visionModel},async()=>recorded?structuredClone(recorded):(providers.readSite||readSite)(original,sitePrompt,await schema('site')),redo==='site');
     if(site.imageSha256&&site.imageSha256!==sourceHash)throw Error('Recorded analysis belongs to another image');
     site.id=id||site.id;site.source='concept/reference'+extname(image).toLowerCase();site.imageSha256=sourceHash;
-    // Old recorded reads can be upgraded, but fresh reads must provide their own source frame.
+
     if(recorded&&site.version===1){site.version=2;site.frame||={width:48,height:40};for(const b of site.buildings)b.storeys=Math.max(1,Math.min(4,b.storeys||1));}
     validateSchema(site,await schema('site'));validateSite(site);await jsonWrite(resolve(directory,'site.json'),site);await writeFile(resolve(directory,site.source),bytes);
     const siteLayout=solveSite(site,seed),designPrompt=await prompt('design');
@@ -67,7 +67,7 @@ export async function runPipeline({image,id,site:recorded=null,out='/tmp/mapgen'
     let solved,validation,lastError;
     for(let attempt=0;attempt<8;attempt++) {
         try {
-            // v3: the layout is repaired locally until the gates pass on the selected seed and seeds 1–4.
+
             solved=solveLayout(site,{seed:seed+attempt,design,floorSpecs,seeds:[seed,1,2,3,4]});validateSchema(solved.layout,await schema('layout'));
             validation=[...new Set([seed,1,2,3,4])].map(s=> {
                 const started=performance.now(),m=buildPackagedMap({site,...solved},{seed:s}),buildMs=performance.now()-started;
@@ -81,7 +81,7 @@ export async function runPipeline({image,id,site:recorded=null,out='/tmp/mapgen'
         }catch(e){if(e.message.startsWith('performance.build:'))throw e;lastError=e;solved=null;onStage(`repair/${attempt+1}: ${e.message}`);}
     }
     if(!solved)throw Error(`package.validation: repairs exhausted: ${lastError.message}`);
-    // The design is saved as solved: interior repairs may have moved a beat, pod or objective to a room that exists.
+
     await jsonWrite(resolve(directory,'design.json'),solved.design);
     await jsonWrite(resolve(directory,'layout.json'),solved.layout);
     const m=buildPackagedMap({site,...solved},{seed});await writeFile(resolve(directory,'slate.svg'),slateSvg(m.visual.slate));

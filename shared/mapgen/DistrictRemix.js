@@ -5,7 +5,7 @@ export function remixParameters(r={}) {
  const minStoreys=n(r.minStoreys,1,1,3);
  return {buildingCount:n(r.buildingCount,14,3,24),minStoreys,maxStoreys:Math.max(minStoreys,n(r.maxStoreys,3,1,3)),placement:r.placement==='ordered'?'ordered':'noise-wfc',parts:['mixed','retail','industrial','suburban','roadside','urban'].includes(r.parts)?r.parts:'mixed',merges:r.merges!==false,elevated:r.elevated!==false,traffic:['none','light','normal','heavy'].includes(r.traffic)?r.traffic:'normal',pedestrian:['none','light','normal'].includes(r.pedestrian)?r.pedestrian:'light',wall:['brick','stucco','concrete_wall','siding'].includes(r.wall)?r.wall:'mixed',glazing:['full','band','punched'].includes(r.glazing)?r.glazing:'mixed',corners:['rounded','square'].includes(r.corners)?r.corners:'mixed',furnish:r.furnish!==false,terrain:r.terrain==='flat'?'flat':'terraced',objective:r.objective==='hold'?'hold':'eliminate',skybridges:r.skybridges!==false,levels:n(r.levels,1,1,3)};
 }
-/** Noise changes priors, not occupancy. Adjacent parcels may not both choose the tallest tile. */
+
 export function solveDistrictParts(candidates,settings,seed) {
  const programs=settings.parts==='industrial'?['warehouse','garage','office']:settings.parts==='retail'?['shop','diner','office']:['shop','diner','office','warehouse','garage'];
  const tiles=programs.flatMap(program=>Array.from({length:settings.maxStoreys-settings.minStoreys+1},(_,i)=>({id:`${program}:${i+settings.minStoreys}`,program,storeys:i+settings.minStoreys,weight:program==='office'?1.5:1})));

@@ -1,6 +1,6 @@
 import { compileUnderground } from './UndergroundCompiler.js';
 import { compileV3Map } from './ExteriorCompiler.js';
-// Offline image analysis becomes data. Runtime compilation is deterministic and shares the gameplay voxel matrix.
+
 import { solveLayout } from './LayoutSolver.js';
 import { compileBuilding } from './StoreyCompiler.js';
 import { checkGeneratedGates } from './Gates.js';
@@ -41,7 +41,7 @@ export function buildImageMap(site, { seed = 1, design = null, floorSpecs = [] }
 
 export function buildPackagedMap({site,layout,design,manifest}, { seed = 1, strict = true } = {}) {
     validateSite(site);
-    // v3 packages promise their gates on seeds 1–4 (validated at install); other runtime seeds play without throwing.
+
     if(layout.version===3)return compileV3Map({site,layout,design,manifest},{seed,gates:strict||[1,2,3,4].includes(seed),evaluateOnly:!strict&&![1,2,3,4].includes(seed)});
     const {width,depth,height}=layout;
     const m = createMap({ id: site.id, width, depth, height, seed, datum:layout.datum??4 });
@@ -50,16 +50,16 @@ export function buildPackagedMap({site,layout,design,manifest}, { seed = 1, stri
     }
     for(const s of layout.surfaces)m.ground(s.x0,s.y0,s.x0+s.w-1,s.y0+s.d-1,s.material);
     for(const b of layout.buildings)compileBuilding(m,b);
-    // Exterior dressing uses the image-derived roof and insertion positions; collision stays in voxels.
+
     for (const b of m.buildings) m.decorAt('rooftop_vent', b.x0+2, b.y0+2, {z:b.top+1});
     const underground=compileUnderground(m,layout.layers);
     const flow=layout.flow;
     const [sx,sy] = flow[0];
     m.reserve(sx-2,sy-1,sx+3,sy+1);
     m.line(Math.max(1,sx-3),Math.max(1,sy-2),2,'x','planter');
-    // Reserve architecture and escape aprons before placing optional outdoor props.
+
     for(const b of m.buildings)for(const e of b.exits) {const x=e.side==='w'?e.x-1:e.x+1;if(!m.keep.has(`${x},${e.y+2}`))m.line(x,e.y+2,2,'y','planter');}
-    // Boundary cover matters too: the scatter pass excludes edge cells and reserved approach lanes.
+
     const edge=[];
     for(let y=4;y<depth-2;y+=8) edge.push([1,y],[width-2,y]);
     for(let x=4;x<width-2;x+=8) edge.push([x,1],[x,depth-2]);
@@ -69,7 +69,7 @@ export function buildPackagedMap({site,layout,design,manifest}, { seed = 1, stri
         if(clear)m.line(x,y,1,'x','planter');
     }
     const catalog=({Downtown:DOWNTOWN_PROPS,Industrial:DOCKS_PROPS,Roadside:FORECOURT_PROPS})[site.theme] || SUBURB_PROPS;
-    // Trace routes on the placed architecture and fixed props, then reserve them before adding scattered cover.
+
     const traceFlow = () => {
         const routes = [];
         for (let i = 1; i < flow.length; i++) {
@@ -107,7 +107,6 @@ export function buildPackagedMap({site,layout,design,manifest}, { seed = 1, stri
     return mission;
 }
 
-/** Check the seeds offered by the authoring regression before publishing a map to the scenario registry. */
 export function validateImageSeeds(site, seeds = [1, 2, 3, 4]) {
     return [...new Set(seeds)].map(seed => {
         const mission = buildImageMap(site, { seed });

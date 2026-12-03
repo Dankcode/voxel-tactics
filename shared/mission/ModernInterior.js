@@ -1,12 +1,10 @@
-// Domestic circulation loop: open living/kitchen frontage, private rooms at the rear.
-// Uses the same floor/wall/door contract and connectivity checks as the legacy builder.
 export function planModernInterior({ x0, y0, w, d, layout = 'family' }) {
     const ix0 = x0 + 1, iy0 = y0 + 1, ix1 = x0 + w - 2, iy1 = y0 + d - 2;
     const splitX = x0 + Math.floor(w / 2), splitY = y0 + Math.floor(d / 2);
     const walls = [], doors = [], rooms = [];
     for (let x = ix0; x <= ix1; x++) walls.push([x, splitY]);
     for (let y = iy0; y < splitY; y++) walls.push([splitX, y]);
-    // Two doors into the open-plan space plus an interconnecting rear door form a loop.
+
     doors.push({ x: ix0 + 2, y: splitY, open: false }, { x: ix1 - 2, y: splitY, open: false },
         { x: splitX, y: iy0 + 2, open: false });
     const region = (kind, ax, ay, bx, by) => {

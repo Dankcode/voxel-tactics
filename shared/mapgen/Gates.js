@@ -8,7 +8,6 @@ import { footprintIoU } from './SiteSolver.js';
 import { checkAccess } from './AccessModules.js';
 import { BAY_PIECES, CLUTTER_BASES } from './LotCatalogue.js';
 
-/** Throwing form, used when a package is installed or a battle starts: every gate must pass. */
 export function checkGeneratedGates(mission,ctx) {
     const checks=evaluateGeneratedGates(mission,ctx);
     const failures=Object.entries(checks).filter(([,ok])=>!ok).map(([name])=>name);
@@ -16,7 +15,6 @@ export function checkGeneratedGates(mission,ctx) {
     return checks;
 }
 
-/** Evaluate the generated-map gates (and merge them into mission.metrics) without throwing; the repair loop reads them. */
 export function evaluateGeneratedGates(mission,{site,layout,design}) {
     const search=fullSearch(mission.store,mission.spawns.player[0]);
     const stairs=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{ladders:false,jump:false});
@@ -28,7 +26,7 @@ export function evaluateGeneratedGates(mission,{site,layout,design}) {
         initialSupport:stability.removed===0,
         spawnConnectivity:mission.spawns.player.every(p=>search.costs.has(nodeKey(p))&&stairs.costs.has(nodeKey(p))),
         escapeLandings:mission.buildings.every(b=>b.escapes.every(e=>escapes.costs.has(nodeKey(e.landing)))),
-        roofsReachable:mission.buildings.filter(b=>!b.wing&&!b.lowRoof&&!b.closedRoof).every(b=>{for(let y=b.y0+1;y<b.y0+b.d-1;y++)for(let x=b.x0+1;x<b.x0+b.w-1;x++)if(search.costs.has(nodeKey({x,y,z:b.top})))return true;return false;}),   // PLAN-14: low wings & sealed roofs excepted
+        roofsReachable:mission.buildings.filter(b=>!b.wing&&!b.lowRoof&&!b.closedRoof).every(b=>{for(let y=b.y0+1;y<b.y0+b.d-1;y++)for(let x=b.x0+1;x<b.x0+b.w-1;x++)if(search.costs.has(nodeKey({x,y,z:b.top})))return true;return false;}),
         ...checkAccess(mission),
         buildingCount:mission.buildings.length===site.buildings.length,
         footprintOverlap:mission.buildings.every(b=>footprintIoU(layout.reference.find(r=>r.id===b.id),b)>=0.85),
@@ -44,9 +42,9 @@ export function evaluateGeneratedGates(mission,{site,layout,design}) {
         heightBudget:mission.store.height<=18&&mission.store.width<=(site.maxDimension??64)&&mission.store.depth<=(site.maxDimension??64),
         enemiesReachable:mission.spawns.enemy.length===design.encounters.reduce((n,e)=>n+e.types.length,0)+(mission.meta.underground?1:0)&&mission.spawns.enemy.every(e=>search.costs.has(nodeKey(e.pos)))
     };
-    // PLAN-10 interior gates apply to generated maps; saved picture packages are fixtures built from fixed data.
+
     if(site?.generated)Object.assign(checks,checkInteriorGates(mission,search));
-    // PLAN-11 cover chain: no open dash longer than ~two moves along the main line of advance (generated maps).
+
     if(site?.generated)checks.advanceCover=(mission.metrics.advanceExposure??0)<=7;
     if(mission.meta.underground)Object.assign(checks,checkLayerGates(mission));
     if(layout?.version===3)Object.assign(checks,checkV3Gates(mission,layout,{checkClutter:!!site?.generated}));
@@ -56,11 +54,6 @@ export function evaluateGeneratedGates(mission,{site,layout,design}) {
     return {...mission.metrics.gates};
 }
 
-/**
- * PLAN-10 interior gates. Every room (halls aside) has a door or opening and can be reached; every room on an outside
- * wall has a window in it; no room is a windowless dead end (one way in and no window); every door joins two
- * standable floors. Locked doors count as ways in (they are breached).
- */
 export function checkInteriorGates(mission,search) {
     const s=mission.store,DOORS=new Set([MAT.door,MAT.door_open,MAT.door_locked].filter(v=>v!==undefined));
     let sealed=0,unreached=0,blind=0,dead=0;
@@ -84,10 +77,6 @@ export function checkInteriorGates(mission,search) {
     return {noSealedRooms:sealed===0,roomsReachable:unreached===0,roomWindows:blind===0,noDeadEnds:dead===0};
 }
 
-/**
- * PLAN-04 gates: the map edge is closed (world pieces or buildings on every border cell that is not a road exit),
- * engagement pockets sit along the line of play, and every flank route is still walkable on the compiled matrix.
- */
 export function checkV3Gates(mission,layout,{checkClutter=true}={}) {
     const {store}=mission,G=mission.meta.streetDatum,W=store.width,D=store.depth,dz=layout?.terrain?.dz;
     let open=0,border=0;
@@ -96,7 +85,7 @@ export function checkV3Gates(mission,layout,{checkClutter=true}={}) {
     const search=fullSearch(store,mission.spawns.player[0]);
     const flanks=(layout.lineOfPlay?.flanks||[]).filter(f=>f.path.length);
     const walkable=f=>f.path.filter(([x,y])=>search.costs.has(nodeKey({x,y,z:G}))||store.surfaces(x,y).some(s=>search.costs.has(nodeKey(s)))).length/f.path.length;
-    // PLAN-10: no random clutter outdoors (crates, pallets, drums) on generated operations.
+
     const noClutter=!checkClutter||!(layout.pieces||[]).some(p=>CLUTTER_BASES.includes(p.base||BAY_PIECES[p.piece]?.base));
     return {worldEdges:border===0||open/border<=0.02,pockets:(layout.pockets||[]).length>=2,flanksWalkable:flanks.length>=1&&flanks.every(f=>walkable(f)>=0.95),noClutter};
 }
@@ -117,7 +106,6 @@ export function checkLayerGates(mission) {
   dropSafe:drops.every(d=>!spawns.enemy.some(e=>sees(e,d.from))),flankGuard:spawns.enemy.some(e=>e.pos.z<4&&u.route.some(p=>Math.hypot(e.pos.x-p.x,e.pos.y-p.y)<=3))};
 }
 
-/** Close optional street drops exposed to a starting pod; stairs/manholes remain usable. */
 export function secureStreetDrops(mission) {
     const u=mission.meta.underground;if(!u)return;
     const unsafe=u.openings.filter(d=>d.kind==='jump'&&mission.spawns.enemy.some(e=>Math.hypot(e.pos.x-d.from.x,e.pos.y-d.from.y)<24&&!castRay(mission.store,{x:e.pos.x+.5,y:e.pos.y+.5,h:e.pos.z+2.5},{x:d.from.x+.5,y:d.from.y+.5,h:d.from.z+2},{blocks:blocksSight}).hit));

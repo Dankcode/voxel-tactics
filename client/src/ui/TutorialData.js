@@ -1,7 +1,3 @@
-// Focused, single-popup choreographed tutorial steps & 4-tab Tactical Field Manual.
-// Every step locks out unrelated controls, highlights the exact target button(s) with an on-screen arrow,
-// places a 3D + 2D pointer over picked battlefield tiles, and plans prerequisites in order.
-
 export const TUTORIAL_STEPS = Object.freeze([
     {
         id: 'camera_floor',

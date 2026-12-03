@@ -1,6 +1,3 @@
-// Deterministic, generation-derived building callsigns & tactical location descriptions.
-// Pure (no DOM, no RNG mutation, no voxel edits): safe for mission builders, battle reports, and client HUD.
-
 export const PROGRAM_LABELS = Object.freeze({
     office: 'Office',
     warehouse: 'Warehouse',
@@ -68,10 +65,6 @@ function baseLabel(b) {
     return 'Structure';
 }
 
-/**
- * Deterministically assign `.tag` and `.tagCode` onto every building record in `mission.buildings`.
- * Idempotent and read-only on voxel/RNG state so deterministic map hashes remain unchanged.
- */
 export function tagMissionBuildings(mission) {
     const list = mission?.buildings;
     if (!Array.isArray(list) || !list.length) return [];
@@ -200,10 +193,6 @@ function hashCoord(x, y, z, salt = 0) {
     return h >>> 0;
 }
 
-/**
- * Compute a deterministic rough search-zone center for an outdoor/underground estimated location,
- * guaranteed to stay offset from `(pos.x, pos.y)` so clicking never pinpoints a hidden unit.
- */
 export function roughAreaCenter(mission, pos, { minOffset = 3, grid = 6, salt = 0 } = {}) {
     const W = Math.max(4, mission?.store?.width || 48);
     const D = Math.max(4, mission?.store?.depth || 48);
@@ -250,11 +239,6 @@ function isPlausibleLastSeen(mission, pos, lastSeen, victim = null) {
     return true;
 }
 
-/**
- * Resolve a world cell `{ x, y, z }` into a tagged building + floor phrase & camera focus target.
- * When `estimated: true`, resolves either a plausible `lastSeen` location or a coarse area center
- * (building floor center indoors, or an offset rough sector outdoors/underground) — never the exact hidden cell.
- */
 export function describeLocation(mission, pos, { estimated = false, lastSeen = null } = {}) {
     tagMissionBuildings(mission);
     const px = Math.floor(pos?.x ?? 0);
@@ -361,7 +345,6 @@ export function describeLocation(mission, pos, { estimated = false, lastSeen = n
     };
 }
 
-/** Compute 8-way compass direction from `from` toward `to` (-y = north, +x = east). */
 export function compassDirection(from, to) {
     const dx = (to?.x ?? 0) - (from?.x ?? 0);
     const dy = (to?.y ?? 0) - (from?.y ?? 0);
@@ -371,11 +354,6 @@ export function compassDirection(from, to) {
     return COMPASS_8[idx];
 }
 
-/**
- * Resolve incoming attack direction + estimated origin for hits from an unknown/hidden source.
- * Uses a plausible `lastSeen` location if one exists; otherwise focuses the building floor center
- * indoors or projects a rough quantized compass estimate outdoors (never leaking exact unseen tiles).
- */
 export function describeIncomingDirection(mission, victim, attacker, { lastSeen = null } = {}) {
     const direction = compassDirection(victim, attacker);
     const streetDatum = mission?.meta?.streetDatum ?? 1;

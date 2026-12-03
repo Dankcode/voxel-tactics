@@ -1,6 +1,5 @@
 import {cropReferenceRegion} from '../../mapgen/ReferenceRegion.js';
-// Recorded read of the supplied Burger Town / aerial commercial-block reference.
-// The photographic plane is approximated as a uniformly scaled 128×52 source frame.
+
 export const FULL_BURGER_DISTRICT_SITE={
     version:2,id:'burger-district',name:'Burger District · Parcel Study',theme:'Roadside',timeOfDay:'day',
     frame:{width:128,height:52},maxDimension:192,source:'user-reference.png',objective:'recover',objectiveBuilding:'central-diner',
@@ -52,7 +51,6 @@ export const FULL_BURGER_DISTRICT_SITE={
     insertion:[.245,.86],flow:[[.31,.86],[.42,.72],[.465,.55]]
 };
 
-// User-requested upper-left scope: keep the three commercial anchors west of the curved road.
 export const BURGER_DISTRICT_SITE=cropReferenceRegion(FULL_BURGER_DISTRICT_SITE,[0,0,.775,.92],{
     buildingIds:['west-retail','north-diner','central-diner'],name:'Burger District · Upper-left Parcels'
 });

@@ -1,6 +1,6 @@
 import { InventoryPrep } from '../ui/InventoryPrep.js';
 import { SOLO_ONLY } from '../net/Hosting.js';
-import { openStagingRoom } from '../net/CoopTransport.js';
+import { openStagingRoom, getViewerId, notifyLobbyLeave } from '../net/CoopTransport.js';
 import { CONTENT_CONTRACT } from '../../../shared/session/ContentContract.js';
 import { SQUADS, CLASSES } from '../../../shared/content/units.js';
 import { THEMES, OPERATION_ID, plotForMap, sanitizeDesc, playerLabel } from '../../../shared/session/Scenarios.js';
@@ -8,8 +8,8 @@ import { THEMES, OPERATION_ID, plotForMap, sanitizeDesc, playerLabel } from '../
 const root = document.querySelector('#shell');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
-const viewerId = `v-${Math.random().toString(36).slice(2, 10)}`;
-let room, state, myId, pollTimer = null;
+const viewerId = getViewerId();
+let room, state, myId, pollTimer = null, connecting = false;
 let draft = null;
 try { draft = JSON.parse(sessionStorage.getItem('fireteam.stagingDraft') || 'null'); } catch {}
 
@@ -91,7 +91,7 @@ async function refreshLobbies() {
         box.innerHTML = `
           <div class="lobby-directory-head">
             <h2>Online Players (${data.onlineCount ?? players.length})</h2>
-            <small>${data.browsingCount || 0} browsing · ${lobbies.length} open room${lobbies.length === 1 ? '' : 's'}</small>
+            <small>${players.length} in rooms · ${data.browsingCount || 0} browsing · ${lobbies.length} open room${lobbies.length === 1 ? '' : 's'}</small>
           </div>
           ${onlineSummary}
           <h3 style="margin:16px 0 8px">Open Rooms</h3>
@@ -114,6 +114,8 @@ function startPolling() {
 
 async function connect(host, roomIdOverride = null) {
     if (SOLO_ONLY) { status('Online co-op is unavailable on this site. Return to the battle menu for solo play.'); return; }
+    if (connecting) return;
+    connecting = true;
     try {
         stopPolling();
         const serverUrl = document.querySelector('#server').value;
@@ -126,24 +128,28 @@ async function connect(host, roomIdOverride = null) {
         });
         const targetId = (roomIdOverride ?? document.querySelector('#code').value).trim();
         if (!host && !targetId) { status('Select an open room or enter a room code.'); startPolling(); return; }
-        room = await openStagingRoom({
+        const currentRoom = await openStagingRoom({
             serverUrl,
             host,
             roomId: targetId,
             desc: defaultDesc,
-            contract: CONTENT_CONTRACT
+            contract: CONTENT_CONTRACT,
+            viewerId
         });
-        room.onMessage('state', m => { state = m; render(); });
-        room.onMessage('seat', m => { myId = m.id; render(); });
-        room.onMessage('error', m => status(m.message));
-        room.onMessage('launched', m => {
+        room = currentRoom;
+        currentRoom.onMessage('state', m => { if (room !== currentRoom) return; state = m; render(); });
+        currentRoom.onMessage('seat', m => { if (room !== currentRoom) return; myId = m.id; render(); });
+        currentRoom.onMessage('error', m => { if (room !== currentRoom) return; status(m.message); });
+        currentRoom.onMessage('launched', m => {
+            if (room !== currentRoom) return;
             sessionStorage.setItem('fireteam.launch', JSON.stringify({ url: serverUrl, roomId: m.roomId, ticket: m.ticket }));
-            room.leave();
+            currentRoom.leave();
             location.assign('/?staged=1');
         });
-        room.onLeave(() => {
+        currentRoom.onLeave(code => {
+            if (room !== currentRoom) return;
             if (!state?.launched) {
-                status('Left lobby room.');
+                status(code && code !== 1000 && code !== 1005 ? `Disconnected from lobby (code ${code}).` : 'Left lobby room.');
                 document.querySelector('#entry').hidden = false;
                 document.querySelector('#lobby').innerHTML = '';
                 state = null; myId = null; room = null;
@@ -155,6 +161,8 @@ async function connect(host, roomIdOverride = null) {
     } catch (error) {
         status(error.message);
         startPolling();
+    } finally {
+        connecting = false;
     }
 }
 
@@ -210,7 +218,10 @@ function render() {
         </div>
       </section>`;
 
-    document.querySelector('#leave-room').onclick = () => room?.leave();
+    document.querySelector('#leave-room').onclick = e => {
+        e.currentTarget.disabled = true;
+        room?.leave(true);
+    };
     document.querySelector('#ready-btn').onclick = () => room.send('ready', { revision: state.revision, ready: !me?.ready });
     document.querySelector('#edit-pack').onclick = () => {
         const panel = document.querySelector('#equipment');
@@ -241,6 +252,10 @@ function render() {
 document.querySelector('#host').onclick = () => connect(true);
 document.querySelector('#join').onclick = () => connect(false);
 document.querySelector('#refresh-lobbies').onclick = refreshLobbies;
+window.addEventListener('pagehide', () => {
+    if (room) room.leave(true);
+    else if (!SOLO_ONLY) notifyLobbyLeave(document.querySelector('#server')?.value || url, viewerId);
+});
 
 const q = new URLSearchParams(location.search);
 if (q.has('host')) {

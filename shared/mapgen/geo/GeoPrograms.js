@@ -1,14 +1,3 @@
-// Geo import — what a real building is used for → the interior it gets. A hard-coded catalogue from OSM tags (the
-// building's own and its tenants', from the context fetch) to a ModernBuilder program: an existing one (shop, diner,
-// station, motel, office, garage, warehouse, house …) where it fits, or one of the civic/landmark plans below, passed
-// to the builder as `programDef` (same shape as ModernBuilder.PROGRAMS entries; room kinds furnished through
-// ROOM_FURNITURE, where the landmark kinds — vault, gallery, nave, vestry, chamber, classroom, reading, ward — live).
-//
-//   rule order: explicit amenity/tourism/shop/office/building values, then the Wikidata "instance of" labels, then
-//   the name. Every rule names the material set a style or OSM material overrides. (An imported place arrives with its
-//   programme already picked by Geo-voxel's uses.js; the GEO_PROGRAMS plans are what the game builds for it.)
-
-/** Landmark and civic plans (rows from the front to the back; w < 1 shares, w ≥ 1 fixed cells). */
 export const GEO_PROGRAMS = {
     bank: { wall: 'stone', floor: 'stone_floor', wet: 'ceramic', roof: 'flat',
         rows: [{ depth: 0.62, rooms: [{ kind: 'lobby', w: 1 }] }, { depth: 0.38, rooms: [{ kind: 'office', w: 0.45 }, { kind: 'vault', w: 0.55 }] }],
@@ -49,10 +38,7 @@ export const GEO_PROGRAMS = {
 };
 
 const has = (t, k, re) => t[k] != null && re.test(String(t[k]));
-/**
- * The program for one occupant (tags of the building or a tenant, plus optional Wikidata facts).
- * Returns { program, def (GEO_PROGRAMS entry or null), label, rule }.
- */
+
 export function programForTags(t = {}, facts = null) {
     const wd = (facts?.instanceOf || []).join(' ').toLowerCase(), name = `${t.name || ''} ${facts?.label || ''}`.toLowerCase();
     const P = (program, rule, label = null) => ({ program, def: GEO_PROGRAMS[program] || null, label: label || t.name || facts?.label || null, rule });
@@ -82,7 +68,6 @@ export function programForTags(t = {}, facts = null) {
     return null;
 }
 
-/** Material set from OSM building:material / building:colour and the Wikidata style. */
 export function materialsFor(t = {}, facts = null) {
     const style = (facts?.style || []).join(' ').toLowerCase(), mat = String(t['building:material'] || t['building:facade:material'] || '').toLowerCase(), colour = String(t['building:colour'] || '').toLowerCase();
     let wall = null, floor = null, roof = null;

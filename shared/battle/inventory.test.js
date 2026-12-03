@@ -45,7 +45,7 @@ test('consumables in rigs, pockets and nested containers are removed from the se
   u.inventory=[slot('spare','pouch_utility',0,0),slot('other-kit','medkit',3,0)];
   const selected=slot('selected','water_flask',0,0);
   if(root==='rig')u.rigInventory=[selected];else if(root==='pockets')u.pocketInventory=[selected];else u.inventory[0].contents=[selected];
-  u.items.water_flask=99; // stale summaries cannot manufacture or retain physical items.
+  u.items.water_flask=99;
   const intent={type:'throw',unitId:u.id,itemId:'water_flask',cargo:{path:root,id:'selected'},to:{x:2,y:5,z:1}};
   assert.ok(b.apply(intent).ok);assert.equal(u.items.water_flask,undefined);
   assert.equal(b.apply(intent).reason,'no_item');

@@ -1,11 +1,3 @@
-// PLAN-06 §5.7 — buildings stay off the street; the one exception is a skybridge, a connector building that spans
-// a road from one building to the building facing it.
-//
-// Rules: both ends are buildings of 2+ storeys on opposite sides of the same road, directly facing (≥ 5 cells of
-// overlap along the road); the bridge floor is at storey 2 (baseZ + 3), which leaves the street below its clearance;
-// it is 3 cells wide inside (walls and a glazed band either side, a roof slab); doors are cut into both facades with
-// clear landings; nothing stands in the carriageway. The corridor is registered as a room so cutaways and noise
-// treat it as interior.
 import { MAT } from '../../voxel/Materials.js';
 import { put, k3 } from './Core.js';
 import { STOREY } from '../../mission/modern/ModernBuilder.js';
@@ -37,16 +29,16 @@ export function buildSkybridges(m, roads, { max = 2, rng } = {}) {
 function tryBridge(m, road, { a, b: bB, c }, across) {
     const b = bB;
     const s = m.store, z = a.baseZ + STOREY, id = `skybridge-${a.id}-${b.id}`;
-    // Local: t runs across the road (from a's facade to b's), w along it (-2..2; ±2 are the walls).
+
     const span = across === 'y' ? [a.y0 + a.d, b.y0 - 1] : [a.x0 + a.w, b.x0 - 1];
     const at = (t, w) => across === 'y' ? [c + w, t] : [t, c + w];
     for (let t = span[0]; t <= span[1]; t++) for (let w = -2; w <= 2; w++) { const [x, y] = at(t, w); for (let h = 0; h <= 3; h++) if (s.isSolid(x, y, z + h)) return null; }
-    // Facade cells and the landing just inside each building must be storey-2 floor, not a stair.
+
     const facades = [[span[0] - 1, span[0] - 2], [span[1] + 1, span[1] + 2]];
     for (const [wall, inside] of facades) for (let w = -1; w <= 1; w++) {
         const [ix, iy] = at(inside, w);
         if (!s.isSolid(ix, iy, z) || [MAT.stairs_wood, MAT.stairs_stone, MAT.steel_stair].includes(s.get(ix, iy, z + 1))) return null;
-        // never land in a closed room (a bathroom or plant room stays sealed)
+
         const closed = (x, y) => { const rid = s.roomAt(x, y, z + 1), room = rid >= 0 ? m.ctx.rooms.find(r => r.id === rid) : null; return !!room && room.gameplay === false; };
         if (s.get(ix, iy, z + 1) === MAT.door_locked || [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => closed(ix + dx, iy + dy))) return null;
         const [wx, wy] = at(wall, w); if (!s.isSolid(wx, wy, z)) return null;
@@ -59,7 +51,7 @@ function tryBridge(m, road, { a, b: bB, c }, across) {
         else cells.push([x, y]);
         put(m, x, y, z + 3, 'roof', o);
     }
-    // Doorways through both facades, landings cleared of partitions and furniture.
+
     for (const [wall, inside] of facades) for (let w = -1; w <= 1; w++) for (const t of [wall, inside]) {
         const [x, y] = at(t, w);
         for (let h = 1; h <= 2; h++) { const v = s.get(x, y, z + h); if (t === wall || CLEARABLE.has(v)) { s.set(x, y, z + h, 0); delete m.hints[k3(x, y, z + h)]; } }
@@ -67,7 +59,7 @@ function tryBridge(m, road, { a, b: bB, c }, across) {
     const roomId = m.ctx.nextRoomId();
     for (const [x, y] of cells) for (let h = 1; h <= 2; h++) s.rooms[s.index(x, y, z + h)] = roomId;
     m.ctx.rooms.push({ id: roomId, buildingId: id, storey: 1, kind: 'corridor', gameplay: true, cells, floorZ: z, lit: true, doors: [] });
-    // Record the two doorways on their buildings so breach counts see the corridor's two ways in.
+
     for (const [owner, [wall]] of [[a, facades[0]], [b, facades[1]]]) { const [x, y] = at(wall, 0); owner.doors.push({ x, y, z, storey: 1, exterior: false, open: true, locked: false }); }
     const ends = [at(span[0] - 2, 0), at(span[1] + 2, 0)];
     const bridge = { id, road: road.id, from: a.id, to: b.id, z, cells: cells.length, sockets: ends.map(([x, y]) => ({ x, y, z })) };

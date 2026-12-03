@@ -1,5 +1,3 @@
-// Free formation slot swaps and switches, narrow-space blocking, enemy formations, and the reworked killstreak
-// strikes (wide airstrike corridor, long laser, one-level ground craters).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from './Battle.js';
@@ -37,7 +35,7 @@ test('formation members trade places for free by clicking a spot (swap), includi
 });
 
 test('a wide formation cannot squeeze into a corridor; switching to a file (free) lets the group move', () => {
-    // A one-tile-wide corridor running north from (10,7).
+
     const b = arena({ build: st => { for (let y = 0; y <= 7; y++) for (let z = 3; z <= 6; z++) { st.set(9, y, z, MAT.brick); st.set(11, y, z, MAT.brick); } } });
     shieldLine(b);
     const r = b.apply({ type: 'move', unitId: 'p0', to: { x: 10, y: 6, z: 2 }, group: true });
@@ -63,7 +61,6 @@ test('single-tile enemy pods with a lead on the squad advance in a wedge; walker
     assert.equal(wedge.facing, 'n');
 });
 
-// ---------------------------------------------------------------------------------------------- strikes
 test('PLAN-12: the airstrike highlights one 15 x 9 rectangle along the caster\'s facing; the laser keeps its long band', () => {
     const b = arena(), u = b.unit('p0'), to = { x: 20, y: 11, z: 2 };
     const air = footprint(b, 'carpet_bomb', to, u), laser = footprint(b, 'orbital_laser', to, u);
@@ -150,7 +147,6 @@ test('strikes ignore range/LOS restrictions and support 4-direction R rotation w
     b.supportChoices[u.owner] = 'carpet_bomb';
     assert.equal(b.validate({ type: 'ability', unitId: u.id, abilityId: 'carpet_bomb', to, dir: 3 }), null);
 
-    // 4 orientations produce distinct footprints and bombs remain inside the rotated footprint
     const fp0 = footprint(b, 'carpet_bomb', to, u, 0).map(c => `${c.x},${c.y}`);
     const fp1 = footprint(b, 'carpet_bomb', to, u, 1).map(c => `${c.x},${c.y}`);
     const fp2 = footprint(b, 'carpet_bomb', to, u, 2).map(c => `${c.x},${c.y}`);

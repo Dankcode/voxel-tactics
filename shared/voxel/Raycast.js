@@ -1,17 +1,10 @@
-// Amanatides–Woo voxel traversal, ported from vibe-game shared/combat/targeting/Ray.js (PLAN 15A §6.3)
-// to this repo's corner convention (voxel x covers [x, x+1)). Points are {x, y, h}: h is height.
 import { intersectCellShape } from './ConnectedShapes.js';
 import { materialById } from './Materials.js';
 
-/** Bullets: solid materials block; glass, foliage and open doors pass. */
 export const blocksProjectile = (store, x, y, z) => { const m = materialById(store.get(x, y, z)); return m.projectile !== 'pass'; };
-/** Sight: opaque materials block (closed doors, walls, foliage). */
+
 export const blocksSight = (store, x, y, z) => materialById(store.get(x, y, z)).opaque;
 
-/**
- * Walk the voxels between `from` and `to` (optionally continuing `extend` units past `to`).
- * @returns {{ hit: {x,y,z}|null, t, point, normal, length, visited }}  t is the distance travelled.
- */
 export function castRay(store, from, to, { blocks = blocksProjectile, extend = 0, skipStart = true, visit = null, shapedVehicles = blocks === blocksProjectile } = {}) {
     const d = [to.x - from.x, to.y - from.y, to.h - from.h];
     const length = Math.hypot(d[0], d[1], d[2]);
@@ -49,16 +42,11 @@ export function castRay(store, from, to, { blocks = blocksProjectile, extend = 0
     return { hit: null, t: maxT, length, dir, point: { x: o[0] + dir[0] * maxT, y: o[1] + dir[1] * maxT, h: o[2] + dir[2] * maxT }, normal: null, end };
 }
 
-/** True when nothing opaque lies strictly between the two points. */
 export function lineOfSight(store, from, to) {
     const r = castRay(store, from, to, { blocks: blocksSight });
     return !r.hit;
 }
 
-/**
- * Lob arc (ported from vibe-game Arc.js): chord plus a parabolic rise peaking `apex` above the higher end.
- * Returns the sampled points and where it was blocked, if anywhere.
- */
 export function traceArc(store, from, to, apex) {
     const k = Math.max(from.h, to.h) + apex - (from.h + to.h) / 2;
     const horizontal = Math.hypot(to.x - from.x, to.y - from.y);
@@ -76,11 +64,10 @@ export function traceArc(store, from, to, apex) {
     return { ok: true, points };
 }
 
-/** Highest apex ≤ requested that clears every voxel, or null when even a 0.4 arc is blocked. */
 export function fitArc(store, from, to, requestedApex = 3) {
     const first = traceArc(store, from, to, requestedApex);
     if (first.ok) return { apex: requestedApex, ...first };
-    // Try higher arcs first (indoors a lower arc is often the only way), then lower ones.
+
     for (const apex of [requestedApex + 1.5, requestedApex * 0.6, 1.2, 0.6, 0.4]) {
         const r = traceArc(store, from, to, apex);
         if (r.ok) return { apex, ...r };

@@ -1,11 +1,9 @@
-// Street furniture is planned along curbs, never drawn from the random cover-piece pool.
 import { MAT } from '../voxel/Materials.js';
 const key=(x,y)=>`${x},${y}`;
 const ROAD=new Set([MAT.asphalt,MAT.road_mark]);
 const DIRS=[[1,0],[0,1],[-1,0],[0,-1]];
 const STREET_LIGHT_KINDS = ['streetlight', 'streetlight_double', 'park_lamp', 'sodium_mast'];
 
-/** Pick default street-pole fixture kind for a biome family (falls back to standard cobra streetlight). */
 export function streetLightKindFor(family) {
     if (!family) return 'streetlight';
     if (['industrial', 'harbor', 'canal_district', 'arid_compound'].includes(family)) return 'sodium_mast';
@@ -32,7 +30,7 @@ export function planStreetLighting(store,buildings=[],{roads=[],datum=store.datu
                 for(let side=0;side<2;side++)while(next[side]<=distance+len) {
                     const t=(next[side]-distance)/len,sign=side?1:-1,offset=road.width/2+1;
                     const cx=a[0]+t*(b[0]-a[0]),cy=a[1]+t*(b[1]-a[1]);
-                    // Corners and junctions get a clear sight triangle. No pole at the apex or on another carriageway.
+
                     if(t>=0&&Math.min(next[side],road.length??Infinity)>2) {
                         const x=Math.round(cx+normal[0]*offset*sign),y=Math.round(cy+normal[1]*offset*sign);
                         add(x,y,-normal[0]*sign,-normal[1]*sign,road.id,next[side]);
@@ -44,14 +42,14 @@ export function planStreetLighting(store,buildings=[],{roads=[],datum=store.datu
         }
         return lights;
     }
-    // Older maps expose a road matrix rather than vector routes. Walk ordered curb runs with a common phase.
+
     const candidates=new Map();
     for(let y=1;y<store.depth-1;y++)for(let x=1;x<store.width-1;x++) {
         if(!clear(x,y))continue;
         const towards=DIRS.filter(([dx,dy])=>ROAD.has(store.get(x+dx,y+dy,datum)));
         if(towards.length!==1)continue;
         const [dx,dy]=towards[0];
-        // At least three carriageway tiles across: exclude isolated markings and narrow drive paths.
+
         if(![1,2,3].every(n=>ROAD.has(store.get(x+dx*n,y+dy*n,datum))))continue;
         candidates.set(key(x,y),{x,y,dx,dy});
     }
@@ -69,7 +67,7 @@ export function planStreetLighting(store,buildings=[],{roads=[],datum=store.datu
     return lights;
 }
 export function organizeStreetLights(m,{roads=[],spacing=12,family=null,kind=null}={}) {
-    // Legacy hand-placed lamps and random bay lamps are replaced as one coherent network.
+
     const decor=m.ctx.decor;for(let i=decor.length-1;i>=0;i--)if(STREET_LIGHT_KINDS.includes(decor[i].kind))decor.splice(i,1);
     const lights=planStreetLighting(m.store,m.buildings,{roads,datum:m.G,spacing,family,kind});decor.push(...lights);return lights;
 }

@@ -3,10 +3,8 @@ import { WEAPONS } from '../../../shared/content/weapons.js';
 import { INNER_RING_RATIO } from '../../../shared/battle/Ballistics.js';
 import { weaponBuild, fireMode } from '../../../shared/battle/FireControl.js';
 
-/** On-screen radius: projected spread, kept visible and within a useful screen bound. */
 export function reticleRadius(px) { return Math.max(1.5, Math.min(260, px)); }
 
-/** One accuracy circle for every firearm, projected from the same angular spread used by ballistics. */
 export function projectedSpreadRadius(camera, height, spread, distance, width = height * (camera.aspect || 1)) {
     const angle = Math.tan(spread * Math.PI / 180);
     const radius = reticleRadius(camera.isPerspectiveCamera
@@ -25,7 +23,7 @@ export function updateReticle(g) {
     }
     const p = g.freeAim, camera = g.scene.camera;
     const rect = g.scene.renderer.domElement.getBoundingClientRect();
-    // Anchor Phoenix Point dual-ring reticle smoothly on the live aim ray (`freeAim`) so foreground edges never jerk it.
+
     const point = new THREE.Vector3(p.x, p.h, p.y);
     const ndc = point.clone().project(camera);
     if (ndc.z > 1 || ndc.z < -1) {
@@ -49,7 +47,6 @@ export function updateReticle(g) {
     el.classList.toggle('blocked', !!blocked);
     el.classList.toggle('out-of-range', outOfRange);
 
-    // Position obstruction X over the voxel blocking the trajectory rather than snapping the reticle.
     if (coverEl) {
         const hitNdc = blocked && g.aimTrace?.kind === 'voxel' && g.aimTrace.point
             ? new THREE.Vector3(g.aimTrace.point.x, g.aimTrace.point.h, g.aimTrace.point.y).project(camera)

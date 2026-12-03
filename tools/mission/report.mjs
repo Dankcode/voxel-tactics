@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Map design report (PLAN-01 rev 2 §13.7): build every mission and print its metrics and gates.
-//   node tools/mission/report.mjs [--seeds 3] [--ascii cedar-close]
+
 import { buildMission, SCENARIOS } from '../../shared/session/Scenarios.js';
 import { MATERIALS } from '../../shared/voxel/Materials.js';
 

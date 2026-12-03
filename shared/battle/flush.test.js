@@ -1,4 +1,3 @@
-// FlushAi: enemies break the cover a dug-in squad member hides behind instead of trading bad shots or idling.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from './Battle.js';
@@ -16,10 +15,10 @@ function arena({ build = null, players = [{ x: 10, y: 16, z: 1 }], enemies = [{ 
     build?.(store);
     return new Battle({ mission: { id: 'flush-arena', store, rooms: [], buildings: [], spawns: { player: players, enemy: enemies } }, squad: squad.map(type => ({ type })), seed: 3 });
 }
-// A two-high brick wall right in front of the squad member (north face, toward the enemy): full cover.
+
 const wallFront = (h = 2, mat = MAT.brick) => s => { for (let x = 9; x <= 11; x++) for (let z = 2; z < 2 + h; z++) s.set(x, 15, z, mat); };
 const gunOf = u => u.weapons.map(id => WEAPONS[id]).find(w => w?.kind === 'ballistic');
-// the enemies' turn, with the squad member in view (the arena has no sight blockers but the wall itself)
+
 const seeAll = b => { b.activeSide = 'enemy'; b.visibleTo = side => new Set(b.units.filter(o => o.side !== side).map(o => o.id)); b.sees = () => true; };
 
 test('flush: cover voxels are the target-facing face at knee and chest height', () => {
@@ -39,7 +38,7 @@ test('flush: with no good shot on a dug-in target the enemy shoots the cover (fa
     assert.ok(f, 'a cover-breaking shot exists');
     assert.deepEqual([f.intent.flush.voxel.x, f.intent.flush.voxel.y], [10, 15]);
     assert.equal(b.validate(f.intent), null);
-    // pinned in place (already moved, AP for one shot): the fallback picks the flush over overwatch
+
     e.movedThisTurn = true; e.moveOnlyAp = 0; e.ap = b.shotAp(e, w);
     const intent = decideEnemy(b, e);
     assert.equal(intent?.type, 'shoot'); assert.ok(intent.flush, JSON.stringify(intent));

@@ -1,4 +1,3 @@
-// Old buildings render with straight edges (slabs, walls, furniture); modern ones stay rounded.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -21,7 +20,7 @@ test('slab voxels in an old building keep sharp cube edges; a modern slab gets f
     markBuildingEdges(st, { x0: 9, y0: 2, w: 4, d: 4 }, 'old');
     const filleted = { modern: 0, old: 0 };
     for (const b of meshChunk(st, 0, 0, 0)) for (let i = 0; i < b.normals.length; i += 3) {
-        const n = b.normals.slice(i, i + 3), x = b.positions[i];      // three.js x = world x
+        const n = b.normals.slice(i, i + 3), x = b.positions[i];
         if (offAxis(n)) filleted[x < 8 ? 'modern' : 'old']++;
     }
     assert.ok(filleted.modern > 0, 'modern slab is rounded');

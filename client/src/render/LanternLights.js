@@ -1,9 +1,6 @@
-// Static non-shadowing point lights placed on map-wide street lamps, fixtures, and lanterns during mission load.
-// Assignments stay permanently fixed regardless of mouse hover or camera panning so dark/noir maps never pop lights.
 import * as THREE from 'three';
 import { MAT } from '../../../shared/voxel/Materials.js';
 
-/** Height, arm offset, range, color temperature and outdoor flag for each decor light fixture kind. */
 export const DECOR_LIGHT_SPEC = {
     streetlight: { h: 3.4, arm: 0.8, range: 15, color: 0xffd296, outdoor: true },
     streetlight_double: { h: 4.4, arm: 0, range: 18, color: 0xdceeff, outdoor: true },
@@ -23,7 +20,6 @@ export const DECOR_LIGHT_SPEC = {
     canopy: { h: -0.1, arm: 0, range: 12, color: 0xfff3de, outdoor: true }
 };
 
-/** Deterministically pick up to `limit` well-spaced spots (outdoor lights prioritized, then indoor/accent lights). */
 function pickStaticSpots(spots, limit, cx, cz) {
     if (spots.length <= limit) return spots.slice();
     const chosen = [];
@@ -59,7 +55,7 @@ function pickStaticSpots(spots, limit, cx, cz) {
 }
 
 export const LIGHT_MODES = Object.freeze(['normal', 'flicker', 'alarm', 'blackout']);
-/** Deterministic stutter: mostly on, with short dips (no Math.random, so it is the same every run). */
+
 function flicker(t) {
     const a = Math.sin(t) * Math.sin(t * 2.31 + 1.3) * Math.sin(t * 0.47 + 0.4);
     return a < -0.18 ? 0.08 : 0.85 + 0.15 * Math.sin(t * 13.7);
@@ -83,7 +79,6 @@ export class LanternLights {
         this._lastKey = null;
     }
 
-    /** Scan voxel lights and decor lamps once, statically binding each pool light to a fixed world fixture. */
     scan(store, decor = this.decor) {
         this.decor = decor || [];
         this.spots = [];
@@ -128,17 +123,11 @@ export class LanternLights {
         this._lastKey = null;
     }
 
-    /**
-     * PLAN-17 practical-light mode, a hook for map events and theme moods (ThemeProfiles `lightMode`):
-     *   normal    steady (default)          flicker   failing fixtures stutter (about one in three)
-     *   alarm     red pulse on every light  blackout  indoor fixtures off, street lights at a quarter
-     */
     setMode(mode = 'normal') {
         this.mode = LIGHT_MODES.includes(mode) ? mode : 'normal';
         this._lastKey = null;
     }
 
-    /** Static update: never depends on camera or mouse `focus`; only refreshes intensity on lighting/cut changes. */
     update(dt, _focus, cut = Infinity) {
         const name = this.scene.lightingName || 'day';
         this.time += dt || 0;

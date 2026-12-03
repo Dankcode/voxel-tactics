@@ -1,11 +1,10 @@
-// Physical equipment and loose rounds. Storage dimensions are gameplay constraints, not UI decorations.
 import { WEAPONS, ARMOR } from './weapons.js';
 export const AMMO = Object.freeze({
     ar: { id:'ammo_ar', name:'AR rounds', short:'AR', width:1, height:1, weight:0.012, maxStack:120, category:'Ammo' },
     high: { id:'ammo_high', name:'High caliber rounds', short:'HC', width:1, height:1, weight:0.028, maxStack:60, category:'Ammo' },
     shotgun: { id:'ammo_shotgun', name:'Shotgun shells', short:'12G', width:1, height:2, weight:0.045, maxStack:40, category:'Ammo' }
 });
-// PLAN-14: `move` is tiles per AP the worn piece adds (light kit) or takes off (heavy kit), on top of armour mobility.
+
 const item=(id,name,slot,w,h,weight,extra={})=>({id,name,short:name,width:w,height:h,weight,slot,category:'Gear',...extra});
 export const GEAR = Object.freeze(Object.fromEntries([
     item('helmet_patrol','Patrol helmet','helmet',2,2,1.2,{protection:{head:1}}),

@@ -1,7 +1,3 @@
-// PLAN-17: gzip for the big static files the game fetches (the baked tile set is 6.4 MB raw, 0.8 MB gzipped; map
-// packages and bakes are JSON). express.static sends them uncompressed and there is no compression dependency, so
-// this compresses each file once, keeps the result in memory (keyed by size + mtime, so an edited file is
-// recompressed) and answers with Content-Encoding: gzip. It also marks Vite's content-hashed bundles immutable.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -14,12 +10,8 @@ const COMPRESSIBLE = new Map([
 const MIN_BYTES = 1024;
 const HASHED = /\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(js|css)$/;
 
-/**
- * @param {string[]} roots  directories to serve from, first match wins (the build in production; public/ in dev)
- * @param {{ maxCacheBytes?: number, only?: RegExp }} options  `only` limits which URL paths are handled
- */
 export function staticCompression(roots, { maxCacheBytes = 96 * 1024 * 1024, only = null } = {}) {
-    const cache = new Map();   // file → { stamp, gz }
+    const cache = new Map();
     let cached = 0;
     return (req, res, next) => {
         if (req.method !== 'GET' && req.method !== 'HEAD') return next();
@@ -30,7 +22,7 @@ export function staticCompression(roots, { maxCacheBytes = 96 * 1024 * 1024, onl
         if (!type || !/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
         for (const root of roots) {
             const file = path.join(root, pathname);
-            if (!file.startsWith(root + path.sep)) return next();          // no escaping the root
+            if (!file.startsWith(root + path.sep)) return next();
             let stat;
             try { stat = fs.statSync(file); } catch { continue; }
             if (!stat.isFile() || stat.size < MIN_BYTES) return next();
@@ -38,7 +30,7 @@ export function staticCompression(roots, { maxCacheBytes = 96 * 1024 * 1024, onl
             let entry = cache.get(file);
             if (!entry || entry.stamp !== stamp) {
                 const gz = zlib.gzipSync(fs.readFileSync(file), { level: 6 });
-                if (gz.length >= stat.size * 0.9) return next();          // not worth it (already-compressed audio etc.)
+                if (gz.length >= stat.size * 0.9) return next();
                 if (entry) cached -= entry.gz.length;
                 entry = { stamp, gz, etag: `W/"gz-${stat.size.toString(16)}-${Math.round(stat.mtimeMs).toString(16)}"` };
                 if (cached + gz.length <= maxCacheBytes) { cache.set(file, entry); cached += gz.length; }

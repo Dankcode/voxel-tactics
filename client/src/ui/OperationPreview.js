@@ -1,6 +1,3 @@
-// Top-down preview of a generated operation (PLAN-04 layout v3), drawn from the layout data on a canvas: ground,
-// buildings shaded by storeys, cover pieces, world edges, the line of play, its flanks, engagement pockets, the
-// tunnel, the insertion and the objective. Cheap enough to redraw on every menu change.
 import { decodeGround } from '../../../shared/mapgen/Generator.js';
 
 const GROUND = { concrete: '#c9cdc7', asphalt: '#59636a', road_mark: '#d9d6c4', paving: '#b8bdb6', lawn: '#8fa483', gravel: '#a9a397', deck: '#9a8268', soil: '#7a5a3c',

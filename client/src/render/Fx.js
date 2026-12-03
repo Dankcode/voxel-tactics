@@ -1,9 +1,7 @@
-// Transient effects: tracers, muzzle flashes, explosions, destruction debris, defeat bursts,
-// fire and smoke on the element field, and floating combat text (DOM).
 import * as THREE from 'three';
 import { ELEMENT_COLORS } from '../../../shared/elements/Elements.js';
 
-const w2t = p => new THREE.Vector3(p.x, p.h, p.y);   // world {x,y,h} → three
+const w2t = p => new THREE.Vector3(p.x, p.h, p.y);
 export const TRACER_SPEED = 310, TRACER_LENGTH = 5.2, BURST_GAP = 0.055;
 
 export class Fx {
@@ -17,8 +15,7 @@ export class Fx {
         this.fireGeo = new THREE.ConeGeometry(0.3, 0.8, 6);
         this.tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
         this.sparkGeo = new THREE.BoxGeometry(0.03, 0.03, 0.12);
-        // PLAN-18: rubble chips are rounded pebbles (a smooth curve through the outline's edge midpoints, using the
-        // corners as control points) instead of sharp-cornered polygons.
+
         const makeShard = pts => {
             const sh = new THREE.Shape(), n = pts.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
             const m0 = mid(pts[n - 1], pts[0]);
@@ -28,7 +25,7 @@ export class Fx {
             g.center();
             return g;
         };
-        // Irregular ovals (6–7 control points) so a chip reads as a rounded lump of rubble from any side.
+
         const pebble = (rx, ry, k, seed) => Array.from({ length: k }, (_, i) => {
             const a = (i / k) * Math.PI * 2, w = 1 + 0.22 * Math.sin(a * 2 + seed) + 0.12 * Math.cos(a * 3 + seed * 1.7);
             return [Math.cos(a) * rx * w, Math.sin(a) * ry * w];
@@ -55,7 +52,7 @@ export class Fx {
             this.explosionCoreGeo, this.explosionRingGeo, this.flashGeo, this.calloutRingGeo, this.defeatRingGeo,
             this.bombBodyGeo, this.bombNoseGeo, this.bombFinGeo
         ]);
-        // Fixed PointLight pool: attach directly to scene.scene so NUM_POINT_LIGHTS stays constant while fx.group stays clean.
+
         const lightParent = scene?.scene || this.group;
         this.lightPool = Array.from({ length: 3 }, () => {
             const l = new THREE.PointLight(0xffffff, 0, 1, 2);
@@ -82,11 +79,7 @@ export class Fx {
         slot.busy = false;
         slot.light.intensity = 0;
     }
-    /**
-     * PLAN-07 tracer: a glowing streak (bright core + soft halo, additive) that travels from the muzzle at `speed`
-     * tiles/s and fades its tail out after it lands. `delay` staggers burst rounds. `onArrive` fires at the impact
-     * (sparks). Returns the item so callers/tests can follow it.
-     */
+
     tracer(from, to, color = 0xfff0b0, { speed = TRACER_SPEED, length = TRACER_LENGTH, delay = 0, light = false, onArrive = null, arc = null } = {}) {
         const a = w2t(from), b = w2t(to);
         const pts = Array.isArray(arc) && arc.length >= 2 ? arc.map(w2t) : [a, b];
@@ -106,7 +99,7 @@ export class Fx {
         this.items.push(it);
         return it;
     }
-    /** Short material-colored fragments at the projectile contact point. */
+
     impact(at, family = 'stone') {
         const col = family === 'metal' ? 0xffd27a : family === 'unit' ? 0xdb6254 : family === 'wood' ? 0xc49b6c : 0xc4beb4;
         const p = w2t(at);
@@ -119,10 +112,7 @@ export class Fx {
             this.items.push({ obj: s, life: 0.22, max: 0.22, kind: 'spark', v });
         }
     }
-    /**
-     * Shatter a broken wall/prop voxel into lightweight 2D polygonal shapes flying outward from `blastOrigin`.
-     * Reduces geometry/draw cost while throwing flat rubble clutter realistically away from side blasts.
-     */
+
     debris(at, material, blastOrigin = null) {
         let activeDebris = 0, activeDust = 0;
         for (const it of this.items) {
@@ -248,7 +238,7 @@ export class Fx {
         this.floatRoot.appendChild(el);
         this.floats.push({ el, pos: spawnPos, t: 0 });
     }
-    /** Mirror the element field: a flame per burning voxel, a puff per smoke cell (capped). */
+
     syncField(field) {
         for (const c of [...this.fireGroup.children]) { this.fireGroup.remove(c); }
         let n = 0;
@@ -269,10 +259,7 @@ export class Fx {
             const s = new THREE.Mesh(this.smokeGeo, this.smokeMat); s.position.set(x + 0.5, z + 0.5, y + 0.5); this.fireGroup.add(s);
         }
     }
-    /**
-     * PLAN-12 airstrike bomb: a dark finned body with a hot trail drops straight down from high above onto `at`
-     * ({x,y,h}) over `fall` seconds (after `delay`). Resolves when it lands, so the blast plays on impact.
-     */
+
     bomb(at, { fall = 0.6, delay = 0, height = 26 } = {}) {
         const obj = new THREE.Group();
         const bodyMat = new THREE.MeshBasicMaterial({ color: 0x22262a });
@@ -329,7 +316,7 @@ export class Fx {
         const t = performance.now() / 1000;
         for (const c of this.fireGroup.children) if (c.material === this.fireMat) c.scale.y = 0.8 + Math.sin(t * 9 + c.position.x * 3) * 0.25;
         const active = this.items;
-        this.items = []; // Arrival callbacks can enqueue new effects during this pass.
+        this.items = [];
         const survivors = active.filter(it => {
             if (it.kind === 'tracer') return this.stepTracer(it, dt);
             if (it.kind === 'bomb') return this.stepBomb(it, dt);

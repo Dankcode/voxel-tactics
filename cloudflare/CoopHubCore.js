@@ -104,11 +104,17 @@ export class CoopHubCore {
         };
     }
 
-    importState(data) {
+    importState(data, now = Date.now()) {
         if (!data || typeof data !== 'object') return;
         this.viewers = new Map(Array.isArray(data.viewers) ? data.viewers : []);
         this.stagingRooms = new Map(Array.isArray(data.stagingRooms) ? data.stagingRooms : []);
         this.missionRooms = new Map(Array.isArray(data.missionRooms) ? data.missionRooms : []);
+        for (const r of this.stagingRooms.values()) {
+            for (const s of r.seats || []) s.lastSeen ||= now;
+        }
+        for (const r of this.missionRooms.values()) {
+            for (const p of r.players || []) if (p.connected) p.lastSeen ||= now;
+        }
     }
 
     createStagingRoom(options = {}, now = Date.now()) {
@@ -126,6 +132,7 @@ export class CoopHubCore {
             launched: false,
             createdAt: now
         });
+        this.scheduleNextAlarm(now);
         return { roomId };
     }
 
@@ -156,6 +163,9 @@ export class CoopHubCore {
         if (room.launching || room.launched || room.seats.length >= Math.min(4, sq.length)) {
             throw Object.assign(Error('No staging seat available'), { code: 4212 });
         }
+        if (typeof options.viewerId === 'string' && options.viewerId.trim()) {
+            this.viewers.delete(options.viewerId.trim().slice(0, 64));
+        }
         let n = 1;
         while (room.seats.some(s => s.id === `P${n}`)) n++;
         const id = `P${n}`;
@@ -165,13 +175,15 @@ export class CoopHubCore {
             name: playerLabel(id),
             ready: false,
             ticket: this.randomId(),
-            joinedAt: now
+            joinedAt: now,
+            lastSeen: now
         });
         room.host ||= id;
         room.revision++;
         for (const s of room.seats) s.ready = false;
         this.send(connId, 'seat', { id });
         this.publishStaging(room);
+        this.scheduleNextAlarm(now);
         return { seatId: id };
     }
 
@@ -180,6 +192,8 @@ export class CoopHubCore {
         if (!room) return;
         const seat = room.seats.find(s => s.connId === connId);
         if (!seat) return;
+        seat.lastSeen = now;
+        if (type === 'hb') return;
 
         if (type === 'configure' || type === 'draft') {
             if (seat.id !== room.host) return this.send(connId, 'error', { message: 'Only the host can change the briefing.' });
@@ -261,7 +275,7 @@ export class CoopHubCore {
         }
     }
 
-    leaveStaging(roomId, connId) {
+    leaveStaging(roomId, connId, now = Date.now()) {
         const room = this.stagingRooms.get(roomId);
         if (!room) return;
         const seat = room.seats.find(s => s.connId === connId);
@@ -271,6 +285,7 @@ export class CoopHubCore {
         for (const k of Object.keys(room.owners)) if (room.owners[k] === seat.id) delete room.owners[k];
         if (!room.seats.length) {
             this.stagingRooms.delete(roomId);
+            this.scheduleNextAlarm(now);
             return;
         }
         if (!room.launching && !room.launched) {
@@ -278,6 +293,7 @@ export class CoopHubCore {
             for (const s of room.seats) s.ready = false;
             this.publishStaging(room);
         }
+        this.scheduleNextAlarm(now);
     }
 
     // ------------------------------------------------------------------ Mission Rooms
@@ -408,6 +424,9 @@ export class CoopHubCore {
         const room = this.missionRooms.get(roomId);
         if (!room) throw Object.assign(Error('Mission room not found'), { code: 4404 });
         checkContract(options);
+        if (typeof options.viewerId === 'string' && options.viewerId.trim()) {
+            this.viewers.delete(options.viewerId.trim().slice(0, 64));
+        }
 
         // Reconnect flow via reconnectionToken
         if (options.reconnectToken) {
@@ -416,6 +435,7 @@ export class CoopHubCore {
             existing.connected = true;
             existing.connId = connId;
             existing.disconnectedAt = null;
+            existing.lastSeen = now;
             this.reassignMissionOwners(room);
             this.syncMissionTimers(room, now);
             this.broadcastMission(room, 'timers', this.timersPayload(room, now));
@@ -436,6 +456,7 @@ export class CoopHubCore {
             prior.connected = true;
             prior.connId = connId;
             prior.disconnectedAt = null;
+            prior.lastSeen = now;
             this.reassignMissionOwners(room);
             this.syncMissionTimers(room, now);
             this.broadcastMission(room, 'timers', this.timersPayload(room, now));
@@ -461,7 +482,8 @@ export class CoopHubCore {
             name: playerLabel(id),
             support: options.support === 'orbital_laser' ? 'orbital_laser' : (room.desc.support || 'carpet_bomb'),
             reconnectToken: `${roomId}:${id}:${this.randomId()}`,
-            disconnectedAt: null
+            disconnectedAt: null,
+            lastSeen: now
         };
         room.players.push(player);
         this.reassignMissionOwners(room);
@@ -477,6 +499,8 @@ export class CoopHubCore {
         if (!room) return;
         const player = room.players.find(p => p.connId === connId);
         if (!player?.connected) return;
+        player.lastSeen = now;
+        if (type === 'hb') return;
 
         if (type === 'sync') {
             this.send(connId, 'snapshot', this.missionSnapshot(room, player, now));
@@ -609,28 +633,69 @@ export class CoopHubCore {
         this.scheduleNextAlarm(now);
     }
 
-    onAlarm(now = Date.now()) {
+    reconcileConnections(liveConnIds = null, now = Date.now()) {
+        let changed = false;
+
         for (const [id, room] of [...this.stagingRooms.entries()]) {
-            if (!room.seats.length && now - room.createdAt > 120000) this.stagingRooms.delete(id);
+            const deadSeats = room.seats.filter(s =>
+                (liveConnIds && !liveConnIds.has(s.connId))
+                || (s.lastSeen && now - s.lastSeen > 60000)
+            );
+            for (const s of deadSeats) {
+                this.close(s.connId, 4008, 'Connection timed out');
+                this.leaveStaging(id, s.connId, now);
+                changed = true;
+            }
+            const cur = this.stagingRooms.get(id);
+            if (cur && !cur.seats.length && (cur.launched || now - cur.createdAt > 15000)) {
+                this.stagingRooms.delete(id);
+                changed = true;
+            }
         }
+
         for (const [id, room] of [...this.missionRooms.entries()]) {
-            let changed = false;
-            for (const p of [...room.players]) {
-                if (!p.connected && p.disconnectedAt && now - p.disconnectedAt >= 60000) {
-                    room.players = room.players.filter(x => x.id !== p.id);
+            const deadPlayers = room.players.filter(p =>
+                p.connected && (
+                    (liveConnIds && !liveConnIds.has(p.connId))
+                    || (p.lastSeen && now - p.lastSeen > 60000)
+                )
+            );
+            for (const p of deadPlayers) {
+                this.close(p.connId, 4008, 'Connection timed out');
+                this.leaveMission(id, p.connId, false, now);
+                changed = true;
+            }
+            const mr = this.missionRooms.get(id);
+            if (!mr) continue;
+            const hasConnected = this.connectedPlayers(mr).length > 0;
+            const graceMs = hasConnected ? 60000 : 15000;
+            let pruned = false;
+            for (const p of [...mr.players]) {
+                if (!p.connected && p.disconnectedAt && now - p.disconnectedAt >= graceMs) {
+                    mr.players = mr.players.filter(x => x.id !== p.id);
+                    pruned = true;
                     changed = true;
                 }
             }
-            if (!room.players.length && now - room.createdAt >= 60000) {
+            if (!mr.players.length && (mr.log.length > 0 || now - mr.createdAt >= 30000)) {
                 this.missionRooms.delete(id);
+                changed = true;
                 continue;
             }
-            if (changed && this.connectedPlayers(room).length) {
-                this.reassignMissionOwners(room);
-                this.syncMissionTimers(room, now);
+            if (pruned && this.connectedPlayers(mr).length) {
+                this.reassignMissionOwners(mr);
+                this.syncMissionTimers(mr, now);
             }
-            if (!room.turnTimeLimitMs || !this.connectedPlayers(room).length) continue;
+        }
 
+        if (changed) this.scheduleNextAlarm(now);
+        return changed;
+    }
+
+    onAlarm(now = Date.now()) {
+        this.reconcileConnections(null, now);
+        for (const room of this.missionRooms.values()) {
+            if (!room.turnTimeLimitMs || !this.connectedPlayers(room).length) continue;
             if (room.desc.asyncCoop) {
                 for (const p of this.connectedPlayers(room)) {
                     const dl = room.turnDeadlines[p.id];
@@ -654,12 +719,19 @@ export class CoopHubCore {
 
     scheduleNextAlarm(now = Date.now()) {
         let earliest = Infinity;
+        for (const room of this.stagingRooms.values()) {
+            if (!room.seats.length) earliest = Math.min(earliest, room.createdAt + 15000);
+            for (const s of room.seats) earliest = Math.min(earliest, (s.lastSeen || now) + 60000);
+        }
         for (const room of this.missionRooms.values()) {
+            const hasConnected = this.connectedPlayers(room).length > 0;
+            const graceMs = hasConnected ? 60000 : 15000;
             for (const p of room.players) {
-                if (!p.connected && p.disconnectedAt) earliest = Math.min(earliest, p.disconnectedAt + 60000);
+                if (!p.connected && p.disconnectedAt) earliest = Math.min(earliest, p.disconnectedAt + graceMs);
+                if (p.connected) earliest = Math.min(earliest, (p.lastSeen || now) + 60000);
             }
-            if (!room.players.length) earliest = Math.min(earliest, room.createdAt + 60000);
-            if (!room.turnTimeLimitMs || !this.connectedPlayers(room).length) continue;
+            if (!room.players.length) earliest = Math.min(earliest, room.createdAt + 30000);
+            if (!room.turnTimeLimitMs || !hasConnected) continue;
             if (room.desc.asyncCoop) {
                 for (const dl of Object.values(room.turnDeadlines)) {
                     if (Number.isFinite(dl)) earliest = Math.min(earliest, dl);
@@ -669,13 +741,17 @@ export class CoopHubCore {
             }
         }
         if (Number.isFinite(earliest)) this.setAlarm(Math.max(now + 50, earliest));
+        else this.setAlarm(null);
     }
 
-    getLobbies(viewerId = '', now = Date.now()) {
+    getLobbies(viewerId = '', now = Date.now(), { leave = false } = {}) {
         const cleanViewer = typeof viewerId === 'string' ? viewerId.trim().slice(0, 64) : '';
-        if (cleanViewer) this.viewers.set(cleanViewer, now);
+        if (cleanViewer) {
+            if (leave) this.viewers.delete(cleanViewer);
+            else this.viewers.set(cleanViewer, now);
+        }
         for (const [id, seen] of this.viewers) {
-            if (now - seen > 15000) this.viewers.delete(id);
+            if (now - seen > 6000) this.viewers.delete(id);
         }
 
         const lobbies = [];
@@ -683,7 +759,7 @@ export class CoopHubCore {
         const onlinePlayers = [];
 
         for (const r of this.stagingRooms.values()) {
-            if (r.launched || r.launching) continue;
+            if (r.launched || r.launching || !r.seats.length) continue;
             const players = r.seats.map(s => ({ id: s.id, name: s.name, ready: s.ready, host: s.id === r.host }));
             lobbies.push({
                 roomId: r.roomId,

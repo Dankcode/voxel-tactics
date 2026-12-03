@@ -1,4 +1,3 @@
-// Editable SVG master + PNG contact sheet + browser catalogue, all from the actual game layers.
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
 const root='client/public/assets/characters/ranger-01/';

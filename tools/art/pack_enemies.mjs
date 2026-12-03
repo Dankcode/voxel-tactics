@@ -1,4 +1,3 @@
-// Pack reviewed source rectangles; retain editable source sheets outside the game bundle.
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
 const root='tools/art/sprites/syndicate',config=JSON.parse(await fs.readFile(root+'/layout.json'));
@@ -32,7 +31,7 @@ for(const [id,role]of Object.entries(config.roles)){
  for(let i=0;i<data.length;i+=4){normal[i]=128;normal[i+1]=128;normal[i+2]=255;normal[i+3]=data[i+3];light[i+1]=255;light[i+3]=data[i+3];}
  for(const [name,pixels]of [['field-normal',normal],['field-lighting',light]])await sharp(pixels,{raw:info}).png().toFile(`${out}/${name}.png`);
  const clips={idle:{column:0,frames:1,fps:1,loop:true},run:{column:1,frames:2,fps:6,loop:true},aim:{column:3,frames:1,fps:1,loop:true},fire:{column:3,frames:1,fps:8,loop:false},down:{column:4,frames:1,fps:1,loop:false}};
- // Secondary actions use explicit held artwork until dedicated animation drawings are authored.
+
  for(const name of ['throw','hit','stacked','hunker','vault','climb'])clips[name]={column:name==='hit'?3:0,frames:1,fps:5,loop:['stacked','hunker','climb'].includes(name)};
  const field={version:1,character:role.art,placeholder:false,image:'field.png',normal:'field-normal.png',lightingMask:'field-lighting.png',frameWidth:FW,frameHeight:FH,columns:5,rows:8,facings:config.facings,anchor:[.5,10/FH],worldHeight:2.4,clips,notes:'Eight directions; illustrated idle, two run poses, aim and settled down. Secondary actions use held poses; no invented animation frames.'};
  await fs.writeFile(out+'/field.json',JSON.stringify(field,null,2));

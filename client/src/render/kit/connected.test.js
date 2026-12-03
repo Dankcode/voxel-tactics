@@ -60,7 +60,7 @@ test('grouped cover (hedges, planters, sandbags, field walls) renders exactly it
         for (let i = 0; i < polygon.length; i++) {
             assert.ok(Math.abs(p.getX(i) + .5 - polygon[i][0]) < 1e-6 && Math.abs(p.getZ(i) + .5 - polygon[i][1]) < 1e-6, `${family} mask ${mask}`);
         }
-        // Joined sides reach the cell edge exactly, so neighbouring modules meet without a seam.
+
         for (const [bit, test] of [[1, q => q[0] === 1], [2, q => q[1] === 1], [4, q => q[0] === 0], [8, q => q[1] === 0]])
             assert.equal(polygon.some(test), !!(mask & bit), `${family} mask ${mask} edge ${bit}`);
     }

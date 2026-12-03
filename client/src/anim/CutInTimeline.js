@@ -1,9 +1,3 @@
-// Keyframed timeline for the action-phase back shot (PLAN-01 §11.2).
-//
-// SKELETON: tracks of numeric keyframes with easing, sampled each frame. CutInDirector builds one per
-// cut-in from the presets below. Real art can replace presets with authored timelines (e.g. exported
-// from a tool as JSON with the same shape) — the director only calls sample().
-
 export const EASE = {
     linear: t => t,
     outCubic: t => 1 - (1 - t) ** 3,
@@ -13,7 +7,7 @@ export const EASE = {
 };
 
 export class CutInTimeline {
-    /** tracks: { name: [[time, value, ease?], ...] } (times in seconds, ascending) */
+
     constructor(duration, tracks) { this.duration = duration; this.tracks = tracks; }
     sample(t) {
         const out = {};
@@ -34,11 +28,6 @@ export class CutInTimeline {
     }
 }
 
-/**
- * Presets per cut-in kind. Values: slide (0 = off-screen left, 1 = in place), push (zoom), bars (letterbox
- * 0..1), flash (0..1), text (0..1 opacity), dolly (camera 0..1 along its move).
- * TODO(animation): per-character overrides (a brute stomps in, a marksman settles the rifle).
- */
 export const PRESETS = {
     shot: (d = 0.48) => new CutInTimeline(d, {
         bars: [[0, 0], [0.08, 1], [d - 0.1, 1], [d, 0, 'inCubic']],

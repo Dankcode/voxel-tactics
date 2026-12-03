@@ -1,13 +1,3 @@
-// PLAN-04 §5.3 step 5, pass B — furnishing by WFC over room slots, with clutter noise and the interior line of play.
-//
-// Each gameplay room is cut into slots: runs of wall-backed cells along each wall (chunks of 2–4) and 2-cell centre
-// chunks clear of the walls. A slot's tiles are the room programme's pre-baked furniture clusters that fit it (the
-// same clusters and tile-set pieces as ModernBuilder) or nothing. Sockets: footprints never overlap, a wall cluster's
-// front row stays clear, centre clusters keep a cell of clearance all round, door swings and the stair core are never
-// slots. Weights: the programme's order, a clutter noise (tidy office ↔ ransacked squat) for density, and the
-// interior line of play — clusters that give cover 2–3 cells inside a breach door weigh more, so every room has cover
-// where its fight starts. Story beats (the command room's CCTV bank or cash table, an arms cache) are pinned first.
-// A connectivity guard drops any cluster that would split the floor (local repair).
 import { solveWaveFunctionCollapse } from '../generation/WaveFunctionCollapse.js';
 import { FURNITURE_ITEMS, furnitureForRoom, footprintApi, floorComponents, PLANT_ROOMS, YAW_OF } from '../mission/modern/ModernBuilder.js';
 import { MAT, AIR } from '../voxel/Materials.js';
@@ -19,7 +9,6 @@ const k2 = (x, y) => `${x},${y}`;
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 const SIDE = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
 
-/** Story-beat clusters (PLAN-04: beat props are fixed tiles placed first, as WFC pins). */
 export const BEAT_ITEMS = Object.freeze({
     cctv_bank: { mat: 'desk', len: 3, minLen: 2, dep: 1, h: 1, place: 'wall', piece: (i, j, n) => (i === 0 ? 'desk_end_l' : i === n - 1 ? 'desk_end_r' : 'desk_mid'),
         decor: (f, add) => { for (let i = 0; i < f.len; i++) { add('monitor', f.top(i)); add('office_chair', f.front(1, i)); } } },
@@ -32,7 +21,6 @@ const ITEMS = { ...FURNITURE_ITEMS, ...BEAT_ITEMS };
 const COVER_ITEMS = new Set(['sofa', 'loveseat', 'kitchen', 'island', 'desk', 'desk_pair', 'conference', 'counter', 'reception', 'checkout', 'aisle', 'produce', 'hardware_shelf', 'warehouse_rack', 'stock_rack', 'wall_shelf', 'crates', 'pallet_stack', 'pallets', 'workbench', 'booth', 'bookcase', 'filing', 'wardrobe', 'lockers', 'cctv_bank', 'cash_table', 'arms_cache', 'market_stall', 'bakery_case', 'chest_freezer', 'packing_table', 'conveyor', 'cable_spool', 'parts_bin', 'washer_bank', 'dryer_stack', 'folding_table', 'pool_table', 'bar_back', 'tyre_stack']);
 const BEAT_FOR = { climax: { office: 'cctv_bank', warehouse: 'cctv_bank', garage: 'cctv_bank', house: 'cash_table', apartment: 'cash_table', shop: 'cash_table', diner: 'cash_table', duplex: 'cash_table', walkup: 'cash_table', trailer: 'cash_table', corner_store: 'cash_table', laundromat: 'cash_table', bar: 'cash_table', lockup: 'cctv_bank' }, escalation: 'arms_cache' };
 
-/** Wall runs and centre chunks of a room (cells already free of doors, stairs and the core). */
 export function roomSlots(store, room, free, fz) {
     const inRoom = new Set(room.cells.map(([x, y]) => k2(x, y)));
     const wallAt = (x, y) => !inRoom.has(k2(x, y)) && store.isSolid(x, y, fz + 1) && store.get(x, y, fz + 1) !== MAT.door;
@@ -41,7 +29,7 @@ export function roomSlots(store, room, free, fz) {
         const [dx, dy] = SIDE[side], along = dx ? [0, 1] : [1, 0];
         const cells = room.cells.filter(([x, y]) => free.has(k2(x, y)) && !claimed.has(k2(x, y)) && wallAt(x + dx, y + dy))
             .sort((a, b) => (a[1] - b[1]) * (dx ? 1 : 0) + (a[0] - b[0]) * (dx ? 0 : 1) || a[0] - b[0] || a[1] - b[1]);
-        // Maximal straight runs along the wall, cut into chunks of 3 (a short tail joins its neighbour).
+
         let run = [];
         const flush = () => {
             for (let i = 0; i < run.length;) {
@@ -59,7 +47,7 @@ export function roomSlots(store, room, free, fz) {
         flush();
         for (const s of slots.filter(s => s.side === side)) for (const c of s.cells) claimed.add(k2(...c));
     }
-    // Centre runs (up to three cells, so shelves and conveyors fit): cells whose four neighbours are all in the room, away from the wall slots.
+
     const xs = room.cells.map(c => c[0]), ys = room.cells.map(c => c[1]);
     const longX = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys), along = longX ? [1, 0] : [0, 1];
     const centre = room.cells.filter(([x, y]) => free.has(k2(x, y)) && !claimed.has(k2(x, y)) && Object.values(SIDE).every(([dx, dy]) => inRoom.has(k2(x + dx, y + dy))))
@@ -79,7 +67,6 @@ export function roomSlots(store, room, free, fz) {
     return slots;
 }
 
-/** Footprint of an item in a slot (null when it does not fit). */
 function footprint(slot, itemId, len, free) {
     const item = ITEMS[itemId];
     if ((item.place === 'wall') !== (slot.kind === 'wall')) return null;
@@ -93,10 +80,6 @@ function footprint(slot, itemId, len, free) {
     return { o, cells, front, ring, len };
 }
 
-/**
- * Furnish a compiled v3 building (all floors). m: MapKit map, b: layout building, out: compiled building record.
- * opts.beats: design beats on this building; opts.seed.
- */
 export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
     const s = m.store, hints = m.ctx.hints, decor = m.ctx.decor, report = [];
     for (const f of b.floors) {
@@ -107,7 +90,7 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
         for (const d of doors) { floorSet.add(k2(d.x, d.y)); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) keep.add(k2(d.x + dx, d.y + dy)); }
         for (const run of out.stairs) if (run.storey === f.floor || run.storey === f.floor - 1) for (const c of [run.before, ...run.cells, run.after]) { keep.add(k2(c.x, c.y)); blocked.add(k2(c.x, c.y)); }
         for (const c of rooms.find(r => r.kind === 'hall')?.cells || []) keep.add(k2(...c));
-        // PLAN-10: ground-floor windows are vault lines, so the cell inside each one stays clear as a landing.
+
         if (f.floor === 0) for (const w of out.windows.filter(w => w.storey === 0 && (w.kind === 'window' || w.kind === 'band')))
             for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (floorSet.has(k2(w.x + dx, w.y + dy))) keep.add(k2(w.x + dx, w.y + dy));
         let parts = floorComponents(floorSet, blocked);
@@ -124,13 +107,13 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
             const clutter = fbm(`${seed}:${b.id}:clutter`, cx, cy + f.floor * 17, NOISE_LAYERS.clutter);
             const roomDoors = doors.filter(d => room.cells.some(([x, y]) => Math.abs(x - d.x) + Math.abs(y - d.y) === 1));
             const fight = cells => Math.min(9, ...cells.map(c => Math.min(9, ...roomDoors.map(d => Math.max(Math.abs(c.x - d.x), Math.abs(c.y - d.y))))));
-            // Beat pin: the beat's cluster on the slot that fits it best (largest first).
+
             const beat = beats.find(bt => bt.floor === f.floor && (bt.room === room.name || bt.room === room.kind) && bt.id !== 'approach');
             const beatWanted = beat ? (beat.id === 'climax' ? BEAT_FOR.climax[b.program] || 'cash_table' : BEAT_FOR.escalation) : null;
-            // The beat falls back through the other beat clusters until one fits a slot in this room.
+
             const beatItem = beatWanted ? [beatWanted, 'cash_table', 'cctv_bank', 'arms_cache'].find(id => slots.some(sl => [ITEMS[id].len, ITEMS[id].minLen].filter(Boolean).some(len => footprint(sl, id, len, free)))) || null : null;
             if (beat && !beatItem) {
-                // No slot fits any beat cluster: the beat is dressed as props on the floor (visual), never omitted.
+
                 const [x, y] = room.cells.filter(([x, y]) => free.has(k2(x, y)))[0] || room.cells[0];
                 decor.push({ kind: beat.id === 'climax' ? 'cash_stack' : 'rifle_rack', x, y, z: fz + 1, yaw: 0, room: room.id });
                 report.push({ kind: 'beat', beat: beat.id, item: 'decor', room: room.name });
@@ -171,12 +154,12 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
             let pick;
             try { pick = solveWaveFunctionCollapse({ nodes, tiles: [...new Set([...domains.values()].flat())].map(id => ({ id, weight: 1 })), domains, fixed, nodeWeights: weight, compatible: (a, c, _d, src, dst) => !clash(g(src, a), g(dst, c)), seed: `${seed}:${b.id}:${f.floor}:${room.name}:furnish` }); }
             catch { pick = new Map(slots.map(sl => [sl.id, fixed.get(sl.id) || 'empty'])); }
-            // Place in priority order with the connectivity guard and the furniture cap.
+
             const cap = Math.ceil(room.cells.length * (0.25 + 0.2 * clutter));
             let used = 0;
             const chosen = slots.map(sl => ({ sl, t: pick.get(sl.id) })).filter(x => x.t && x.t !== 'empty')
                 .sort((a, c) => (a.t.startsWith(`${beatItem}@`) ? -1 : 0) - (c.t.startsWith(`${beatItem}@`) ? -1 : 0) || (order.get(a.t.split('@')[0]) ?? 9) - (order.get(c.t.split('@')[0]) ?? 9));
-            // Each cluster appears as often as the programme lists it (the beat once); WFC picks where, not how many.
+
             const allowed = new Map(); for (const id of recipe) allowed.set(id, (allowed.get(id) || 0) + 1);
             if (beatItem) allowed.set(beatItem, 1);
             const count = new Map();
@@ -200,7 +183,7 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
                 item.decor?.(api, add);
                 if (id === beatItem) report.push({ kind: 'beat', beat: beat.id, item: id, room: room.name });
             }
-            // Dressing: plants in free corners, wall art, and clutter (papers, debris) where the noise says ransacked.
+
             const isFree = (x, y) => free.has(k2(x, y)) && !blocked.has(k2(x, y)) && s.get(x, y, fz + 1) === AIR;
             const wallSides = (x, y) => Object.entries(SIDE).filter(([, [dx, dy]]) => !room.cells.some(c => c[0] === x + dx && c[1] === y + dy) && s.isSolid(x + dx, y + dy, fz + 1));
             if (PLANT_ROOMS.has(room.kind)) for (const [x, y] of room.cells.filter(([x, y]) => isFree(x, y) && wallSides(x, y).length >= 2).slice(0, 1 + (clutter < 0.5 ? 1 : 0)))

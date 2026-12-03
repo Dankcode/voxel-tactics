@@ -1,6 +1,3 @@
-// Restrictive single-popup choreographed tutorial coach & 4-tab Tactical Field Manual overlay.
-// Locks out unrelated controls, points animated screen arrows at highlighted HUD buttons, places
-// 3D + 2D beacons over picked tiles, and prepares soldier/range prerequisites before each step.
 import * as THREE from 'three';
 import { TUTORIAL_STEPS, MANUAL_SECTIONS } from './TutorialData.js';
 import { WEAPONS } from '../../../shared/content/weapons.js';

@@ -1,5 +1,3 @@
-// Inline SVG icons for the HUD (stroke icons, currentColor). Placeholders in the same spirit as the art:
-// swap any string for your own SVG.
 const svg = (body, vb = '0 0 24 24') => `<svg viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
 export const ICONS = {

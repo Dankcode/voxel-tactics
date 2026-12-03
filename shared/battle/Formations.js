@@ -1,5 +1,3 @@
-// Formations with their own balancing rules (PLAN-01 rev 2 §14): slots, cohesion tiers, a cost, hard caps,
-// static decay, the universal "clustered" counter for area attacks, and dissolution on losses.
 import { WEAPONS } from '../content/weapons.js';
 import { coverAt } from '../voxel/Cover.js';
 import { FORMATIONS, FORMATION_RULES as R } from '../content/formations.js';
@@ -36,7 +34,6 @@ export class Formations {
         return f.members.reduce((n, id, i) => { const u = this.battle.unit(id); return n + (u && alive(u) && !this.inSlot(u, slots[i]) ? 1 : 0); }, 0);
     }
 
-    // ---- intents
     validate(intent) {
         const tpl = FORMATIONS[intent.template];
         if (!tpl) return 'formation_invalid';
@@ -75,7 +72,7 @@ export class Formations {
         const leaderId = intent.leaderId || ids[0];
         const f = { id: `f${this.nextId++}`, template: tpl.id, side: b.unit(leaderId).side, facing: intent.facing || 'n',
             members: [leaderId, ...ids.filter(id => id !== leaderId)], leaderId, cohesion: 100, staticPhases: 0 };
-        // Formation declarations never teleport soldiers. Assemble by moving into highlighted slots.
+
         for (const id of f.members) b.unit(id).formationId = f.id;
         this.list.set(f.id, f);
         f.cohesion = Math.max(0, 100 - R.cohesionLossPerStray * this.strays(f));
@@ -120,12 +117,10 @@ export class Formations {
         }}
     }
 
-    // ---- free slot swaps and template switches (no AP)
-    /** Slot index of every member ({ unitId: slot }); declared formations without assignments use member order. */
     assignmentsOf(f) { return { ...(f.assignments || Object.fromEntries(f.members.map((id, i) => [id, i]))) }; }
-    /** Template slot tiles around the formation's current anchor (slot 0), indexed by slot. */
+
     slotTiles(f) { return this.plannedSlots(f); }
-    /** Can `intent.unitId` take slot `intent.slot` of its formation (swapping with whoever holds it)? */
+
     validateSwap(intent) {
         const b = this.battle, u = b.unit(intent.unitId), f = this.of(u), tpl = f && FORMATIONS[f.template];
         if (!f || !tpl?.slots || WALKERS[u.type]) return 'formation_invalid';
@@ -138,7 +133,7 @@ export class Formations {
             if (intent.by && intent.by !== '*' && other.owner !== intent.by) return 'not_your_unit';
             return hasStatus(other, 'frozen') ? 'formation_invalid' : null;
         }
-        if (j === 0) return 'formation_invalid';            // the anchor only trades places with a member
+        if (j === 0) return 'formation_invalid';
         const p = this.slotTiles(f)[k];
         if (!p || !b.store.surfaces(p.x, p.y).some(s => s.z === p.z && s.headroom >= 2) || b.occupant(p.x, p.y, p.z)) return 'occupied';
         if (cheb(u, p) > 4 || Math.abs(u.z - p.z) > 1) return 'out_of_range';
@@ -162,7 +157,7 @@ export class Formations {
         this.recruit(f);
         if (!f.assembling) this.recompute(f);
     }
-    /** Switch an existing formation to another template without breaking it (same members, same anchor). */
+
     validateSwitch(intent) {
         const b = this.battle, u = b.unit(intent.unitId), f = this.of(u), tpl = FORMATIONS[intent.template];
         if (!f || !tpl?.slots || f.template === 'crossfire' || f.template === tpl.id || !['n', 'e', 's', 'w'].includes(intent.facing || f.facing)) return 'formation_invalid';
@@ -183,10 +178,7 @@ export class Formations {
         this.recruit(f);
         if (!f.assembling) this.recompute(f);
     }
-    /**
-     * Would a group move of `f` with its anchor on `to` leave a slot with nowhere to stand (a corridor too narrow for
-     * a wide formation)? Then the move is refused: break the formation or switch to a narrower one.
-     */
+
     blockedAt(f, to) {
         const tpl = FORMATIONS[f?.template];
         if (!tpl?.slots || f.assembling) return false;
@@ -209,7 +201,6 @@ export class Formations {
         this.battle.emit({ t: 'formation', action: 'dissolve', formationId: id, template: f.template, why });
     }
 
-    // ---- hooks
     follow(leader) {
         const f = this.of(leader); if (!f || f.leaderId !== leader.id || !FORMATIONS[f.template].slots) return;
         const b = this.battle, slots = this.slotsFor(f);
@@ -245,7 +236,7 @@ export class Formations {
         if (!f.members.length) { this.dissolve(f.id, 'member lost'); return; }
         if (f.leaderId === u.id) {
             f.leaderId = f.members[0];
-            // Rebase the slots around the new leader rather than leaving it assigned to an old wing.
+
             if(f.assignments)f.assignments=Object.fromEntries(f.members.map((id,i)=>[id,i]));
         } else if(f.assignments)delete f.assignments[u.id];
         if (f.members.length < FORMATIONS[f.template].min && !f.assembling) this.dissolve(f.id, 'member lost'); else if(!f.assembling)this.recompute(f);
@@ -271,7 +262,6 @@ export class Formations {
         }
     }
 
-    // ---- effects read by the battle
     mobilityPenalty(u) { const f = this.of(u); return f ? (FORMATIONS[f.template].cost?.mobilityPerAp || 0) : 0; }
     reactionSpreadMult(u) {
         const f = this.of(u);
@@ -286,12 +276,12 @@ export class Formations {
         if (!this.inSlot(target, slots?.[i])) return 1;
         const [fx, fy] = CARDINAL[f.facing];
         const dx = shooter.x - target.x, dy = shooter.y - target.y, d = Math.hypot(dx, dy) || 1;
-        if ((dx * fx + dy * fy) / d < Math.SQRT1_2) return 1;      // outside the front 90°
+        if ((dx * fx + dy * fy) / d < Math.SQRT1_2) return 1;
         const decay = Math.max(0, 1 - FORMATIONS.shield_line.decayPerStaticPhase * f.staticPhases);
         const bonus = (FORMATIONS.shield_line.bonus.frontSpreadMult - 1) * this.tier(f) * decay;
         return Math.min(R.maxDefenseBonus, 1 + bonus);
     }
-    /** The universal counter: two or more allies within 2 tiles makes a unit "clustered" for area attacks. */
+
     isClustered(u) {
         let n = 0;
         for (const o of this.battle.units) if (o !== u && alive(o) && o.side === u.side && cheb(o, u) <= 2 && Math.abs(o.z - u.z) <= 1) n++;
@@ -303,7 +293,7 @@ export class Formations {
 function neighbours(c) { return [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy, z: c.z })); }
 
 export function conesOverlap(a, b) {
-    // Sample each cone's axis; overlapping if a sample of one lies inside the other.
+
     const inside = (w, p) => {
         const dx = p.x - w.x, dy = p.y - w.y, d = Math.hypot(dx, dy);
         if (d < 0.5 || d > w.overwatch.range) return false;

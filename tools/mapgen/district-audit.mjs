@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-// Reproducible acceptance checks for Claude's district-mix pipeline.
-// node tools/mapgen/district-audit.mjs --seeds 1,3,17,27 --determinism --out /tmp/district-audit.json
-// node tools/mapgen/district-audit.mjs --maps park-district,mall-district --remix '{"objective":"hold"}'
+
 import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';

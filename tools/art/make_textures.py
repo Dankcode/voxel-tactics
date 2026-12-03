@@ -23,8 +23,6 @@ OUT = os.path.join(ROOT, 'client', 'public', 'assets', 'textures', 'pbr')
 N = 512
 RNG = np.random.default_rng(7)
 
-
-# ----------------------------------------------------------------------------------------------- noise helpers
 def spectral(beta=2.0, seed=None, n=N, aniso=(1.0, 1.0)):
     """Tileable fractal noise in [0, 1] (white noise shaped by 1/f^beta in the frequency domain)."""
     r = np.random.default_rng(seed) if seed is not None else RNG
@@ -39,7 +37,6 @@ def spectral(beta=2.0, seed=None, n=N, aniso=(1.0, 1.0)):
     out -= out.min(); out /= out.max() + 1e-9
     return out
 
-
 def band(lo, hi, seed=None):
     """Noise with features between 1/hi and 1/lo of the tile (tileable)."""
     r = np.random.default_rng(seed) if seed is not None else RNG
@@ -50,7 +47,6 @@ def band(lo, hi, seed=None):
     out = np.real(np.fft.ifft2(np.fft.fft2(w) * mask))
     out -= out.min(); out /= out.max() + 1e-9
     return out
-
 
 def voronoi(count, seed=None, jitter=1.0, points=None):
     """Tileable Voronoi: returns (F1, F2, cell id, points)."""
@@ -65,7 +61,6 @@ def voronoi(count, seed=None, jitter=1.0, points=None):
     d, i = tree.query(q, k=2)
     return d[:, 0].reshape(N, N), d[:, 1].reshape(N, N), i[:, 0].reshape(N, N), points
 
-
 def warp(img, amount, seed=None):
     """Domain warp (tileable) for organic edges."""
     dx = (spectral(2.6, seed) - 0.5) * amount
@@ -73,19 +68,15 @@ def warp(img, amount, seed=None):
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
     return ndimage.map_coordinates(img, [np.mod(yy + dy, N), np.mod(xx + dx, N)], order=1, mode='wrap')
 
-
 def blur(img, s):
     return ndimage.gaussian_filter(img, s, mode='wrap')
-
 
 def rgb(*c):
     return np.array(c, dtype=np.float64) / 255.0
 
-
 def mix(a, b, t):
     t = np.clip(t, 0, 1)[..., None] if np.ndim(t) == 2 else t
     return a * (1 - t) + b * t
-
 
 def colorize(base, var, tint_noise, amount=0.18):
     """base rgb, scalar field var in [0,1] → image; tint_noise jitters hue a little."""
@@ -95,12 +86,10 @@ def colorize(base, var, tint_noise, amount=0.18):
     img[..., 2] *= 1 - (tint_noise - 0.5) * 0.08
     return img
 
-
 def cell_values(ids, seed):
     r = np.random.default_rng(seed)
     v = r.random(ids.max() + 1)
     return v[ids]
-
 
 def normal_from_height(h, strength):
     gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5
@@ -110,13 +99,11 @@ def normal_from_height(h, strength):
     n = np.stack([nx / l, ny / l, nz / l], -1)
     return (n * 0.5 + 0.5)
 
-
 def height_from_albedo(img, invert=False, blur_s=1.2):
     lum = img[..., 0] * 0.3 + img[..., 1] * 0.59 + img[..., 2] * 0.11
     h = blur(lum, blur_s)
     h = (h - h.min()) / (h.max() - h.min() + 1e-9)
     return 1 - h if invert else h
-
 
 def save(name, albedo, height, strength):
     os.makedirs(OUT, exist_ok=True)
@@ -125,7 +112,6 @@ def save(name, albedo, height, strength):
     nmap = normal_from_height(height, strength)
     Image.fromarray((nmap * 255).astype(np.uint8)).save(os.path.join(OUT, f'{name}_n.jpg'), quality=92)
     return name
-
 
 def seamless(img, border=48):
     """Blend a photo crop with its half-offset copy along the seams so it tiles."""
@@ -136,8 +122,6 @@ def seamless(img, border=48):
     t = np.clip(np.minimum(dx, dy), 0, 1)[..., None]
     return img * t + shifted * (1 - t)
 
-
-# ----------------------------------------------------------------------------------------------- patterns
 def stone_blocks(rows, min_w, max_w, mortar, seed, bevel=6.0):
     """Running-bond ashlar: returns (height, block id, mortar mask, edge distance)."""
     r = np.random.default_rng(seed)
@@ -148,7 +132,6 @@ def stone_blocks(rows, min_w, max_w, mortar, seed, bevel=6.0):
     yy, xx = np.mgrid[0:N, 0:N]
     for row in range(rows):
         y0 = int(round(row * rh)); y1 = int(round((row + 1) * rh))
-        # widths that sum to N
         ws = []
         while sum(ws) < N:
             ws.append(int(r.integers(min_w, max_w)))
@@ -160,7 +143,6 @@ def stone_blocks(rows, min_w, max_w, mortar, seed, bevel=6.0):
         for wdt in ws:
             cols = (np.arange(x, x + wdt)) % N
             ids[y0:y1, cols] = nid
-            # distance to the block edge
             lx = np.arange(wdt)
             ex = np.minimum(lx, wdt - 1 - lx)[None, :]
             ly = np.arange(y1 - y0)
@@ -173,7 +155,6 @@ def stone_blocks(rows, min_w, max_w, mortar, seed, bevel=6.0):
     h = np.clip(edge_w / bevel, 0, 1)
     h = np.sqrt(h)
     return h, ids, mortar_mask, edge_w
-
 
 def make_stone_wall(name='stone', base=(150, 144, 133), rows=5, min_w=70, max_w=170, seed=11, dark=1.0):
     h, ids, mortar, _ = stone_blocks(rows, min_w, max_w, 3.2, seed)
@@ -190,7 +171,6 @@ def make_stone_wall(name='stone', base=(150, 144, 133), rows=5, min_w=70, max_w=
     height = height * (1 - mortar) + mortar * 0.05
     return save(name, col, height, 7.0)
 
-
 def make_flagstones(name='stone_floor', seed=21):
     h, ids, mortar, _ = stone_blocks(4, 100, 220, 2.6, seed, bevel=4)
     cv = cell_values(ids, seed)
@@ -202,7 +182,6 @@ def make_flagstones(name='stone_floor', seed=21):
     height = h * 0.7 + grain * 0.1 + mott * 0.1
     return save(name, col, height * (1 - mortar) + mortar * 0.08, 5.0)
 
-
 def make_bedrock(name='bedrock', seed=31):
     f1, f2, ids, _ = voronoi(40, seed, 0.9)
     cracks = np.clip((f2 - f1) / 6, 0, 1)
@@ -210,7 +189,6 @@ def make_bedrock(name='bedrock', seed=31):
     col = colorize(rgb(78, 74, 70), 0.4 * cell_values(ids, seed) + 0.35 * mott + 0.25 * grain, mott, 0.25)
     col *= (0.55 + 0.45 * cracks)[..., None]
     return save(name, col, cracks * 0.6 + grain * 0.3 + mott * 0.2, 6.0)
-
 
 def make_soil(name='soil', base=(112, 84, 58), seed=41, pebbles=True):
     mott = spectral(2.3, seed); grain = spectral(1.2, seed + 1); clumps = band(20, 60, seed + 2)
@@ -228,7 +206,6 @@ def make_soil(name='soil', base=(112, 84, 58), seed=41, pebbles=True):
         height = height * 0.6 + peb * 0.9
     return save(name, col, height, 6.0)
 
-
 def make_road(name='road', seed=51):
     mott = spectral(2.4, seed); grain = spectral(1.0, seed + 1)
     col = colorize(rgb(158, 136, 104), 0.5 * mott + 0.5 * grain, grain, 0.2)
@@ -240,7 +217,6 @@ def make_road(name='road', seed=51):
     col *= (1 - 0.12 * (puddle > 0.7))[..., None]
     return save(name, col, mott * 0.4 + peb * 0.6 + grain * 0.15, 5.0)
 
-
 def make_sand(name='sand', seed=61):
     yy, xx = np.mgrid[0:N, 0:N] / N * 2 * np.pi
     w = spectral(2.6, seed) * 2.5
@@ -251,7 +227,6 @@ def make_sand(name='sand', seed=61):
     col = colorize(rgb(214, 186, 128), 0.35 * ripples + 0.35 * mott + 0.3 * grain, grain, 0.14)
     return save(name, col, ripples * 0.6 + grain * 0.3, 4.0)
 
-
 def make_snow(name='snow', seed=71):
     mott = spectral(2.6, seed); grain = spectral(0.8, seed + 1)
     col = colorize(rgb(236, 242, 248), 0.6 * mott + 0.4 * grain, mott, 0.06)
@@ -260,19 +235,17 @@ def make_snow(name='snow', seed=71):
     col += sparkle[..., None]
     return save(name, col, mott * 0.8 + grain * 0.2, 3.5)
 
-
 def make_roof(name='roof', seed=81, base=(160, 74, 52)):
     rows, cols = 8, 6
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
     th, tw = N / rows, N / cols
     row = np.floor(yy / th)
     xo = xx + (row % 2) * tw / 2
-    cx = np.mod(xo, tw) / tw         # 0..1 across a tile
-    ty = np.mod(yy, th) / th         # 0 top .. 1 bottom (exposed edge)
-    # Rounded bottom edge per tile: the visible lip is lower at the tile sides.
+    cx = np.mod(xo, tw) / tw
+    ty = np.mod(yy, th) / th
     lip = 1 - 0.28 * (2 * cx - 1) ** 2
     inside = (ty < lip).astype(float)
-    curve = np.sin(cx * np.pi) ** 0.6          # barrel-shaped tile profile
+    curve = np.sin(cx * np.pi) ** 0.6
     h = (0.35 + 0.65 * ty) * inside * (0.6 + 0.4 * curve)
     gap = np.clip(np.minimum(cx, 1 - cx) * tw / 2.0, 0, 1)
     h *= gap
@@ -285,15 +258,13 @@ def make_roof(name='roof', seed=81, base=(160, 74, 52)):
     col = mix(col, rgb(88, 100, 54), moss * 0.6)
     return save(name, col, h + grain * 0.05, 8.0)
 
-
 def make_bark(name='trunk', seed=91):
-    noise = spectral(2.0, seed, aniso=(0.12, 1.0))       # stretched vertically
+    noise = spectral(2.0, seed, aniso=(0.12, 1.0))
     fib = spectral(1.2, seed + 1, aniso=(0.08, 1.0))
     cracks = np.clip((noise - 0.35) * 3, 0, 1)
     col = colorize(rgb(96, 70, 48), 0.6 * cracks + 0.4 * fib, fib, 0.3)
     col *= (0.45 + 0.55 * cracks)[..., None]
     return save(name, col, cracks * 0.8 + fib * 0.2, 7.0)
-
 
 def make_metal(name='metal', seed=101):
     mott = spectral(2.2, seed); grain = spectral(1.0, seed + 1)
@@ -302,7 +273,6 @@ def make_metal(name='metal', seed=101):
     col = colorize(rgb(86, 90, 96), 0.5 * mott + 0.3 * grain + 0.2 * scratches, mott, 0.18)
     rust = np.clip((blur(spectral(2.4, seed + 3), 2) - 0.6) * 3.5, 0, 1)
     col = mix(col, rgb(122, 70, 40) * (0.8 + 0.4 * grain[..., None]), rust * 0.75)
-    # Riveted plates.
     plate = ((np.mod(xx, 256) < 3) | (np.mod(yy, 256) < 3)).astype(float)
     plate = blur(plate, 1.0)
     rv = np.zeros((N, N))
@@ -315,7 +285,6 @@ def make_metal(name='metal', seed=101):
     col = mix(col, rgb(120, 122, 126), (rv > 0) * 0.5)
     return save(name, col, mott * 0.15 + rv * 0.9 - plate * 0.5 + rust * 0.1, 6.0)
 
-
 def make_sandbags(name='sandbag', seed=111):
     rows = 4
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
@@ -323,7 +292,6 @@ def make_sandbags(name='sandbag', seed=111):
     row = np.floor(yy / th)
     bw = N / 2.5
     xo = np.mod(xx + (row % 2) * bw / 2, N)
-    # ellipse per bag (use 2 bags across with wrap: N/2.5 is not integral → use 2 bags + adjust)
     bw = N / 2
     cx = np.mod(xo, bw) / bw * 2 - 1
     cy = np.mod(yy, th) / th * 2 - 1
@@ -337,7 +305,6 @@ def make_sandbags(name='sandbag', seed=111):
     col *= (0.35 + 0.65 * np.clip(h * 1.6, 0, 1))[..., None]
     return save(name, col, h + weave * 0.04, 7.0)
 
-
 def make_leaves(name='hedge', seed=121, base=(58, 112, 54)):
     f1, f2, ids, pts = voronoi(1400, seed, 1.0)
     rr = np.random.default_rng(seed + 1)
@@ -349,12 +316,10 @@ def make_leaves(name='hedge', seed=121, base=(58, 112, 54)):
     col *= (0.42 + 0.7 * np.clip(leaf * 2.2, 0, 1) * (0.6 + 0.4 * mott))[..., None]
     return save(name, col, leaf * 0.7 + mott * 0.4, 6.0)
 
-
 def make_water(name='water', seed=131):
     ripple = spectral(2.9, seed); fine = band(18, 40, seed + 1)
     col = colorize(rgb(46, 112, 128), 0.6 * ripple + 0.4 * fine, ripple, 0.2)
     return save(name, col, ripple * 0.7 + fine * 0.3, 5.0)
-
 
 def make_ice(name='ice', seed=141):
     f1, f2, ids, _ = voronoi(30, seed, 0.9)
@@ -364,7 +329,6 @@ def make_ice(name='ice', seed=141):
     col = colorize(rgb(186, 226, 240), 0.6 * mott + 0.4 * cell_values(ids, seed), mott, 0.12)
     col = mix(col, rgb(240, 250, 255), np.maximum(cracks, fine * 0.5) * 0.8)
     return save(name, col, mott * 0.4 - cracks * 0.3, 3.0)
-
 
 def make_rubble(name='rubble', seed=151):
     f1, f2, ids, _ = voronoi(220, seed, 1.0)
@@ -377,14 +341,12 @@ def make_rubble(name='rubble', seed=151):
     col = mix(col, rgb(170, 160, 146), np.clip((dust - 0.55) * 2, 0, 1) * 0.5)
     return save(name, col, edge * 0.8 + cv * 0.4, 8.0)
 
-
 def make_ash(name='ash', seed=161):
     mott = spectral(2.2, seed); grain = spectral(0.9, seed + 1)
     col = colorize(rgb(58, 55, 52), 0.5 * mott + 0.5 * grain, mott, 0.3)
     embers = np.clip((spectral(0.4, seed + 2) - 0.92) * 12, 0, 1)
     col = mix(col, rgb(255, 120, 40), embers * 0.8)
     return save(name, col, mott * 0.6 + grain * 0.4, 4.0)
-
 
 def make_glass(name='glass', seed=171):
     yy, xx = np.mgrid[0:N, 0:N]
@@ -394,7 +356,6 @@ def make_glass(name='glass', seed=171):
     col = colorize(rgb(170, 210, 222), mott, mott, 0.12)
     col = mix(col, rgb(40, 40, 44), np.clip(lead * 1.5, 0, 1))
     return save(name, col, mott * 0.2 + lead * 0.8, 3.0)
-
 
 def make_cloth(name='cloth', seed=181, stripes=((206, 150, 60), (182, 70, 52))):
     yy, xx = np.mgrid[0:N, 0:N]
@@ -406,14 +367,12 @@ def make_cloth(name='cloth', seed=181, stripes=((206, 150, 60), (182, 70, 52))):
     col *= (0.82 + 0.18 * weave + (mott - 0.5) * 0.2)[..., None]
     return save(name, col, weave * 0.3 + mott * 0.3, 2.0)
 
-
 def make_crystal(name='crystal', seed=191):
     f1, f2, ids, _ = voronoi(18, seed, 0.9)
     facet = np.clip((f2 - f1) / 20, 0, 1)
     cv = cell_values(ids, seed)
     col = mix(np.ones((N, N, 3)) * rgb(90, 170, 230), np.ones((N, N, 3)) * rgb(200, 240, 255), cv * 0.7 + facet * 0.3)
     return save(name, col, facet + cv * 0.3, 5.0)
-
 
 def make_lava(name='lava', seed=201):
     f1, f2, ids, _ = voronoi(40, seed, 1.0)
@@ -423,19 +382,15 @@ def make_lava(name='lava', seed=201):
     col = mix(np.ones((N, N, 3)) * rgb(45, 30, 26) * (0.7 + 0.6 * mott[..., None]), np.ones((N, N, 3)) * rgb(255, 140, 40), hot)
     return save(name, col, crust, 5.0)
 
-
-# ------------------------------------------------------------------------------------------- photo-derived
 def load_atlas():
     im = np.asarray(Image.open(ATLAS).convert('RGB'), dtype=np.float64) / 255.0
     return {'cobble': im[0:512, 0:512], 'plaster': im[0:512, 512:1024], 'planks': im[512:1024, 0:512], 'grass': im[512:1024, 512:1024]}
-
 
 def grade(img, mul=(1, 1, 1), add=(0, 0, 0), sat=1.0, contrast=1.0):
     lum = (img[..., 0] * 0.3 + img[..., 1] * 0.59 + img[..., 2] * 0.11)[..., None]
     out = lum + (img - lum) * sat
     out = (out - 0.5) * contrast + 0.5
     return out * np.array(mul) + np.array(add)
-
 
 def from_photo(atlas):
     names = []
@@ -444,7 +399,6 @@ def from_photo(atlas):
     names.append(save('plaster', pl, height_from_albedo(pl, blur_s=1.0), 3.5))
     names.append(save('plank', pk, height_from_albedo(pk, blur_s=0.8), 4.0))
     names.append(save('grass', gr, height_from_albedo(gr, blur_s=0.8), 4.0))
-    # Variants graded from the photos.
     tim = np.rot90(pk).copy()
     names.append(save('timber', grade(tim, mul=(0.92, 0.84, 0.78), sat=0.9, contrast=1.05), height_from_albedo(tim, blur_s=0.8), 4.0))
     names.append(save('door', grade(tim, mul=(0.7, 0.58, 0.5), contrast=1.1), height_from_albedo(tim, blur_s=0.8), 5.0))
@@ -465,7 +419,6 @@ def from_photo(atlas):
     names.append(save('stairs_stone', grade(cob, mul=(1.05, 1.03, 1.0), sat=0.5), height_from_albedo(cob, blur_s=1.5), 6.0))
     return names
 
-
 def make_barrel(name, band_col, wood_mul, seed):
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
     staves = np.mod(xx, N / 6) / (N / 6)
@@ -476,7 +429,6 @@ def make_barrel(name, band_col, wood_mul, seed):
     bands = ((np.abs(yy - N * 0.2) < 18) | (np.abs(yy - N * 0.8) < 18)).astype(float)
     col = mix(col, rgb(*band_col) * (0.8 + 0.4 * spectral(2.0, seed + 1)[..., None]), bands)
     return save(name, col, stave_h * 0.5 + bands * 0.6 + grain * 0.1, 6.0)
-
 
 def make_hay(name='hay', seed=221):
     straw = spectral(0.9, seed, aniso=(0.06, 1.0))
@@ -489,13 +441,12 @@ def make_hay(name='hay', seed=221):
     col *= (0.6 + 0.4 * edge)[..., None]
     return save(name, col, straw * 0.6 + edge * 0.4 - twine * 0.2, 6.0)
 
-
 def make_grass_side(atlas, name='grass_side'):
     """Face texture for the sides of grass voxels: soil with a grass fringe along the top edge."""
     soil = np.asarray(Image.open(os.path.join(OUT, 'soil.jpg')), dtype=np.float64) / 255.0
     gr = atlas['grass']
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
-    edge = 0.22 + 0.08 * spectral(1.4, 3)[0][None, :] * np.ones((N, 1))        # fringe depth per column (wrapping in x)
+    edge = 0.22 + 0.08 * spectral(1.4, 3)[0][None, :] * np.ones((N, 1))
     edge = edge + (band(40, 120, 4)[0][None, :] - 0.5) * 0.1
     t = (yy / N < edge).astype(float)
     t = blur(t, 1.0)
@@ -505,9 +456,6 @@ def make_grass_side(atlas, name='grass_side'):
     h = height_from_albedo(col, blur_s=1.0) * 0.6 + t * 0.4
     return save(name, col, h, 5.0)
 
-
-
-# ------------------------------------------------------------------------------------------- modern set
 def grid_joints(n_cells, width, jitter_seed=None):
     """Distance-to-joint field for an n x n grid of slabs (tileable): 0 at a joint, grows inward."""
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
@@ -518,7 +466,6 @@ def grid_joints(n_cells, width, jitter_seed=None):
     ids = (np.floor(yy / cell) * n_cells + np.floor(xx / cell)).astype(np.int64)
     return d, ids
 
-
 def make_lawn(atlas, name='lawn'):
     g = atlas['grass']
     big = np.tile(g, (2, 2, 1))
@@ -527,7 +474,6 @@ def make_lawn(atlas, name='lawn'):
     clover = blur(spectral(2.4, 401), 3)
     col *= (0.9 + 0.2 * clover)[..., None]
     return save(name, col, height_from_albedo(fine, blur_s=0.7), 3.5)
-
 
 def make_slabs(name, n_cells, base, seed, joint=2.2, var=0.07, stains=0.12):
     d, ids = grid_joints(n_cells, 1)
@@ -540,7 +486,6 @@ def make_slabs(name, n_cells, base, seed, joint=2.2, var=0.07, stains=0.12):
     col *= (0.55 + 0.45 * j)[..., None]
     bevel = np.clip(d / 6, 0, 1)
     return save(name, col, bevel * 0.6 + grain * 0.15 + mott * 0.1, 4.0)
-
 
 def make_asphalt(name='asphalt', seed=411, mark=False):
     grain = spectral(0.3, seed); mott = spectral(2.3, seed + 1)
@@ -560,7 +505,6 @@ def make_asphalt(name='asphalt', seed=411, mark=False):
         h = h + paint * 0.1
     return save(name, col, h, 4.0)
 
-
 def make_boards(name, base, boards, seed, gap=3, grain_amt=0.35, vertical=False):
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
     a = xx if vertical else yy
@@ -577,7 +521,6 @@ def make_boards(name, base, boards, seed, gap=3, grain_amt=0.35, vertical=False)
     col *= (1 - 0.6 * blur(seam.astype(float), 0.8))[..., None]
     return save(name, col, grain * 0.3 - seam * 0.8, 4.0)
 
-
 def make_tiles(name='ceramic', n=4, base=(226, 230, 228), grout=(150, 154, 152), seed=431):
     d, ids = grid_joints(n, 1)
     mott = spectral(2.6, seed)
@@ -587,7 +530,6 @@ def make_tiles(name='ceramic', n=4, base=(226, 230, 228), grout=(150, 154, 152),
     gloss = np.clip(1 - d / 40, 0, 1) * 0
     return save(name, col + gloss[..., None], np.clip(d / 4, 0, 1) * 0.5, 3.0)
 
-
 def make_stucco(name='stucco', base=(230, 228, 220), seed=441):
     fine = spectral(0.6, seed); trowel = spectral(2.2, seed + 1, aniso=(1.0, 0.6))
     col = colorize(rgb(*base), 0.5 * fine + 0.5 * trowel, trowel, 0.05)
@@ -595,14 +537,12 @@ def make_stucco(name='stucco', base=(230, 228, 220), seed=441):
     col *= (1 - 0.06 * dirt)[..., None]
     return save(name, col, fine * 0.4 + trowel * 0.3, 2.0)
 
-
 def make_brick(name='brick', seed=451):
     """Red brick, running bond, 18 courses x 6 stretchers per tile (two voxels): per-brick colour and firing
     variation, speckle, worn rounded arrises, chipped corners, recessed sandy mortar and a little grime."""
     rows, per_row, joint = 18, 6, 1.9
     r = np.random.default_rng(seed)
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
-    # Slightly wobbly joints so bricks are not ruler-straight.
     wy = yy + (spectral(2.8, seed + 2) - 0.5) * 2.2
     wx = xx + (spectral(2.8, seed + 3) - 0.5) * 2.2
     bh, bw = N / rows, N / per_row
@@ -613,7 +553,6 @@ def make_brick(name='brick', seed=451):
     dx = np.minimum(lx, bw - lx); dy = np.minimum(ly, bh - ly)
     ids = (row * per_row + col_i).astype(np.int64)
     nb = rows * per_row
-    # Palette: mostly reds, some darker purple-browns, a few orange and the odd near-black clinker.
     pal = np.array([rgb(150, 74, 56), rgb(136, 64, 50), rgb(162, 88, 64), rgb(120, 60, 50), rgb(170, 100, 72), rgb(102, 52, 46), rgb(146, 82, 66)])
     pick = r.choice(len(pal), nb, p=[0.24, 0.2, 0.16, 0.14, 0.1, 0.08, 0.08])
     base = pal[pick]
@@ -621,7 +560,6 @@ def make_brick(name='brick', seed=451):
     base[clinker] = rgb(70, 42, 38)
     base *= (0.88 + 0.24 * r.random(nb))[:, None]
     col = base[ids]
-    # Firing variation inside a brick: one end darker, mottled face, fine sand speckle.
     grad = r.random(nb)[ids] - 0.5
     col *= (1 + grad * (lx / bw - 0.5) * 0.25)[..., None]
     mott = spectral(1.6, seed); fine = spectral(0.6, seed + 4)
@@ -629,11 +567,10 @@ def make_brick(name='brick', seed=451):
     speck = blur(r.random((N, N)), 0.6)
     speck = (speck - speck.mean()) / (speck.std() + 1e-9)
     col *= (1 + np.clip(speck, -3, 3) * 0.035)[..., None]
-    pits = np.clip((band(40, 90, seed + 9) - 0.78) * 6, 0, 1)        # small pits and air holes in the face
+    pits = np.clip((band(40, 90, seed + 9) - 0.78) * 6, 0, 1)
     col *= (1 - 0.35 * pits)[..., None]
-    # Edge profile: rounded, worn arrises; chips knocked out of some corners and edges.
     d = np.minimum(dx, dy)
-    wear = (band(6, 20, seed + 10) - 0.5) * 2.4                    # worn, uneven arrises
+    wear = (band(6, 20, seed + 10) - 0.5) * 2.4
     face = np.clip((d - joint - np.maximum(0, wear)) / 2.6, 0, 1)
     face = face * face * (3 - 2 * face)
     chips = np.zeros((N, N))
@@ -646,20 +583,17 @@ def make_brick(name='brick', seed=451):
         chips = np.maximum(chips, np.clip(1 - np.hypot(ddx, ddy * 1.2) / rad, 0, 1))
     chip = np.clip(chips * 2.2, 0, 1) * (face > 0.02)
     col = mix(col, col * 0.62 + rgb(38, 26, 20), chip * 0.85)
-    col *= (0.72 + 0.28 * face)[..., None]                     # darker, rounded edges
-    # Mortar: light grey-buff, sandy, slightly recessed and dirty.
+    col *= (0.72 + 0.28 * face)[..., None]
     msand = spectral(0.4, seed + 5); mdirt = spectral(2.2, seed + 6)
     mortar_col = np.ones((N, N, 3)) * rgb(170, 162, 146) * (0.82 + 0.18 * msand[..., None]) * (0.85 + 0.15 * mdirt[..., None])
     mortar = 1 - np.clip((d - joint + 0.4 - 0.8 * chip) / 1.2, 0, 1)
     col = mix(col, mortar_col, mortar)
-    # Grime: faint vertical rain streaks and patchy weathering over the whole wall.
     streak = spectral(2.0, seed + 7, aniso=(1.0, 0.06))
     patch = spectral(2.6, seed + 8)
     col *= (0.9 + 0.12 * patch - 0.08 * np.clip((streak - 0.55) * 3, 0, 1))[..., None]
     height = 0.25 + 0.75 * face - 0.45 * chip - 0.12 * pits + 0.06 * (fine - 0.5) + 0.05 * mott
     height = np.where(mortar > 0.5, 0.12 + 0.05 * msand, height)
     return save(name, col, height, 7.0)
-
 
 def make_board_concrete(name='concrete_wall', seed=461):
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
@@ -675,12 +609,11 @@ def make_board_concrete(name='concrete_wall', seed=461):
     col *= (1 - 0.45 * holes)[..., None]
     return save(name, col, lines * 0.3 + grain * 0.2 - holes * 0.4, 3.0)
 
-
 def make_corrugated(name, base, seed, ribs=16, rust=0.0, horizontal=False):
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
     a = yy if horizontal else xx
     ph = np.mod(a, N / ribs) / (N / ribs)
-    prof = np.clip(np.abs(ph - 0.5) * 4 - 0.6, 0, 1)          # trapezoid ribs
+    prof = np.clip(np.abs(ph - 0.5) * 4 - 0.6, 0, 1)
     mott = spectral(2.4, seed); grain = spectral(1.0, seed + 1)
     col = colorize(rgb(*base), 0.5 * mott + 0.3 * grain + 0.2 * prof, mott, 0.08)
     col *= (0.78 + 0.22 * prof)[..., None]
@@ -688,7 +621,6 @@ def make_corrugated(name, base, seed, ribs=16, rust=0.0, horizontal=False):
         streak = np.clip((spectral(2.0, seed + 2, aniso=(1.0, 0.05)) - 0.6) * 3, 0, 1)
         col = mix(col, rgb(130, 76, 44), streak * rust)
     return save(name, col, prof, 6.0)
-
 
 def make_standing_seam(name='roof_metal', seed=471):
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
@@ -699,14 +631,12 @@ def make_standing_seam(name='roof_metal', seed=471):
     col *= (1 - 0.25 * seam)[..., None]
     return save(name, col, seam, 5.0)
 
-
 def make_gravel(name='gravel', seed=481):
     f1, f2, ids, pts = voronoi(1800, seed, 1.0)
     edge = np.clip((f2 - f1) / 2.5, 0, 1)
     col = colorize(rgb(160, 154, 144), 0.6 * cell_values(ids, seed) + 0.4 * spectral(2, seed + 1), cell_values(ids, seed + 2), 0.3)
     col *= (0.5 + 0.5 * edge)[..., None]
     return save(name, col, edge * 0.8, 6.0)
-
 
 def make_fabric(name, base, seed, weave=2.0):
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
@@ -715,13 +645,11 @@ def make_fabric(name, base, seed, weave=2.0):
     col = colorize(rgb(*base), 0.3 * w + 0.7 * mott, mott, 0.08)
     return save(name, col, w * 0.4 + mott * 0.2, 2.0)
 
-
 def make_worktop(name='worktop', seed=491):
     veins = np.clip(1 - np.abs(warp(spectral(2.6, seed), 30, seed + 1) - 0.5) * 30, 0, 1)
     col = colorize(rgb(228, 228, 222), spectral(1.0, seed + 2), spectral(2, seed + 3), 0.04)
     col = mix(col, rgb(170, 170, 168), veins * 0.35)
     return save(name, col, spectral(1.0, seed + 4) * 0.1, 1.0)
-
 
 def make_modern(atlas):
     pk = atlas['planks']
@@ -742,7 +670,6 @@ def make_modern(atlas):
     ]
     return out
 
-
 def contact_sheet(names):
     cols = 8
     rows = (len(names) + cols - 1) // cols
@@ -754,7 +681,6 @@ def contact_sheet(names):
         sheet.paste(im, ((i % cols) * 128, (i // cols) * 140))
         d.text(((i % cols) * 128 + 3, (i // cols) * 140 + 128), n, fill=(220, 220, 220))
     sheet.save(os.path.join(ROOT, 'docs', 'textures-contact-sheet.jpg'), quality=85)
-
 
 def main():
     atlas = load_atlas()
@@ -774,7 +700,6 @@ def main():
         json.dump({'size': N, 'textures': sorted(names), 'source': 'tools/art/make_textures.py'}, f, indent=1)
     contact_sheet(sorted(names))
     print('wrote', len(names), 'textures to', OUT)
-
 
 if __name__ == '__main__':
     main()

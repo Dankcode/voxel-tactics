@@ -1,6 +1,3 @@
-// After-battle status report: everything a tester needs to compare scenario runs, derived from the battle's event
-// log and final unit state. Pure (no clock, no DOM): the client shows it after every battle, the sim prints it, and
-// tests check it. Plain JSON, so it can be saved, downloaded and diffed.
 import { ABILITIES, displayName } from '../content/units.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { objectiveStatus } from '../battle/Objectives.js';
@@ -11,11 +8,6 @@ export const REPORT_VERSION = 1;
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 const statusOf = u => (u.extracted ? 'extracted' : u.dead ? 'killed' : u.down ? 'down' : u.hp < u.maxHp ? 'wounded' : 'unhurt');
 
-/**
- * @param battle a finished (or abandoned) Battle
- * @param desc the scenario descriptor it was created from (scenario, seed, squad, operation, test …)
- * @param extra optional fields the caller adds (e.g. { at: ISO time, durationMs }) — kept verbatim under `run`
- */
 export function battleReport(battle, desc = {}, extra = {}) {
     const b = battle, m = b.mission;
     const typeName = u => displayName(u.type, !!b.intelMode);
@@ -29,10 +21,10 @@ export function battleReport(battle, desc = {}, extra = {}) {
     }]));
     const P = id => per.get(id);
     const name = id => P(id)?.name || id;
-    const weapons = {};                              // `${side}:${weaponId}` → stats
+    const weapons = {};
     const wstat = (side, id) => weapons[`${side}:${id}`] ||= { side, id, name: WEAPONS[id]?.name || id, shots: 0, shotsHit: 0, projectiles: 0, projectileHits: 0, damage: 0, kills: 0 };
-    const lastHit = new Map();                       // target id → { source, weaponId }
-    const lastThrow = new Map();                     // thrower id → item id (explosion kills)
+    const lastHit = new Map();
+    const lastThrow = new Map();
     const timeline = [];
     let firstContact = null, collapses = 0, doorsKicked = 0, rounds = 1;
     const note = (round, side, text) => { if (timeline.length < 80) timeline.push({ round, side, text }); };
@@ -60,7 +52,7 @@ export function battleReport(battle, desc = {}, extra = {}) {
                 const t = P(e.unitId); if (!t) break;
                 t.damageTaken += e.amount;
                 const src = P(e.source);
-                if (src) { if (src.side !== t.side) src.damageDealt += e.amount; else src.friendlyDamage += e.amount; }   // friendly fire includes self-inflicted
+                if (src) { if (src.side !== t.side) src.damageDealt += e.amount; else src.friendlyDamage += e.amount; }
                 else t.environmentDamage += e.amount;
                 break;
             }
@@ -124,8 +116,7 @@ export function battleReport(battle, desc = {}, extra = {}) {
     }
     for (const s of [...squad, ...hostiles]) for (const k of ['accuracy']) s[k] = pct(s.shotsHit, s.shots);
     const o = b.objective, outcome = b.outcome || { winner: 'none', reason: 'abandoned', round: b.round };
-    // PLAN-09: what this match says about the squad's playstyle, and how the AI will adapt next time (the client and
-    // server cache the merged profile; `adaptation` previews it from the profile this battle was played against).
+
     const biome = b.biome || desc.operation?.plot || null;
     const pLeft = b.unitsOf('player').filter(u => !u.drone).length;
     const eLeft = b.unitsOf('enemy').filter(u => !u.drone).length;
@@ -175,7 +166,6 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const labelOf = (table, id) => table[id]?.name || id;
 const used = obj => Object.entries(obj).map(([k, n]) => `${labelOf({ ...ABILITIES, ...THROWABLES }, k)}×${n}`).join(', ');
 
-/** A plain-text summary (clipboard, console, sim output). */
 export function reportText(r) {
     const P = r.totals.player, E = r.totals.enemy, sc = r.scenario;
     const head = r.outcome.winner === 'player' ? 'MISSION COMPLETE' : r.outcome.winner === 'enemy' ? 'MISSION FAILED' : r.outcome.winner === 'draw' ? 'DRAW' : 'ABANDONED';

@@ -1,5 +1,3 @@
-// Symmetric playstyle & environment analysis + adaptive counter-tuning engine.
-// Used by the headless AI-vs-AI arena, co-evolution benchmarks, and live Playstyle adaptation.
 import { THROWABLES } from '../content/weapons.js';
 import { ABILITIES } from '../content/units.js';
 import { ARENA_BIOME_PRIORS } from './LearnedPriors.js';
@@ -105,7 +103,6 @@ const r2 = x => Math.round(x * 100) / 100;
 const EXPLOSIVE = new Set(['powder_bomb', 'breach_charge']);
 const ELEMENTAL = new Set(['fire_flask', 'frost_flask', 'water_flask', 'gale_flask']);
 
-/** Compute concise dominant trait labels. */
 export function extendedHeadline(traits) {
     const label = {
         aggression: ['Aggressive', 'Patient'],
@@ -132,9 +129,6 @@ export function extendedHeadline(traits) {
         .slice(0, 4);
 }
 
-/**
- * Symmetric behavioral, ballistic, and environmental analyzer for either side (`'player'` or `'enemy'`).
- */
 export function analyzeSideBehavior(battle, side = 'player') {
     const unitById = new Map((battle.units || []).map(u => [u.id, u]));
     const ownUnits = (battle.units || []).filter(u => u.side === side && !u.drone);
@@ -306,7 +300,6 @@ export function analyzeSideBehavior(battle, side = 'player') {
     };
 }
 
-/** Validate/normalize a generic adaptive profile for either side. */
 export function sanitizeSideProfile(p) {
     if (!p || typeof p !== 'object' || !p.traits || typeof p.traits !== 'object') return null;
     const traits = {};
@@ -332,7 +325,6 @@ export function sanitizeSideProfile(p) {
     return { version: ADAPTIVE_VERSION, matches, traits, history, byBiome };
 }
 
-/** Roll one match observation into a running EMA profile for an opponent side. */
 export function mergeSideProfile(profile, style, meta = {}) {
     const p = sanitizeSideProfile(profile) || {
         version: ADAPTIVE_VERSION, matches: 0, traits: { ...NEUTRAL_TRAITS }, history: [], byBiome: {}
@@ -373,10 +365,6 @@ export function mergeSideProfile(profile, style, meta = {}) {
     };
 }
 
-/**
- * Compute deterministic 13-weight tactical counter-tuning from an observed opponent profile,
- * blended with static `BIOME_PRIORS`, distilled `ARENA_BIOME_PRIORS`, and learned outcome `biomeMemory`.
- */
 export function counterTuningFrom(opponentProfile, { biome = null, biomeMemory = null } = {}) {
     const p = sanitizeSideProfile(opponentProfile);
     const t = p ? p.traits : NEUTRAL_TRAITS;
@@ -413,10 +401,6 @@ export function counterTuningFrom(opponentProfile, { biome = null, biomeMemory =
     return out;
 }
 
-/**
- * Deterministic mid-battle tactical adaptation from the live round's event log (`side = 'player'`).
- * Activates on Round 2+ once at least 3 meaningful player actions have occurred so peers stay lockstep-identical.
- */
 export function blendLiveAdaptation(baseTuning, battle, { biome = null, biomeMemory = null, side = 'player' } = {}) {
     const base = Object.fromEntries(TUNING_KEYS.map(k => [k, r2(baseTuning?.[k] ?? 1)]));
     if (!battle || battle.round < 2) return { tuning: base, liveWeight: 0, detected: [], shifts: [] };
@@ -444,7 +428,6 @@ export function blendLiveAdaptation(baseTuning, battle, { biome = null, biomeMem
     };
 }
 
-/** Reinforce biome-specific weight deltas after a match ends based on win/loss and survivor margin. */
 export function updateBiomeMemory(memory, biome, tuningUsed, won, margin = 1) {
     if (!biome) return memory || {};
     const next = { ...(memory || {}) };
@@ -455,7 +438,7 @@ export function updateBiomeMemory(memory, biome, tuningUsed, won, margin = 1) {
     for (const k of TUNING_KEYS) {
         const used = tuningUsed?.[k] ?? 1;
         const dev = used - 1;
-        // Reinforce deviations that succeeded; revert deviations that lost (and slightly boost passive vigilance on close losses).
+
         const cur = deltas[k] ?? 1;
         const delta = Math.abs(dev) > 0.04 ? dev * dir : (!won ? 0.015 * step : 0);
         deltas[k] = r2(clamp(cur + delta, 0.65, 1.75));

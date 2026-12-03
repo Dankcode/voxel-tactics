@@ -1,5 +1,5 @@
 import { doubleCurveFootprint } from '../../../../shared/voxel/DoubleTileCurves.js';
-// Baked silhouettes use the same polygons as cover and ballistics; never bevel a shared cell join.
+
 import * as THREE from 'three';
 import { wallFootprint, bandFootprint, BANDS, WALL_THICKNESS } from '../../../../shared/voxel/ConnectedShapes.js';
 import { blob, merge } from './Geo.js';
@@ -16,7 +16,7 @@ export function prismGeometry(poly, bottom = 0, top = 1, sides = true, closeSeam
         for (const [a,b,c] of triangles) indices.push(count+a,count+b,count+c);
         poly.forEach((p,i)=>{
             const q=poly[(i+1)%poly.length];
-            // These flat edges are internal seams against the next module; omit their hidden faces.
+
             if (!closeSeams && ((p[0]===0&&q[0]===0)||(p[0]===1&&q[0]===1)||(p[1]===0&&q[1]===0)||(p[1]===1&&q[1]===1))) return;
             const dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy),n=[dy/l,0,-dx/l];
             const start=positions.length/3;
@@ -31,15 +31,10 @@ export function prismGeometry(poly, bottom = 0, top = 1, sides = true, closeSeam
     return g;
 }
 export const CONNECTED_PIECES={};
-/**
- * PLAN-18: straight-edged ("square") walls are drawn with a small rounding on their outside corners and free ends —
- * building corners, door/window jambs and the ends left by a blast hole — so no wall reads as a cut cube. Runs stay
- * straight (only vertices inside the cell are rounded) and cover/ballistics keep the exact straight footprint; the
- * drawn outline differs from it by under 0.02 of a cell.
- */
+
 export const SQUARE_WALL_SOFTEN = 0.08;
 export const squareWallRenderFootprint = mask => bandFootprint(mask, WALL_THICKNESS, SQUARE_WALL_SOFTEN);
-/** Pieces built in the browser even when the baked tile set has them, so render-only shape changes apply without a re-bake. */
+
 export const RUNTIME_CONNECTED = [];
 for(let mask=0;mask<16;mask++) {
     CONNECTED_PIECES[`square_wall_${mask}`]={meta:{group:'square-wall'},build:()=>[{slot:'self',geometry:prismGeometry(squareWallRenderFootprint(mask))}]};
@@ -49,9 +44,6 @@ for(let mask=0;mask<16;mask++) {
     CONNECTED_PIECES[`joined_cap_${mask}`]={meta:{group:'connected-wall'},build:()=>[{slot:'cap',geometry:prismGeometry(wallFootprint(mask),1,1.016,false)}]};
 }
 
-// Grouped cover: the same post-and-arm silhouette as its collision footprint (ConnectedShapes BANDS). A lone piece is a
-// rounded post; touching pieces of the same family merge into one run with rounded outside corners. Each mask has a
-// "top" module (the visible height of the cover) and a "full" one used under another piece of the same family.
 export const GROUPED = {
     hedge: { slot: 'hedge', top: 0.86 },
     planter: { slot: 'self', top: 0.6, soil: true },
@@ -70,7 +62,7 @@ for (const [family, def] of Object.entries(GROUPED)) {
         CONNECTED_PIECES[`joined_${family}_${mask}_full`] = { meta: { group: 'connected-cover' }, build: () => [{ slot: def.slot, geometry: prismGeometry(poly, 0, 1) }] };
     }
 }
-// Planting in a planter cell (drawn per cell on top of the connected trough).
+
 CONNECTED_PIECES.planter_plants = { meta: { group: 'connected-cover', text: 'Shrubs and flowers in a planter cell', overhang: true }, build: () => [
     { slot: 'leaves', geometry: merge([blob(0.24, 1, 3, [1.2, 0.8, 1], 0.3).translate(-0.18, 0.72, 0), blob(0.22, 1, 8, [1, 1.1, 1], 0.3).translate(0.2, 0.74, 0.05)]) },
     { slot: 'flowers', geometry: merge([blob(0.07, 0, 2).translate(-0.05, 0.86, 0.18), blob(0.07, 0, 4).translate(0.3, 0.84, -0.16)]) }

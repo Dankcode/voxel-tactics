@@ -16,6 +16,33 @@ export function wsBaseFromServerUrl(url) {
     return raw.replace(/^http(s?):\/\//i, 'ws$1://').replace(/\/+$/, '');
 }
 
+export function getViewerId() {
+    try {
+        if (typeof sessionStorage !== 'undefined') {
+            let id = sessionStorage.getItem('fireteam.viewerId');
+            if (!id) {
+                id = `v-${Math.random().toString(36).slice(2, 10)}`;
+                sessionStorage.setItem('fireteam.viewerId', id);
+            }
+            return id;
+        }
+    } catch {}
+    return `v-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function notifyLobbyLeave(serverUrl, viewerId = getViewerId()) {
+    if (!viewerId) return;
+    try {
+        const httpBase = httpBaseFromServerUrl(serverUrl);
+        const url = `${httpBase}/api/lobbies?viewer=${encodeURIComponent(viewerId)}&leave=1`;
+        if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+            navigator.sendBeacon(url, '');
+        } else if (typeof fetch === 'function') {
+            fetch(url, { method: 'POST', keepalive: true }).catch(() => {});
+        }
+    } catch {}
+}
+
 export async function detectBackend(serverUrl) {
     const httpBase = httpBaseFromServerUrl(serverUrl);
     if (backendCache.has(httpBase)) return backendCache.get(httpBase);
@@ -29,7 +56,7 @@ export async function detectBackend(serverUrl) {
                 return 'cloudflare-do';
             }
         }
-    } catch { /* fall back to Colyseus */ }
+    } catch {  }
     return 'colyseus';
 }
 
@@ -43,15 +70,21 @@ export class CloudflareRoom {
         this._buffered = [];
         this._bufferedErrors = [];
         this._closedByClient = false;
+        this._leftNotified = false;
         this._sawError = false;
+        this._hbTimer = null;
         this.ws = new WebSocket(wsUrl);
         this.connection = { close: (code = 4001) => this.ws.close(code) };
+
+        this._onPageHide = () => this.leave(true);
+        if (typeof window !== 'undefined') window.addEventListener('pagehide', this._onPageHide);
 
         this.ready = new Promise((resolve, reject) => {
             let opened = false;
             this.ws.onopen = () => {
                 opened = true;
                 this.ws.send(JSON.stringify({ type: 'join', data: joinOptions || {} }));
+                this._hbTimer = setInterval(() => this.send('hb', {}), 10000);
                 resolve(this);
             };
             this.ws.onerror = () => {
@@ -61,6 +94,7 @@ export class CloudflareRoom {
                 let msg;
                 try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : ''); } catch { return; }
                 if (!msg || typeof msg.type !== 'string') return;
+                if (msg.type === 'hb_ack') return;
                 if (msg.type === 'init' || msg.type === 'snapshot') {
                     if (msg.data?.reconnectToken) this.reconnectionToken = msg.data.reconnectToken;
                 }
@@ -73,13 +107,13 @@ export class CloudflareRoom {
                     } else {
                         this._bufferedErrors.push([code, message]);
                     }
-                    // Also forward 'error' to onMessage('error') listeners (used by staging.js).
                     this._dispatch('error', { code, message });
                     return;
                 }
                 this._dispatch(msg.type, msg.data);
             };
             this.ws.onclose = ev => {
+                this._cleanup();
                 if (!opened) reject(Error(ev.reason || `Connection closed (${ev.code})`));
                 if (!this._closedByClient && ev.code !== 1000 && ev.code !== 1005 && !this._sawError) {
                     const msg = ev.reason || `Connection closed (${ev.code})`;
@@ -89,9 +123,23 @@ export class CloudflareRoom {
                         this._bufferedErrors.push([ev.code, msg]);
                     }
                 }
-                for (const fn of this._leaveHandlers) fn(ev.code);
+                this._notifyLeave(ev.code);
             };
         });
+    }
+
+    _notifyLeave(code) {
+        if (this._leftNotified) return;
+        this._leftNotified = true;
+        for (const fn of [...this._leaveHandlers]) fn(code);
+    }
+
+    _cleanup() {
+        if (this._hbTimer) { clearInterval(this._hbTimer); this._hbTimer = null; }
+        if (this._onPageHide && typeof window !== 'undefined') {
+            window.removeEventListener('pagehide', this._onPageHide);
+            this._onPageHide = null;
+        }
     }
 
     _dispatch(type, data) {
@@ -135,11 +183,17 @@ export class CloudflareRoom {
 
     leave(consented = true) {
         this._closedByClient = true;
+        this._cleanup();
+        if (consented && this.ws.readyState === WebSocket.OPEN) {
+            try { this.ws.send(JSON.stringify({ type: 'leave', data: {} })); } catch {}
+        }
         try { this.ws.close(consented ? 1000 : 4001, 'leave'); } catch {}
+        if (consented) this._notifyLeave(1000);
     }
 }
 
-export async function openStagingRoom({ serverUrl, host = false, roomId = null, desc = null, contract }) {
+export async function openStagingRoom({ serverUrl, host = false, roomId = null, desc = null, contract, viewerId = getViewerId() }) {
+    notifyLobbyLeave(serverUrl, viewerId);
     const backend = await detectBackend(serverUrl);
     if (backend === 'cloudflare-do') {
         const httpBase = httpBaseFromServerUrl(serverUrl);
@@ -155,18 +209,19 @@ export async function openStagingRoom({ serverUrl, host = false, roomId = null, 
             if (!res.ok) throw Error(body?.error || `HTTP ${res.status}`);
             id = body.roomId;
         }
-        const room = new CloudflareRoom(`${wsBase}/ws/staging/${encodeURIComponent(id)}`, id, { contract });
+        const room = new CloudflareRoom(`${wsBase}/ws/staging/${encodeURIComponent(id)}`, id, { contract, viewerId });
         await room.ready;
         return room;
     }
     const client = new Colyseus.Client(serverUrl);
-    const options = { contract };
+    const options = { contract, viewerId };
     return host
         ? client.create('staging', { ...options, desc })
         : client.joinById(roomId, options);
 }
 
-export async function openMissionRoom({ serverUrl, roomId = null, desc = null, name = 'Player', support = 'carpet_bomb', ticket = null, contract }) {
+export async function openMissionRoom({ serverUrl, roomId = null, desc = null, name = 'Player', support = 'carpet_bomb', ticket = null, contract, viewerId = getViewerId() }) {
+    notifyLobbyLeave(serverUrl, viewerId);
     const backend = await detectBackend(serverUrl);
     if (backend === 'cloudflare-do') {
         const httpBase = httpBaseFromServerUrl(serverUrl);
@@ -182,12 +237,12 @@ export async function openMissionRoom({ serverUrl, roomId = null, desc = null, n
             if (!res.ok) throw Error(body?.error || `HTTP ${res.status}`);
             id = body.roomId;
         }
-        const room = new CloudflareRoom(`${wsBase}/ws/mission/${encodeURIComponent(id)}`, id, { desc, name, support, ticket, contract });
+        const room = new CloudflareRoom(`${wsBase}/ws/mission/${encodeURIComponent(id)}`, id, { desc, name, support, ticket, contract, viewerId });
         await room.ready;
         return { room, client: null, backend };
     }
     const client = new Colyseus.Client(serverUrl);
-    const options = { desc, name, support, ticket, contract };
+    const options = { desc, name, support, ticket, contract, viewerId };
     const room = roomId ? await client.joinById(roomId, options) : await client.create('mission', options);
     return { room, client, backend };
 }

@@ -1,5 +1,5 @@
 import {MAT} from '../voxel/Materials.js';
-// Shared mission finishing: resolve spawn specs, guarantee reachability, measure the map.
+
 import { reachable, nodeKey } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { measureMission } from './MissionMetrics.js';
@@ -10,8 +10,7 @@ import { WALKERS, occupiedCells } from '../battle/Walker.js';
 import { tagMissionBuildings } from './BuildingTags.js';
 
 export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng, objective, meta = {}, visual = null, secure = true }) {
-    // PLAN-12: planters, benches and hedges stay what the map placed (they used to be converted into crates and
-    // sandbags here, which put crates on every street).
+
     const occupied = new Set();
     const key = p => `${p.x},${p.y},${p.z}`;
     const player = spawns.player.map(p => {
@@ -31,8 +30,7 @@ export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng
         }
         return best;
     };
-    // PLAN-15 tactical spawn selection: members spread over their post and pick role-appropriate cover
-    // and height facing the squad's insertion axis.
+
     const threat = player[0] || { x: Math.floor(store.width / 2), y: Math.floor(store.depth / 2), z: 1 };
     const podCells = new Map();
     const spaced = (c, group) => !(podCells.get(group ?? 0) || []).some(o => o.z === c.z && Math.max(Math.abs(o.x - c.x), Math.abs(o.y - c.y)) < 2);
@@ -94,7 +92,7 @@ export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng
             }
         }
         if (!pos || !cellValid(pos, spec.type)) {
-            // Fall back near where the spec meant (its building), never next to the squad.
+
             const b = buildings.find(b => b.id === (spec.room?.building || spec.roof));
             const near = pos || spec.at || (b ? { x: b.x0 + b.w / 2, y: b.y0 + b.d / 2, z: b.baseZ } : null);
             pos = near ? nearestReachable(near, n => cellValid(n, spec.type)) : null;
@@ -112,18 +110,12 @@ export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng
     return mission;
 }
 
-/** A building room by kind (the index-th of that kind) or by index. */
 function roomFor(list, spec) {
     const named = spec.kind ? list.filter(r => r.name === spec.kind) : [];
     const pool = named.length ? named : spec.kind ? list.filter(r => r.kind === spec.kind) : list;
     return pool.length ? pool[(spec.index ?? 0) % pool.length] : null;
 }
 
-/**
- * Objective specs may name places instead of coordinates; resolve them and check the squad can get there.
- *   item: { x, y, z } | { room: { building, kind?, index?, storey? } }   → a reachable floor cell in that room
- *   zone: { x0, y0, x1, y1, z? } | 'spawn' (the squad's arrival area, one cell round it)
- */
 function resolveObjective(spec, { id, store, buildings, rng, player, reach, occupied, key }) {
     if (!spec || !spec.kind || spec.kind === 'eliminate') return spec;
     const o = { ...spec };
@@ -154,11 +146,6 @@ function resolveObjective(spec, { id, store, buildings, rng, player, reach, occu
     return o;
 }
 
-/**
- * Spawn safety (the spawnSafe gate): no enemy may start with a clear line of sight to a squad member within 24 tiles.
- * An enemy that would is moved to the nearest reachable tile (same room or same outdoor/indoor status, within 8 tiles,
- * at least 10 from every squad member) that no squad member can see.
- */
 export function secureSpawns(store, player, enemy, search, occupied, key) {
     const sees = (e) => player.some(p => Math.hypot(e.x - p.x, e.y - p.y) < 24 && !castRay(store, { x: e.x + 0.5, y: e.y + 0.5, h: e.z + 2.5 }, { x: p.x + 0.5, y: p.y + 0.5, h: p.z + 2 }, { blocks: blocksSight }).hit);
     const nodes = [...search.nodes.values()];

@@ -1,16 +1,3 @@
-// Debug mode: a drawer of tools for testing every system without playing it out.
-//   ?debug=1 in the URL, the bug button in the top bar, or F1 toggles it.
-//
-// World tools act at the cursor (click on the map): inspect, teleport the selected unit, spawn any unit type,
-// destroy voxels, place a material, explode, apply an element (fire / frost / water / wind / earth), smoke.
-// Unit tools: +AP, heal/revive, kill, god mode, refill, stress, statuses, take control of the enemy side.
-// Turn tools: end the active side, pause the AI and step it one action at a time, autoplay the squad, speed.
-// View: fog, reveal rooms, cover / line-of-sight / room / reach overlays, lighting presets, render stats.
-// Mission: restart, reseed, switch map.
-//
-// Everything that changes the battle is a `{ type: 'debug', op }` intent (shared/battle/DebugOps.js), so it
-// animates like any other event and stays deterministic. Shortcuts while debug is on:
-//   F1 drawer · F2 inspect · F3 teleport · F4 destroy · F6 explode · F7 ignite · F8 freeze · F9 step AI · F10 end side
 import { coverAt, COVER } from '../../../shared/voxel/Cover.js';
 import { materialById, MATERIALS } from '../../../shared/voxel/Materials.js';
 import { castRay, blocksSight } from '../../../shared/voxel/Raycast.js';
@@ -70,7 +57,7 @@ export class DebugTools {
         this.game.hud?.refresh();
     }
     toggle() { this.enable(!this.enabled); }
-    /** PLAN-15 AI log: one line per AI intent (kept even when the panel is closed, last 120). */
+
     aiLog(u, intent, role = null) {
         (this.aiLines ||= []).push({ round: this.game.battle?.round, side: u.side, name: u.name, group: u.group, role, type: intent.type, why: intent.why });
         if (this.aiLines.length > 120) this.aiLines.shift();
@@ -84,7 +71,7 @@ export class DebugTools {
         document.body.classList.toggle('dbg-tool', !!t);
         this.render();
     }
-    // ------------------------------------------------------------------ intents
+
     async op(op, extra = {}) {
         const g = this.game;
         if (!this.battle.debugEnabled) { g.hud.toast('Debug intents are disabled for this battle (online rooms need debug mode)', 'warn'); return { ok: false }; }
@@ -98,7 +85,7 @@ export class DebugTools {
         this.applyOverlay();
         return r;
     }
-    // ------------------------------------------------------------------ input from Game
+
     onKey(e, key) {
         if (key === 'f1') { e.preventDefault(); this.toggle(); return true; }
         if (!this.enabled) return false;
@@ -130,7 +117,7 @@ export class DebugTools {
                 break;
         }
     }
-    // ------------------------------------------------------------------ drawer UI
+
     onClick(e) {
         const b = e.target.closest('[data-d]'); if (!b) return;
         e.stopPropagation();
@@ -184,7 +171,7 @@ export class DebugTools {
         const s = await LocalSession.create(desc);
         await g.start(s);
     }
-    // Public console entry point: await __game.debug.generateMap({ seed: 42, storeys: 4 }).
+
     async generateMap(options = {}) {
         if (this.builderBusy) throw Error('Map generation already in progress');
         if (!this.enabled || !this.game.session?.local) {
@@ -198,7 +185,7 @@ export class DebugTools {
         const settings = { seed: this.builderSeed, program: this.builderProgram, storeys: this.builderStoreys, timeOfDay: this.builderTime, ...options };
         this.builderBusy = true; this.builderError = false; this.builderMessage = `Building seed ${settings.seed}…`; this.render();
         try {
-            // Paint the busy state before the synchronous solver runs; retain the current battle on build failure.
+
             await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
             await this.game.player.whenIdle();
             const session = await LocalSession.create({ ...this.game.session.desc, seed: settings.seed, debug: true, debugMap: settings });
@@ -213,7 +200,7 @@ export class DebugTools {
             return null;
         } finally { this.builderBusy = false; this.render(); }
     }
-    /** Generate and load a PLAN-04 operation (same descriptor the menu's game mode uses). */
+
     async generateOperation(options = {}) {
         if (this.builderBusy || !this.game.session?.local) return null;
         const operation = { plot: this.opPlot, objective: this.opObjective || null, timeOfDay: this.opTime || null, ...options };
@@ -257,7 +244,7 @@ export class DebugTools {
                 <div class="row"><button data-d="speed">Playback ×${g.player.speed}</button><button data-d="alert">Alert all pods</button></div>
                 <p class="hint">With "control enemy side" on, enemy units can be selected and ordered like your own during the enemy phase.</p>`;
         } else if (this.tab === 'ai') {
-            // PLAN-15: why every NPC did what it did, with its pod, role and the pod's focus target.
+
             const plans = Object.entries(b.podPlans || {}).filter(([, p]) => p.round === b.round);
             body = `<p class="hint">Pod plans this round: ${plans.length ? plans.map(([gid, p]) => `pod ${gid} → focus <b>${esc(b.unit(p.focusId)?.name || '—')}</b> (${Object.entries(p.roles).map(([id, r]) => `${esc(b.unit(id)?.name || id)}: ${r}`).join(', ')})`).join(' · ') : 'none yet'}</p>
                 <table class="units"><tr><th>rd</th><th>unit</th><th>pod / role</th><th>intent</th><th>why</th></tr>${(this.aiLines || []).slice(-40).reverse().map(l => `<tr class="${l.side}"><td>${l.round}</td><td>${esc(l.name)}</td><td>${l.group ?? ''} ${l.role || ''}</td><td>${esc(l.type)}</td><td>${esc(l.why || '')}</td></tr>`).join('')}</table>`;
@@ -328,7 +315,7 @@ export class DebugTools {
             cover ${covTxt} · room ${room}${elem ? ` · ${elem}` : ''}<br>
             ${u ? `<b>${esc(u.name)}</b> ${u.side} hp ${u.hp}/${u.maxHp} ap ${u.ap} ${u.alerted ? 'alert' : 'unaware'}${u.overwatch ? ' overwatch' : ''}` : ''}`;
     }
-    // ------------------------------------------------------------------ overlays
+
     applyOverlay() {
         const g = this.game, o = g.overlays, b = this.battle, s = b?.store;
         o.clearDebugLayer();
@@ -358,7 +345,7 @@ export class DebugTools {
             }
             o.showDebugLines(segs, 0x58e08a); o.showDebugLines(blocked, 0xff5a4a);
         } else if (this.overlay === 'play') {
-            // PLAN-04: the main route (cyan), flanks (amber), engagement pockets (red) and the tunnel (violet).
+
             const meta = b.mission.meta, G = meta.streetDatum ?? 1;
             for (const [x, y] of meta.lineOfPlay?.main || []) cells.push({ x, y, z: G, color: 0x4fd3ff });
             for (const f of meta.flanks || []) for (const [x, y] of f.cells) cells.push({ x, y, z: G, color: 0xffb347 });

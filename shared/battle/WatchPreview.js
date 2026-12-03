@@ -11,8 +11,6 @@ export const WATCH_COLORS = Object.freeze({ high: 0x5ff2d6, low: 0xffb347 });
 export const WATCH_HIGH = 0.65;
 export const watchBand = accuracy => accuracy >= WATCH_HIGH ? 'high' : 'low';
 
-// Potential reaction shot against a standard standing body, not a promise about a moving enemy.
-// The existing ballistic estimator accounts for cover, weapon spread, wounds and reaction penalties.
 export function watchAccuracy(battle, unit, cell, weaponId, { terrain = false } = {}) {
     const target = createUnit('cultist', unit.side === 'player' ? 'enemy' : 'player', cell, '__watch_target');
     target.facing = facingToward(unit.x - cell.x, unit.y - cell.y);
@@ -22,7 +20,7 @@ export function watchAccuracy(battle, unit, cell, weaponId, { terrain = false } 
         const preview = { store: battle.store, units: [unit, target], unit: id => id === target.id ? target : unit };
         return estimateShot(preview, unit, { unitId: target.id, part: 'torso' }, { weapon, spread, samples: 32 }).hit;
     }
-    // Solid surfaces cannot contain a soldier: show the same body's aim quality before terrain obstruction.
+
     const muzzle = chooseMuzzle(battle.store, unit, point, { occupied: occupiedBy(battle, unit) });
     const delta = [point.x - muzzle.x, point.y - muzzle.y, point.h - muzzle.h], distance = Math.hypot(...delta);
     const direction = delta.map(v => v / distance), rng = createRng(hashString(`watch:${unit.id}:${cell.x},${cell.y},${cell.z}:${spread}`));
@@ -31,7 +29,6 @@ export function watchAccuracy(battle, unit, cell, weaponId, { terrain = false } 
     return hits / 32;
 }
 
-/** Step-out sight origins when a watcher watches round a full-cover corner. */
 function watcherEyes(battle, unit, sector) {
     const eye = battle.eye(unit);
     const eyes = [eye];
@@ -46,7 +43,6 @@ function watcherEyes(battle, unit, sector) {
     return eyes;
 }
 
-/** Filled ground cells across all visible elevations and exposed terrain faces within a planar sector. */
 export function buildWatchPreview(battle, unit, sector, { hidden = () => false, cutZ = Infinity, cache = new Map() } = {}) {
     const tiles = [], faces = [];
     if (!sector) return { tiles, faces };

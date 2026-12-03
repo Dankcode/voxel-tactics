@@ -1,5 +1,3 @@
-// New parcels: residential variety, service and back of house, commercial infill and garages — each mix lays out on
-// its own, its buildings get generated interiors that are reachable, and the operation generator fields the new lots.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMap } from '../mission/modern/MapKit.js';
@@ -45,7 +43,7 @@ for (const id of NEW_MIXES) test(`mix ${id}: lays out alone, registers every pro
     const built = m.buildings;
     if (x.buildings) assert.ok(built.length >= 1, `${id}: built ${built.length}`);
     assert.ok(built.length <= (x.buildings || 0), `${id}: at most ${x.buildings} buildings`);
-    // every solid above the ground outside the buildings has an origin (the prop-origin gate)
+
     const r = leaf.rect, inB = (px, py) => built.some(b => px >= b.x0 && py >= b.y0 && px < b.x0 + b.w && py < b.y0 + b.d);
     let unregistered = 0;
     for (let py = r.y0; py < r.y0 + r.d; py++) for (let px = r.x0; px < r.x0 + r.w; px++) {
@@ -53,7 +51,7 @@ for (const id of NEW_MIXES) test(`mix ${id}: lays out alone, registers every pro
         for (let z = groundAt(m, px, py) + 1; z < m.store.height; z++) if (m.store.isSolid(px, py, z) && !m.district.origins.has(k3(px, py, z)) && !m.district.stallCells.has(`${px},${py}`)) unregistered++;
     }
     assert.equal(unregistered, 0, `${id}: unregistered solids`);
-    // every building is entered from the sidewalk
+
     const search = reachable(m.store, { x: 2, y: 8, z: 1 }, Infinity, AGENT_PROFILES.player);
     for (const b of built) for (const rm of b.rooms) {
         const entered = rm.cells.some(([cx, cy]) => search.costs.has(nodeKey({ x: cx, y: cy, z: rm.floorZ })));

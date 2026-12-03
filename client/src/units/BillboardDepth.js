@@ -1,5 +1,3 @@
-/** A screen-facing card uses the depth of an upright character at the same projected height.
- * This stops the tilted card entering the next stair tread, without disabling wall depth tests. */
 export function billboardDepthSlope(camera) {
  const e=camera.matrixWorld.elements;
  return e[5]>0.1?Math.hypot(e[4],e[6])/e[5]:0;

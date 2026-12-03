@@ -1,16 +1,5 @@
-// PLAN-17 procedural placement: a small, deterministic engine that turns a placement rule (PlacementRules.js) and a
-// list of candidate cells into decor placements. It knows nothing about maps: the caller (ExteriorCompiler's
-// adapter, or a test) supplies the candidates for the rule's `where` and an `occupied(x, y, r)` check, and applies
-// the result. Same seed + same candidates → same placements.
-//
-// Methods
-//   poisson   blue-noise dart throwing: random order, keep a cell only if it is `spacing` from every kept one
-//   noise     seeded value noise over the map; cells above `noise.threshold` are kept (patchy, organic spread)
-//   along     every `spacing` cells along each straight run of candidates (rows of bins, bollards, planters)
-//   cluster   pick seed cells (poisson), then add `cluster.size` neighbours within `cluster.radius` (litter, crates)
 import { createRng, hashString } from '../../util/Rng.js';
 
-/** Seeded 2D value noise in [0, 1] with smooth interpolation. */
 export function valueNoise(seed) {
     const h = (x, y) => {
         let n = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 1442695041);
@@ -36,17 +25,10 @@ const weightedPick = (rng, kinds) => {
 function yawFor(rule, cell, rng) {
     if (typeof rule.yaw === 'number') return rule.yaw;
     if (rule.yaw === 'random') return rng.next() * Math.PI * 2;
-    if (cell.yaw != null) return cell.yaw;   // candidates may carry a facing (wall normal, road direction)
+    if (cell.yaw != null) return cell.yaw;
     return 0;
 }
 
-/**
- * Plan one rule.
- * @param {object} rule        a PlacementRules entry
- * @param {Array<{x,y,z,yaw?}>} candidates  cells where the rule may place (already filtered for `where`)
- * @param {{ seed: number|string, occupied?: (x, y, r) => boolean }} ctx
- * @returns {Array<{kind,x,y,z,yaw,rule}>}
- */
 export function planPlacements(rule, candidates, { seed = 1, occupied = () => false } = {}) {
     const rng = createRng(typeof seed === 'number' ? seed : hashString(seed));
     const max = Math.min(rule.max ?? Infinity, Math.ceil(candidates.length * (rule.density ?? 1)));
@@ -64,7 +46,7 @@ export function planPlacements(rule, candidates, { seed = 1, occupied = () => fa
         const scored = candidates.map(c => ({ c, v: noise(c.x / scale, c.y / scale) })).filter(o => o.v >= threshold).sort((a, b) => b.v - a.v || a.c.y - b.c.y || a.c.x - b.c.x);
         for (const { c } of scored) { if (out.length >= max) break; if (ok(c)) keep(c); }
     } else if (method === 'along') {
-        // Straight runs: group by row and by column, keep every `spacing`-th cell with a seeded phase.
+
         const runs = new Map();
         for (const c of candidates) {
             for (const [key, t] of [[`r${c.y}`, c.x], [`c${c.x}`, c.y]]) { if (!runs.has(key)) runs.set(key, []); runs.get(key).push({ c, t }); }

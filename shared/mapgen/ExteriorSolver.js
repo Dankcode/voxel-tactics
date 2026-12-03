@@ -1,16 +1,3 @@
-// PLAN-04 §5.3 steps 2–3 — the exterior as a hierarchical, field-guided WFC (Alaka & Bidarra-style meta-tiles over
-// plot → parcel → piece hierarchy):
-//
-//   district  per 16 × 16 block quad      commercial / residential / industrial / park / plaza / yard
-//   lot       per 8 × 8 lot               parcel templates; multi-lot parcels are meta-tiles whose parts must assemble,
-//                                         street frontage must face a road, two flush building walls never meet
-//   bay       per 2 × 2 cells (per lot)   cover, vehicles, trees and street furniture as WFC tiles with sockets:
-//                                         cars on lanes along the road, benches along sidewalks, runs that join, no
-//                                         two props touching (nothing seals a street), cover facing the advance
-//
-// Guide fields bias every stage through the solver's node weights; WFC still guarantees adjacency. Gameplay fields
-// come first: the line of play, its flanks, the spawn and the underground openings are protected before any piece
-// is chosen, and engagement pockets are pinned into the bay solve as seeds.
 import { PLACE_PROFILES } from './geo/PlaceProfiles.generated.js';
 import { sampleStoreys, pickVariant } from './geo/PlaceProfile.js';
 import { solveWaveFunctionCollapse } from '../generation/WaveFunctionCollapse.js';
@@ -23,26 +10,18 @@ import { hashString } from '../util/Rng.js';
 const SIDES = ['n', 'e', 's', 'w'];
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 const noiseAt = (seed, layer, x, y) => fbm(`${seed}:${layer}`, x, y, NOISE_LAYERS[layer]);
-/** Each tile kind prefers its own band of the noise, so noise shifts the mix region by region instead of per tile. */
+
 const noisePref = (kind, n) => 0.35 + 1.3 * Math.max(0, 1 - 2.2 * Math.abs(n - unit(`pref:${kind}`)));
 
-// ------------------------------------------------------------------------------------------------ ground
-/**
- * Road lots are shaped by their road connections: a 4-cell carriageway band toward every connected side, 2-cell
- * sidewalks elsewhere and a turning circle at a dead end (road paint is a client overlay, PLAN-12).
- */
 export function roadLotCells(c) {
     const any = c.n || c.e || c.s || c.w, conn = SIDES.filter(s => c[s]).length, dead = conn === 1;
     const cells = [];
     for (let cy = 0; cy < LOT; cy++) for (let cx = 0; cx < LOT; cx++) {
         const bx = cy >= 2 && cy <= 5, by = cx >= 2 && cx <= 5;
         let asph = any && ((bx && ((cx < 2 && c.w) || (cx > 5 && c.e) || by)) || (by && ((cy < 2 && c.n) || (cy > 5 && c.s) || bx)));
-        if (dead && cx >= 1 && cx <= 6 && cy >= 1 && cy <= 6) asph = true;
+        if (dead && (cx - 3.5) ** 2 + (cy - 3.5) ** 2 <= 3.15 ** 2) asph = true;
         let mat = asph ? 'asphalt' : 'concrete', cls = asph ? 'carriageway' : 'sidewalk';
         const straightX = (c.e || c.w) && !c.n && !c.s, straightY = (c.n || c.s) && !c.e && !c.w;
-        // PLAN-12: no painted voxel cells for lines — a whole 1 m cell cannot centre a line on a 4-cell carriageway or draw a
-        // zebra. Road paint is drawn thin and centred by the client (client/src/render/RoadMarkings.js) from the asphalt.
-        // Parking lane: carriageway cells next to the kerb on straight roads.
         if (asph && c.e && c.w && straightX && cy >= 2 && cy <= 3) cls = 'lane_x';
         if (asph && c.n && c.s && straightY && cx >= 2 && cx <= 3) cls = 'lane_y';
         cells.push({ cx, cy, mat, cls });
@@ -50,7 +29,6 @@ export function roadLotCells(c) {
     return cells;
 }
 
-// ------------------------------------------------------------------------------------------------ districts
 const FORBIDDEN_PAIRS = [
     ['industrial', 'residential'], ['industrial', 'park'], ['industrial', 'plaza'],
     ['industrial', 'alpine'], ['industrial', 'historic'],
@@ -83,7 +61,6 @@ export function solveDistricts(plot, fields, seed) {
     return { at: (lx, ly) => solved.get(`${lx >> 1},${ly >> 1}`) || Object.keys(plot.districts)[0], quads: Object.fromEntries(solved) };
 }
 
-// ------------------------------------------------------------------------------------------------ lots
 function lotTileCatalog(family) {
     const tiles = new Map();
     const add = t => tiles.set(t.id, t);
@@ -95,7 +72,7 @@ function lotTileCatalog(family) {
             for (let j = 0; j < gd; j++) for (let i = 0; i < gw; i++) add({ id: `${kind}|${front}|${i},${j}`, kind, front, i, j, gw, gd, open: !k.building, objective: !!k.objective });
         }
     }
-    // Side sockets: P inside a multi-lot parcel, else the template's S / W / O (S on frontage of multi-lot open setpieces).
+
     for (const t of tiles.values()) {
         t.sockets = {};
         const rect = t.open ? null : buildingRect(t.kind, { x0: 0, y0: 0, w: t.gw * LOT, d: t.gd * LOT }, t.front);
@@ -112,7 +89,7 @@ function lotTileCatalog(family) {
 export function lotCompatible(tiles) {
     return (a, b, dir) => {
         const ta = tiles.get(a), tb = tiles.get(b);
-        if (!ta || !tb) return true;           // roads / context
+        if (!ta || !tb) return true;
         const back = OPPOSITE[dir], sa = ta.sockets[dir], sb = tb.sockets[back];
         if (sa === 'P' || sb === 'P') {
             if (sa !== 'P' || sb !== 'P') return false;
@@ -123,10 +100,6 @@ export function lotCompatible(tiles) {
     };
 }
 
-/**
- * Lot WFC over the non-road lots. Multi-lot parcels must assemble from their parts, frontage must face a road,
- * the objective parcel is pinned, districts gate which kinds may stand where. Returns lot assignments and parcels.
- */
 export function solveLots(plot, districts, fields, seed) {
     const tiles = lotTileCatalog(plot.family), compatible = lotCompatible(tiles);
     const isRoad = (lx, ly) => !!plotLot(plot, lx, ly)?.road;
@@ -153,7 +126,7 @@ export function solveLots(plot, districts, fields, seed) {
                 if (!inside(gx, gy) || isRoad(gx, gy) || objective.has(`${gx},${gy}`) || (k.districts && !k.districts.includes(districts.at(gx, gy)))) ok = false;
             }
             if (ok && (!t.open || t.gw > 1 || t.gd > 1)) {
-                // Every lot along the frontage edge faces a road (for multi-lot buildings and multi-lot open setpieces).
+
                 const [dx, dy] = SIDE_VEC[t.front];
                 for (let j = 0; j < t.gd && ok; j++) for (let i = 0; i < t.gw && ok; i++) {
                     const edge = i + dx < 0 || i + dx >= t.gw || j + dy < 0 || j + dy >= t.gd;
@@ -167,8 +140,7 @@ export function solveLots(plot, districts, fields, seed) {
         if (!domain.length) domain.push('vacant_lot');
         domains.set(id, domain);
     }
-    // The prior sets the building/open balance per lot; the many open kinds and the many building parts each share
-    // their side's weight, so neither side wins just by having more tile variants.
+
     const share = new Map([...domains].map(([id, d]) => [id, { b: d.filter(t => !tiles.get(t).open).length || 1, o: d.filter(t => tiles.get(t).open).length || 1 }]));
     const weightOf = (nodeId, tileId) => {
         const t = tiles.get(tileId), k = LOT_KINDS[t.kind], [lx, ly] = nodeId.split(',').map(Number), x0 = lx * LOT, y0 = ly * LOT;
@@ -190,7 +162,7 @@ export function solveLots(plot, districts, fields, seed) {
         catch (e) { last = e; }
     }
     if (!assignment) throw Error(`exterior.lot: ${last?.message}`);
-    // Parcels: one per assembled group (anchored at its 0,0 part).
+
     const parcels = [], byLot = new Map();
     for (const [id, tileId] of [...assignment].sort((a, b) => { const [ax, ay] = a[0].split(',').map(Number), [bx, by] = b[0].split(',').map(Number); return ay - by || ax - bx; })) {
         const t = tiles.get(tileId), [lx, ly] = id.split(',').map(Number);
@@ -202,27 +174,20 @@ export function solveLots(plot, districts, fields, seed) {
     return { assignment: Object.fromEntries(assignment), parcels, byLot, tiles };
 }
 
-/**
- * Building records from building parcels: footprint (kit metric), storeys from height intent, district materials.
- * PLAN-14: each parcel picks one of its kind's footprint variants (never larger than the template, so lot sockets
- * hold), and a share of parcels are merged with a lower attached wing — a second building record touching the main
- * block's back or side wall, with its own programme, height and wall material — so blocks read as L, T and stepped
- * shapes instead of the same box every time.
- */
 export function placeBuildings(plot, parcels, fields, seed) {
     const out = [];
     for (const p of parcels) {
         const k = LOT_KINDS[p.kind]; if (!k.building) continue;
         const t = k.building, n = noiseAt(seed, 'wear', p.x0 + 8, p.y0 + 8);
         const variants = (!p.objective && t.variants) || [[t.along, t.deep]];
-        // PLAN-15: footprints and heights follow the real places of this theme (PlaceProfiles), noise breaks ties.
+
         const profile = plot.operation ? PLACE_PROFILES[plot.family] || null : null;
         const dims = pickVariant(profile, variants, `${seed}:${p.id}:variant`) || variants[Math.floor(unit(`${seed}:${p.id}:variant`) * variants.length)];
         const slack = (p.front === 'n' || p.front === 's' ? p.w : p.d) - dims[0];
         const wantWing = !p.objective && unit(`${seed}:${p.id}:wing`) < 0.75;
-        // A merged parcel pushes the main block to one end so its wing has room beside it.
+
         let shift = wantWing && slack >= 5 ? (unit(`${seed}:${p.id}:shift`) < 0.5 ? -slack : slack) : slack > 1 ? Math.round((unit(`${seed}:${p.id}:shift`) - 0.5) * 2) : 0;
-        // Keep objective buildings at least 1 cell clear of world-edge perimeter facades so they stay freestanding and collapsible.
+
         if (p.objective && slack >= 2) {
             const ns = p.front === 'n' || p.front === 's';
             const lo = ns ? p.x0 : p.y0, hi = ns ? p.x0 + p.w : p.y0 + p.d, lim = ns ? plot.W : plot.D;
@@ -257,14 +222,14 @@ export function placeBuildings(plot, parcels, fields, seed) {
     return out;
 }
 const odd = v => (v % 2 ? v : v - 1);
-/** An attached wing behind or beside `main` inside parcel `p` (or null when the margins are too tight). */
+
 function planWing(main, p, seed, wall, palette) {
     const B = OPPOSITE[main.front], ns = main.front === 'n' || main.front === 's';
     const perp = ns ? ['w', 'e'] : ['n', 's'];
     const options = [];
-    // Back wing (T / L): 5–7 deep behind the block (up to the parcel edge when the margin is exactly 5).
+
     if (main.margins[B] >= 5) for (const wa of [9, 7]) if (wa <= (ns ? main.w : main.d) - 2) { options.push({ kind: 'back', wd: odd(Math.min(7, main.margins[B] >= 6 ? main.margins[B] - 1 : main.margins[B])), wa }); break; }
-    // Side wing (stepped frontage): 5–7 wide beside the block, set back two cells from the street face.
+
     for (const S of perp) if (main.margins[S] >= 5) options.push({ kind: 'side', S, ww: odd(Math.min(7, main.margins[S] >= 6 ? main.margins[S] - 1 : main.margins[S])) });
     if (!options.length) return null;
     const o = options[Math.floor(unit(`${seed}:${p.id}:wing-kind`) * options.length)];
@@ -275,7 +240,7 @@ function planWing(main, p, seed, wall, palette) {
         if (ns) { w = o.wa; d = o.wd; x0 = main.x0 + off; y0 = B === 's' ? main.y0 + main.d : main.y0 - d; }
         else { w = o.wd; d = o.wa; y0 = main.y0 + off; x0 = B === 'e' ? main.x0 + main.w : main.x0 - w; }
         touch = B;
-        // The wing's door faces whichever free side is wider.
+
         const ends = ns ? [['w', x0 - p.x0], ['e', p.x0 + p.w - (x0 + w)]] : [['n', y0 - p.y0], ['s', p.y0 + p.d - (y0 + d)]];
         front = ends.sort((a, c) => c[1] - a[1])[0][0];
     } else {
@@ -286,11 +251,11 @@ function planWing(main, p, seed, wall, palette) {
     }
     if (x0 < p.x0 || y0 < p.y0 || x0 + w > p.x0 + p.w || y0 + d > p.y0 + p.d || w < 5 || d < 5) return null;
     const margins = { n: y0 - p.y0, s: p.y0 + p.d - (y0 + d), w: x0 - p.x0, e: p.x0 + p.w - (x0 + w) };
-    margins[OPPOSITE[touch]] = 0;                    // the party wall against the main block
-    main.margins = { ...main.margins, [touch]: 0 };   // the main block loses that side for doors and access
-    const big = Math.max(w, d) >= 9 && Math.min(w, d) >= 7 && main.storeys >= 3;   // a stair core needs room beside the rooms
+    margins[OPPOSITE[touch]] = 0;
+    main.margins = { ...main.margins, [touch]: 0 };
+    const big = Math.max(w, d) >= 9 && Math.min(w, d) >= 7 && main.storeys >= 3;
     const storeys = big && unit(`${seed}:${p.id}:wing-h`) < 0.4 ? 2 : 1;
-    // Shared party-wall doorway between main and wing (flush-adjacent exterior walls at interior overlap span).
+
     const spanX = touch === 'n' || touch === 's';
     const lo = Math.max(spanX ? main.x0 : main.y0, spanX ? x0 : y0) + 1;
     const hi = Math.min(spanX ? main.x0 + main.w : main.y0 + main.d, spanX ? x0 + w : y0 + d) - 2;
@@ -308,15 +273,14 @@ function planWing(main, p, seed, wall, palette) {
         accent: palette[Math.floor(unit(`${seed}:${p.id}:wing-accent`) * palette.length)], objective: false, wingOf: main.id, wingLink };
 }
 
-// ------------------------------------------------------------------------------------------------ bays
 const pieceTiles = Object.values(BAY_PIECES);
 const touches = (a, b, dir) => {
-    // Solid cells of a and b that meet across the shared bay edge (4-adjacent).
+
     const [dx, dy] = SIDE_VEC[dir];
     for (const [ax, ay] of a.cells) for (const [bx, by] of b.cells) if (ax + dx === bx + dx * BAY && ay + dy === by + dy * BAY) return true;
     return false;
 };
-/** The sibling part a multi-bay object needs on side `dir`, or null. */
+
 function needsSibling(p, dir) {
     if (!p.parts) return null;
     const pos = p.axis === 'x' ? 'e' : 's';
@@ -327,26 +291,22 @@ function needsSibling(p, dir) {
 export function bayCompatible(a, b, dir) {
     const pa = BAY_PIECES[a], pb = BAY_PIECES[b];
     if (!pa || !pb) return true;
-    // Multi-bay objects assemble along their axis.
+
     const ra = needsSibling(pa, dir), rb = needsSibling(pb, OPPOSITE[dir]);
     if (ra !== null || rb !== null) return ra !== null && rb !== null && pb.base === pa.base && pb.axis === pa.axis && pb.part === ra && pa.part === rb;
     if (!touches(pa, pb, dir)) return true;
-    // Line runs may join end to end along their own axis (barrier runs, fences, hedges).
+
     const along = (dir === 'e' || dir === 'w') ? 'x' : 'y';
     return pa.base === pb.base && pa.facing === pb.facing && pa.run === along;
 }
 
-/**
- * Classify each bay of the map: blocked (a building and its margin), protected cells inside it (routes, spawn,
- * underground openings, exits, the escape apron), and its surface class for the piece pools.
- */
 export function classifyBays(W, D, ground, blocked, protectedCells) {
     const BW = W / BAY, BD = D / BAY, bays = [];
     for (let by = 0; by < BD; by++) for (let bx = 0; bx < BW; bx++) {
         const cells = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => [bx * BAY + a, by * BAY + b]);
         const isBlocked = cells.some(([x, y]) => blocked(x, y) || x === 0 || y === 0 || x === W - 1 || y === D - 1);
         const classes = cells.map(([x, y]) => ground.cls[x + y * W]);
-        // A bay across a lane and the carriageway counts as lane (cars and barriers run along the road).
+
         const roadish = classes.every(c => c === 'lane_x' || c === 'asphalt') ? 'lane_x' : classes.every(c => c === 'lane_y' || c === 'asphalt') ? 'lane_y' : null;
         const cls = classes.every(c => c === 'lane_x') ? 'lane_x' : classes.every(c => c === 'lane_y') ? 'lane_y'
             : classes.every(c => c === 'sidewalk') ? 'sidewalk' : classes.every(c => c === classes[0]) ? classes[0]
@@ -357,7 +317,6 @@ export function classifyBays(W, D, ground, blocked, protectedCells) {
     return { BW, BD, bays, at: (bx, by) => (bx >= 0 && by >= 0 && bx < BW && by < BD ? bays[bx + by * BW] : null) };
 }
 
-/** Piece pool for a bay: road part, or its lot kind's pool, filtered by the surface each piece may stand on. */
 function bayDomain(bay, poolName, sidewalkAxis) {
     if (bay.blocked || bay.cls === 'driveway') return ['open'];
     const pool = PIECE_POOLS[poolName] || PIECE_POOLS.yard_paved;
@@ -369,7 +328,7 @@ function bayDomain(bay, poolName, sidewalkAxis) {
         if (p.base === 'car' && !((bay.cls === 'lane_x' && p.axis === 'x') || (bay.cls === 'lane_y' && p.axis === 'y') || (bay.cls === 'asphalt' && poolName === 'parking')||bay.cls===`parking_${p.axis}`)) continue;
         if ((bay.cls === 'sidewalk' || surf === 'lane') && p.run && sidewalkAxis && p.run !== sidewalkAxis) continue;
         if (bay.cls === 'sidewalk' && p.base === 'car') continue;
-        // Protected cells (routes, openings, exits) may hold nothing.
+
         if (p.cells.some(([cx, cy]) => bay.protected.some(([px, py]) => px === cx && py === cy))) continue;
         if (p.base === 'tree' && bay.protected.length) continue;
         if (p.decor && bay.protected.length && p.id === 'bus_stop') continue;
@@ -378,11 +337,6 @@ function bayDomain(bay, poolName, sidewalkAxis) {
     return out.length ? out : ['open'];
 }
 
-/**
- * Bay-level WFC, one lot at a time in reading order. Bays already solved in the lots to the west and north join the
- * graph as fixed context, so sockets hold across lot edges; multi-bay vehicles stay inside their lot. Pocket pins
- * are fixed tiles. Weights: pool × facing toward the objective × line of play × sightline breakers × noise × prior.
- */
 export function solveBays({ plot, bayGrid, lotPool, roadAxis, fields, seed, pins = new Map(), soft = null, objectiveAt, weightBoost = () => 1, lots = null, previous = null }) {
     const result = previous ? new Map(previous) : new Map();
     const LB = LOT / BAY;
@@ -402,7 +356,7 @@ export function solveBays({ plot, bayGrid, lotPool, roadAxis, fields, seed, pins
             if (context.has(id)) { fixed.set(id, result.get(id)); domains.set(id, [result.get(id)]); continue; }
             const lot = plotLot(plot, lx, ly);
             let domain = bayDomain(bay, lotPool(lot, bay), roadAxis(lot));
-            // Multi-bay objects must finish inside this lot.
+
             domain = domain.filter(t => { const p = BAY_PIECES[t]; if (!p.parts) return true; const off = p.axis === 'x' ? bx - lx * LB : by - ly * LB; return off - p.part >= 0 && off - p.part + p.parts <= LB; });
             free.set(id, domain.filter(t => !BAY_PIECES[t].parts));
             if (pins.has(id)) {
@@ -423,8 +377,7 @@ export function solveBays({ plot, bayGrid, lotPool, roadAxis, fields, seed, pins
             }
             domains.set(id, domain.length ? domain : ['open']);
         }
-        // PLAN-13: pins never contradict each other. Where two fixed bays would touch (the no-touch socket rule),
-        // the weaker pin is released: already-solved context > pocket / repair pins > parcel-layout pins (`soft`).
+
         const rank = id => context.has(id) ? 3 : soft?.has(id) ? 1 : 2;
         const releaseFixed = (fid) => {
             const tile = fixed.get(fid);
@@ -476,7 +429,7 @@ export function solveBays({ plot, bayGrid, lotPool, roadAxis, fields, seed, pins
             catch (e) { last = e; if (attempt === 2) for (const [id, d] of domains) if (!context.has(id) && !fixed.has(id)) domains.set(id, d.filter(t => !BAY_PIECES[t].parts).concat()); }
         }
         if (!assignment) {
-            // Last resort: open ground for this lot (logged, never silent).
+
             if (globalThis.MAPGEN_TRACE) console.log('  lot fallback', lx, ly, last?.message?.slice(0, 120), JSON.stringify([...fixed]));
             for (const id of local) result.set(id, 'open');
             continue;
@@ -486,7 +439,6 @@ export function solveBays({ plot, bayGrid, lotPool, roadAxis, fields, seed, pins
     return result;
 }
 
-/** Expand a bay assignment into placed pieces with world cells (multi-bay objects once, at their first part). */
 export function piecesFromBays(bays, bayGrid) {
     const out = [];
     for (const [id, tileId] of [...bays].sort((a, b) => { const [ax, ay] = a[0].split(',').map(Number), [bx, by] = b[0].split(',').map(Number); return ay - by || ax - bx; })) {
@@ -498,10 +450,6 @@ export function piecesFromBays(bays, bayGrid) {
     return out;
 }
 
-/**
- * Engagement pockets (PLAN-04 §5.4): along the line of play, every 8–12 cells from a quarter of the way in, a pocket
- * of 2–4 cover pieces beside the route on alternating sides, facing the advance. Returned as bay pins.
- */
 const POCKET_COVER = Object.freeze({
     lawn: ['low_wall', 'hedge', 'planter', 'bench'], grass: ['low_wall', 'hedge', 'planter', 'bench'],
     forest_floor: ['boulder', 'low_wall', 'hedge'], yard: ['low_wall', 'planter', 'bench'],
@@ -517,7 +465,7 @@ const pocketCover = b => POCKET_COVER[bayCls(b)] || [];
 export function planPockets(main, bayGrid, { seed, spacing = null } = {}) {
     const pins = new Map(), pockets = [];
     if (!main?.length) return { pins, pockets };
-    // Aim for three pockets between a quarter and nine tenths of the route (8–12 cells apart on long routes).
+
     const gap = spacing || [Math.max(6, Math.min(8, Math.floor(main.length * 0.65 / 3))), Math.max(7, Math.min(12, Math.floor(main.length * 0.65 / 2.5)))];
     let i = Math.floor(main.length * 0.25), side = unit(`${seed}:pocket-side`) < 0.5 ? 1 : -1, k = 0;
     while (i < main.length * 0.9) {
@@ -531,8 +479,7 @@ export function planPockets(main, bayGrid, { seed, spacing = null } = {}) {
             if (c && !c.blocked && !onRoad(c)) centre = c;
         }
         if (centre) {
-            // PLAN-13: a pocket is ONE run of the same cover (a low wall, a planter row, a hedge) across the advance,
-            // up to three bays long, not single pieces dotted around a point. The run lies across the facing.
+
             const along = toward === 'n' || toward === 's' ? [1, 0] : [0, 1];
             const run = [[0, 0], along, [-along[0], -along[1]]].map(([ox, oy]) => bayGrid.at(centre.bx + ox, centre.by + oy)).filter(b => b && !b.blocked && !onRoad(b));
             const fits = (base, b) => { const id = `${base}_${toward}`, p = BAY_PIECES[id]; return p && p.surfaces?.includes(bayCls(b)) && !p.cells.some(([x, y]) => b.protected.some(([px, py]) => px === x && py === y)); };

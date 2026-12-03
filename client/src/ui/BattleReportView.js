@@ -1,4 +1,3 @@
-// After-action report overlay: shown at the end of every battle (replaces the old outcome card).
 import { ABILITIES, ENEMIES } from '../../../shared/content/units.js';
 import { THROWABLES } from '../../../shared/content/weapons.js';
 
@@ -21,7 +20,6 @@ const TUNE_LABEL = {
     recoilDiscipline: 'Burst discipline', coverBreakPriority: 'Cover destruction', indoorBias: 'Interior hold'
 };
 
-/** PLAN-09: the playstyle tab - this match's 14 traits, biome adaptation, and next-match tuning. */
 function playstyleMarkup(ps) {
     if (!ps) return '<p class="rnone">No playstyle data in this report.</p>';
     const traits = { ...(ps.traits || {}), ...(ps.extendedTraits || {}) };
@@ -63,7 +61,6 @@ function testSummary(test) {
     return parts.join(' · ');
 }
 
-/** HTML for the report card. `opts.saved` notes whether it went into the browser's report history. */
 export function reportMarkup(r, { saved = true, canEdit = true, tab = 'squad', campaign = null } = {}) {
     const P = r.totals.player, E = r.totals.enemy, sc = r.scenario;
     const tiles = [

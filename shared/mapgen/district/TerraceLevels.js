@@ -1,13 +1,3 @@
-// PLAN-06 §5.8 — terraced levels: a map that starts in a sunken band and climbs to high ground a couple of levels up,
-// using the game's 3-voxel storey (L0 z1 → L1 z4 → L2 z7), the existing cut levels and the parcel-mix generator.
-//
-// The bands run across the map; their boundaries are snapped to the bay grid and jittered by noise, so every block
-// (and every parcel in it) is flat on one level. Each boundary is a retaining wall with a railing along its upper
-// edge (ledge cover above, a hard flank below) and at least four routes across it, ≥ 10 cells apart:
-//   terrace-road-ramp       the main street climbs the wall (4 cells per storey, 1-voxel steps)
-//   terrace-stairs          a 3-wide stair promenade
-//   split-level-building    a 2-storey building against the wall: street door below, storey-2 door onto the terrace
-//   terrace-ladder          a service ladder (a shortcut; never the only route)
 import { districtPods } from './Pods.js';
 import { MAT } from '../../voxel/Materials.js';
 import { fbm } from '../Fields.js';
@@ -41,12 +31,12 @@ export function buildTerraceDistrict({ seed = 1, width = 112, depth = 80, remix:
     initDistrict(m, { contains: (x, y) => x >= 0 && y >= 0 && x < W && y < D, family: remix.parts, seed });
     const bands = terraceBands(W, levels, seed);
     m.district.levels.push(...bands);
-    // Terrain: each band is filled up to its level; the first column of a higher band is the retaining wall face.
+
     for (const b of bands) for (let x = b.x0; x <= b.x1; x++) for (let y = 0; y < D; y++) {
         for (let z = 1; z < b.z; z++) s.set(x, y, z, x === b.x0 ? MAT.concrete_wall : MAT.concrete);
         s.set(x, y, b.z, MAT.paving);
     }
-    // Roads: the main street runs the length of the map on every band; cross streets and rear lanes per band.
+
     const roads = [], ML = 34, MH = 38;
     bands.forEach((b, i) => {
         const from = b.x0 + (i ? 1 : 0), to = i < bands.length - 1 ? b.x1 - 4 : b.x1;
@@ -62,7 +52,7 @@ export function buildTerraceDistrict({ seed = 1, width = 112, depth = 80, remix:
     const connectors = [];
     for (let i = 1; i < bands.length; i++) connectors.push(...boundaryRoutes(m, bands[i - 1], bands[i], { ML, MH, D, seed, remix }));
     m.district.connectors.push(...connectors);
-    // Insertion in the sunken band.
+
     const L0 = bands[0].z;
     tagRect(m, { x0: 0, y0: 22, w: 7, d: 11 }, 'insertion');
     m.reserve(1, 23, 5, 32);
@@ -97,11 +87,10 @@ export function buildTerraceDistrict({ seed = 1, width = 112, depth = 80, remix:
     return result;
 }
 
-/** The routes across one retaining wall (lower band a, upper band b). */
 function boundaryRoutes(m, a, b, { ML, MH, D, seed, remix }) {
     const s = m.store, lo = a.z, hi = b.z, X = b.x0, out = [];
     const route = (id, template, cells, sockets, extra = {}) => { const c = { id, template, levels: [lo, hi], cells, sockets, ...extra }; out.push(c); return c; };
-    // 1. Road ramp across the whole street corridor (carriageway, kerbs and sidewalks), 1-voxel steps.
+
     {
         const cells = [];
         for (let i = 1; i <= 3; i++) {
@@ -114,12 +103,12 @@ function boundaryRoutes(m, a, b, { ML, MH, D, seed, remix }) {
                 if (y === Math.floor((ML + MH) / 2)) cells.push({ x, y, z });
             }
         }
-        // The wall column at the ramp head becomes road surface at the upper level.
+
         for (let y = ML - 3; y <= MH + 3; y++) { s.set(X, y, hi, y >= ML && y <= MH ? MAT.asphalt : MAT.paving); tag(m, X, y, y >= ML && y <= MH ? 'road' : 'sidewalk', { force: true }); }
         const yc = Math.floor((ML + MH) / 2);
         route(`ramp-${lo}-${hi}`, 'terrace-road-ramp', cells, [{ x: X - 4, y: yc, z: lo }, { x: X + 1, y: yc, z: hi }]);
     }
-    // 2. Stair promenade in the northern half.
+
     const ys = Math.max(6, Math.round(D * 0.18 + (fbm(`${seed}:stairs:${X}`, X, 1, { frequency: 1 / 3 }) - 0.5) * 6));
     {
         const cells = [];
@@ -134,14 +123,14 @@ function boundaryRoutes(m, a, b, { ML, MH, D, seed, remix }) {
         for (let w = 0; w < 3; w++) { s.set(X, ys + w, hi, MAT.paving); tag(m, X, ys + w, 'level', { force: true }); tag(m, X - 4, ys + w, 'level', { force: true }); m.reserve(X, ys + w, X + 1, ys + w); m.reserve(X - 5, ys + w, X - 4, ys + w); }
         route(`stairs-${lo}-${hi}`, 'terrace-stairs', cells, [{ x: X - 4, y: ys + 1, z: lo }, { x: X + 1, y: ys + 1, z: hi }]);
     }
-    // 3. Split-level building against the wall in the southern half (street door below, storey-2 door above).
+
     const yb = Math.max(MH + 6, Math.round(D * 0.55));
     {
         const w = 12, d = 11, x0 = X - w, y0 = yb;
         const bld = m.building({ id: `split-level-${lo}-${hi}`, program: 'office', x0, y0, w, d, baseZ: lo, storeys: 2, front: 'w', rounded: false, furnish: remix.furnish, ...(remix.wall !== 'mixed' ? { wall: remix.wall } : {}) });
         tagRect(m, { x0, y0, w, d }, 'building', { force: true });
         const yc = y0 + Math.floor(d / 2), zf = lo + STOREY;
-        // Door through the east wall at storey 2, onto the terrace; clear its landing on both sides.
+
         for (let h = 1; h <= 2; h++) { s.set(X - 1, yc, zf + h, 0); s.set(X - 1, yc + 1, zf + h, 0); }
         for (const yy of [yc, yc + 1]) for (let h = 1; h <= 2; h++) { const v = s.get(X - 2, yy, zf + h); if (v && v !== MAT.stairs_wood && v !== MAT.steel_stair) s.set(X - 2, yy, zf + h, 0); s.set(X, yy, zf + h, 0); }
         m.reserve(X, yc - 1, X + 2, yc + 2);
@@ -149,14 +138,13 @@ function boundaryRoutes(m, a, b, { ML, MH, D, seed, remix }) {
         const entry = bld.exits.find(e => e.entry) || bld.exits[0];
         route(`split-${lo}-${hi}`, 'split-level-building', [{ x: entry.x, y: entry.y, z: lo }, { x: X - 1, y: yc, z: zf }], [{ x: x0 - 2, y: entry.y, z: lo }, { x: X + 1, y: yc, z: hi }], { building: bld.id });
     }
-    // 4. A ladder shortcut near the south edge (never the only route).
+
     const yl = Math.min(D - 12, yb + 14);
     const ladder = route(`ladder-${lo}-${hi}`, 'terrace-ladder', [{ x: X - 1, y: yl, z: lo }], [{ x: X - 1, y: yl, z: lo }, { x: X, y: yl, z: hi }]);
     ladder.dress = () => { try { const l = m.ladder(X - 1, yl, 1, 0); registerSolids(m, { x0: X - 1, y0: yl, w: 1, d: 1 }, `level:ladder-${lo}-${hi}`, { z0: l.foot + 1 }); } catch { const i = m.district.connectors.indexOf(ladder); if (i >= 0) m.district.connectors.splice(i, 1); } };
     return out;
 }
 
-/** Railings along each upper edge, except where a route lands. */
 function railings(m, bands, connectors) {
     const s = m.store, gaps = new Set();
     for (const c of connectors) for (const q of c.sockets) for (let dy = -2; dy <= 2; dy++) gaps.add(`${q.x},${q.y + dy}`);

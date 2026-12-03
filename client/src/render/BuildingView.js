@@ -2,7 +2,6 @@ import { MAT } from '../../../shared/voxel/Materials.js';
 const WALLS = new Set([MAT.stone, MAT.plaster, MAT.timber, MAT.stucco, MAT.brick, MAT.concrete_wall, MAT.siding, MAT.city_wall, MAT.glass]);
 export const BUILDING_VIEWS = ['auto', 'interiors', 'exterior'];
 
-/** Local presentation only: never change collision voxels, discovery or authoritative state. */
 export class BuildingView {
     constructor(mission) {
         this.store = mission.store;
@@ -13,7 +12,6 @@ export class BuildingView {
             for (let y = b.y0; y < b.y0 + b.d; y++) for (let x = b.x0; x < b.x0 + b.w; x++) this.byCell.set(`${x},${y}`, b);
         }
 
-        // Elevated overhead highway overpasses & metro viaducts hide cleanly when zooming in, like building roofs.
         this.spans = [];
         const ov = mission.meta?.terrain?.overpassBuilt || mission.meta?.terrain?.overpass || mission.meta?.backdrop?.overpass;
         if (ov && Number.isFinite(ov.deckZ)) {
@@ -93,11 +91,11 @@ export class BuildingView {
     hiddenAt(x, y, z) {
         x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
         const b = this.buildingAt(x, y), floor = this.active.get(b);
-        if (floor !== undefined && z >= floor + 3) return true; // Roofs, ceilings and upper storeys are removed together.
+        if (floor !== undefined && z >= floor + 3) return true;
         for (const sp of this.hiddenSpans) {
             if (z >= sp.hideFromZ && x >= sp.x0 && x < sp.x0 + sp.w && y >= sp.y0 && y < sp.y0 + sp.d) return true;
         }
-        return false; // Keep active storey walls, ground Y-pier stems, and street level intact.
+        return false;
     }
 
     pickHiddenAt(x, y, z) {

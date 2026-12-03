@@ -21,15 +21,7 @@ import { watchWeapon, watchSector } from '../../shared/battle/WatchSector.js';
 import { weaponBuild, fireMode } from '../../shared/battle/FireControl.js';
 import { peekCells, peekExposure, atCell } from '../../shared/battle/Peek.js';
 import { toolTeardown, autoEndReady, peekStep, migrateSettings } from './ui/ToolState.js';
-// Client controller: owns the scene, the battle (through a session), input modes, overlays, the event
-// player and the HUD. Local sessions apply intents directly; online sessions apply the server-ordered
-// intent stream (lockstep) — the Game code is the same.
-//
-// Turn flow (two-action tactical idiom, Phoenix Point AP underneath):
-//   select soldier → blue zone (move and still act) / yellow zone (dash) → hover shows path, cost and cover →
-//   click moves → action bar (fire / throw / overwatch / abilities) → free-aim reticle, confirm fires →
-//   when a soldier is out of AP the next ready soldier is selected → when the
-//   whole squad is spent the turn ends (auto-end setting) → enemy phase with the camera following each actor.
+
 import * as THREE from 'three';
 import { Scene } from './render/Scene.js';
 import { VoxelView } from './render/VoxelView.js';
@@ -65,10 +57,6 @@ import { B } from '../../shared/content/balance.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-/**
- * Texture variants by noise (PLAN-04 P8): generated maps carry per-building and per-lot wear tints, so whole streets
- * age together (clean / worn / dirty) instead of flickering per tile. Visual only. Returns null for other maps.
- */
 export function wearTint(mission) {
     const wear = mission?.visual?.wear; if (!wear) return null;
     const { width: W, depth: D } = mission.store, G = mission.meta?.streetDatum ?? 1;
@@ -88,24 +76,24 @@ export class Game {
         savedOptions=migrateSettings(savedOptions);
         this.options = { soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
         this.audio = new SoundPlayer({ volume: this.options.soundVolume });
-        this.ambience = new AmbienceDirector(this.audio);   // PLAN-17 environmental sound
+        this.ambience = new AmbienceDirector(this.audio);
         this.scene = new Scene(canvas);
         this.library = new MaterialLibrary(this.scene.renderer, this.scene.clipping);
         this.kit = new KitLibrary(this.library);
         this.libraryReady = Promise.all([this.library.load(), this.kit.load()]);
         this.overlays = new Overlays(this.scene);
         this.tacticalMarks=new TacticalMarks(this.scene);
-        this.sightings=new SightingMarks(this.scene);   // PLAN-11: spotted flashes and last-seen markers
-        this.roadMarks=new RoadMarkings(this.scene);    // PLAN-12: thin centred road paint
+        this.sightings=new SightingMarks(this.scene);
+        this.roadMarks=new RoadMarkings(this.scene);
         this.lanterns = new LanternLights(this.scene);
         this.fx = new Fx(this.scene, floatRoot);
         this.cameraDirector = new CameraDirector(this.scene);
         this.aim = new AimController();
         this.cutins = new CutInDirector(cutinRoot, this.cameraDirector);
         this.cutins.unitView = id => this.views.get(id);
-        // Leaving aim mode restores the ordinary field sprite.
+
         this.cameraDirector.onEnd = () => this.cutins.endAim();
-        this.cameraDirector.xray = cells => this.voxelView?.setXray(cells);   // PLAN-10 interior aim cutaway
+        this.cameraDirector.xray = cells => this.voxelView?.setXray(cells);
         this.player = new EventPlayer(this);this.player.speed=this.options.turnSpeed;
         this.hud = new Hud(hudRoot, this);
         this.debug = new DebugTools(this, hudRoot);
@@ -136,7 +124,6 @@ export class Game {
         this._rafId = requestAnimationFrame(this.loop);
     }
 
-    // ------------------------------------------------------------------ lifecycle
     async start(session, { progress = null } = {}) {
         this.pause();
         this.actionPending = false;
@@ -192,7 +179,7 @@ export class Game {
         const roadMarkOpts = { streetDatum: this.battle.mission.meta?.streetDatum ?? 1, overpass: this.battle.mission.meta?.terrain?.overpassBuilt || this.battle.mission.meta?.terrain?.overpass || this.battle.mission.meta?.backdrop?.overpass || null };
         this.roadMarks.setCut(rc); this.roadMarks.build(store, this.battle.mission?.visual?.roadPaint, roadMarkOpts);
         this.cameraDirector.store = store;
-        // PLAN-17: the map design's profile tweaks the time-of-day preset and sets the practical-light mood.
+
         const meta = this.battle.mission.meta || {}, profile = themeProfile(meta.plot?.family, meta.theme);
         const timeOfDay = meta.timeOfDay || meta.lighting || 'day', lightTweaks = themeLighting(profile, timeOfDay);
         if (!this.options.lighting) this.scene.setLighting(timeOfDay, Object.keys(lightTweaks).length ? lightTweaks : null);
@@ -250,18 +237,14 @@ export class Game {
         this.ambience.start(this.battle.mission);
         this.resume();
     }
-    /**
-     * PLAN-17: compile every material's shader program while the loading screen is still up. Without this the first
-     * rendered frame links them all synchronously (seconds on mobile/software GL) and the screen freezes on entry.
-     * compileAsync uses KHR_parallel_shader_compile where the browser has it; capped so a driver quirk cannot hang.
-     */
+
     async warmShaders() {
         const renderer = this.scene?.renderer;
         if (!renderer?.compileAsync) return;
         const started = performance.now();
         try {
             await Promise.race([renderer.compileAsync(this.scene.scene, this.scene.camera), new Promise(r => setTimeout(r, 6000))]);
-        } catch { /* the first frame compiles whatever is left */ }
+        } catch {  }
         this.shaderWarmMs = Math.round(performance.now() - started);
     }
     async addView(u) {
@@ -302,12 +285,12 @@ export class Game {
 
     loop(now) {
         if (!this.running) { this._rafId = null; return; }
-        // PLAN-15: one bad frame (e.g. a battle half set up during start) must never stop the render loop.
+
         try { this.frame(now); } catch (err) { if (!this.frameErrorAt || now - this.frameErrorAt > 2000) { this.frameErrorAt = now; console.warn('frame:', err); } }
         if (this.running) this._rafId = requestAnimationFrame(this.loop);
     }
     frame(now) {
-        // rAF timestamps can predate the constructor (negative first dt), which used to fling the camera shake.
+
         const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = now;
         this.time += dt;
         this.handleKeysHeld(dt);
@@ -370,7 +353,7 @@ export class Game {
             const ground = this.battle?.store.surfaces(Math.floor(v.pos.x), Math.floor(v.pos.z))[0];
             v.updateDrop(cine ? Infinity : ground ? ground.z + 1 : 0);
         }
-        // Pulse the destination marker and smoothly glide hover tile.
+
         const mk = this.overlays.marker;
         if (mk.visible) { const s = 1 + Math.sin(this.time * 5) * 0.08; mk.userData.ring.scale.set(s, 1, s); }
         this.overlays.pulse?.(this.time, dt);
@@ -390,9 +373,8 @@ export class Game {
         this.hud.tick?.(dt);
     }
 
-    // ------------------------------------------------------------------ queries
     selectedUnit() { const u = this.battle?.unit(this.selected); return u && alive(u) ? u : null; }
-    /** Units the local player may command right now (debug can hand over the enemy side). */
+
     controllable(u) {
         if (!u || !alive(u) || u.side !== this.battle.activeSide) return false;
         if (u.side === 'player') return this.session.local || u.owner===this.session.playerId;
@@ -426,12 +408,11 @@ export class Game {
         this.hud.refresh();
         this.debug.refresh();
     }
-    /** AP a blue tile must leave: a shot or overwatch with the equipped gun (Battle.blueAp). */
+
     minActionAp(u) { return this.battle.blueAp(u); }
     canStillAct(u) { return alive(u) && (u.ap + u.moveOnlyAp) > 0; }
     readyUnits() { return this.battle.unitsOf(this.battle.activeSide).filter(u => this.controllable(u) && this.canStillAct(u) && !u.overwatch); }
 
-    // ------------------------------------------------------------------ selection & modes
     select(id, { snap = false } = {}) {
         const u = this.battle.unit(id);
         if (!u || !alive(u) || !(u.side === 'player' || this.controllable(u))) return;
@@ -442,11 +423,11 @@ export class Game {
         this.setMode({ kind: 'move' });
         this.focusUnit(u, !snap);
         this.focusFloor(u);
-        this.views.get(id)?.flashStatus?.();   // PLAN-11: HP / ammo / gadgets for a moment
-        // PLAN-15: always say who is in control now.
+        this.views.get(id)?.flashStatus?.();
+
         if (u.side === 'player' && this.lastAnnounced !== id) { this.lastAnnounced = id; this.hud.announceUnit?.(u); }
     }
-    /** PLAN-11: the two short lines of the selected soldier's status card (weapon rounds, spare mags, gadgets). */
+
     statusLines(u) {
         const w = WEAPONS[u.weapon], lines = [];
         if (w?.kind === 'ballistic') lines.push(`${w.name}  ${u.ammo[w.id] ?? 0}/${w.ammo}${(() => { try { const r = reserveAmmo(u, w); return r ? `  +${r}` : ''; } catch { return ''; } })()}`);
@@ -455,10 +436,7 @@ export class Game {
         if (items.length) lines.push(items.join(' · '));
         return lines;
     }
-    /**
-     * PLAN-10: show the storey a unit stands on (Tab, selection, targeting, enemy activity). Indoors and on upper
-     * levels the cut follows the unit; outdoors at street level the zoom keeps deciding. Exterior view is respected.
-     */
+
     focusFloor(...units) {
         if (!this.battle?.mission) return;
         if (this.options.buildingView === 'exterior') { if (!this.levelLocked) this.applyZoomCut(); return; }
@@ -485,7 +463,7 @@ export class Game {
         const t = new THREE.Vector3(u.x + 0.5, u.z + 1, u.y + 0.5);
         if (glide && this.options.followCamera) this.scene.glideTo(t, 5); else { this.scene.glide = null; this.scene.target.copy(t); }
     }
-    /** Smoothly zoom and tilt to a spotted enemy's top-down location with gentle dynamic turntable motion. */
+
     focusEnemyAction(u, focusPos = null, opts = {}) {
         if (this.options?.followCamera === false || !this.scene?.rig) return;
         const rig = this.scene.rig;
@@ -507,7 +485,7 @@ export class Game {
         });
         if (u && !(this.levelLocked && this.levelSource === 'manual')) this.focusFloor?.(u);
     }
-    /** Smoothly restore the player's tactical angle and zoom when enemy activity finishes. */
+
     restoreTurnCamera(unit = null) {
         const saved = this._savedTurnCamera;
         this._savedTurnCamera = null;
@@ -516,7 +494,7 @@ export class Game {
         const target = unit ? new THREE.Vector3(unit.x + 0.5, unit.z + 1, unit.y + 0.5) : saved.target;
         this.scene.rig.restoreView(saved, { speed: 5.5, target });
     }
-    /** Zoom camera smoothly to a chatlog observation or building location and reveal its storey. */
+
     focusLocation(loc, { ping = true } = {}) {
         if (!loc || !Number.isFinite(loc.x) || !Number.isFinite(loc.y) || !this.scene?.rig) return;
         if (this.cameraDirector?.active && this.mode?.kind !== 'shoot') this.cameraDirector.end();
@@ -547,7 +525,7 @@ export class Game {
             this.fx.calloutRing(new THREE.Vector3(cell.x + 0.5, cell.z + 1.05, cell.y + 0.5), color, life, radius);
         }
     }
-    /** Focus the camera on a tagged building by id. */
+
     focusBuilding(buildingId) {
         const b = this.battle?.mission?.buildings?.find(x => x.id === buildingId);
         if (!b) return;
@@ -558,7 +536,7 @@ export class Game {
     setMode(m) {
         if(m.kind!=='move'&&(this.mode?.kind!==m.kind||this.mode?.weaponId!==m.weaponId||this.mode?.itemId!==m.itemId))this.audio.play('uiConfirm',{volume:.2});
         if (m.kind === 'shoot' && m.weaponId === 'handcannon' && (this.mode.kind !== 'shoot' || this.mode.weaponId !== m.weaponId)) this.audio.play('handgunClick', { volume: 0.5 });
-        // PLAN-15: one tool on screen at a time — entering a tool tears every other one down (panels, aim, overlays).
+
         const td = toolTeardown(this.mode, m, { panelOpen: !this.hud.el('.panel').classList.contains('hidden'), locked: !!this.aimPointer?.locked });
         if (td.closePanel) this.hud.hidePanel();
         if (td.releaseLock) this.aimPointer.release();
@@ -575,7 +553,7 @@ export class Game {
         if (['throw','gadget','breach'].includes(m.kind)) this.views.get(this.selected)?.flashStatus?.(); this.freeAim=null;this.freeAimManual=false;this.moveConfirmation=null;this.aim.clear();this.aimStance=null;
         this.aimPointer?.setEnabled?.(m.kind === 'shoot');
         this.scene?.renderer?.domElement?.classList?.toggle('aiming',m.kind==='shoot');
-        if(m.kind!=='shoot')this.hud.el('.aim-reticle')?.classList.add('hidden');   // PLAN-15: never a reticle beside another tool
+        if(m.kind!=='shoot')this.hud.el('.aim-reticle')?.classList.add('hidden');
         this.overlays.clearAim();
         this.overlays.clearPath();
         this.overlays.showCover(this.battle?.store, null);
@@ -640,7 +618,7 @@ export class Game {
         this.zones = zones;
         this.overlays.showZones(this.search.nodes, zones);
     }
-    /** Global storey slice height: Infinity when per-building cutouts are active above the street datum so hills keep their 1st floor walls. */
+
     renderCut(top = this.cutLevel) {
         if (!Number.isFinite(top)) return Infinity;
         const datum = this.battle?.mission?.meta?.streetDatum ?? 1;
@@ -657,7 +635,7 @@ export class Game {
             const u=this.selectedUnit(),route=this.battle.mission.meta.underground?.route,p=u&&u.z<top?u:route?.[Math.floor(route.length/2)];
             this.scene.glide=null;if(p)this.scene.rig.target.set(p.x+.5,2,p.y+.5);else this.scene.rig.target.y=2;
         }
-        // Update the per-building mask before rebuilding cut chunks: one rebuild per floor change.
+
         const hasChunks = !!this.voxelView?.chunks?.size;
         this.refreshBuildingView({ rebuild: !changed && hasChunks });
         if (changed) {
@@ -691,7 +669,7 @@ export class Game {
             if(rig.glideYTo)rig.glideYTo(nextY);else rig.target.y=nextY;
         }
     }
-    /** Mouse wheel zooming always takes charge of interior cutouts, disregarding floor buttons or unit locks. */
+
     zoomMap(factor, anchor = null) {
         this.scene.zoom(factor, anchor);
         this.levelLocked = false;
@@ -729,7 +707,6 @@ export class Game {
         this.hud?.tutorial?.onUiAction?.('changeFloor', top);
     }
 
-    // ------------------------------------------------------------------ targeting
     defaultAimPoint(u) {
         const [dx,dy]=FACING_VEC[u.facing]||[0,1],len=Math.hypot(dx,dy)||1;
         return {x:u.x+.5+dx/len*8,y:u.y+.5+dy/len*8,h:u.z+2.1};
@@ -752,7 +729,7 @@ export class Game {
             .sort((a, b) => ((b.inRange && b.clear) - (a.inRange && a.clear)) || (b.inRange - a.inRange) || (b.clear - a.clear) || (a.dist - b.dist))
             .map(x => x.t);
     }
-    /** Pick the first unobstructed body part on `t` from the muzzle `u` would use, defaulting to torso. */
+
     bestTargetPart(u, t) {
         if (!this.battle?.store || t.drone) return { part: 'torso', point: partCentre(t, 'torso') };
         for (const part of ['torso', 'head', 'armL', 'armR', 'legs']) {
@@ -892,7 +869,6 @@ export class Game {
         }
     }
 
-    // ------------------------------------------------------------------ intents
     canAct() { return this.battle && !this.actionPending && !this.battle.outcome && this.player.idle() && this.session.canAct?.() !== false && (this.battle.activeSide === 'player' || this.debug.manualEnemy) && !this.aiRunning; }
     async intent(partial) {
         const u = this.selectedUnit();
@@ -931,7 +907,7 @@ export class Game {
             return r;
         } finally { this.actionPending=false; }
     }
-    /** Squad flow: a spent soldier hands over to the next ready one; a spent squad prompts the player to end the phase. */
+
     async afterUnitAction(u) {
         if (this.battle.outcome || !this.options.autoNext) return;
         const side = this.battle.activeSide;
@@ -945,7 +921,7 @@ export class Game {
         }
         if (side === 'player') {
             this.hud.squadSpent(true);
-            // PLAN-15: when the squad's AP is spent the turn ends by itself after a short, cancellable countdown.
+
             if (this.options.autoEndTurn && !this.hud?.tutorial?.isRestricted?.() && autoEndReady(this.battle, u => this.controllable(u))) this.startAutoEnd();
         }
     }
@@ -993,9 +969,9 @@ export class Game {
         this.intent({ type: 'ability', abilityId: id }).then(r => r.ok && this.hud.log(`${a.name}: ${a.text}`));
     }
     declareFormation(template) {const u=this.selectedUnit();if(!u)return;const f=this.battle.formations.of(u);
-        if(f){this.intent({type:'formation_switch',template,facing:this.hoverFacing(u)});return;}   // reshape an existing formation, free
+        if(f){this.intent({type:'formation_switch',template,facing:this.hoverFacing(u)});return;}
         this.intent({type:'formation_plan',template,facing:this.hoverFacing(u)});}
-    /** Formation spot under the cursor for the selected member: its slot index, or -1. Clicking it trades places (free). */
+
     formationSlotAt(u, c) {
         const f = c && this.battle.formations.of(u);
         if (!f || !FORMATIONS[f.template]?.slots) return -1;
@@ -1029,7 +1005,7 @@ export class Game {
         return null;
     }
     toggleNearestDoor() { const u = this.selectedUnit(); const d = u && this.nearestDoor(u); if (d) this.intent({ type: 'door', door: d }); }
-    /** PLAN-15 auto end turn: 0.9 s countdown on the HUD; Esc, a click on it or any new order cancels. */
+
     startAutoEnd(ms = 900) {
         this.cancelAutoEnd();
         const token = this.autoEnd = { until: performance.now() + ms };
@@ -1066,7 +1042,7 @@ export class Game {
         await this.player.whenIdle();
         await this.maybeRunAi();
     }
-    /** Local AI turns (enemy side, or the squad when autoplay is on), played unit by unit with the camera following. */
+
     async maybeRunAi() {
         if (this.aiRunning || !this.session.local) return;
         this.aiRunning = true;
@@ -1076,7 +1052,7 @@ export class Game {
                 const side = this.battle.activeSide;
                 const aiSide = (side === 'enemy' && !this.debug.manualEnemy) || (side === 'player' && this.autoPlayer);
                 if (!aiSide) break;
-                for (const intent of formationIntents(this.battle, side)) {     // squad autopilot and enemy pods (PLAN-09)
+                for (const intent of formationIntents(this.battle, side)) {
                     const r = await this.session.submit(intent);
                     if (r.ok) { this.player.deferSettle = true; this.player.enqueue(r.events); await this.player.whenIdle(); }
                 }
@@ -1096,7 +1072,7 @@ export class Game {
                             looked = true;
                             if (panDist > 3 || u.side === 'enemy') await wait(Math.min(220, Math.round(panDist * 14) + (u.side === 'enemy' ? 90 : 0)) / this.player.speed);
                         }
-                        this.debug.aiLog?.(u, intent, u.side === 'enemy' ? podRole(this.battle, u) : null);   // PLAN-15 why log
+                        this.debug.aiLog?.(u, intent, u.side === 'enemy' ? podRole(this.battle, u) : null);
                         const r = await this.session.submit(intent);
                         if (!r.ok) break;
                         if (visibleAct) actedVisible = true;
@@ -1119,7 +1095,6 @@ export class Game {
         this.hud.refresh();
     }
 
-    // ------------------------------------------------------------------ battle event hooks (from EventPlayer)
     onVision(cells) {
         this.visualInterior.clear();
         for (const k of cells) this.visualInterior.add(k);
@@ -1158,7 +1133,7 @@ export class Game {
     onOutcome(e) {
         this.aimPointer.setEnabled(false);
         this.hud.log(e.winner === 'player' ? 'Mission complete.' : 'Squad lost.');
-        // After-action report for every battle; kept in this browser's recent reports (Test ground).
+
         const report = battleReport(this.battle, this.session?.desc || {}, {
             at: new Date().toISOString(), durationMs: Math.round(performance.now() - (this.startedAt || performance.now())),
             mode: this.session?.local ? 'local' : 'online', autopilot: !!this.autoPlayer
@@ -1167,7 +1142,7 @@ export class Game {
         const campaignOpId = this.session?.desc?.campaignOpId;
         const campaign = campaignOpId ? recordTheaterOutcome(campaignOpId, report) : null;
         this.hud.showReport(report, { saved: saveReport(report), canEdit: !!this.session?.local, campaign });
-        // PLAN-09: cache what this match says about the squad's playstyle (online rooms record it on the server).
+
         if (this.session?.local && !this.autoPlayer && report.playstyle && !this.session.desc?.debugMap) {
             const pLeft = this.battle.unitsOf('player').filter(u => !u.drone).length;
             const eLeft = this.battle.unitsOf('enemy').filter(u => !u.drone).length;
@@ -1183,7 +1158,6 @@ export class Game {
     async onSpawn(e) { const u = this.battle.unit(e.unitId); if (u) { await this.addView(u); this.updateEnemyVisibility(); } }
     log(t) { this.hud.log(t); }
 
-    // ------------------------------------------------------------------ input
     bindInput(canvas) {
         this.aimPointer=new AimPointer(canvas,{
             changed:()=>this.hud.renderTarget(),
@@ -1202,13 +1176,13 @@ export class Game {
             if (!['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) e.preventDefault();
         });
         canvas.addEventListener('mousemove', e => this.onHover(e));
-        // Camera: left/right-drag pans, Shift+right-drag or middle-drag orbits, wheel zooms to cursor & cuts interiors.
+
         canvas.addEventListener('mousedown', e => {
             if (this.mode.kind === 'shoot') return;
             this._suppressClickUntil = 0;
             if (e.button === 0 && this.debug?.tool) return;
             if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
-            if (e.button === 1) e.preventDefault();                                  // no browser autoscroll
+            if (e.button === 1) e.preventDefault();
             const mode = (e.button === 1 || (e.button === 2 && e.shiftKey)) ? 'orbit' : 'pan';
             const grab = mode === 'pan' ? this.scene.rig.groundPoint(this.scene.rayAt(e.clientX, e.clientY)) : null;
             this.dragging = { button: e.button, mode, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, grab };
@@ -1244,7 +1218,7 @@ export class Game {
         }, { passive: false });
         window.addEventListener('keydown', e => this.onKey(e));
         window.addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
-        // Screen-edge scrolling + active camera drag tracking across window bounds.
+
         window.addEventListener('mousemove', e => {
             this.edgePtr = { x: e.clientX, y: e.clientY, ui: !!e.target?.closest?.('button, input, select, textarea, .options, .panel, .target') };
             if (this.dragging) this.updateDrag(e);
@@ -1269,19 +1243,19 @@ export class Game {
     }
     cancel() {
         this.aimDrag=null;
-        if (this.mode?.kind && this.mode.kind !== 'move') this.audio?.play?.('uiCancel');   // PLAN-17 cue slot
+        if (this.mode?.kind && this.mode.kind !== 'move') this.audio?.play?.('uiCancel');
         if(this.cancelAutoEnd())return;
-        if(this.mode.kind==='shoot'&&this.peek){this.setPeek(null);return;}   // PLAN-15: first Esc steps back from a peek
+        if(this.mode.kind==='shoot'&&this.peek){this.setPeek(null);return;}
         if(this.aimPointer.locked){this.aimPointer.release();return;}
         if(this.hud.equipment.open){this.hud.equipment.toggle();return;}
         if (this.debug.tool) { this.debug.setTool(null); return; }
         if (this.mode.kind !== 'move') this.setMode({ kind: 'move' });
         this.hud.hidePanel();
     }
-    /** WASD / arrows and screen edges feed the rig's smooth pan (relative to the camera yaw). */
+
     handleKeysHeld(dt) {
         const k = this.keys;
-        // Z/X change floors (onKey); WASD and the arrows pan. While aiming WASD peeks (onKey), arrows nudge the aim.
+
         let x = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
         let y = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
         if(this.mode.kind==='shoot'){
@@ -1361,32 +1335,27 @@ export class Game {
         }
         this.hud.refresh();
     }
-    /** Voxel picking through the cutaway: returns { cell, voxel, point, normal }. */
+
     pick(px, py) {
         const ray = this.scene.rayAt(px, py);
         const store = this.battle.store, top = this.cutLevel;
         const renderTop = this.renderCut ? this.renderCut(top) : top;
-        // The camera usually sits outside the map (always in ortho) and castRay stops as soon as it leaves the grid,
-        // so clip the ray to the map's box first and start the voxel walk just inside it (or at the lens if inside).
+
         const seg = clipToBox(ray.ray.origin, ray.ray.direction, store);
         if (!seg) return null;
         const { from, to } = seg;
         const freePick = this.mode?.kind !== 'move';
         const hit=pickVisibleTile(store,from,to,{cutZ:renderTop,buildingView:this.buildingView,preferredFloor:!freePick&&Number.isFinite(renderTop)?renderTop-3:null,reachable:freePick?null:this.search?.costs,origin:this.selectedUnit()});
-        // Moving never needs the elevation cut: when the visible pick is not a destination (a roof, a wall face, an
-        // upper floor), take the highest reachable floor along the same ray instead.
+
         if(this.mode.kind==='move'&&this.zones?.size&&!(hit?.cell&&this.zones.has(nodeKey(hit.cell)))){
             const through=pickReachableAlongRay(store,from,to,this.zones,{cutZ:renderTop});
             if(through)return through;
         }
         return hit;
     }
-    /** PLAN-12: the strike plane is the level in view: the visible floor under a storey cut, else the street. */
+
     strikePlaneY() { const G = this.battle.mission.meta?.streetDatum ?? 1; return Number.isFinite(this.cutLevel) ? this.cutLevel - 2 : G + 1; }
-    /**
-     * PLAN-12 strike targeting: where the cursor ray meets the flat plane of the level in view (not a walkable-floor
-     * pick, which found nothing over roofs and walls). The tile's z is the highest surface in that column below the cut.
-     */
+
     strikeCell(px, py) {
         const ray = this.scene.rayAt(px, py).ray, y = this.strikePlaneY(), s = this.battle.store;
         if (Math.abs(ray.direction.y) < 1e-4) return null;
@@ -1477,7 +1446,7 @@ export class Game {
                     const pv = this.battle.preview({ type: 'move', unitId: u.id, to: c, by: '*' });
                     const path = pathTo(this.search, k);
                     this.overlays.showPath(path, zone === 'yellow');
-                    // PLAN-07: red "!" on the steps a known enemy overwatch covers.
+
                     const threats = this.battle.overwatchThreats(u, path);
                     this.overlays.showAlerts(threats);
                     const flanked = pv.ok && pv.cover === COVER.NONE && this.battle.enemiesOf(u).some(t => this.battle.visible?.has(t.id));
@@ -1512,7 +1481,7 @@ export class Game {
                 const c = this.hoverCell; if (!c) break;
                 const t = THROWABLES[this.mode.itemId];
                 const inRange = Math.hypot(c.x - u.x, c.y - u.y) <= t.range;
-                // PLAN-15: the preview shows where it really goes off, the tiles and units in the blast, and the scatter.
+
                 const key = `${u.id}:${t.id}:${c.x},${c.y},${c.z}:${this.battle.seq}`;
                 if (this.throwPv?.key !== key) this.throwPv = { key, pv: this.battle.throwPreview(u, t.id, c) };
                 const pv = this.throwPv.pv;
@@ -1547,10 +1516,7 @@ export class Game {
             default: this.overlays.clearPath(); this.hud.cursorTip(null);
         }
     }
-    /**
-     * Update the lagged aim point, muzzle stance (leaning or stepping out round cover), and shoulder camera.
-     * The character stays on its occupied cell while the third-person camera follows the free-aim reticle.
-     */
+
     stepAim(dt){
         const u=this.selectedUnit();
         if(!u||this.mode.kind!=='shoot'||!this.aim.current||this.player?.busy)return;
@@ -1558,7 +1524,7 @@ export class Game {
         const p=this.aim.step(dt,{tau:aimTau(u,WEAPONS[this.mode.weaponId]),sway:this.options.aimSway?swayDegrees(u):0,origin,inertia:false});
         if(!p)return;
         this.freeAim=p;
-        // Keep shoulder stance, character facing, and camera angle locked while moving the reticle.
+
         const st=this.aimStance;
         if(!st||st.unitId!==u.id){
             const m=this.aimMuzzle(u,p);
@@ -1568,7 +1534,7 @@ export class Game {
         }
         origin=this.aimOrigin(u);this.updateAimPick(u,origin,p);
     }
-    /** Cached Phoenix Point telemetry for the current aim point and fire mode. */
+
     aimTelemetry() {
         const u = this.selectedUnit(), w = WEAPONS[this.mode?.weaponId];
         if (!u || !w || this.mode.kind !== 'shoot' || !this.freeAim || !this.battle) return null;
@@ -1595,7 +1561,7 @@ export class Game {
         this.aimTelemetryCache = { key, value };
         return value;
     }
-    /** PLAN-14: hit chance for the body part under the reticle (cached per stance, target position and battle step). */
+
     partChance(t,part){
         const u=this.selectedUnit(),w=WEAPONS[this.mode.weaponId];if(!u||!t||!w)return null;
         const fm=this.mode.fireMode||fireMode(u,w);
@@ -1606,7 +1572,7 @@ export class Game {
         const value={part:Math.round((est.partHit??0)*100),any:Math.round((est.hit??0)*100)};
         this.partChanceCache={key,value};return value;
     }
-    /** The shot's origin for aiming: the current stance muzzle (lean or step-out), else the shoulder on the unit's tile. */
+
     aimOrigin(u){const m=this.aimStance?.unitId===u.id?this.aimStance.muzzle:null,s=this.shooterOf(u);return m?{x:m.x,y:m.y,h:m.h}:{x:s.x+.5,y:s.y+.5,h:s.z+2.35};}
     updateAimPick(u,origin,p){
         const s=this.shooterOf?.(u)||u;
@@ -1621,17 +1587,13 @@ export class Game {
         this.aimPick=hit?.unit&&this.isVisible(hit.unit)?{unitId:hit.unit.id,part:hit.part}:null;
         if(this.mode.kind==='shoot')this.overlays?.showTrajectory?.(origin,this.aimTrace,{shooterSide:u.side,visible:unit=>this.isVisible(unit)});
     }
-    /** PLAN-15: the shooter as it stands for this shot — on its peek tile while peeking. */
+
     shooterOf(u){return this.peek&&this.mode.kind==='shoot'?atCell(u,this.peek):u;}
-    /** The hostile at the aim point, matching the target-dependent spread used by Battle.fireWeapon(). */
+
     aimTargetNear(p){const u=this.selectedUnit();return u&&p?aimedUnit(this.battle,u,p):null;}
-    /** Where a shot at `p` would leave from (lean or step-out), as the battle will resolve it. */
+
     aimMuzzle(u,p){const s=this.shooterOf(u);return this.battle?.store?chooseMuzzle(this.battle.store,s,p,{occupied:occupiedBy(this.battle,u),allowStepOut:!this.peek}):{x:s.x+.5,y:s.y+.5,h:s.z+2.35};}
-    /**
-     * Frame the aiming shoulder camera for a shot at `p`: from the step-out tile when the angle is blocked, so the view
-     * (and the reticle) look past the wall at the target during step-out. The camera keeps the same shoulder and the
-     * character stays on its occupied cell. Its world sprite flips toward the reticle.
-     */
+
     overwatchToward(u, px, py, p = null, unit = null) {
         const direct = this.hoverCell || p?.cell || p?.voxel || (unit ? { x: unit.x, y: unit.y, z: unit.z } : null);
         if (direct && (direct.x !== u.x || direct.y !== u.y)) return direct;
@@ -1667,7 +1629,7 @@ export class Game {
         if(this.cameraDirector&&!tps3d){this.cameraDirector.hidden||=new Set();this.cameraDirector.hidden.add(u.id);}
         else if(this.cameraDirector?.hidden&&tps3d)this.cameraDirector.hidden.delete(u.id);
     }
-    /** Pointer-lock deltas steer the reticle inside the fixed camera frame without turning the camera or shooter. */
+
     moveAim(dx,dy,{clampToView=true}={}){
         const u=this.selectedUnit();if(!u||(!dx&&!dy))return;
         const focus=this.rawAim||this.aim.target||this.freeAim;if(!focus)return;
@@ -1692,7 +1654,7 @@ export class Game {
             this.freeAimManual=true;
         }
     }
-    /** Explicit A/D or Q/E rotation during aiming turns both the shooter and shoulder camera freely without auto-locking. */
+
     turnAimCamera(dx, dt = 0.16){
         const u=this.selectedUnit();if(!u||!dx)return;
         const focus=this.rawAim||this.aim.target||this.freeAim;if(!focus)return;
@@ -1714,7 +1676,7 @@ export class Game {
         this.views?.get?.(u.id)?.face(step.x-origin.x,step.y-origin.y);
         this.cameraDirector?.track?.(new THREE.Vector3(step.x,step.h,step.y),dt);
     }
-    /** PLAN-15: lean to the neighbouring peek tile in the camera-relative WASD direction (or back toward home). */
+
     stepPeek(key){
         const u=this.selectedUnit();if(!u||this.mode.kind!=='shoot')return;
         const cam=this.cameraDirector.active?this.cameraDirector.cam:this.scene.camera,f=new THREE.Vector3();cam.getWorldDirection(f);
@@ -1722,7 +1684,7 @@ export class Game {
         if(next===undefined){this.hud.toast('No room to lean that way','warn');return;}
         this.setPeek(next&&(next.x!==u.x||next.y!==u.y)?next:null);
     }
-    /** PLAN-15: strafe without turning the camera or moving the world point under the reticle. */
+
     setPeek(cell,{reframe=true}={}){
         const u=this.selectedUnit(),prev=this.peek;if(!cell&&!prev&&!reframe)return;
         const aiming=reframe&&u&&this.mode.kind==='shoot'&&this.freeAim&&(prev?.x!==cell?.x||prev?.y!==cell?.y);
@@ -1745,7 +1707,7 @@ export class Game {
         this.hud.renderTargets?.();
         this.hud.renderTarget?.();
     }
-    /** PLAN-15: cover / overwatch read-out for the current peek tile (cached per tile and battle step). */
+
     peekStatus(){
         const u=this.selectedUnit();if(!u||this.mode.kind!=='shoot')return null;
         const m=this.aimStance?.unitId===u.id?this.aimStance.muzzle:null;
@@ -1788,7 +1750,7 @@ export class Game {
             return;
         }
         if (u && unit && unit !== u && e.shiftKey && this.mode.kind === 'move' && this.battle.formations.of(u) && this.battle.formations.of(u) === this.battle.formations.of(unit)) {
-            const asg = this.battle.formations.assignmentsOf(this.battle.formations.of(u));   // Shift+click a squadmate in your formation: trade places
+            const asg = this.battle.formations.assignmentsOf(this.battle.formations.of(u));
             this.intent({ type: 'formation_swap', slot: asg[unit.id] }); return;
         }
         const c = p?.cell;
@@ -1827,12 +1789,10 @@ export class Game {
     }
 }
 
-/** The aiming camera re-frames only when the tile the shot leaves from changes (a step out or back), not on leans. */
 export function aimStanceKey(m){return m?.step?`step:${m.step.x},${m.step.y},${m.step.z??0}`:'home';}
-/** True when the straight line from the muzzle to the aim point meets a bullet-stopping voxel before it. */
+
 export function shotBlocked(store,m,p){const r=castRay(store,m,p);return !!r.hit&&r.t<r.length-0.3;}
 
-/** Clip a three-space ray to the voxel grid's box; returns voxel-space { from, to } or null when it misses. */
 export function clipToBox(o, d, store) {
     const O = [o.x, o.z, o.y], Dv = [d.x, d.z, d.y], hi = [store.width, store.depth, store.height + 2];
     let t0 = 0, t1 = 2000;

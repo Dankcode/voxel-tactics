@@ -1,4 +1,3 @@
-// PLAN-12: road paint is thin and centred, drawn over the asphalt (no painted voxel cells).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planRoadPaint } from '../RoadMarkings.js';
@@ -9,8 +8,8 @@ import { VoxelStore } from '../../../../shared/voxel/VoxelStore.js';
 test('a 4-cell carriageway gets a dashed centre line exactly on its centre and zebras at the junction mouth', () => {
     const s = new VoxelStore(26, 16, 4);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 24; x++) s.set(x, y, 1, MAT.concrete);
-    for (let x = 0; x < 16; x++) for (let y = 6; y < 10; y++) s.set(x, y, 1, MAT.asphalt);          // road along x, rows 6–9
-    for (let x = 16; x < 24; x++) for (let y = 2; y < 14; y++) s.set(x, y, 1, MAT.asphalt);         // a wide junction box
+    for (let x = 0; x < 16; x++) for (let y = 6; y < 10; y++) s.set(x, y, 1, MAT.asphalt);
+    for (let x = 16; x < 24; x++) for (let y = 2; y < 14; y++) s.set(x, y, 1, MAT.asphalt);
     const { dashes, bars } = planRoadPaint(s);
     assert.ok(dashes.length >= 6);
     for (const d of dashes) assert.equal((d.y0 + d.y1) / 2, 8, 'centred between rows 7 and 8');

@@ -1,13 +1,3 @@
-// Lockstep co-op room (PLAN-01 §8, §10).
-//
-// The server builds the mission from the descriptor, keeps the authoritative Battle, validates every
-// intent (ownership, rules) by applying it, and broadcasts accepted intents with a sequence number.
-// Clients hydrate the server’s compiled mission and apply the same stream, reaching the same state hash
-// (broadcast after each intent for desync detection). AI turns are decided here and streamed too.
-//
-// Squad units are dealt round-robin. Experimental co-op ends a personal turn without a vote,
-// then streams the enemy response and refreshes only that owner's squad. Classic mode retains
-// team votes. Late joins replay the full log; dropped connections have a 60-second grace period.
 import colyseus from 'colyseus';
 import { CONTENT_CONTRACT } from '../../shared/session/ContentContract.js';
 import { hashString } from '../../shared/util/Rng.js';
@@ -33,15 +23,15 @@ export class MissionRoom extends Room {
         this.maxClients = 4;
         const d = options.desc || {};
         try {
-            // PLAN-09: the server's AI cache decides what the AI expects (clients cannot send their own profile).
+
             this.desc = sanitizeDesc({ ...d, aiProfile: options.aiCache === false ? null : aiProfileFor((this.roster || []).map(s => s.name).filter(Boolean)) });
             this.initialMission=await buildMissionAsync(this.desc);
             this.battle=createBattle(this.desc,unpackMission(this.initialMission));
         }catch(error){throw new colyseus.ServerError(4211,error.message);}
         this.mapHash = hashString(JSON.stringify(this.initialMission)).toString(16);
         this.receipts = new Map();
-        this.log = [];             // [{ seq, intent, nonce }]
-        this.players = [];         // [{ id, sessionId, name }]
+        this.log = [];
+        this.players = [];
         this.votes = new Set();
         this.turnTimeLimitSec = Number.isInteger(this.desc.turnTimeLimit) ? this.desc.turnTimeLimit : 0;
         this.turnTimeLimitMs = Number.isFinite(options.turnTimeLimitMs) && options.turnTimeLimitMs > 0
@@ -130,7 +120,7 @@ export class MissionRoom extends Room {
         const player = { connected: true, id, sessionId: client.sessionId, name: playerLabel(id), support: options.support === 'orbital_laser' ? 'orbital_laser' : (this.desc.support || 'carpet_bomb') };
         if(this.players.length>=this.battle.units.filter(u=>u.side==='player').length)throw new colyseus.ServerError(4212,'No squad slot available');
         this.players.push(player);
-        // Deal units first so the joining peer's init log already contains the ownership intent.
+
         this.reassignOwners();
         this.syncTimersAfterJoinOrLeave();
         this.updateMetadata();
@@ -158,7 +148,7 @@ export class MissionRoom extends Room {
                 this.broadcastTimers();
                 restored.send('snapshot', this.snapshot(restored));
                 return;
-            } catch { /* timed out */ }
+            } catch {  }
         }
         this.players = this.players.filter(x => x.sessionId !== client.sessionId);
         this.votes.delete(p?.id);
@@ -169,7 +159,7 @@ export class MissionRoom extends Room {
         this.updateMetadata();
         this.broadcastTimers();
     }
-    /** Deal living squad units round-robin to connected players (a lockstep intent, so every peer agrees). */
+
     reassignOwners() {
         const connected = this.connectedPlayers();
         if (!connected.length) { this.broadcast('players', { players: this.players }); return; }
@@ -223,7 +213,7 @@ export class MissionRoom extends Room {
                 );
             if (!concurrentAllowed) return reject('stale_command');
         }
-        // Reserve the nonce before executing so retries cannot repeat votes, AP costs, or AI turns.
+
         const before = this.log.length;
         this.receipts.set(key, { fingerprint, result: { nonce, ok: false, reason: 'rejected', events: [] } });
         try {
@@ -347,11 +337,11 @@ export class MissionRoom extends Room {
             this._handlingTimeout = false;
         }
     }
-    /** Enemy AI on the server; every decision is streamed as an intent. */
+
     runEnemyTurn() {
         const b = this.battle;
         if (b.outcome || b.activeSide !== 'enemy') return;
-        for (const intent of formationIntents(b, 'enemy')) this.commit({ ...intent, by: '*' });   // PLAN-09 enemy formations
+        for (const intent of formationIntents(b, 'enemy')) this.commit({ ...intent, by: '*' });
         for (const u of aiOrder(b, 'enemy')) {
             for (let k = 0; k < 6 && alive(u) && !b.outcome; k++) {
                 const intent = decide(b, u);

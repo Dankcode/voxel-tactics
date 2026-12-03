@@ -1,5 +1,3 @@
-// Tile-set rules without a GPU: autotiling decisions, roof surfaces and coverage (every voxel is drawn by exactly one
-// of the cube mesher or the tile set).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -14,7 +12,7 @@ import { KitView, kitHandler } from './KitView.js';
 import { buildRoofGeometry, roofColumn } from './RoofBuilder.js';
 
 const pieces = buildAllPieces();
-// Old buildings ask for `<id>@sharp` (straight-edged) variants; the real KitLibrary builds them, the fake reuses the base.
+
 const fakeKit = { piece: id => { id = id.replace(/@sharp$/, ''); return pieces.get(id) || pieces.get(`${id}#0`); }, material: () => new THREE.MeshBasicMaterial() };
 const mission = buildProvingGrounds({ seed: 1 });
 const store = mission.store;
@@ -104,7 +102,7 @@ test('every visible voxel is drawn by exactly one system', () => {
         const kit = kitHandler(store, x, y, z, id);
         if (m.render === 'none' && m.key !== 'door_open') continue;
         assert.ok(kit !== undefined, `${m.key} at ${x},${y},${z}`);
-        // cube-drawn materials must not be wall-like props the kit expects
+
         if (!kit) assert.ok(!['plaster', 'timber', 'stucco', 'brick', 'concrete_wall', 'siding', 'crate', 'sandbag', 'sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelving', 'pallet', 'planter', 'privacy_fence', 'chainlink', 'jersey', 'bench', 'bin', 'pump', 'car_body', 'car_cabin', 'container', 'dumpster', 'roof', 'glass', 'door'].includes(m.key), `${m.key} left to the cube mesher`);
     }
 });

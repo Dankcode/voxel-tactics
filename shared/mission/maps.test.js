@@ -1,5 +1,3 @@
-// Present-day maps: determinism, design gates across seeds, reachability of every room and exit, spawn safety,
-// clear door approaches, and well-formed render hints / decor.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from './Maps.js';

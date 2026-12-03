@@ -1,6 +1,3 @@
-// Skyscraper Rooftop (id 'skyscraper-rooftop'): tactical high-rise roof combat 30+ storeys above the street,
-// featuring an open perimeter drop-off, a 2-storey glass executive penthouse, an east helipad, HVAC chillers,
-// and a 3-block-lower mechanical maintenance ledge linked by vertical ladders and service stairs.
 import { MAT, AIR } from '../voxel/Materials.js';
 import { createMap } from './modern/MapKit.js';
 import { DOWNTOWN_PROPS } from './PropCatalog.js';
@@ -13,19 +10,16 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
     const m = createMap({ id: SKYSCRAPER_ROOFTOP_ID, width: W, depth: D, height: 16, seed, datum: G, ground: 'paving' });
     const { store } = m;
 
-    // 1. Carve dramatic sheer drop-off around the outer skyscraper perimeter (2 tiles wide).
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
         if (x < 2 || x > W - 3 || y < 2 || y > D - 3) {
             for (let z = 0; z < store.height; z++) store.set(x, y, z, AIR);
         }
     }
 
-    // Main rooftop zones.
     m.ground(2, 2, W - 3, D - 3, 'paving', G);
-    m.ground(3, 12, 13, 27, 'concrete', G);      // West elevator core / squad insertion plaza
-    m.ground(37, 11, 49, 28, 'tile_dark', G);    // East helipad deck
+    m.ground(3, 12, 13, 27, 'concrete', G);
+    m.ground(37, 11, 49, 28, 'tile_dark', G);
 
-    // Helipad markings ("H") and emergency perimeter beacons.
     for (let y = 16; y <= 23; y++) { store.set(41, y, G, MAT.road_mark); store.set(45, y, G, MAT.road_mark); }
     for (let x = 42; x <= 44; x++) store.set(x, 19, G, MAT.road_mark);
     for (const [lx, ly] of [[37, 11], [49, 11], [37, 28], [49, 28]]) {
@@ -33,7 +27,6 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
         m.decorAt('floodlight', lx, Math.max(3, Math.min(D - 4, ly + (ly < 20 ? 1 : -1))), { z: G + 1, yaw: Math.PI / 2 });
     }
 
-    // 2. Rooftop perimeter parapet walls, corner pilasters, and glass windscreens.
     for (let y = 2; y <= D - 3; y++) for (let x = 2; x <= W - 3; x++) {
         const edge = x === 2 || x === W - 3 || y === 2 || y === D - 3;
         if (!edge) continue;
@@ -49,7 +42,6 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
         }
     }
 
-    // 3. Lower Mechanical / Maintenance Wing along the south ledge (3-block vertical drop: z = 4 -> z = 1).
     for (let y = 31; y <= 36; y++) for (let x = 14; x <= 38; x++) {
         store.set(x, y, 0, MAT.bedrock);
         store.set(x, y, 1, MAT.concrete);
@@ -59,7 +51,7 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
             m.ctx.hints[`${x},${y},2`] = { railType: 'industrial' };
         }
     }
-    // Retaining north wall between upper deck (y = 30) and lower ledge (y = 31..36).
+
     for (let x = 13; x <= 39; x++) {
         for (let z = 1; z <= G; z++) store.set(x, 30, z, MAT.concrete);
         store.set(x, 30, G, MAT.cobble);
@@ -68,24 +60,24 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
             m.ctx.hints[`${x},30,${G + 1}`] = { railType: 'industrial' };
         }
     }
-    // 3-step steel service stairs descending East at west end (x = 15..17, y = 32) from upper deck (x = 14 -> x = 13 wall is open).
+
     for (let z = 1; z <= G; z++) store.set(14, 32, z, MAT.concrete);
     store.set(14, 32, G, MAT.paving);
     store.set(14, 32, G + 1, AIR);
     for (let i = 0; i < 3; i++) {
         const sx = 15 + i;
-        const sz = G - i; // 4, 3, 2 (step down east into z=1 floor at x=18)
+        const sz = G - i;
         for (let z = 1; z < sz; z++) store.set(sx, 32, z, MAT.concrete);
         store.set(sx, 32, sz, MAT.steel_stair);
-        m.ctx.hints[`${sx},32,${sz}`] = { stairYaw: Math.PI }; // climbs toward West (-X)
+        m.ctx.hints[`${sx},32,${sz}`] = { stairYaw: Math.PI };
     }
-    // Two vertical maintenance ladders along the north retaining wall (y = 31 leaning on y = 30).
+
     for (const lx of [19, 33]) {
         for (let z = 1; z <= G; z++) store.set(lx, 30, z, MAT.concrete);
         store.set(lx, 30, G + 1, AIR);
         m.ladder(lx, 31, 0, -1);
     }
-    // Mechanical wing cover & chillers on z = 1.
+
     m.line(21, 33, 2, 'x', 'crate', 2, 1);
     m.line(26, 33, 3, 'x', 'sandbag', 1, 1);
     m.line(30, 34, 1, 'x', 'barrel_powder', 1, 1);
@@ -94,7 +86,6 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
     m.ctx.hints['24,32,2'] = { piece: 'hvac', yaw: 0 };
     m.ctx.hints['25,32,2'] = { piece: 'hvac', yaw: 0 };
 
-    // 4. Central 2-storey Penthouse Suite on the upper roof (z = 4 -> 7 -> 10).
     m.building({
         id: 'penthouse',
         name: 'Penthouse Suite',
@@ -105,13 +96,11 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
         roofAccess: true
     });
 
-    // 5. West elevator bulkhead shelter & tactical cover islands across north, south, and east approaches.
     m.line(10, 14, 4, 'y', 'concrete_wall', 2, G);
     m.line(10, 21, 4, 'y', 'concrete_wall', 2, G);
     m.line(12, 13, 3, 'x', 'planter', 1, G);
     m.line(12, 25, 3, 'x', 'planter', 1, G);
 
-    // North terrace chillers, vents, skylights, and crates.
     m.line(16, 6, 3, 'x', 'planter', 1, G);
     m.line(24, 5, 2, 'x', 'crate', 2, G);
     m.line(32, 6, 3, 'x', 'sandbag', 1, G);
@@ -122,7 +111,6 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
         m.ctx.hints[`${hx + 1},${hy},${G + 1}`] = { piece: 'rooftop_ac', yaw: 0 };
     }
 
-    // South terrace & east helipad approach cover.
     m.line(17, 26, 2, 'x', 'crate', 2, G);
     m.line(25, 27, 3, 'x', 'sandbag', 1, G);
     m.line(34, 26, 2, 'x', 'jersey', 1, G);
@@ -133,7 +121,6 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
     store.set(44, 25, G + 1, MAT.barrel_powder);
     store.set(42, 13, G + 1, MAT.barrel_water);
 
-    // Rooftop decor (plenty > 10).
     for (const [dx, dy] of [[6, 13], [6, 25], [15, 9], [15, 28], [35, 9], [35, 28], [41, 12], [48, 25]]) {
         m.decorAt('rooftop_vent', dx, dy, { z: G + 1 });
     }
@@ -147,7 +134,6 @@ export function buildSkyscraperRooftop({ seed = 1 } = {}) {
     }
     m.decorAt('checkpoint_sign', 11, 18, { z: G + 1 });
 
-    // Seed-varied scatter cover on open rooftop zones.
     m.reserve(3, 13, 10, 25);
     m.reserve(14, 30, 39, 36);
     m.reserve(40, 16, 46, 22);

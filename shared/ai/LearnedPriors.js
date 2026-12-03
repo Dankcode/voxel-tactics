@@ -1,5 +1,3 @@
-// Distilled per-biome AI posture priors derived from headless AI-vs-AI simulations
-// (`npm run ai:arena -- --write-priors`). Blended gently with `BIOME_PRIORS` and live player adaptation.
 export const ARENA_PRIORS_META = Object.freeze({
     version: 2,
     source: 'tools/sim/ai_arena.mjs',
@@ -18,7 +16,6 @@ export const ARENA_BIOME_PRIORS = Object.freeze({
     arid_compound: Object.freeze({"overwatchCaution":1.02,"flankGuard":1.09,"spread":1.07,"closeIn":1.11,"doorWatch":1.04,"highGroundBias":1.09,"recoilDiscipline":1.12,"coverBreakPriority":1.05,"indoorBias":1.02})
 });
 
-/** Merge a stored per-biome win/loss memory map with an optional override layer. */
 export function mergeBiomeMemory(base = null, override = null) {
     if (!base && !override) return null;
     const out = {};

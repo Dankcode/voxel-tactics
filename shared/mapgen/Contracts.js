@@ -1,4 +1,3 @@
-// Small, dependency-free validator for the JSON Schema vocabulary used by the authoring contracts.
 export function validateSchema(value,schema,path='$') {
     const fail=why=>{throw Error(`schema ${path}: ${why}`);};
     if(schema.enum&&!schema.enum.includes(value))fail('value outside enum');

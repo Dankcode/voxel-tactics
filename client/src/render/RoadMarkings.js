@@ -1,15 +1,11 @@
-// PLAN-12 road paint: thin, centred markings drawn over asphalt (no painted voxel cells).
-// Street carriageways keep dashed centre lines + junction zebra crossings; elevated highway overpasses
-// draw simple straight continuous highway lines on their own group with ZERO crosswalks so hiding the
-// overpass on zoom hides its road paint cleanly without affecting the street below.
 import * as THREE from 'three';
 import { MAT } from '../../../shared/voxel/Materials.js';
 import { renderFor } from './RenderTable.js';
+import { ensureMapSurface } from '../../../shared/world/MapSurface.js';
 
 const LINE = 0.12, DASH = 2, BAR = 0.36, BAR_GAP = 0.34;
 const isRoadId = id => id === MAT.asphalt || id === MAT.road_mark;
 
-/** Pure planner (testable): road cells -> { dashes, bars, overpassQuads }. */
 export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
     const W = store.width, D = store.depth, H = store.height;
     const streetDatum = opts?.streetDatum ?? null;
@@ -19,7 +15,7 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
 
     const top = new Int16Array(W * D).fill(-1);
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
-        // When an elevated overpass is present, still discover street-level asphalt underneath for street markings!
+
         let picked = -1;
         if (ov) {
             for (let z = Math.min(H - 1, ov.deckZ - 1); z >= 0; z--) {
@@ -65,7 +61,6 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
         }
     }
 
-    // Elevated highway overpass: simple straight continuous lines along the roadway with zero crosswalks.
     const overpassQuads = [];
     if (ov && Number.isFinite(ov.deckZ)) {
         const x0 = Math.max(1, ov.x0 ?? 0);
@@ -95,7 +90,6 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
     return { dashes, bars, overpassQuads };
 }
 
-/** Rectangles from the inferred planner as quads (one colour: white). */
 const rectQuad = r => ({ c: [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]], z: r.z, color: 'white' });
 
 export class RoadMarkings {
@@ -134,13 +128,23 @@ export class RoadMarkings {
             overpassQuads.push(...ovQ);
         }
 
+        const surface = ensureMapSurface(store);
+        const roadDropOf = k => renderFor(k === 'road_slope' ? 'asphalt' : k === 'cobble_slope' ? 'cobble' : k).drop || 0;
+        const paintY = (x, y, q) => {
+            if (!q.overpass && surface) {
+                const ix = Math.max(0, Math.min(store.width - 1, Math.floor(x)));
+                const iy = Math.max(0, Math.min(store.depth - 1, Math.floor(y)));
+                if (surface.isTerrainCell(ix, iy, q.z)) return surface.heightAt(x, y, q.z, roadDropOf) + 0.015;
+            }
+            return q.z + 1 - drop + 0.012;
+        };
         const emit = (targetGroup, list) => {
             for (const [color, material] of [['white', this.material], ['yellow', this.yellow]]) {
                 const pos = [], idx = [];
                 for (const q of list) {
                     if ((q.color === 'yellow' ? 'yellow' : 'white') !== color) continue;
-                    const h = q.z + 1 - drop + 0.012, b = pos.length / 3;
-                    for (const [x, y] of q.c) pos.push(x, h, y);
+                    const b = pos.length / 3;
+                    for (const [x, y] of q.c) pos.push(x, paintY(x, y, q), y);
                     const [a, c1, c2] = q.c, cross = (c1[0] - a[0]) * (c2[1] - a[1]) - (c1[1] - a[1]) * (c2[0] - a[0]);
                     if (cross > 0) idx.push(b, b + 2, b + 1, b, b + 3, b + 2); else idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
                     if (!q.overpass) this.z = Math.max(this.z, q.z);

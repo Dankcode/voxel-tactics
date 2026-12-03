@@ -28,10 +28,6 @@ export function putMark(b,u,i){
     b.markers.push(m);b.emit({t:'marker',action:'put',marker:{...m}});
 }
 
-/**
- * Format a concise chatlog observation for a placed manual marker:
- * either "Player N marked an enemy" or "Player N marked a spot in/near <Building>".
- */
 export function formatMarkerChat(mission, marker, battle = null) {
     const actor = playerLabel(marker?.owner);
     const occ = battle?.occupant?.(marker.x, marker.y, marker.z);

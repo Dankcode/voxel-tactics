@@ -1,15 +1,3 @@
-// PLAN-09: the AI cache. One JSON file (server/data/ai-cache.json, gitignored) holding what the squad's playstyle
-// looks like across matches and how the AI adapts to it. The server reads it when a mission room opens (the profile
-// goes into the scenario descriptor, so every peer builds the same AI) and updates it when a battle ends. Local games
-// post their result to /api/ai-cache.
-//
-// {
-//   "version": 1, "updatedAt": ISO time,
-//   "squad":   profile,                      // every match, every player: what the AI plays against by default
-//   "players": { "<name>": profile }         // per player name (online co-op)
-// }
-// profile = { version, matches, traits {aggression..melee 0..1}, headline [..], history [{outcome, scenario, at,
-//             traits, headline}], tuning {AI weights}, adaptation ["you do X: the AI now does Y", ..] }
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,7 +6,7 @@ import { mergeProfile, sanitizeAiProfile, blendProfiles, profileForDesc, headlin
 import { BIOME_PRIORS, TUNING_KEYS } from '../../shared/ai/AdaptivePolicy.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-// Tests (node --test sets NODE_TEST_CONTEXT) never touch the real cache.
+
 export const AI_CACHE_FILE = process.env.AI_CACHE_FILE
     || (process.env.NODE_TEST_CONTEXT ? path.join(os.tmpdir(), `vt-ai-cache-test-${process.pid}.json`) : path.join(ROOT, 'server/data/ai-cache.json'));
 
@@ -35,7 +23,7 @@ export function readAiCache(file = AI_CACHE_FILE) {
         return out;
     } catch { return empty(); }
 }
-/** A stored profile with its derived fields (headline, tuning, adaptation) recomputed from the sanitized traits. */
+
 function full(p) {
     const s = sanitizeAiProfile(p);
     return s ? { ...s, headline: headline(s.traits), tuning: aiTuningFrom(s), adaptation: adaptationNotes(s) } : null;
@@ -50,17 +38,12 @@ function writeAiCache(cache, file = AI_CACHE_FILE) {
 
 const num = (v, fb) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
 
-/** The profile a new battle plays against: the named players' profiles blended, else the squad profile. */
 export function aiProfileFor(names = [], file = AI_CACHE_FILE) {
     const c = readAiCache(file);
     const mine = names.map(cleanName).map(n => c.players[n]).filter(Boolean);
     return profileForDesc(mine.length ? blendProfiles(mine) : c.squad);
 }
 
-/**
- * Roll one finished match into the cache. `style` = playstyleFromBattle(...) (or report.playstyle); meta = { outcome,
- * scenario }. Returns the updated squad profile.
- */
 export function recordAiMatch(style, meta = {}, names = [], file = AI_CACHE_FILE) {
     if (!style?.traits || typeof style.traits !== 'object') throw Error('playstyle traits required');
     const srcExt = style.extendedTraits && typeof style.extendedTraits === 'object' ? style.extendedTraits : style.traits;
@@ -82,7 +65,6 @@ export function recordAiMatch(style, meta = {}, names = [], file = AI_CACHE_FILE
     return c.squad;
 }
 
-/** Express routes: GET /api/ai-cache (the whole cache), POST /api/ai-cache { style, meta, player? } (a local match). */
 export function aiCacheRoutes(app, file = AI_CACHE_FILE) {
     app.get('/api/ai-cache', (_, res) => res.json(readAiCache(file)));
     app.post('/api/ai-cache', (req, res) => {

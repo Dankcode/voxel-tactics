@@ -1,6 +1,3 @@
-// Dynamic multi-elevation terrain features: lot-aligned urban terraces (San Francisco hillside avenues,
-// highland ridges, sunken valleys), sloped streets with parallel sidewalk stairs, public terrace staircases,
-// and sunken canals with bridges and grounded stone bank stairs.
 import { MAT, AIR } from '../voxel/Materials.js';
 import { hashString } from '../util/Rng.js';
 import { planHighwayOverpass } from './HighwayOverpass.js';
@@ -17,13 +14,11 @@ export const FLOW_LABELS = Object.freeze({
 
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 
-/** Kit stair yaw pointing toward the uphill unit vector (ux, uy). */
 export function stairYawFor(ux, uy) {
     if (Math.abs(ux) >= Math.abs(uy)) return ux >= 0 ? 0 : Math.PI;
     return uy >= 0 ? -Math.PI / 2 : Math.PI / 2;
 }
 
-/** Return the walkable/surface z at (x, y) nearest `preferZ` (or highest valid surface if null). */
 export function surfaceZAt(store, x, y, preferZ = null) {
     if (!store?.inBounds?.(x, y, 1)) return store?.datum ?? 4;
     const surfs = store.surfaces(x, y).filter(s => s.headroom >= 2 && s.info?.walkable !== false);
@@ -35,7 +30,6 @@ export function surfaceZAt(store, x, y, preferZ = null) {
     return top >= 0 ? top : (store.datum ?? 4);
 }
 
-/** Resolve effective vertical flow key from explicit setting + plot biome + seed. */
 export function resolveVerticalFlow(flow, family, seed = 1) {
     if (flow && flow !== 'auto' && OPERATION_FLOWS.includes(flow)) return flow;
     const byFamily = {
@@ -54,7 +48,6 @@ export function resolveVerticalFlow(flow, family, seed = 1) {
     return byFamily[Math.floor(unit(`${family}:${seed}:flow`) * byFamily.length)] || 'auto';
 }
 
-/** Look up planned terrace elevation delta at cell (x, y). */
 export function elevationAt(terrain, x, y, width) {
     if (!terrain?.baseDz) return 0;
     const ix = Math.max(0, Math.min(width - 1, Math.floor(x)));
@@ -63,10 +56,6 @@ export function elevationAt(terrain, x, y, width) {
     return idx >= 0 && idx < terrain.baseDz.length ? (terrain.baseDz[idx] || 0) : 0;
 }
 
-/**
- * Plan coherent lot-aligned urban elevation offsets (`Int8Array(LW * LD)`).
- * Buildings (and their attached wings) always remain on a uniform flat terrace level.
- */
 export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 }) {
     const { LW, LD, W, D, family, insertion, objective, lots, underground } = plot;
     const lotDz = new Int8Array(LW * LD);
@@ -87,7 +76,7 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
     if (family === 'hillside_avenue' || effectiveFlow !== 'auto') {
         const climbX = Math.abs(objLx - insLx) >= Math.abs(objLy - insLy);
         const reverse = effectiveFlow === 'high_to_low' || effectiveFlow === 'top_to_bottom';
-        // Keep moderate elevation across non-hillside maps (0..2); hillside_avenue may crest at +3.
+
         if (climbX) {
             const leftToRight = insLx <= objLx ? !reverse : reverse;
             for (let lx = 0; lx < LW; lx++) {
@@ -108,7 +97,6 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
         }
     }
 
-    // Clamp buildings (and linked wings) onto a uniform flat terrace height so doorways sit flush.
     const groups = new Map();
     for (const b of buildings) {
         const rootId = b.wingOf || b.id;
@@ -131,7 +119,6 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
         }
     }
 
-    // Verify required height contrast exists for elevation biomes.
     if (family === 'hillside_avenue') {
         const maxV = Math.max(...lotDz);
         if (maxV < 2 && LW >= 4) {
@@ -146,10 +133,6 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
     return lotDz;
 }
 
-/**
- * Plan deterministic multi-elevation terrain features: lot-aligned terraces, SF sloped streets with parallel
- * sidewalk stairs, public terrace staircases, canal crossings, highPad/lowerPad, and protected coords.
- */
 export function planTerrainFeatures({ plot, ground, buildings, layers = null, flow = 'auto', seed = 1, lotDz = null }) {
     const { W, D, LW, LD, family, lots } = plot;
     const effectiveFlow = resolveVerticalFlow(flow, family, seed);
@@ -191,7 +174,6 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
         for (const [mx, my] of metro.protectedCoords || []) markSlope(mx, my);
     }
 
-    // 1. Detect adjacent lot height transitions -> SF sloped roads & pedestrian terrace stairs.
     const seenSeam = new Set();
     const lotAt = (lx, ly) => (lx >= 0 && ly >= 0 && lx < LW && ly < LD ? lots[lx + ly * LW] : null);
     for (let ly = 0; ly < LD; ly++) for (let lx = 0; lx < LW; lx++) {
@@ -211,20 +193,19 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
             const zLow = Math.min(za, zb);
             const zHigh = Math.max(za, zb);
             const steps = Math.min(4, zHigh - zLow);
-            // Direction from low lot toward high lot (uphill vector)
+
             const ux = Math.sign(highLot.lx - lowLot.lx);
             const uy = Math.sign(highLot.ly - lowLot.ly);
             const yaw = stairYawFor(ux, uy);
 
             const bothRoad = Boolean(a.road && b.road);
             if (bothRoad) {
-                // San Francisco sloped road: center 4-cell carriageway uses road_slope/cobble_slope,
-                // flanking 2-cell sidewalks on each side use parallel sidewalk_stair treads!
+
                 const roadCells = [], stairCells = [];
                 for (let step = 0; step < steps; step++) {
                     const depthOff = step;
                     for (let t = 0; t < 8; t++) {
-                        // Place step cells along lowLot's edge nearest highLot.
+
                         const cx = axis === 'x'
                             ? (ux > 0 ? highLot.x0 - 1 - depthOff : highLot.x0 + 8 + depthOff)
                             : lowLot.x0 + t;
@@ -240,10 +221,9 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 }
                 features.push({ kind: 'road_slope', axis, ux, uy, yaw, zLow, zHigh, roadCells, stairCells });
             } else {
-                // Terrace seam between non-road lots or between a road and a block lot:
-                // Build a clean public staircase (away from buildings) + retaining-wall ladders on steep drops + safety railings.
+
                 const stairs = [], rails = [], ladders = [];
-                // Find open span along the seam for a 3-wide (fallback 2-wide) staircase (avoid buildings and driveways).
+
                 let widthStair = 3;
                 let candidates = [];
                 for (const wCand of [3, 2]) {
@@ -266,7 +246,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 }
                 const stairStart = candidates.length ? candidates[Math.floor(unit(`${seed}:stair:${seamKey}`) * candidates.length)] : null;
                 const stairOffsets = new Set(stairStart != null ? Array.from({ length: widthStair }, (_, k) => stairStart + k) : []);
-                // Plan retaining-wall ladder slots on drops >= 2 away from stairs and roads.
+
                 const ladderOffsets = new Set();
                 if (zHigh - zLow >= 2) {
                     for (const t of [1, 6]) {
@@ -296,7 +276,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                         }
                     } else if (!ladderOffsets.has(t) && !nearBuilding(edgeX, edgeY, 0) && !roadMask[edgeX + edgeY * W]
                         && ground?.cls?.[edgeX + edgeY * W] !== 'driveway' && !layerBlocked(edgeX, edgeY, 1)) {
-                        // Leave mild 1-step road edges open; guard steep drops >= 2 continuously along the entire edge.
+
                         if (lowLot.road && (zHigh - zLow) < 2 && t >= 2 && t <= 5) continue;
                         rails.push({ x: edgeX, y: edgeY, dz: zHigh });
                     }
@@ -308,7 +288,6 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
         }
     }
 
-    // 2. Steep Concrete Drainage Channels (sheer 3-block vertical drops with railed upper cover edges, bridges, and wall ladders).
     const wantDitch = family === 'canal_district' || family === 'highway_viaduct'
         || (!layers && ['industrial', 'harbor'].includes(family) && unit(`${family}:${seed}:ditch`) < 0.45);
     if (wantDitch) {
@@ -321,7 +300,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
             if (plot.insertion && cand - 2 <= plot.insertion.y && cand + wCand + 1 >= plot.insertion.y) return true;
             return false;
         };
-        // Priority 1: full-width building-free East-West row avoiding overpass & insertion.
+
         for (const wCand of widthTry) {
             for (let off = 0; off <= Math.floor(D / 2); off++) {
                 for (const cand of [midY - off, midY + off]) {
@@ -362,7 +341,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 for (let dy = -1; dy <= ditchW; dy++) markSlope(cx, bestRow + dy);
             }
         } else if (!plot.overpass && plot.mainRow != null && family === 'canal_district') {
-            // Priority 2 (canal_district): route wide recessed channel down mainRow trimmed clear of insertion.
+
             const y0 = plot.mainRow * 8 + 1;
             const dW = 6;
             const insX = plot.insertion?.x ?? 3;
@@ -389,7 +368,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 }
             }
         } else if (plot.overpass && family === 'highway_viaduct') {
-            // Priority 3 (highway_viaduct): North-South drainage canal along an open cross-street flowing under the overpass.
+
             const insX = plot.insertion?.x ?? 3;
             const col = (plot.crossCols || []).find(c => Math.abs(c * 8 + 3 - insX) >= 7) ?? (plot.crossCols || [])[0];
             if (col != null) {
@@ -417,7 +396,6 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
         }
     }
 
-    // 3. Locate tactical highPad and lowerPad (open 4x4 areas clear of buildings and slopes).
     const findPad = targetDz => {
         let best = null;
         for (const lot of lots || []) {
@@ -463,15 +441,10 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
     };
 }
 
-/** Surface slope material matching biome aesthetic. */
 function roadSlopeMatFor(family) {
     return ['old_quarter', 'canal_district'].includes(family) ? MAT.cobble_slope : MAT.road_slope;
 }
 
-/**
- * Compile base terrace elevations BEFORE buildings, pieces, and edges are placed so every lot and street edge
- * starts cleanly at its terrace ground level `G + baseDz[x, y]`.
- */
 export function compileTerrainBase(m, terrain, layout, mats) {
     if (!terrain?.baseDz) return;
     const s = m.store, G = m.G, W = layout.width, D = layout.depth;
@@ -495,10 +468,6 @@ function roadLotCellsFlag(layout, x, y) {
     return !!lots.find(l => l.lx === lx && l.ly === ly)?.road;
 }
 
-/**
- * Compile sloped roads, parallel sidewalk stairs, terrace staircases, retaining railings, and canals onto `m.store`.
- * Must run AFTER buildings, bay pieces, and world edges so hints & stairs sit cleanly on the final terrain.
- */
 export function compileTerrainFeatures(m, terrain, layout) {
     if (!terrain) return null;
     const s = m.store, G = m.G, W = layout.width, D = layout.depth;
@@ -633,7 +602,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     }
                 }
             }
-            // Guard short north/south ditch end-caps too (including corners at x0-1 and x0+width) so the entire basin perimeter closes cleanly.
+
             for (const ey of [y0 - 1, y1 + 1]) {
                 for (let dx = -1; dx <= width; dx++) {
                     const x = x0 + dx;
@@ -691,7 +660,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     }
                 }
             }
-            // Sheer retaining walls replace hill-like bank stairs: bolt vertical steel ladders directly to the walls and guard steep edges with cover railings.
+
             const ladderCandidates = [x0 + 3, x0 + 10, Math.floor((x0 + x1) / 2), x1 - 10, x1 - 3]
                 .filter((x, idx, arr) => arr.indexOf(x) === idx && x >= x0 + 1 && x <= x1 - 1 && !bridgeSet.has(x));
             const ladderTops = new Set();
@@ -712,7 +681,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     kindMap[x + qy * W] = 'ladder';
                 }
             }
-            // Steep drop rims get continuous steel cover railings along the entire ditch (open only at bridges & ladders).
+
             for (let x = x0; x <= x1; x++) {
                 if (bridgeSet.has(x)) continue;
                 for (const ey of [y0 - 1, y0 + width]) {
@@ -722,7 +691,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     }
                 }
             }
-            // Guard short west/east ditch end-caps (including corners at y0-1 and y0+width) so the full channel perimeter closes cleanly.
+
             for (const ex of [x0 - 1, x1 + 1]) {
                 for (let dy = -1; dy <= width; dy++) {
                     const y = y0 + dy;
@@ -732,7 +701,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     }
                 }
             }
-            // Bridge edges also carry cover railings over the deep channel.
+
             for (const b of f.bridges || []) {
                 for (const rx of [b.x0, b.x0 + b.w - 1]) {
                     for (let dy = 0; dy < width; dy++) {

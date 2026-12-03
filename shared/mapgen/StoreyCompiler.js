@@ -1,7 +1,5 @@
 import { curveBuildingCorners } from '../voxel/DoubleTileCurves.js';
-// The floor graph, shell, facade and vertical circulation all compile into the same collision/cover matrix.
-// Layout v2 (PLAN-02/03: one facade for all storeys, fixed W/E exits) and v3 (PLAN-04: per-storey facade bays,
-// exits by lot sockets, stacked stair core anywhere, district wall materials, planned access modules) share it.
+
 import { MAT, AIR } from '../voxel/Materials.js';
 import { createStairRun } from '../world/StairRun.js';
 import { furnish } from '../mission/modern/ModernBuilder.js';
@@ -14,7 +12,6 @@ const key=(x,y)=>`${x},${y}`;
 const WALLS=new Set(['stucco','brick','concrete_wall','siding','stone','city_wall','timber']);
 const SIDE_OUT={n:[0,-1],s:[0,1],e:[1,0],w:[-1,0]};
 
-/** Which side of the footprint a perimeter cell (local) lies on. Corners report the first matching side. */
 export function perimeterSide(b,x,y){return y===0?'n':y===b.d-1?'s':x===0?'w':x===b.w-1?'e':null;}
 
 export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)}={}) {
@@ -48,7 +45,7 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
     const buildingWindow=windowPalette[hashString(`${m.id}:${b.id}:windows`)%windowPalette.length];
     for(const f of b.floors) {
         const fz=G+STOREY*f.floor;
-        // v3 partitions are plaster (breakable drywall); the shell keeps the district's wall material.
+
         const PART=f.layout==='v3'?MAT.plaster:WALL;
         for(const [x,y] of f.walls.map(world))for(let h=1;h<=2;h++)store.set(x,y,fz+h,PART);
         for(const r of f.rooms) {
@@ -78,7 +75,7 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
         const z=G+STOREY*floor;for(let h=1;h<=2;h++)store.set(x,y,z+h,MAT.door);
         const rec={x,y,z,storey:floor,side,exterior:true};out.doors.push(rec);return rec;
     };
-    // Exterior exits: v3 layouts name them by lot socket; v2 layouts keep the mid-wall west/east pair.
+
     const exits=b.exits?.length?b.exits:[{x:0,y:b.floors[0].core?.mid??Math.floor(d/2),side:'w'},{x:w-1,y:b.floors[0].core?.mid??Math.floor(d/2),side:'e'}];
     for(const ex of exits) {
         const [dx,dy]=SIDE_OUT[ex.side],x=x0+ex.x,y=y0+ex.y;
@@ -86,7 +83,7 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
         m.reserve(Math.min(x,x+2*dx)-(dy?1:0),Math.min(y,y+2*dy)-(dx?1:0),Math.max(x,x+2*dx)+(dy?1:0),Math.max(y,y+2*dy)+(dx?1:0));
     }
     out.entry=out.exits[0];
-    // Stacked switchback core: alternating parallel runs inside a 5 × 3 core; upper holes never eat the next flight.
+
     const core=b.floors[0].core?.x!=null&&b.floors[0].core?.y!=null&&b.floors[0].core.layout==='v3'?b.floors[0].core:{x:1,y:(b.floors[0].core?.mid??Math.floor(d/2))-1};
     const coreSet=new Set();for(let y=core.y;y<core.y+3;y++)for(let x=core.x;x<core.x+5;x++)coreSet.add(key(x0+x,y0+y));
     for(let s=0;s<storeys-1;s++) {
@@ -100,16 +97,12 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
         }
         out.stairs.push({storey:s,...run});
     }
-    // PLAN-11 note: no balustrade voxels across the stair core — the middle row is the only walkway across it on upper
-    // floors (a railing there cut floors in half). The stray "second staircase" was a renderer bug (KitView stairs).
-    // Parapet.
+
     for(let y=y0;y<y0+d;y++)for(let x=x0;x<x0+w;x++)if(x===x0||x===x0+w-1||y===y0||y===y0+d-1)store.set(x,y,top+1,WALL);
-    // Uniform vertical access (PLAN-04 §5.2): 3–4 storeys get the fire-escape module, 1–2 storey flat roofs a roof ladder.
+
     const blocked=(x,y)=>m.escapeBlocked?.(x,y)||false;
     const prefer=b.access?.side?[b.access.side]:undefined;
-    // PLAN-14: the core's last flight climbs from the top floor through a hatch onto the roof; railings guard the hatch
-    // on the roof, open at the top step. Used for tall blocks without a fire escape and for low blocks with no room
-    // for a roof ladder.
+
     const roofStair=()=>{
         const fz=G+STOREY*(storeys-1),even=(storeys-1)%2===0;
         const run=createStairRun({origin:{x:x0+core.x+(even?1:3),y:y0+core.y+(even?0:2)},direction:even?'east':'west',rise:STOREY,baseZ:fz,footprintSet:coreSet});
@@ -153,13 +146,13 @@ reserveFireEscape(m,f);
             const {x,y}=cells[0];
             rec={module:'roof_ladder',params,x,y,foot:G,top,landing:{x:params.origin[0],y:params.origin[1],z:top}};m.reserve(x-2,y-2,x+2,y+2);
         } else {
-            // PLAN-14: merged parcels can leave a low block no blank facade for a ladder: keep a clean sealed roof instead of punching an unimmersive open hole.
+
             try { rec=placeRoofLadder(m,out,{prefer,blocked}); } catch(e) { if(storeys>=2){out.closedRoof=true;rec=null;} else {out.lowRoof=true;rec=null;} }
         }
         if(rec){out.roofAccess=rec;out.access.push(rec);}
     }
     for(const rec of out.access)if(rec.module!=='roof_stair'&&rec.module!=='closed_roof')validateAccessModule(store,rec);
-    if(b.wingOf)out.wing=b.wingOf;   // PLAN-14: an attached wing (its low roof need not be reachable)
+    if(b.wingOf)out.wing=b.wingOf;
     out.roof=b.roof||'flat';out.objective=!!b.objective;
     dressRoof(m,out);
     if(b.floors.some(f=>f.layout==='v3'))furnishBuilding(m,b,out,{beats:(m.beats||[]).filter(bt=>bt.building===b.id)});
@@ -171,7 +164,7 @@ reserveFireEscape(m,f);
             for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)keepFree.add(key(dr.x+dx,dr.y+dy));
         }
         for(const run of out.stairs)if(run.storey===f.floor||run.storey===f.floor-1)for(const c of [run.before,...run.cells,run.after]){keepFree.add(key(c.x,c.y));obstacles.add(key(c.x,c.y));}
-        // PLAN-10: keep a vault landing inside every ground-floor window.
+
         if(f.floor===0)for(const w of out.windows.filter(w=>w.storey===0&&(w.kind==='window'||w.kind==='band')))for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])if(floorSet.has(key(w.x+dx,w.y+dy)))keepFree.add(key(w.x+dx,w.y+dy));
         furnish(store,{floorSet,rooms,fz:G+STOREY*f.floor,keepFree,obstacles,rng:createRng(hashString(`${m.id}:${m.seed}:${b.id}:${f.floor}`)),hints:ctx.hints,decor:ctx.decor,wfc:true});
     }
@@ -180,10 +173,6 @@ reserveFireEscape(m,f);
     m.buildings.push(out);return out;
 }
 
-/**
- * Roof plant (HVAC units) on a fixed 5-cell lattice: real objects that give rooftop fights half cover. Units sit
- * one cell inside the parapet, keep two cells clear of every access landing, and never touch each other.
- */
 export function dressRoof(m,out) {
     if(out.roof==='pitched')return;
     const s=m.store,z=out.top+1,h=hashString(`${m.id}:${out.id}:roof`),ox=h%3,oy=(h>>>3)%3;

@@ -1,5 +1,3 @@
-// Top-down preview of a compiled battle for the test ground: the voxel tops shaded by height, the squad spawns, every
-// hostile (coloured and lettered by type, so colour is never the only cue) and the objective.
 import { materialById } from '../../../shared/voxel/Materials.js';
 import { ENEMIES } from '../../../shared/content/units.js';
 
@@ -34,7 +32,7 @@ export function drawMissionPreview(canvas, battle) {
         const shade = z < 0 ? 1 : 0.62 + 0.38 * Math.min(1, z / Math.max(8, H * 0.7));
         img.data[i] = r * shade; img.data[i + 1] = gg * shade; img.data[i + 2] = b * shade; img.data[i + 3] = 255;
     }
-    // Draw the 1-pixel-per-cell image scaled up, then the markers in cell units.
+
     const tmp = Object.assign(document.createElement('canvas'), { width: W, height: D });
     tmp.getContext('2d').putImageData(img, 0, 0);
     g.imageSmoothingEnabled = false;

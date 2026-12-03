@@ -1,15 +1,3 @@
-// Cover prop catalogue: the only things the cover pass may put on open ground. Every entry is a real object with
-// a gameplay job (half / full cover, hazard, concealment) and a level-design context (street, field, any), and is
-// built from voxels of its own material so ballistics, destruction and the elements treat it correctly. The client
-// draws each material with its tile-set piece (client/public/assets/kit/tileset.json), so a sandbag voxel looks
-// like sandbags, a cart voxel like a cart, and so on.
-//
-//   cover     'half' (1 voxel high) | 'full' (2 high) — what tactical shields read
-//   layout    'line' (cells along a row, perpendicular to the side it protects) | 'single'
-//   len       [min, max] cells
-//   stack(i, n, rng) → material keys bottom-up for cell i of n
-//   context   where it belongs: 'street' (road, cobble, paving), 'field' (grass, soil, forest floor), 'any'
-//   hazard    gameplay note shown in the debug inspector and docs
 export const PROP_CATALOG = Object.freeze({
     sandbag_line: { name: 'Sandbag line', cover: 'half', layout: 'line', len: [2, 4], w: 3, context: 'any',
         stack: () => ['sandbag'], text: 'Half cover. Sandbags soak blasts (6 hp per voxel).' },
@@ -39,7 +27,6 @@ export const GROUND_CONTEXT = Object.freeze({
     grass: 'field', soil: 'field', forest_floor: 'field', sand: 'field', snow: 'field'
 });
 
-/** Weighted pick of a catalogue entry that fits the ground under the target tile. */
 export function pickProp(rng, groundKey, catalog = PROP_CATALOG) {
     const ctx = GROUND_CONTEXT[groundKey] || MODERN_CONTEXT[groundKey] || 'any';
     let fits = Object.entries(catalog).filter(([, p]) => p.context === 'any' || p.context === ctx || (p.context === 'lot' && ctx !== 'yard'));
@@ -50,8 +37,6 @@ export function pickProp(rng, groundKey, catalog = PROP_CATALOG) {
     return fits[0][0];
 }
 
-// ------------------------------------------------------------------------------------------------ present-day themes
-// Contexts: 'street' (asphalt, concrete, paving), 'yard' (lawn, gravel, deck), 'lot' (yards and docks), 'any'.
 const one = key => () => [key];
 export const MODERN_CONTEXT = Object.freeze({
     asphalt: 'street', road_mark: 'street', concrete: 'street', paving: 'street', tile_dark: 'street', ceramic: 'street',

@@ -1,4 +1,3 @@
-// Headless AI-vs-AI & symmetric adaptation engine tests.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from '../battle/Battle.js';
@@ -99,7 +98,7 @@ test('headless AI-vs-AI executes clean multi-turn combat across multiple biomes 
         }
         assert.ok(b.round >= 2, `${biome} advanced multiple rounds cleanly`);
         assert.ok(b.log.length > 0);
-        // Spot-check no invalid unit coordinates or NaN HP
+
         for (const u of b.units) {
             assert.ok(Number.isFinite(u.hp) && Number.isFinite(u.x) && Number.isFinite(u.y) && Number.isFinite(u.z));
         }

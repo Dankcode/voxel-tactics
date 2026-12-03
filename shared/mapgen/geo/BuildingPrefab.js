@@ -1,43 +1,24 @@
-// Building prefabs: a generated building (a real one from a geo import, or any ModernBuilder building) frozen into a
-// reusable asset that any map can stamp down at any of 4 rotations, optionally mirrored.
-//
-//   bakePrefab(mission, group)   → prefab JSON: the building's voxels (walls, floors, stairs, glazing, furniture,
-//                                  roof plant) inside its own footprint, its rooms, building records (wings, exits,
-//                                  doors, windows, stairs, approach), render hints and decor, half-window openings —
-//                                  in local coordinates, with a material palette (survives the material table changing)
-//   stampPrefab(m, prefab, at)   → writes it into a MapKit map: voxels and room ids, new room records, building
-//                                  records in m.buildings, hints/decor, keep-clear approaches; returns the records
-//   transformCell / sides        → the shared rotation/mirror rules
-//
-// Rotation k turns the prefab clockwise on the grid by k × 90° (north → east); mirror flips it east–west first.
-// Mirroring flips furniture yaw too, but a mesh that is not left–right symmetric is still drawn unmirrored.
 import { MATERIALS, MAT, AIR } from '../../voxel/Materials.js';
 
 export const PREFAB_FORMAT = 'voxel-tactics/building-prefab@1';
 const SIDE_CW = { n: 'e', e: 's', s: 'w', w: 'n' }, SIDE_MIRROR = { e: 'w', w: 'e', n: 'n', s: 's' };
 
-/** Local frame → placed frame. size [w, d]; returns { cell([x, y]) for cell indices, point([x, y]) for continuous
- *  coordinates, side(s), yawHint(y), yawDecor(y), axis(a), size: [w', d'] }. */
 export function transformFor([w, d], { rot = 0, mirror = false } = {}) {
     const k = ((rot % 4) + 4) % 4;
     const cell = ([x, y]) => { if (mirror) x = w - 1 - x; let W = w, D = d; for (let i = 0; i < k; i++) { [x, y] = [D - 1 - y, x]; [W, D] = [D, W]; } return [x, y]; };
     const point = ([x, y]) => { if (mirror) x = w - x; let W = w, D = d; for (let i = 0; i < k; i++) { [x, y] = [D - y, x]; [W, D] = [D, W]; } return [x, y]; };
     const side = s => { if (!s) return s; if (mirror) s = SIDE_MIRROR[s]; for (let i = 0; i < k; i++) s = SIDE_CW[s]; return s; };
-    const yawHint = y => (mirror ? Math.PI - y : y) - k * Math.PI / 2;     // hints: facing (cos yaw, −sin yaw)
-    const yawDecor = y => (mirror ? -y : y) - k * Math.PI / 2;             // decor: facing (sin yaw, cos yaw)
+    const yawHint = y => (mirror ? Math.PI - y : y) - k * Math.PI / 2;
+    const yawDecor = y => (mirror ? -y : y) - k * Math.PI / 2;
     const axis = a => k % 2 ? (a === 'x' ? 'y' : a === 'y' ? 'x' : a) : a;
     return { cell, point, side, yawHint, yawDecor, axis, size: k % 2 ? [d, w] : [w, d], k, mirror };
 }
 
-/**
- * Bake one building (all wing records sharing `group`, or the record with that id) out of a finished mission.
- * opts: { id, name, source: { place, osm } }
- */
 export function bakePrefab(mission, group, { id = group, name = null, source = null } = {}) {
     const s = mission.store, recs = mission.buildings.filter(b => (b.group || b.id) === group);
     if (!recs.length) throw Error(`prefab: no building ${group}`);
     const z0 = Math.min(...recs.map(r => r.baseZ)), top = Math.max(...recs.map(r => r.top)), z1 = Math.min(s.height - 1, top + 2);
-    // footprint: wing rectangles + solid wall mass columns (outline slivers built to the roofline)
+
     let x0 = Math.min(...recs.map(r => r.x0)), y0 = Math.min(...recs.map(r => r.y0)), x1 = Math.max(...recs.map(r => r.x0 + r.w - 1)), y1 = Math.max(...recs.map(r => r.y0 + r.d - 1));
     const inRec = (x, y) => recs.some(r => x >= r.x0 && y >= r.y0 && x < r.x0 + r.w && y < r.y0 + r.d);
     const others = mission.buildings.filter(b => !recs.includes(b));
@@ -51,7 +32,7 @@ export function bakePrefab(mission, group, { id = group, name = null, source = n
     for (const r of mission.rooms) if (recs.some(b => b.id === r.buildingId)) { roomIds.set(r.id, rooms.length); rooms.push(r); }
     const palette = [], pal = new Map();
     const P = id => { if (!pal.has(id)) { pal.set(id, palette.length); palette.push(MATERIALS[id]?.key ?? 'air'); } return pal.get(id); };
-    // RLE over (z, y, x): [count, material (palette index, −1 = not part of the building), room (local index, −1)]
+
     const voxels = [];
     let run = null;
     for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -67,7 +48,7 @@ export function bakePrefab(mission, group, { id = group, name = null, source = n
         rooms: b.rooms.map(r => roomIds.get(r.id)), doors: (b.doors || []).map(lp), windows: (b.windows || []).map(lp),
         stairs: (b.stairs || []).map(st => ({ ...st, cells: st.cells.map(lp), before: lp(st.before), after: lp(st.after) })),
         approach: (b.approach || []).map(L), entry: lp(b.entry), exits: (b.exits || []).map(lp), floorCells: (b.floorCells || []).map(L) }));
-    // hints and decor inside the footprint
+
     const hints = {};
     const inFoot = (x, y) => foot.has(`${Math.floor(x)},${Math.floor(y)}`);
     for (const [key, h] of Object.entries(mission.visual?.hints || {})) {
@@ -93,10 +74,6 @@ export function bakePrefab(mission, group, { id = group, name = null, source = n
         size: [W, D, H], footprint: [...foot].map(k => L(k.split(',').map(Number))), palette, voxels, rooms: rooms.map(lr), records, hints, decor, openings, corners, curves };
 }
 
-/**
- * Stamp a prefab into a MapKit map. at: { x, y, z (world baseZ), rot, mirror, as (id prefix) }.
- * register(cells, origin) is called with every written voxel (e.g. district origin bookkeeping). Returns the records.
- */
 export function stampPrefab(m, prefab, { x = 0, y = 0, z = 1, rot = 0, mirror = false, as = prefab.id, register = null } = {}) {
     if (prefab.format !== PREFAB_FORMAT) throw Error(`prefab: unknown format ${prefab.format}`);
     const s = m.store, [W, D, H] = prefab.size, T = transformFor([W, D], { rot, mirror });
@@ -104,7 +81,7 @@ export function stampPrefab(m, prefab, { x = 0, y = 0, z = 1, rot = 0, mirror = 
     if (ids.some(v => v == null)) throw Error(`prefab ${prefab.id}: material missing from this build`);
     const wc = (lx, ly) => { const [a, b] = T.cell([lx, ly]); return [x + a, y + b]; };
     const wp = (lx, ly) => { const [a, b] = T.point([lx, ly]); return [x + a, y + b]; };
-    // rooms first (new ids), then voxels with room ids
+
     const roomRecs = prefab.rooms.map(r => ({ ...r, id: m.ctx.nextRoomId(), buildingId: `${as}:${r.buildingId}`, cells: r.cells.map(([a, b]) => wc(a, b)), floorZ: r.floorZ + z,
         doors: (r.doors || []).map(dd => ({ ...dd, ...xyOf(wc(dd.x, dd.y)), z: dd.z + z })) }));
     const written = [];
@@ -166,7 +143,6 @@ export function stampPrefab(m, prefab, { x = 0, y = 0, z = 1, rot = 0, mirror = 
 }
 const xyOf = ([x, y]) => ({ x, y });
 
-/** Bake every real building of a geo mission (one prefab per outline group). */
 export function bakePlacePrefabs(mission, { place }) {
     const groups = [...new Set(mission.buildings.map(b => b.group || b.id))];
     return groups.map(g => { const b = mission.buildings.find(r => (r.group || r.id) === g); return bakePrefab(mission, g, { id: `${place}--${g}`, source: { place, osm: b.osm || null, group: g } }); });

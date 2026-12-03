@@ -1,14 +1,13 @@
-// A continuous liquid/ice skin: world-space UVs, no internal side faces or per-cell colour noise.
 import { materialById } from '../../../shared/voxel/Materials.js';
 import { liquidFootprint } from '../../../shared/voxel/ConnectedShapes.js';
 const WATER = new Set(['water', 'deep_water', 'ice', 'deep_ice']);
-/** Water and ice lie this far below the bank top, so shorelines read as banks rather than a raised slab. */
+
 export const SURFACE_DROP = 0.2;
 export function emitConnectedWater(store, x, y, z, key, buf, quad, tint, cut = Infinity) {
     const family = key === 'lava' ? new Set(['lava']) : WATER;
     const same=(ax,ay,az)=>az<cut&&family.has(materialById(store.get(ax,ay,az)).key);
     const poly=liquidFootprint(store,x,y,z), top=z+1-(key==='lava'?0.12:SURFACE_DROP), center=[x+.5,y+.5,top];
-    // Share depth colour at shoreline vertices, retaining readable shallows without a checkerboard.
+
     const color=pts=>pts.map(p=>{
         if (key !== 'water' && key !== 'deep_water') return 1;
         let sum=0,count=0;

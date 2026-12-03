@@ -1,6 +1,3 @@
-// PLAN-18 prop audit: how many outdoor props the placement rules had to move or drop, and which voxel street furniture
-// breaks its rule (docs/PROP-PLACEMENT-RULES.md).
-//   node tools/mapgen/prop-audit.mjs [plots=downtown,suburb,industrial] [seeds=1,2] [--list]
 import { buildMission, OPERATION_ID } from '../../shared/session/Scenarios.js';
 
 const plots = (process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'downtown,suburb,industrial').split(',');

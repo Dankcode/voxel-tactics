@@ -1,4 +1,3 @@
-// PLAN-06: parcel mixes, land use, vehicle slots, skybridges, warehouses, terraces, hold zones and the district gates.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildParkDistrict, buildMallDistrict, buildDrainageDistrict, buildTerraceHeights, buildSuburbDistrict, buildDowntownDistrict, buildDocksideDistrict, buildHighwayDistrict } from '../mission/LargeDistricts.js';
@@ -44,7 +43,7 @@ test('mix catalogue: frontage mixes need a road, fit by size, and the WFC keeps 
     assert.equal(mixFits('strip-mall', { U: 30, V: 32, frontage: false }), false);
     assert.equal(mixFits('strip-mall', { U: 30, V: 32, frontage: true }), true);
     assert.equal(mixFits('raised-market', { U: 24, V: 18, frontage: true }, { elevated: false }), false);
-    // A long frontage block south of a road becomes several parcels; their mixes differ unless repeatable.
+
     const m = createMap({ id: 'mix-wfc', width: 120, depth: 40, seed: 3 });
     initDistrict(m, {});
     registerRoads(m, [{ id: 'r', axis: 'x', lo: 2, hi: 6, from: 0, to: 119, z: 1, kind: 'main', sidewalk: 2 }]);
@@ -106,7 +105,7 @@ test('terraced district: three flat levels, each wall crossed by a ramp, stairs,
     assert.equal(m.meta.terraces.length, 3); assert.deepEqual(m.meta.terraces.map(t => t.z), [1, 4, 7]);
     assert.equal(g.levels.pass, true, JSON.stringify(g.levels));
     for (const p of g.levels.pairs) for (const t of ['terrace-road-ramp', 'terrace-stairs', 'split-level-building']) assert.ok(p.routes.includes(t), `${p.lo}-${p.hi} ${t}`);
-    // Parcels are flat: one standing level per parcel.
+
     for (const l of m.meta.district.leaves) {
         const levels = new Set(); for (let y = l.rect.y0; y < l.rect.y0 + l.rect.d; y++) for (let x = l.rect.x0; x < l.rect.x0 + l.rect.w; x++) levels.add(m.meta.terraces.find(t => x >= t.x0 && x <= t.x1).z);
         assert.equal(levels.size, 1, `${l.id} straddles a wall`);
@@ -137,14 +136,14 @@ test('district gates catch an unregistered box, a structure over the road and a 
     const m = buildMallDistrict({ seed: 1 });
     const d = m.district || null;
     assert.equal(m.meta.districtGates.pass, true);
-    // Rebuild the map context to plant violations directly.
+
     const map = createMap({ id: 'gate', width: 30, depth: 20, seed: 1 });
     initDistrict(map, {});
     const road = { id: 'r', axis: 'x', lo: 8, hi: 12, from: 0, to: 29, z: 1, kind: 'main', sidewalk: 2 };
     map.roadX(8, 12); registerRoads(map, [road]);
-    map.store.set(5, 10, 2, MAT.crate);                       // a box on the road, no origin
-    put(map, 20, 2, 2, 'crate', 'mix:test/ok');               // a registered prop off the road
-    map.car(14, 1, 'x');                                      // a car outside any slot
+    map.store.set(5, 10, 2, MAT.crate);
+    put(map, 20, 2, 2, 'crate', 'mix:test/ok');
+    map.car(14, 1, 'x');
     const mission = map.finish({ name: 'gate', spawns: { player: [{ x: 1, y: 1, z: 1 }], enemy: [] }, objective: { kind: 'eliminate' } });
     const g = evaluateDistrictGates(mission, map);
     assert.equal(g.gates.propOrigin, false); assert.equal(g.gates.roadAir, false); assert.equal(g.gates.vehicles, false);
@@ -182,7 +181,7 @@ test('warehouse catwalk: a grated ring at storey height, stairs up from the floo
     const hall = b.rooms.filter(r => r.storey === 0 && (r.kind === 'warehouse' || r.kind === 'loading')).sort((a, c) => c.cells.length - a.cells.length)[0];
     const reach = reachable(m.store, { x: b.exits[0].x, y: b.exits[0].y + 2, z: 1 });
     for (const st of cw.stairs) assert.ok(reach.costs.has(nodeKey(st.top)), `stair top ${JSON.stringify(st.top)} reachable from the floor`);
-    // A shooter on the catwalk sees open floor below it.
+
     const top = cw.stairs[0].top, eye = { x: top.x + 0.5, y: top.y + 0.5, h: top.z + 1.6 };
     const floor = hall.cells.filter(([x, y]) => !m.store.isSolid(x, y, hall.floorZ + 1) && !m.store.isSolid(x, y, hall.floorZ + 3));
     const seen = floor.filter(([x, y]) => lineOfSight(m.store, eye, { x: x + 0.5, y: y + 0.5, h: hall.floorZ + 1.5 })).length;

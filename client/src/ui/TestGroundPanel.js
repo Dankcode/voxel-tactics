@@ -2,8 +2,7 @@ import {remixParameters} from '../../../shared/mapgen/DistrictRemix.js';
 import { SOLO_ONLY } from '../net/Hosting.js';
 import {DISTRICT_MAP_IDS} from '../../../shared/mission/LargeDistricts.js';
 import {TopographyPreview} from './TopographyPreview.js';
-// Test ground (admin build): set up any map with a chosen squad and hostile roster, preview the placements, launch,
-// save setups, share them as links, and reopen recent after-action reports.
+
 import { SCENARIOS, FIXTURES, OPERATION_ID, sanitizeDesc, createBattle, plotForMap } from '../../../shared/session/Scenarios.js';
 import { CLASSES, ENEMIES, SQUADS } from '../../../shared/content/units.js';
 import { WEAPONS } from '../../../shared/content/weapons.js';
@@ -25,10 +24,9 @@ export const DEFAULT_SETUP = Object.freeze({
     alerted: false, objective: 'map', rounds: '', timeOfDay: '', autopilot: false, debug: false, intel: false, support: 'carpet_bomb'
 });
 
-/** Panel state → scenario descriptor (validated by sanitizeDesc before use). */
 export function setupToDesc(c) {
     const desc = { scenario: c.scenario, seed: Number(c.seed) || 1, squad: c.squad.slice(), debug: !!c.debug };
-    // Intel co-op rules (Codex prototype) are opt-in here exactly as in Play.
+
     if (c.intel) Object.assign(desc, { intel: true, asyncCoop: true, support: c.support === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' });
     if (c.scenario === OPERATION_ID) desc.operation = { plot: c.plot, objective: c.opObjective || null, timeOfDay: c.opTime || null };
     if(DISTRICT_MAP_IDS.includes(c.scenario))desc.district={width:c.width||96,depth:c.depth||72,shape:c.shape||'rectangle',remix:remixParameters(c.remix)};
@@ -38,14 +36,14 @@ export function setupToDesc(c) {
     };
     return desc;
 }
-/** Descriptor (from a report, a link or a saved setup) → panel state. */
+
 export function descToSetup(desc = {}, client = {}) {
     const t = desc.test || {};
     const roster = {};
     for (const e of t.enemies || []) roster[e.type] = e.count;
     return {
         ...DEFAULT_SETUP, width:desc.district?.width||96,depth:desc.district?.depth||72,shape:desc.district?.shape||'rectangle',remix:remixParameters(desc.district?.remix),
-        // PLAN-10: only generated themes and the two test rigs; an old map id opens its closest theme.
+
         scenario: desc.scenario === OPERATION_ID || FIXTURES.some(s => s.id === desc.scenario) ? desc.scenario : OPERATION_ID,
         seed: desc.seed ?? 1, plot: desc.operation?.plot || (desc.scenario && desc.scenario !== OPERATION_ID ? plotForMap(desc.scenario) : 'downtown'), opObjective: desc.operation?.objective || '', opTime: desc.operation?.timeOfDay || '',
         squad: Array.isArray(desc.squad) ? desc.squad.slice(0, MAX_SQUAD) : [...(SQUADS[desc.squad] || SQUADS.standard)],
@@ -54,12 +52,12 @@ export function descToSetup(desc = {}, client = {}) {
         autopilot: !!client.autopilot, debug: !!desc.debug, intel: !!desc.intel, support: desc.support === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb'
     };
 }
-/** A report's scenario block → descriptor, so a recent report can be replayed or edited. */
+
 export const reportToDesc = r => ({ scenario: r.scenario.id, seed: r.scenario.seed, squad: r.scenario.squad || 'standard', ...(r.scenario.operation ? { operation: r.scenario.operation } : {}), ...(r.scenario.test ? { test: r.scenario.test } : {}), ...(r.scenario.district?{district:r.scenario.district}:{}),
     ...(r.scenario.rules === 'intel' ? { intel: true, asyncCoop: r.scenario.intel?.asyncCoop !== false, support: r.scenario.intel?.support || 'carpet_bomb' } : {}) });
 
 export class TestGroundPanel {
-    /** @param root element; @param hooks { launch(desc, client), host(desc, client), status(text) } */
+
     constructor(root, hooks, setup = null) {
         this.root = root; this.hooks = hooks;
         this.c = structuredClone(setup || loadLastSetup()?.setup || DEFAULT_SETUP);

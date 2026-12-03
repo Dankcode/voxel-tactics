@@ -1,7 +1,3 @@
-// Apply the workbench's exported keyforms. Default: the close-up shoulder pose (and its mirrored variant).
-// --world: the world pose. With an over-the-shoulder close-up (`poses.aim.sideView`) the two are authored separately;
-// older formulas without a side view keep deriving the world pose from the close-up.
-// The result is linted first (tools/art/lint_puppet.mjs); a rig with lint errors is refused unless --force.
 import fs from 'node:fs';
 import {scalePuppet,validatePuppet} from '../../client/src/anim/SpritePuppetRig.js';
 import {lintManifest,formatIssues} from './lint_puppet.mjs';

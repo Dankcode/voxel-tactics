@@ -1,6 +1,6 @@
 import {MAT} from '../voxel/Materials.js';
 export const VEHICLE_SPECS=Object.freeze({car:{length:4,width:2,axles:2},abandoned_car:{length:4,width:2,axles:2},truck:{length:6,width:2,axles:2},bus:{length:8,width:2,axles:3},semitrailer:{length:10,width:2,axles:4},eighteen_wheeler:{length:12,width:2,axles:5},metro_car:{length:10,width:2,axles:4}});
-/** A whole object and its exact tactical footprint share one descriptor. */
+
 export function placeStreetVehicle(m,type,x,y,{axis='x',z=m.G}={}) {
  const spec=VEHICLE_SPECS[type];if(!spec)throw Error(`Unknown street vehicle ${type}`);
  const cells=[];
@@ -18,14 +18,12 @@ export function placeStreetVehicle(m,type,x,y,{axis='x',z=m.G}={}) {
  m.reserve(x-1,y-1,x+(axis==='x'?spec.length:spec.width),y+(axis==='x'?spec.width:spec.length));
  return {type,x,y,z,axis,length:spec.length,width:spec.width};
 }
-// PLAN-06 §5.5/§5.10 — streets as data. A road is { id, axis: 'x'|'y', lo, hi (carriageway rows/columns), from, to
-// (extent along the road), z, kind: 'main'|'cross'|'service', sidewalk }. Roads own their carriageway, kerbs and
-// sidewalks (land use), offer kerb-lane vehicle slots, and place street furniture by rule — never by scatter.
+
 import { tag, tagAt, groundAt, put, k2 } from './district/Core.js';
 import { addStall, canStand } from './district/Props.js';
 
 const along = (r, i, j) => r.axis === 'x' ? [i, j] : [j, i];
-/** Tag carriageway, kerbs and sidewalks; pave the sidewalks. */
+
 export function registerRoads(m, roads) {
     const d = m.district;
     d.roadKind ||= new Map();
@@ -52,7 +50,7 @@ export function registerRoads(m, roads) {
 }
 const nearJunction = (roads, r, i, pad = 5) => roads.some(o => o !== r && o.axis !== r.axis && i >= o.lo - pad && i <= o.hi + pad && (r.lo <= o.to && r.hi >= o.from));
 const nearDriveway = (m, r, i, pad = 2) => { for (let di = -pad; di <= pad + 4; di++) for (const j of [r.lo - 2, r.hi + 2]) { const [x, y] = along(r, i + di, j); if (tagAt(m, x, y) === 'driveway') return true; } return false; };
-/** Kerb-lane slots: cars along main and cross streets, staggered sides; long vehicles on service roads. */
+
 export function kerbStalls(m, roads, { avoid = () => false } = {}) {
     let count = 0;
     for (const r of roads) {
@@ -67,7 +65,7 @@ export function kerbStalls(m, roads, { avoid = () => false } = {}) {
     }
     return count;
 }
-/** Bus stops: a shelter on the outer sidewalk row and a bus bay in the kerb lane in front of it. */
+
 export function busStops(m, roads, { max = 2 } = {}) {
     const out = [];
     const mains = roads.filter(r => r.kind === 'main').sort((a, b) => (b.to - b.from) - (a.to - a.from));
@@ -91,13 +89,7 @@ export function busStops(m, roads, { max = 2 } = {}) {
     }
     return out;
 }
-/**
- * Road dressing sets (PLAN-05 §5.7, placed by level design, never by scatter):
- *   roadblock  at the insertion end of the main street: jersey barriers across one carriageway half and an
- *              abandoned car, leaving a lane through — the squad's first cover
- *   stalled    abandoned cars in the centre lanes every ~30 cells of straight main street: sightline breakers
- * Every vehicle is a registered slot; every barrier carries a roadset origin.
- */
+
 export function roadSets(m, roads, { spawn = null } = {}) {
     const out = [];
     for (const r of roads.filter(r => r.kind === 'main' && r.hi - r.lo + 1 >= 5)) {
@@ -112,9 +104,9 @@ export function roadSets(m, roads, { spawn = null } = {}) {
                 out.push({ type: 'roadblock', road: r.id, at: i });
             }
         }
-        // A crashed car at the mouth of each cross street that meets this one.
+
         for (const c of roads.filter(c => c.kind === 'cross' && c.axis !== r.axis && c.lo <= r.to && c.hi >= r.from)) {
-            // The junction itself: two wrecks offset either side of the cross street, a lane left through.
+
             for (const [ii, jj] of [[c.lo - 6, r.lo + 1], [c.hi + 2, r.hi - 1]]) { const [wx, wy] = along(r, ii, jj); addStall(m, { x: wx, y: wy, axis: r.axis, length: 4, kind: 'salvage', types: ['abandoned_car'], priority: 1, z: r.z, origin: `roadset:${r.id}/junction-crash` }); }
             const i = c.from < r.lo ? r.lo - 10 : r.hi + 6;
             const [x, y] = along(c, i, c.lo);
@@ -122,7 +114,7 @@ export function roadSets(m, roads, { spawn = null } = {}) {
                 out.push({ type: 'crash', road: c.id, at: i });
             }
         }
-        // A divided road gets a jersey-barrier median in runs of six with three-cell crossings (low cover mid-road).
+
         if (r.median && r.hi - r.lo + 1 >= 8) {
             const j0 = Math.floor((r.lo + r.hi) / 2);
             for (let i = r.from + 10; i + 6 < r.to - 2; i += 9) {
@@ -142,7 +134,7 @@ export function roadSets(m, roads, { spawn = null } = {}) {
     }
     return out;
 }
-/** Traffic posts by rule: signal poles on the kerb corners of every junction, sign posts on its approaches. */
+
 export function streetPosts(m, roads) {
     const out = [];
     const post = (x, y, z, rule, allowKerb = true) => {
@@ -155,7 +147,7 @@ export function streetPosts(m, roads) {
         for (const [x, y] of [[b.lo - 1, a.lo - 1], [b.hi + 1, a.lo - 1], [b.lo - 1, a.hi + 1], [b.hi + 1, a.hi + 1]]) post(x, y, a.z, `junction-${a.id}-${b.id}/signal`);
         for (const d of [6, 12]) for (const [x, y] of [[b.lo - 1 - d, a.lo - 2], [b.hi + 1 + d, a.hi + 2], [b.lo - 2, a.lo - 1 - d], [b.hi + 2, a.hi + 1 + d]]) post(x, y, a.z, `junction-${a.id}-${b.id}/sign`, false);
     }
-    // Driveway mouths get a pair of bollards on the sidewalk either side.
+
     for (const r of roads) for (let i = r.from; i <= r.to; i++) for (const j of [r.lo - 2, r.hi + 2]) {
         const [x, y] = along(r, i, j), [nx, ny] = along(r, i + 1, j);
         if (tagAt(m, nx, ny) === 'driveway' && tagAt(m, x, y) === 'sidewalk') post(x, y, r.z, `${r.id}/driveway-bollard`, false);
@@ -164,7 +156,7 @@ export function streetPosts(m, roads) {
     }
     return out;
 }
-/** Street trees in pits on the outer sidewalk row, every 10 cells, clear of junctions, driveways and doors. */
+
 export function streetTrees(m, roads, { plant }) {
     let n = 0;
     for (const r of roads) {
@@ -178,7 +170,7 @@ export function streetTrees(m, roads, { plant }) {
     }
     return n;
 }
-/** Street furniture by rule: cabinets at junction corners, bike racks and lockers beside shop and office doors. */
+
 export function streetFurniture(m, roads, { pedestrian = 'light' } = {}) {
     if (pedestrian === 'none') return [];
     const out = [];
@@ -190,7 +182,7 @@ export function streetFurniture(m, roads, { pedestrian = 'light' } = {}) {
         out.push({ type: name, x: cells[0][0], y: cells[0][1], z: groundAt(m, cells[0][0], cells[0][1]) });
         return true;
     };
-    // Utility cabinets on the outer sidewalk row at each junction corner (one per junction).
+
     for (const a of roads) for (const b of roads) {
         if (a.axis !== 'x' || b.axis !== 'y' || b.lo > a.to || b.hi < a.from || a.lo > b.to || a.hi < b.from) continue;
         for (const [i, j] of [[b.hi + 3, a.hi + 3], [b.lo - 4, a.lo - 3], [b.hi + 3, a.lo - 3], [b.lo - 4, a.hi + 3]]) if (piece('utility_cabinet', [[i, j], [i + 1, j]], 'appliance', 1, `junction-${a.id}-${b.id}/cabinet`)) break;

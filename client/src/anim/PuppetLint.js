@@ -1,6 +1,3 @@
-// Pose linter for the authored 2D aim puppet. Shared by the workbench, tools/art/lint_puppet.mjs and the tests.
-// Geometry rules need only the manifest and gun kit; pixel rules also take each layer's alpha (`alpha[id]`:
-// {width, height, data} with one byte per pixel in full-canvas coordinates).
 import * as THREE from 'three';
 import {aimGunCamera,contactDepth,gunPoint,gunPoseSample} from './SpriteWeapon.js';
 import {puppetPose,ribbonT,swapWeights,warpPuppetPoint} from './SpritePuppetRig.js';
@@ -9,7 +6,6 @@ export const LINT_LIMITS={visibleShare:.25,stretch:[.75,1.25],stretchWarn:[.9,1.
 const SIDES=['trigger','support'],PARTS=['upper','forearm'];
 const deg=r=>r*180/Math.PI,cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
 
-/** Neutral, each parameter extreme and the four yaw/pitch diagonals. */
 export function lintCorners(range){
   const {yaw:y,pitch:p,recoil:r}=range;
   return [['neutral',{}],['yaw-',{yaw:-y}],['yaw+',{yaw:y}],['pitch-',{pitch:-p}],['pitch+',{pitch:p}],['recoil',{recoil:r}],
@@ -22,7 +18,7 @@ export function samplePuppet(art,kit,family,input){
   return {input,family,camera,matrix:s.matrix,targets:s.targets,depths:s.depths,depthMode,pose:puppetPose(art,s.targets,family,input,depthMode?s.depths:null)};
 }
 const layerCfg=(art,id)=>art.puppet.layers?.[id]||{};
-/** Centre of the painted torso (alpha centroid), or of its bounds when no alpha is supplied. */
+
 const centreOf=(art,ctx)=>ctx._centre||(ctx._centre=bodyCentre(art,ctx.alpha));
 export function bodyCentre(art,alpha){
   const a=alpha?.body;
@@ -36,7 +32,7 @@ function bodyDepthAt(art,p,depthMaps){
   if(c.depthMap&&depthMaps?.body){const v=alphaAt(depthMaps.body,art,p);const [a,b]=c.depthMap.range;return v==null?null:a+(b-a)*v/255;}
   return c.depth??null;
 }
-/** Points along a ribbon's centre line with screen radius and depth, for overlap tests. */
+
 function ribbonSamples(d,halfWidth,n=12){
   const out=[];for(let i=0;i<=n;i++){const t=i/n,src={x:d.sourceStart.x+(d.sourceEnd.x-d.sourceStart.x)*t,y:d.sourceStart.y+(d.sourceEnd.y-d.sourceStart.y)*t};
     const q=warpPuppetPoint(src,d),w=t<.5?d.width[0]+(d.width[1]-d.width[0])*t*2:d.width[1]+(d.width[2]-d.width[1])*(t-.5)*2;
@@ -45,12 +41,11 @@ function ribbonSamples(d,halfWidth,n=12){
 }
 const halfWidths=art=>Object.fromEntries(SIDES.flatMap(s=>PARTS.map(p=>{const r=art.rig.limbRadii?.[p]||art.rig.limbRadii?.[s+'-'+p];return [s+'-'+p,Array.isArray(r)?Math.max(...r)*(r[0]<=1?art.width:1):(p==='upper'?40:30)];})));
 
-/** Geometry rules for one sample. `neutral` is the neutral sample of the same family (for flips). */
 export function lintGeometry(art,family,sample,neutral,ctx={}){
   const issues=[],{pose,targets,depthMode}=sample,w=art.width,h=art.height,L=LINT_LIMITS;
   const add=(rule,severity,part,message,value)=>issues.push({rule,severity,family,corner:sample.name,part,message,value});
   const perspective=art.rig.gunView?.projection==='perspective';
-  // With pixel data, sleeves that are mostly hidden (behind the torso or another sleeve) skip shape rules.
+
   const seen=id=>!sample.visibility||(sample.visibility[id]??1)>=L.visibleShare;
   for(const side of SIDES){
     const j=pose.joints[side],n=neutral.pose.joints[side],armSeen=seen(side+'-upper')||seen(side+'-forearm');
@@ -62,13 +57,13 @@ export function lintGeometry(art,family,sample,neutral,ctx={}){
     }
     const a={x:j.shoulder.x-j.elbow.x,y:j.shoulder.y-j.elbow.y},b={x:j.wrist.x-j.elbow.x,y:j.wrist.y-j.elbow.y};
     const bend=deg(Math.acos(Math.max(-1,Math.min(1,(a.x*b.x+a.y*b.y)/Math.max(1e-9,Math.hypot(a.x,a.y)*Math.hypot(b.x,b.y))))));
-    // A pose may not fold the elbow much tighter than its painting (some sleeves are painted folded).
+
     const rest=art.rig.arms[side],ra={x:rest.shoulder[0]-rest.elbow[0],y:(rest.shoulder[1]-rest.elbow[1])*h/w},rb={x:rest.wrist[0]-rest.elbow[0],y:(rest.wrist[1]-rest.elbow[1])*h/w};
     const painted=deg(Math.acos(Math.max(-1,Math.min(1,(ra.x*rb.x+ra.y*rb.y)/Math.max(1e-9,Math.hypot(ra.x,ra.y)*Math.hypot(rb.x,rb.y))))));
     const minBend=Math.min(L.bend[0],painted-L.bendSlack);
     if(armSeen&&(bend<minBend||bend>L.bend[1]))add('elbow-bend','error',side,`elbow angle ${bend.toFixed(0)}° (allowed ${minBend.toFixed(0)}–${L.bend[1]}°)`,bend);
     if(armSeen&&Math.sign(cross(j.shoulder,j.wrist,j.elbow))!==Math.sign(cross(n.shoulder,n.wrist,n.elbow)))add('elbow-flip','error',side,'elbow crosses the shoulder–wrist line relative to neutral');
-    // Over the shoulder, the trigger elbow hangs below the hand and never swings across the back toward the spine.
+
     const upperLen=Math.hypot(j.elbow.x-j.shoulder.x,j.elbow.y-j.shoulder.y),towardSpine=Math.sign(centreOf(art,ctx).x-j.shoulder.x);
     if(perspective&&side==='trigger'&&(j.elbow.y<=j.wrist.y||(j.elbow.x-j.shoulder.x)*towardSpine>.25*upperLen))
       add('elbow-side','error',side,j.elbow.y<=j.wrist.y?'trigger elbow is above the hand':'trigger elbow swings across the back instead of hanging beside the body');
@@ -76,7 +71,7 @@ export function lintGeometry(art,family,sample,neutral,ctx={}){
     if(gap>L.contactPx)add('contact','error',side+'-hand',`palm ${gap.toFixed(2)} px off the gun contact`,gap);
   }
   if(perspective){
-    // Hidden either by a mask (outside the torso, or only inside it where depth already hides it) or by depth.
+
     const cfg=layerCfg(art,'support-upper'),clipped=!!cfg.clip&&cfg.clip.by.includes('body');
     const behind=depthMode&&pose.joints.support.depth.shoulder!=null&&(bodyDepthAt(art,pose.joints.support.shoulder,ctx.depthMaps)??Infinity)<pose.joints.support.depth.shoulder;
     if(!clipped&&!behind)add('shoulder-anchor','error','support-upper','support arm is drawn over the torso (clip it outside the body or put it behind)');
@@ -104,7 +99,6 @@ export function lintGeometry(art,family,sample,neutral,ctx={}){
   return issues;
 }
 
-// ---------- pixel rules: a small software rasteriser of the deformed cards ----------
 function cardTriangles(art,layer,pose,n=16){
   const [x0,y0,x1,y1]=layer.bounds||[0,0,art.width,art.height],tris=[];
   const d=layer.bone&&pose.deformers[layer.bone],m=layer.bone&&pose.handTransforms[layer.bone];
@@ -121,8 +115,7 @@ function cardDepth(art,layer,pose,src,ctx){
   if(layer.id==='body'){const v=bodyDepthAt(art,src,ctx.depthMaps);if(v!=null)return v+off;}
   return c.depth!=null?c.depth+off:null;
 }
-/** Rasterise every card at R×R. Returns {visible: {layerId: pixels}, arms: Uint8Array coverage of all sleeves/hands}. */
-/** `sample` (optional) adds the projected gun mesh (`ctx.gun[family]`: gun-space triangles) with its true depth. */
+
 export function rasterPuppet(art,pose,ctx,sample=null){
   const R=LINT_LIMITS.raster,sx=R/art.width,sy=R/art.height,depthMode=art.puppet.version>=2&&art.rig.gunView?.projection==='perspective';
   const drawn={},owner=new Int16Array(R*R).fill(-1),zbuf=new Float32Array(R*R).fill(Infinity),arms=new Uint8Array(R*R),bodyMask=new Uint8Array(R*R);
@@ -174,7 +167,7 @@ export function rasterPuppet(art,pose,ctx,sample=null){
   const visible={},armsSeen=new Uint8Array(R*R);
   owner.forEach((o,i)=>{if(o>=0){const id=layers[o].id;visible[id]=(visible[id]||0)+1;if(layers[o].bone)armsSeen[i]=1;}});
   const visibility=Object.fromEntries(Object.entries(drawn).map(([id,n])=>[id,(visible[id]||0)/n]));
-  // A seam is a see-through hole: only pixels with nothing drawn (no card, no gun) count as gaps.
+
   const covered=Uint8Array.from(owner,o=>o!==-1);
   return {visible,visibility,arms:armsSeen,gun:gunMask,covered,R};
 }
@@ -186,7 +179,7 @@ export function seamGaps(arms,R,joints,scale,perJoint=null,gun=null){
   for(const p of joints){const before=gaps,cx=p.x*scale,cy=p.y*scale;for(let y=Math.max(0,Math.floor(cy-rad));y<Math.min(R,cy+rad);y++)for(let x=Math.max(0,Math.floor(cx-rad));x<Math.min(R,cx+rad);x++)if(ero[y*R+x]&&!arms[y*R+x]&&!(gun&&gun[y*R+x]))gaps++;if(perJoint)perJoint.push(Math.round((gaps-before)/(scale*scale)));}
   return gaps/(scale*scale);
 }
-/** Pixel rules: shoulder on the torso, opaque cuffs, joint seams and visibility pops along neutral → corner. */
+
 export function lintPixels(art,kit,family,samples,ctx){
   const issues=[],add=(rule,severity,corner,part,message,value)=>issues.push({rule,severity,family,corner,part,message,value});
   const neutral=samples.find(s=>s.name==='neutral'),R=LINT_LIMITS.raster,scale=R/art.width;
@@ -204,8 +197,7 @@ export function lintPixels(art,kit,family,samples,ctx){
     if(s.name==='neutral')continue;
     const g=seam(s);
     if(g-base>LINT_LIMITS.seamPx)add('seam','error',s.name,'joints',`${Math.round(g-base)} more gap px at the joints than neutral`,g-base);
-    // A pop is a discontinuity: one quarter step changes a layer's visible area far more than its neighbours do.
-    // Smooth occlusion (a glove sliding behind the helmet) changes evenly and is not reported.
+
     const series=[rasterPuppet(art,neutral.pose,ctx,neutral).visible];
     for(const t of [.25,.5,.75,1]){
       const input=Object.fromEntries(Object.entries(s.input).map(([k,v])=>[k,v*t]));
@@ -221,8 +213,7 @@ export function lintPixels(art,kit,family,samples,ctx){
   }
   return issues;
 }
-/** Lint every weapon of one pose (close-up manifest or `worldAim`). */
-/** `ctx.corners`: corner names to check (the world pose never sways at runtime, so it is linted at neutral only). */
+
 export function lintPuppet(art,kit,ctx={}){
   const issues=[];
   for(const family of Object.keys(kit.assemblies)){

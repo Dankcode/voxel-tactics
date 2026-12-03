@@ -1,16 +1,5 @@
 #!/usr/bin/env node
-// Headless balance simulator (PLAN-01 rev 2 §15): AI vs AI on real missions, aggregated weapon,
-// throwable, destruction, breach and formation statistics, plus the formation A/B comparison.
-//
-//   node tools/sim/battle_sim.mjs --seeds 24 [--scenario cedar-close|proving-grounds|all]
-//        [--squad standard] [--rounds 40] [--formations-compare] [--gate] [--json out.json]
-//
-// Test ground (same rules as the in-game admin panel; every seed places the roster afresh):
-//   --enemies cultist:3,brute:2 [--pod 3] [--alerted] [--objective eliminate] [--deadline 12] [--time night]
-//   --setup file.json   a downloaded after-action report or a scenario descriptor: rerun that exact setup
-//   --report            print the after-action report summary of every battle
-//   --intel             experimental intel co-op rules (classic turn order)
-//   --reports out.json  write every battle's full report (JSON array)
+
 import fs from 'node:fs';
 import os from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -28,9 +17,9 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
     return acc;
 }, []));
 const SEEDS = Number(args.seeds) || 16, ROUNDS = Number(args.rounds) || 40;
-// --scenario operation [--plot <id>] runs generated operations (PLAN-04): every seed is a new map.
+
 const PLOTS = PLOT_IDS;
-// Test-ground settings from flags (or a saved setup / downloaded report).
+
 const setup = args.setup ? JSON.parse(fs.readFileSync(args.setup, 'utf8')) : null;
 const setupDesc = setup ? (setup.desc || (setup.scenario?.id ? { scenario: setup.scenario.id, squad: setup.scenario.squad, operation: setup.scenario.operation, test: setup.scenario.test } : setup)) : null;
 const flagTest = (args.enemies || args.alerted || args.objective || args.deadline || args.time || args.pod) ? {
@@ -39,7 +28,7 @@ const flagTest = (args.enemies || args.alerted || args.objective || args.deadlin
     rounds: args.deadline ? Number(args.deadline) : null, timeOfDay: typeof args.time === 'string' ? args.time : null
 } : null;
 const TEST = flagTest || setupDesc?.test || null;
-// --intel runs the experimental intel co-op rules (sensing roles, precision fire) with the classic turn order.
+
 const INTEL = args.intel || setupDesc?.intel ? { intel: true } : {};
 const scenarios = setupDesc ? [{ scenario: setupDesc.scenario, ...(setupDesc.operation ? { operation: setupDesc.operation } : {}) }]
     : args.scenario === 'all' ? SCENARIOS.map(m => ({ scenario: m.id }))
@@ -97,7 +86,6 @@ function printReport(title, agg) {
     for (const [id, s] of Object.entries(agg.formations)) console.log(`formation ${id}: declared ${s.declared} · phases active ${s.phasesActive} · dissolved ${s.dissolved} · breaches ${s.breaches}`);
 }
 
-/** Run a list of [desc, formations] jobs across worker threads (deterministic per job). */
 async function runAll(jobs) {
     const n = Math.max(1, Math.min(Number(args.workers) || os.cpus().length, jobs.length));
     if (n === 1) return jobs.map(([d, f]) => runOne(d, { formations: f }));

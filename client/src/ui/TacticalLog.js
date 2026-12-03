@@ -1,9 +1,3 @@
-// Corner-docked interactive tactical observation chatlog:
-// - Displays live field observations ("Movement spotted on the 2nd floor of Office B"),
-//   generation-derived tagged building pills, and system/turn events.
-// - Click any observation prompt or tagged building pill to zoom the camera to its estimated/spotted location.
-// - Can be pinned to br / bl / tr corners, filtered to intel/contacts only, collapsed to a 1-line ticker, or copied.
-
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CORNERS = ['br', 'bl', 'tr'];
 const CORNER_GLYPH = { br: '↘', bl: '↙', tr: '↗' };
@@ -30,7 +24,7 @@ export class TacticalLog {
         this.nextId = 1;
         this.corner = readStoredCorner();
         this.collapsed = false;
-        this.filter = 'all'; // 'all' | 'intel'
+        this.filter = 'all';
         this.showBuildings = false;
         this.applyCornerClass();
         this.render();
@@ -95,10 +89,6 @@ export class TacticalLog {
         this.root.classList.toggle('collapsed', !!this.collapsed);
     }
 
-    /**
-     * Push an observation or system event.
-     * Supports `{ text, cls, kind, round, location, prefix, tag, suffix, dedupeKey }`.
-     */
     push({
         text = '',
         cls = '',

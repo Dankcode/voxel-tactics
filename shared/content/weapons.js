@@ -1,13 +1,3 @@
-// Weapons and throwables. Every number here is a balance tunable; the sim (tools/sim) reports them.
-//
-// Phoenix Point model: a shot fires `projectiles` rays inside an accuracy cone (half-angle `spread`
-// degrees at 100 % accuracy). Each ray is traced through voxels and body-part hitboxes; whatever it
-// meets first takes the damage. Armour per body part subtracts from each projectile, reduced by
-// `pierce`; `shred` permanently strips armour. `voxel` is the damage dealt to a voxel the ray hits.
-//
-// Setting: present day. Ids are stable (saves, tests, sim reports); names are what the player sees.
-// Gun damage, pierce and wall damage come from the round (`caliber`, shared/content/calibers.js); every character
-// has 30 HP.
 import { withCaliber } from './calibers.js';
 const CONFIG={
  repeater:{ammoType:'ar',ammo:30,projectiles:1,perShot:1,spread:1.45,fireModes:['single','burst','auto'],defaultMode:'burst',damageMult:1.0,minRangeMult:0.65,weight:3.4,recoil:{climb:0.38,drift:0.24,bloom:0.30,heat:0.42}},
@@ -40,11 +30,11 @@ export const WEAPONS = Object.freeze(Object.fromEntries(Object.entries({
         spread: 0.95, range: 24, maxRange: 38, ammo: 8, perShot: 1, reloadAp: 1, noise: 12, element: null, cutIn: 'shot' },
     musket: { name: 'AK Rifle', kind: 'ballistic', caliber: '7.62x39', ap: 2, projectiles: 1, shred: 1,
         spread: 2.55, range: 16, maxRange: 28, ammo: 6, perShot: 1, reloadAp: 1, noise: 14, element: null, cutIn: 'shot' },
-    // Not a cartridge: fuel jets that set what they hit alight.
+
     firelance: { name: 'Flamethrower', kind: 'ballistic', ap: 2, projectiles: 5, damage: 3.6, pierce: 0, shred: 1,
         spread: 3.5, range: 7, maxRange: 11, ammo: 3, perShot: 1, reloadAp: 1, voxel: 1, noise: 10, element: 'pyro', cutIn: 'heavy' },
     sword: { name: 'Combat Knife', kind: 'melee', ap: 1, damage: 10, pierce: 2, shred: 0, reach: 1.5, voxel: 1, noise: 4, cutIn: 'melee' },
-    // Walker monster: rakes anything next to its legs; the blow throws soldiers back.
+
     strider_claws: { name: 'Strider Claws', kind: 'melee', ap: 1, damage: 16, pierce: 4, shred: 1, reach: 2, voxel: 20, knockback: 2, noise: 12, cutIn: 'melee' },
     maul: { name: 'Sledgehammer', kind: 'melee', ap: 2, damage: 16, pierce: 3, shred: 1, reach: 1.5, voxel: 4, knockback: 2, noise: 8, cutIn: 'melee' },
     smg: { name: 'Submachine Gun', kind: 'ballistic', caliber: '45acp', ap: 2, projectiles: 1, shred: 0,
@@ -73,12 +63,11 @@ export const THROWABLES = Object.freeze({
 });
 
 export const ARMOR = Object.freeze({
-    // PLAN-15: lighter table (was light 0/2/0/0/1, medium 1/3/2/2/2, heavy 2/4/3/3/3, hide 0/1/0/0/0, plate 3/6/4/4/4);
-    // with B.armorMinDamage armour reduces each projectile but never cancels it. Starting values — tune by hand.
+
     light: { head: 0, torso: 1, armL: 0, armR: 0, legs: 0, mobility: 0 },
     medium: { head: 1, torso: 2, armL: 1, armR: 1, legs: 1, mobility: -0.2 },
     heavy: { head: 1, torso: 2, armL: 1, armR: 1, legs: 2, mobility: -0.4 },
     hide: { head: 0, torso: 0, armL: 0, armR: 0, legs: 0, mobility: 0 },
     plate: { head: 1, torso: 3, armL: 2, armR: 2, legs: 2, mobility: -0.4 },
-    drone: { head: 0, torso: 0, armL: 0, armR: 0, legs: 0, mobility: 0 }   // PLAN-14: search drones — one hit
+    drone: { head: 0, torso: 0, armL: 0, armR: 0, legs: 0, mobility: 0 }
 });

@@ -1,7 +1,5 @@
-// Voxel damage, explosions and structural collapse. Pure and deterministic (no RNG).
 import { MATERIALS, MAT, AIR, materialById } from './Materials.js';
 
-/** Structural damage multipliers by element against material families (GEO concussion cracks stone). */
 const ELEMENT_VS_FAMILY = {
     geo: { stone: 2, metal: 1.5, wood: 1.2, glass: 2, earth: 1.5 },
     pyro: { wood: 1.5, plant: 3, ice: 3 },
@@ -16,10 +14,6 @@ export function voxelDamageMultiplier(material, element) {
     return row?.[material.family] ?? 1;
 }
 
-/**
- * Damage one voxel. Destroyed voxels become air; explosive ones queue an explosion.
- * @returns {{ destroyed: boolean, material, explosion?: {x,y,h,...} }}
- */
 export function damageVoxel(store, x, y, z, amount, { element = null } = {}) {
     const id = store.get(x, y, z);
     const m = materialById(id);
@@ -29,7 +23,7 @@ export function damageVoxel(store, x, y, z, amount, { element = null } = {}) {
     const before = store.hpAt(x, y, z), hp = before - dmg;
     if (hp > 0) {
         store.hp[store.index(x, y, z)] = hp;
-        // Damage stays visible (PLAN-07): crossing 66 % or 33 % HP redraws the chunk with cracks.
+
         if (damageBand(m, before) !== damageBand(m, hp)) store.markDirty(x, y, z);
         return { destroyed: false, material: m, hp };
     }
@@ -39,19 +33,13 @@ export function damageVoxel(store, x, y, z, amount, { element = null } = {}) {
     return result;
 }
 
-/** Visible damage band of a voxel at `hp`: 0 intact, 1 cracked (≤ 66 %), 2 heavy (≤ 33 %). */
 export function damageBand(m, hp) { if (!Number.isFinite(m.hp) || m.hp <= 1) return 0; const r = hp / m.hp; return r <= 0.33 ? 2 : r <= 0.66 ? 1 : 0; }
 
-/** Remove a voxel cleanly; destruction never creates replacement debris. */
 export function destroyVoxel(store, x, y, z) {
     store.set(x, y, z, AIR);
     store.markScar?.(x, y, z);
 }
 
-/**
- * PLAN-07 burn marks: every solid cell within the blast radius is blackened, darkest at the centre
- * (3 inside 40 % of the radius, 2 inside 75 %, 1 to the edge). Pure; no RNG.
- */
 export function scorchBlast(store, b) {
     if (!store.addScorch || !(b.radius > 0)) return;
     const r = b.radius + 0.5, r2 = r * r;
@@ -63,7 +51,6 @@ export function scorchBlast(store, b) {
     }
 }
 
-/** Capture the initial ground/foundation boundary, excluding furniture, walls and upper storeys. */
 export function groundFloorLevels(mission) {
     const { store } = mission, { width: W, depth: D, height: H } = store;
     const levels = new Int16Array(W * D).fill(-1);
@@ -74,8 +61,7 @@ export function groundFloorLevels(mission) {
             levels[x + y * W] = z;
         }
     }
-    // Authored building bases also cover slabs above basements or raised loading decks.
-    // A shop above another building is an upper storey, not a second protected ground floor.
+
     const bases = new Int16Array(W * D).fill(-1);
     for (const b of mission.buildings || []) {
         if (!Number.isInteger(b.baseZ)) continue;
@@ -89,11 +75,6 @@ export function groundFloorLevels(mission) {
     return levels;
 }
 
-/**
- * Explosion: every voxel within `radius` of the centre takes power × falloff damage.
- * Powder kegs caught in the blast chain into further explosions (breadth-first, capped).
- * @returns {{ destroyed: [x,y,z,matKey][], explosions: object[] }}
- */
 export function explodeVoxels(store, blast, { maxChain = 8, maxVoxels = 900, canDamage = null } = {}) {
     const queue = [blast], explosions = [], destroyed = [];
     let chain = 0;
@@ -124,15 +105,9 @@ export function explodeVoxels(store, blast, { maxChain = 8, maxVoxels = 900, can
     return { destroyed, explosions };
 }
 
-/**
- * Structural support: every non-liquid, non-air voxel must connect (6-neighbour) to the bedrock layer.
- * Unsupported pieces are removed without depositing rubble. Fall locations remain in collapse events.
- * @returns {{ fallen: {x,y,from,to,material}[], removed: number }}
- */
 export function settleUnsupported(store) {
     let standRemoved=0;
-    // Steel stands (fire escapes, bridges): a group falls once every post is gone, every post column is broken
-    // somewhere along its height (PLAN-04 §5.2 posts) and no wall anchor holds it. Groups with no support listed never fall here.
+
     for(const group of store.supportGroups||[]) {
         const posts=group.posts||[],columns=group.columns||[],anchors=group.anchors||[];
         if(!posts.length&&!columns.length&&!anchors.length)continue;
@@ -143,17 +118,15 @@ export function settleUnsupported(store) {
     const seen = new Uint8Array(W * D * H);
     const stack = [];
     const attached = id => id !== AIR && !MATERIALS[id].liquid;
-    // Only solid voxels carry load. Ladders, doors and leaves hang on whatever holds them but never hold anything up,
-    // and a steel stand (fire escape) is held by its own posts rule above: neither may keep a building standing.
+
     const hangs = new Uint8Array(W * D * H);
-    // Railings (stairwell balustrades, balconies) are bolted on too: they never hold a floor up (PLAN-11).
+
     for (let i = 0; i < store.mat.length; i++) if (store.mat[i] !== AIR && (!MATERIALS[store.mat[i]].solid || store.mat[i] === MAT.railing)) hangs[i] = 1;
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
         const i = store.index(x, y, 0);
         if (attached(store.mat[i])) { seen[i] = 1; stack.push(i); }
     }
-    // Standing steel stands are bolted together: their surviving members count as supported (their own rule above
-    // decided whether they stand), so a stair stringer between two landings never reads as a floating voxel.
+
     for (const group of store.supportGroups || []) for (const p of [...group.members, ...(group.columns || []).flat()]) {
         if (!store.inBounds(...p)) continue;
         const i = store.index(...p);
@@ -172,7 +145,6 @@ export function settleUnsupported(store) {
     }
     function push(j) { if (!seen[j] && attached(store.mat[j]) && (bears || hangs[j])) { seen[j] = 1; stack.push(j); } }
 
-    // A facade anchor must itself reach bedrock. A floating upper slab cannot keep its balcony suspended.
     for(const group of store.supportGroups||[]) {
         if((group.posts||[]).length||(group.columns||[]).length||!group.anchors?.length)continue;
         if(group.anchors.some(p=>store.inBounds(...p)&&seen[store.index(...p)]))continue;
@@ -181,7 +153,7 @@ export function settleUnsupported(store) {
     const loose = [];
     for (let i = 0; i < store.mat.length; i++) if (!seen[i] && attached(store.mat[i])) loose.push(i);
     if (!loose.length) return { fallen: [], removed: standRemoved };
-    // Remove every loose voxel and retain column fall metadata for collapse feedback.
+
     const columns = new Map();
     for (const i of loose) {
         const z = Math.floor(i / WD), rem = i - z * WD, y = Math.floor(rem / W), x = rem - y * W;

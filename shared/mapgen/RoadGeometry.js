@@ -1,4 +1,3 @@
-// Source centerlines become connected carriageways and curbs. All coordinates use one site transform.
 export function smoothRoad(points,steps=10) {
     const out=[];
     for(let i=0;i<points.length-1;i++) {
@@ -25,7 +24,7 @@ export function rasterRoadNetwork(roads,w,h,{blocked=()=>false}={}) {
             if(!old||roadCell&&!old.road||roadCell===old.road&&d<old.distance)cells.set(`${x},${y}`,{x,y,road:roadCell,material:roadCell?'asphalt':'concrete',id:road.id,distance:d,edge:radius-d,axis:Math.abs(p.dx)>=Math.abs(p.dy)?'x':'y'});
         }
     }
-    // Dashed lane dividers are ground markings, never obstacles.
+
     for(const road of roads)for(const p of roadSamples(road,.6))if(Math.floor(p.distance)%8<4) {
         const x=Math.round(p.x),y=Math.round(p.y),c=cells.get(`${x},${y}`);if(c?.road)c.material='road_mark';
     }

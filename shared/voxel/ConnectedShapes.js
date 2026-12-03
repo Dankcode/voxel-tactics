@@ -1,18 +1,15 @@
-// Shared connection geometry for rendering, ray hits and cover. Coordinates are local XY in [0,1].
-// Only face neighbours join; diagonal proximity never invents a wall across a walkable gap.
 import { materialById } from './Materials.js';
 import { curveCell, doubleCurveFootprint } from './DoubleTileCurves.js';
 export const WALL_THICKNESS = 0.4;
 export const WALL_KEYS = new Set(['stone', 'plaster', 'timber', 'stucco', 'brick', 'concrete_wall', 'siding', 'city_wall']);
 const OPENINGS = new Set(['glass', 'door', 'door_open', 'door_locked', 'lantern']);
-export const CONNECTION_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // E S W N
+export const CONNECTION_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const keyAt = (s, x, y, z) => materialById(s.get(x, y, z)).key;
 export const wallLike = key => WALL_KEYS.has(key) || OPENINGS.has(key);
 export function wallMask(store, x, y, z) {
     return CONNECTION_DIRS.reduce((mask, [dx, dy], i) => mask | (wallLike(keyAt(store, x + dx, y + dy, z)) ? 1 << i : 0), 0);
 }
 
-// Round only real exposed corners. Endpoints on a joined cell edge must remain exact, preventing seams.
 export function roundPolygon(points, radius = 0.12, steps = 5, eligible = () => true) {
     const out = [];
     points.forEach((p, i) => {
@@ -33,7 +30,7 @@ export function roundPolygon(points, radius = 0.12, steps = 5, eligible = () => 
 const wallCache = new Map();
 export const CURVED_WALL_MASKS = new Set([3,6,12,9]);
 const curveCache=new Map();
-/** A quarter-circle bend tangent to the adjoining tile runs, just like exposed terrain corners. */
+
 export function curvedCornerFootprint(mask, thickness=WALL_THICKNESS, steps=12) {
     if(!CURVED_WALL_MASKS.has(mask))return null;
     const key=`${mask}|${thickness}|${steps}`;if(curveCache.has(key))return curveCache.get(key);
@@ -44,14 +41,9 @@ export function curvedCornerFootprint(mask, thickness=WALL_THICKNESS, steps=12) 
     const poly=points.map(([x,y])=>{for(let i=0;i<turns;i++)[x,y]=[1-y,x];return [Math.max(0,Math.min(1,x)),Math.max(0,Math.min(1,y))];});
     curveCache.set(key,poly);return poly;
 }
-/** Wall silhouette for a connection mask. rounded (modern): curved L corners and softened ends; false (old): square. */
+
 export function wallFootprint(mask,rounded=true) { return rounded?curvedCornerFootprint(mask)||bandFootprint(mask, WALL_THICKNESS, 0.12):bandFootprint(mask, WALL_THICKNESS, 0); }
 
-/**
- * Grouped cover (hedges, planters, sandbags, barriers, field walls, fences) uses the same post-and-arm silhouette as
- * walls, at its own thickness: a lone piece is a rounded post, neighbours of the same family join into one run, and
- * corners, T-junctions and crossings round only their outside corners.
- */
 export const BANDS = {
     steel_post:{thickness:.15,radius:.02,family:new Set(['steel_post'])},
     railing: { thickness:0.18,radius:0.03,family:new Set(['railing']) },
@@ -71,10 +63,7 @@ export const RAILING_ANCHOR_KEYS = new Set([
     ...WALL_KEYS, 'concrete', 'stone', 'cobble', 'paving', 'jersey', 'steel_post',
     'drystone', 'planter', 'privacy_fence', 'fence', 'chainlink', 'door', 'door_locked', 'glass'
 ]);
-/**
- * Railing connection mask: joins neighbouring railings and attaches inline to adjacent walls,
- * jersey barriers, concrete abutments, posts, and fences without side-branching into parallel walls.
- */
+
 export function railingMask(store, x, y, z) {
     const railMask = bandMask(store, x, y, z, BANDS.railing.family);
     const attachMask = CONNECTION_DIRS.reduce(
@@ -90,10 +79,7 @@ export function railingMask(store, x, y, z) {
     }
     return railMask | inlineAttach;
 }
-/**
- * Edge shift `[ox, oy]` toward open drop-offs so edge railings sit along the slab rim rather than mid-tile,
- * while 90° corners and T-junctions inherit perpendicular offsets for continuous alignment.
- */
+
 export function railingEdgeOffset(store, x, y, z) {
     const EDGE = 0.22;
     const dropAxes = (ax, ay) => {
@@ -130,7 +116,7 @@ export function railingEdgeOffset(store, x, y, z) {
     }
     return [dx * EDGE, dy * EDGE];
 }
-/** Exact collision polygon for a railing cell (matching its edge-shifted span for cover & ballistics). */
+
 export function railingFootprint(store, x, y, z) {
     const mask = railingMask(store, x, y, z);
     const [ox, oy] = railingEdgeOffset(store, x, y, z);
@@ -177,7 +163,7 @@ export function bandFootprint(mask, thickness, radius = 0.12) {
     const start = edges.keys().next().value, points = [];
     let k = start;
     do { points.push(k.split(',').map(Number)); k = edges.get(k).join(','); } while (k !== start);
-    // Remove collinear vertices so rounding doesn't vary with the little construction grid.
+
     const simple = points.filter((p, i) => {
         const a=points[(i+points.length-1)%points.length], b=points[(i+1)%points.length];
         return Math.abs((p[0]-a[0])*(b[1]-p[1])-(p[1]-a[1])*(b[0]-p[0])) > 1e-8;
@@ -193,7 +179,7 @@ export function openingAxis(store, x, y, z) {
     }
     return 'x';
 }
-/** null means an ordinary full voxel. Movement continues to reserve wall cells, including their thin margins. */
+
 export function collisionFootprint(store, x, y, z) {
     const curve=curveCell(store,x,y,z);if(curve)return curve.underlay!=null?null:doubleCurveFootprint(curve);
     const key = keyAt(store, x, y, z);
@@ -217,7 +203,7 @@ export function containsPoint(poly, x, y) {
     }
     return inside;
 }
-/** Ray/prism intersection restricted to this DDA cell interval. Returns distance and voxel-space normal. */
+
 export function intersectCellShape(store, x, y, z, origin, dir, enter, exit, { shapedVehicles = false } = {}) {
     const slab=shapedVehicles?store.vehicleCollision?.get(`${x},${y},${z}`):null;
     let slabNormal=null;
@@ -248,7 +234,6 @@ export function intersectCellShape(store, x, y, z, origin, dir, enter, exit, { s
     return best;
 }
 
-/** Water/ice join into one body. Only outside corners round; shared edges remain full width. */
 export function liquidFootprint(store, x, y, z) {
     const key=keyAt(store,x,y,z), family = key === 'lava' ? new Set(['lava']) : new Set(['water','deep_water','ice','deep_ice']);
     const joined=(dx,dy)=>family.has(keyAt(store,x+dx,y+dy,z));

@@ -1,20 +1,22 @@
-// HTTP lobby directory & online player listing routes (shared by server/src/index.js and tests).
-
 export function registerLobbyRoutes(app, matchMaker) {
-    const viewers = new Map(); // viewerId -> lastSeenMs
+    const viewers = new Map();
 
     app.get('/rooms', async (_, res) => {
         try { res.json(await matchMaker.query({ name: 'mission' })); }
         catch (error) { res.status(500).json({ error: error.message }); }
     });
 
-    app.get('/api/lobbies', async (req, res) => {
+    const handleLobbies = async (req, res) => {
         try {
             const now = Date.now();
             const viewer = typeof req.query?.viewer === 'string' ? req.query.viewer.trim().slice(0, 64) : '';
-            if (viewer) viewers.set(viewer, now);
+            const leave = req.query?.leave === '1';
+            if (viewer) {
+                if (leave) viewers.delete(viewer);
+                else viewers.set(viewer, now);
+            }
             for (const [id, seen] of viewers) {
-                if (now - seen > 15000) viewers.delete(id);
+                if (now - seen > 6000) viewers.delete(id);
             }
 
             const [stagingRooms, missionRooms] = await Promise.all([
@@ -30,6 +32,7 @@ export function registerLobbyRoutes(app, matchMaker) {
                 const meta = r.metadata || {};
                 if (meta.launched || r.locked) continue;
                 const players = Array.isArray(meta.players) ? meta.players : [];
+                if (!players.length && !r.clients) continue;
                 lobbies.push({
                     roomId: r.roomId,
                     host: meta.host || 'P1',
@@ -59,19 +62,20 @@ export function registerLobbyRoutes(app, matchMaker) {
             for (const r of missionRooms) {
                 const meta = r.metadata || {};
                 const players = Array.isArray(meta.players) ? meta.players : [];
+                const connected = players.filter(p => p.connected !== false);
+                if (!connected.length) continue;
                 activeMatches.push({
                     roomId: r.roomId,
-                    playerCount: players.length || r.clients || 0,
+                    playerCount: connected.length,
                     maxPlayers: r.maxClients || 4,
-                    players,
+                    players: connected,
                     scenario: meta.scenario || 'operation',
                     plot: meta.plot || null,
                     round: meta.round ?? 1,
                     asyncCoop: !!meta.asyncCoop,
                     turnTimeLimit: meta.turnTimeLimit ?? 0
                 });
-                for (const p of players) {
-                    if (p.connected === false) continue;
+                for (const p of connected) {
                     onlinePlayers.push({
                         id: p.id,
                         name: p.name,
@@ -94,5 +98,8 @@ export function registerLobbyRoutes(app, matchMaker) {
         } catch (error) {
             res.status(500).json({ error: error.message });
         }
-    });
+    };
+
+    app.get('/api/lobbies', handleLobbies);
+    app.post('/api/lobbies', handleLobbies);
 }

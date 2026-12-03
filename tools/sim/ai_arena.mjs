@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-// Headless AI-vs-AI arena, co-evolution simulator & playstyle adaptation benchmark.
-// Collects per-match tactical + ballistic telemetry across all map biomes, benchmarks
-// symmetric AI co-evolution across epochs, and measures counter-adaptation against
-// distinct human playstyle doctrines.
+
 import os from 'node:os';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -409,7 +406,7 @@ async function runArchetypeBenchmark(pool, { biomes, seeds, epochs, rounds, samp
 
     for (const archId of archetypeIds) {
         const doctrine = PLAYER_ARCHETYPES[archId];
-        // Epoch 0 baseline evaluation on seeds 1..seeds
+
         const baselineJobs = [];
         for (const biome of biomes) {
             for (let s = 1; s <= seeds; s++) {
@@ -434,7 +431,6 @@ async function runArchetypeBenchmark(pool, { biomes, seeds, epochs, rounds, samp
         let biomeMem = {};
         const trainHistory = [];
 
-        // Observe & train over Epochs 1..epochs
         for (const m of baselineMatches) {
             enemyProfile = mergeSideProfile(enemyProfile, m.player, {
                 biome: m.biome, outcome: m.outcome, won: m.winner === 'enemy'
@@ -473,7 +469,6 @@ async function runArchetypeBenchmark(pool, { biomes, seeds, epochs, rounds, samp
             trainHistory.push({ epoch, summary: summarizeMatches(trainMatches) });
         }
 
-        // Apples-to-apples adapted evaluation on exact same seeds 1..seeds with learned profile & memory
         const evalJobs = [];
         const counterWeightsByBiome = {};
         for (const biome of biomes) {

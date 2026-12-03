@@ -1,6 +1,3 @@
-// Parcel-integrated multi-level connecting corridors & highrise skywalks across facing multi-storey buildings.
-// Produces enclosed glass-walled skybridges (2nd floor, z = baseZ + 3) and railed open truss skywalks
-// (3rd floor, z = baseZ + 6) for highrise_corridors, highrise_plaza, and downtown operations.
 import { MAT, AIR } from '../voxel/Materials.js';
 import { STOREY } from '../mission/modern/ModernBuilder.js';
 
@@ -22,7 +19,6 @@ const isClosedRoom = (m, s, x, y, z) => {
     return !!room && room.gameplay === false;
 };
 
-/** Try placing a connecting corridor or skywalk between buildings `a` and `b` at floor `storeyIdx` (1 -> +3, 2 -> +6). */
 function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed }) {
     const s = m.store;
     const G = m.G;
@@ -30,7 +26,6 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
     const z = baseZ + STOREY * storeyIdx;
     if (z + (enclosed ? 3 : 2) >= s.height) return null;
 
-    // Choose center `c` within overlapping facade span [lo, hi], testing middle then nudged offsets.
     const mid = Math.floor((lo + hi) / 2);
     const spanLen = hi - lo + 1;
     const offsets = enclosed && spanLen >= 5 ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
@@ -41,7 +36,7 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
     const cands = [mid, mid - 1, mid + 1, mid - 2, mid + 2].filter(c => c - halfW >= lo && c + halfW <= hi);
     for (const c of cands) {
         const at = (t, w) => (axis === 'y' ? [c + w, t] : [t, c + w]);
-        // 1. Span across the street/courtyard must be completely clear of solids/other bridges/overpasses.
+
         let clearSpan = true;
         const maxH = enclosed ? 3 : 2;
         for (let t = span[0]; t <= span[1] && clearSpan; t++) {
@@ -55,7 +50,6 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
         }
         if (!clearSpan) continue;
 
-        // 2. Facade walls and landings inside both towers must be solid floor and not sealed/stair/locked rooms.
         const facades = [[span[0] - 1, span[0] - 2], [span[1] + 1, span[1] + 2]];
         let landingsOk = true;
         for (const [wallT, inT] of facades) {
@@ -73,7 +67,6 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
         }
         if (!landingsOk) continue;
 
-        // 3. Build the corridor / skywalk structure.
         const id = `corridor-${storeyIdx}-${a.id}-${b.id}`;
         const walkCells = [];
         const spanMid = Math.floor((span[0] + span[1]) / 2);
@@ -106,13 +99,11 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
             }
         }
 
-        // Optional low tactical cover inside wide enclosed corridors (`w = -1..1`, leaving `w = 0` or opposite side clear).
         if (enclosed && halfW === 2 && span[1] - span[0] >= 5) {
             const [cx, cy] = at(spanMid, -1);
             if (s.get(cx, cy, z + 1) === AIR) s.set(cx, cy, z + 1, MAT.jersey);
         }
 
-        // 4. Open clean 2-high doorways in both connected towers and clear landing clutter.
         for (const [wallT, inT] of facades) {
             for (const w of walkOffsets) {
                 for (const t of [wallT, inT]) {
@@ -128,7 +119,6 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
             }
         }
 
-        // Register enclosed corridor cells as a lit room so floor cutaway treats it like interior architecture.
         if (enclosed && walkCells.length) {
             const roomId = m.ctx.nextRoomId();
             for (const [x, y] of walkCells) {
@@ -144,10 +134,6 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
     return null;
 }
 
-/**
- * Connect facing multi-storey buildings with parcel-integrated enclosed corridors (2nd floor) and
- * railed steel-grate skywalks (3rd floor).
- */
 export function compileCorridorBridges(m, layout) {
     const family = layout.plot?.family || 'downtown';
     const isHighrise = family === 'highrise_corridors' || family === 'highrise_plaza';
@@ -164,7 +150,6 @@ export function compileCorridorBridges(m, layout) {
             const a = towers[i], b = towers[j];
             if ((a.baseZ ?? m.G) !== (b.baseZ ?? m.G)) continue;
 
-            // Facing along Y axis (bridge runs N <-> S)
             const ox0 = Math.max(a.x0, b.x0) + 1;
             const ox1 = Math.min(a.x0 + a.w, b.x0 + b.w) - 2;
             const topB = a.y0 < b.y0 ? a : b;
@@ -178,7 +163,6 @@ export function compileCorridorBridges(m, layout) {
                 });
             }
 
-            // Facing along X axis (bridge runs W <-> E)
             const oy0 = Math.max(a.y0, b.y0) + 1;
             const oy1 = Math.min(a.y0 + a.d, b.y0 + b.d) - 2;
             const leftB = a.x0 < b.x0 ? a : b;
@@ -194,12 +178,11 @@ export function compileCorridorBridges(m, layout) {
         }
     }
 
-    // Prefer wider overlaps & shorter clean spans first, spreading links across distinct building pairs.
     pairs.sort((p, q) => (q.overlap >= 5) - (p.overlap >= 5) || p.gap - q.gap || q.overlap - p.overlap);
 
     const built = [];
     const connectedPairs = new Set();
-    // Pass 1: 2nd-floor connecting bridges (enclosed glass corridors for highrise biomes; open railed skywalks for downtown)
+
     for (const p of pairs) {
         if (built.length >= maxBridges) break;
         const pairKey = [p.a.id, p.b.id].sort().join(':');
@@ -211,7 +194,6 @@ export function compileCorridorBridges(m, layout) {
         }
     }
 
-    // Pass 2 (highrise biomes): add 3rd-floor steel truss skywalks (z = baseZ + 6) for true vertical multi-tier corridors.
     if (isHighrise && built.length < maxBridges) {
         for (const p of pairs) {
             if (built.length >= maxBridges) break;

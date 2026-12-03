@@ -1,4 +1,3 @@
-// PLAN-10: generated maps only — no sealed or windowless dead-end rooms, no outdoor clutter, vaultable windows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateOperation } from './Generator.js';
@@ -12,7 +11,7 @@ for (const plot of ['downtown', 'industrial', 'suburb']) test(`PLAN-10 ${plot}: 
         for (const gate of ['noSealedRooms', 'roomsReachable', 'roomWindows', 'noDeadEnds', 'noClutter']) assert.equal(g[gate], true, `${plot} ${seed}: ${gate}`);
         assert.ok(!m.rooms.some(r => r.gameplay === false), `${plot} ${seed}: no locked-off service rooms`);
         assert.ok(!layout.pieces.some(p => CLUTTER_BASES.includes(BAY_PIECES[p.id]?.base)));
-        // Ground-floor sash/band windows are vault lines.
+
         let windows = 0, vaults = 0;
         for (const b of m.buildings) for (const w of b.windows) {
             if (w.storey !== 0 || !['window', 'band'].includes(w.kind)) continue;

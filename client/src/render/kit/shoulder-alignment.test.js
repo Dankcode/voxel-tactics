@@ -64,7 +64,6 @@ test('aim HUD renders Phoenix Point telemetry, fire-mode switcher, and restores 
  g.mode.kind='move';Hud.prototype.renderTarget.call(hud);assert.ok(!root.classList.contains('shooter-mode'));assert.ok(el.classList.contains('hidden'));
 });
 
-
 test('shotgun and sniper butt drops leave every forward barrel point unchanged',()=>{
  for(const [family,gun]of Object.entries(kit.assemblies)){
   const stock=gunPoint(gun.stock),dropped=lowerGunRearPoint(stock,gun);

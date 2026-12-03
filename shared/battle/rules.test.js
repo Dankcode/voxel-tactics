@@ -1,5 +1,5 @@
 import { WALKERS } from './Walker.js';
-// PLAN-02 rule changes: 30 HP and caliber damage, cosmetic glass, jump-down and ladders, objectives.
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VoxelStore } from '../voxel/VoxelStore.js';
@@ -25,7 +25,7 @@ function arena({ build = () => {}, enemies = [{ type: 'cultist', pos: { x: 20, y
         spawns: { player, enemy: enemies.map(e => ({ type: e.type, group: 0, pos: e.pos })) }, objective });
     return new Battle({ mission, squad: squad.map(type => ({ type })), seed: 3 });
 }
-/** A 5×3 concrete platform whose top surface is z = 4 (one storey up). */
+
 const platform = s => { for (let y = 10; y <= 12; y++) for (let x = 8; x <= 12; x++) for (let z = 2; z <= 4; z++) s.set(x, y, z, MAT.concrete); };
 
 test('high ground ignores low cover below the chest; full walls and upper bands still protect',()=> {
@@ -58,7 +58,7 @@ test('autopilot spends a full movement turn on an affordable tall ladder instead
     const b=arena({squad:['grenadier'],enemies:[],player:[{x:10,y:14,z:1}],objective:{kind:'recover',item:{x:10,y:13,z:8}},build:s=> {
         for(let z=2;z<=8;z++){s.set(10,13,z,MAT.concrete);s.set(10,14,z,MAT.ladder);}
     }});
-    const u=b.unit('p0');u.mobility*=2.5/b.mobility(u); // Isolate the ladder's four-AP traversal; weight is covered separately.
+    const u=b.unit('p0');u.mobility*=2.5/b.mobility(u);
     const intent=decide(b,u);
     assert.equal(intent?.type,'move');assert.deepEqual(intent.to,{x:10,y:13,z:8});
     const preview=b.preview(intent);assert.ok(preview.ok,preview.reason);assert.equal(preview.ap,4);
@@ -68,7 +68,7 @@ test('autopilot spends a full movement turn on an affordable tall ladder instead
 });
 
 test('every human character has 30 HP and every gun takes its damage from its caliber', () => {
-    for (const def of [...Object.values(CLASSES), ...Object.values(ENEMIES).filter(def=>!WALKERS[def.id]&&!def.drone)]) assert.equal(def.hp, UNIT_HP, def.id);   // PLAN-14: drones are one-hit
+    for (const def of [...Object.values(CLASSES), ...Object.values(ENEMIES).filter(def=>!WALKERS[def.id]&&!def.drone)]) assert.equal(def.hp, UNIT_HP, def.id);
     assert.equal(UNIT_HP, 30);
     for (const w of Object.values(WEAPONS).filter(w => w.caliber)) {
         const c = CALIBERS[w.caliber];
@@ -76,7 +76,7 @@ test('every human character has 30 HP and every gun takes its damage from its ca
         assert.equal(w.damage, c.damage, w.id); assert.equal(w.pierce, c.pierce, w.id); assert.equal(w.voxel, c.voxel, w.id);
         assert.equal(w.energy, c.energy, w.id); assert.equal(w.velocity, c.velocity, w.id);
     }
-    // Heavier rounds hit harder and pierce more.
+
     assert.equal(CALIBERS['338'].damage, 30);
     assert.ok(
         CALIBERS['9mm'].damage < CALIBERS['300blk'].damage
@@ -87,7 +87,7 @@ test('every human character has 30 HP and every gun takes its damage from its ca
         'heavier calibers deal progressively higher bullet damage'
     );
     assert.ok(CALIBERS['338'].pierce > CALIBERS['5.56'].pierce);
-    // A close high-caliber round is lethal through light armour.
+
     const b = arena(), e = b.units.find(u => u.side === 'enemy');
     b.dealDamage(e, 'torso', WEAPONS.longrifle.damage, { pierce: WEAPONS.longrifle.pierce });
     assert.equal(e.hp, 0);
@@ -118,7 +118,7 @@ test('jump down one storey: reachable, costs about an AP, no fall damage, lands 
     assert.equal(u.hp, WALKERS[u.type]? (u.type==='wall_strider'?60:90):30);
     assert.ok(u.statuses.some(s => s.id === 'staggered'));
     assert.ok(r.events.find(e => e.t === 'move').kinds.includes('jump'));
-    // Jumping is one way: without stairs or a ladder the platform cannot be reached from the ground.
+
     assert.ok(!reachable(b.store, to, Infinity, AGENT_PROFILES.player).costs.has(nodeKey({ x: 10, y: 11, z: 4 })));
 });
 
@@ -143,7 +143,7 @@ test('ladders climb up to the ledge and back down', () => {
     assert.ok(!b.unit('p0').statuses.some(s => s.id === 'staggered'), 'climbing does not stagger');
     const down = reachable(b.store, top, Infinity, AGENT_PROFILES.player, { jump: false });
     assert.ok(down.costs.has(nodeKey({ x: 10, y: 13, z: 1 })), 'climb down');
-    // The ladder is not cover and not a place to stand.
+
     assert.equal(coverAgainst(b.store, 10, 14, 1, 10, 2), COVER.NONE);
     assert.ok(!b.store.surfaces(10, 13).some(s => s.z >= 2));
 });
@@ -185,7 +185,7 @@ test('hold: rounds only count with the squad in the zone and no hostile in it', 
     b.unit('e0').alerted = false;
     const pass = () => { b.apply({ type: 'endTurn', side: 'player' }); b.apply({ type: 'endTurn', side: 'enemy' }); };
     pass(); assert.equal(b.objective.held, 1);
-    b.unit('e0').x = 10; b.unit('e0').y = 15;                // a hostile walks in: contested
+    b.unit('e0').x = 10; b.unit('e0').y = 15;
     pass(); assert.equal(b.objective.held, 1);
     b.unit('e0').x = 2; b.unit('e0').y = 2;
     pass();

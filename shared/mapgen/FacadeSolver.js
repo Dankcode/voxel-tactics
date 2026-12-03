@@ -8,7 +8,7 @@ export function solveFacade(b, floors, seed) {
     for(let x=b.w-2;x>=0;x--)slots.push({x,y:b.d-1});
     for(let y=b.d-2;y>0;y--)slots.push({x:0,y});
     slots.forEach((s,i)=>{s.id=String(i);s.neighbors=[String((i+slots.length-1)%slots.length),String((i+1)%slots.length)];});
-    // One wave across the facade keeps vertical window stacks aligned. A service room on any floor closes its stack.
+
     const fixedWalls=slots.filter(({x,y})=> {
         if((x===0||x===b.w-1)&&(y===0||y===b.d-1))return true;
         const ix=x===0?1:x===b.w-1?b.w-2:x,iy=y===0?1:y===b.d-1?b.d-2:y;
@@ -18,13 +18,6 @@ export function solveFacade(b, floors, seed) {
     return slots.map(s=>({x:s.x,y:s.y,kind:wave.get(s.id)}));
 }
 
-// ------------------------------------------------------------------------------------------------ v3 (PLAN-04 P4)
-// One WFC per building over every facade bay of every storey. Openings sit at odd offsets (bay cells), piers and
-// partitions on the even bay lines, so windows never collide with interior walls. Vertical sockets keep window
-// families stacked on the upper floors (a service room closes its stack); the ground floor is free to differ
-// (storefronts on a commercial frontage, doors where the lot sockets put the exits). Wall material comes from the
-// district; weights follow the room behind each bay (living rooms and lobbies glaze, offices band, flats punch).
-
 export const FACADE_KINDS = Object.freeze(['window', 'band', 'storefront', 'glazing', 'door', 'blank', 'vent', 'sign']);
 const GLAZE_PREF = {
     grocery: 'storefront', market: 'storefront', hardware: 'storefront', packing: 'band', cold_storage: 'band', dispatch: 'band',
@@ -32,10 +25,9 @@ const GLAZE_PREF = {
     office: 'band', meeting: 'band', bedroom: 'window', unit: 'window', hall: 'window', galley: 'band', barracks: 'window',
     warehouse: 'band', workshop: 'band', loading: 'blank', storeroom: 'blank', armory: 'blank'
 };
-const COMMERCIAL = new Set(['shop', 'diner', 'office', 'bar', 'motel', 'corner_store', 'laundromat']);   // PLAN-14: bar and motel too; new parcels: corner store, laundromat
+const COMMERCIAL = new Set(['shop', 'diner', 'office', 'bar', 'motel', 'corner_store', 'laundromat']);
 const family = k => (k === 'window' ? 'w' : k === 'band' ? 'b' : k === 'glazing' ? 'g' : k === 'storefront' ? 's' : 'x');
 
-/** Facade bay slots of a footprint: odd offsets on every side, with the bay cell just inside. */
 export function facadeSlots(b) {
     const out = [];
     for (let x = 1; x < b.w - 1; x += 2) { out.push({ side: 'n', x, y: 0, ix: x, iy: 1, pos: x }); out.push({ side: 's', x, y: b.d - 1, ix: x, iy: b.d - 2, pos: x }); }
@@ -43,10 +35,6 @@ export function facadeSlots(b) {
     return out;
 }
 
-/**
- * b: { id, w, d, storeys, program, front, district }, floors: v3 floor plans, opts: { seed, exits: [{x, y}],
- * blank: [{x, y}] (slots kept solid on every storey: roof ladder column, fire-escape doors) }
- */
 export function solveFacadeV3(b, floors, { seed = 1, exits = [], blank = [] } = {}) {
     const slots = facadeSlots(b), nodes = [], domains = new Map(), fixed = new Map();
     const id = (sl, s) => `${sl.side}:${sl.pos}:${s}`;

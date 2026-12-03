@@ -1,4 +1,3 @@
-// Original synthesized clips plus the supplied Mixkit footsteps and explosion tails.
 import { CUES, CUE_BUSES } from './SoundCues.js';
 export const SOUNDS = Object.freeze({
     footsteps: 'mixkit-crunchy-footsteps-loop-535.wav',
@@ -59,7 +58,7 @@ export class SoundPlayer {
         this.buses = {};
         this.busVolume = { sfx: 1, ui: 1, ambience: 0.8, music: 0.6 };
         this.lastPlayed = new Map();
-        this.listener = null;   // { x, y } in map tiles: positional cues fade with distance from it (Game sets it)
+        this.listener = null;
         this.active = true;
         this.unlock = this.unlock.bind(this);
         globalThis.window?.addEventListener('pointerdown', this.unlock, { capture: true });
@@ -69,7 +68,6 @@ export class SoundPlayer {
         });
     }
 
-    /** PLAN-17: a name resolves to a cue (SoundCues.js); legacy SOUNDS names are single-file sfx cues. */
     resolve(name) {
         const cue = CUES[name] || (SOUNDS[name] ? { files: [SOUNDS[name]], bus: 'sfx' } : null);
         return cue?.files?.length ? cue : null;
@@ -92,7 +90,6 @@ export class SoundPlayer {
         return p;
     }
 
-    // Browsers require a real pointer/key gesture before starting audio; decode audio lazily on demand.
     unlock() {
         try {
             if (!this.context) {
@@ -101,7 +98,7 @@ export class SoundPlayer {
                 this.master = this.context.createGain();
                 this.master.gain.value = this.volume;
                 this.master.connect(this.context.destination);
-                // PLAN-17 mix buses under the master volume (sfx, ui, ambience, music).
+
                 for (const bus of CUE_BUSES) {
                     const g = this.context.createGain();
                     g.gain.value = this.busVolume[bus] ?? 1;
@@ -114,10 +111,9 @@ export class SoundPlayer {
                 }, 400);
             }
             if (this.context.state === 'suspended') this.context.resume().catch(() => {});
-        } catch { /* Audio is optional on browsers without Web Audio. */ }
+        } catch {  }
     }
 
-    /** Gain of one mix bus (0..1); the master volume still applies on top. */
     setBusVolume(bus, value) {
         this.busVolume[bus] = clampVolume(value);
         if (this.buses[bus]) this.buses[bus].gain.value = this.busVolume[bus];
@@ -139,11 +135,11 @@ export class SoundPlayer {
         loop = loop || !!cue.loop;
         volume *= cue.volume ?? 1;
         if (cue.rateJitter) rate *= 1 + (Math.random() * 2 - 1) * cue.rateJitter;
-        // Positional cues fade with distance from the listener (the camera's focus on the map).
+
         if (at && cue.ref && this.listener) volume *= cue.ref / (cue.ref + Math.hypot(at.x - this.listener.x, at.y - this.listener.y));
         const file = cue.files[cue.files.length > 1 ? Math.floor(Math.random() * cue.files.length) : 0];
         const output = this.buses[cue.bus] || this.master;
-        // Cap simultaneous blast tails (e.g. a carpet-bomb strike).
+
         if (this.voices.size >= 12) this.voices.values().next().value();
         let source, gain, stopped = false;
         const started = now;
@@ -156,7 +152,7 @@ export class SoundPlayer {
         this.voices.add(stop);
         this.loadFile(file).then(buffer => {
             if (stopped) return;
-            // Do not replay a one-shot late after loading or a suspended browser tab.
+
             if (!buffer || !this.active || !this.volume || globalThis.document?.hidden || this.context.state !== 'running' || (!loop && performance.now() - started > 400)) { stop(); return; }
             source = this.context.createBufferSource();
             source.buffer = buffer;

@@ -1,4 +1,3 @@
-// Explicit offline authoring previews, not AI concept art. PNG output needs no browser or external dependency.
 import { deflateSync } from 'node:zlib';
 function crc(bytes) {let c=0xffffffff;for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=c&1?0xedb88320^(c>>>1):c>>>1;}return(c^0xffffffff)>>>0;}
 function chunk(kind,data){const name=Buffer.from(kind),out=Buffer.alloc(data.length+12);out.writeUInt32BE(data.length);name.copy(out,4);data.copy(out,8);out.writeUInt32BE(crc(Buffer.concat([name,data])),data.length+8);return out;}

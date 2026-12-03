@@ -1,17 +1,3 @@
-// The Voxel Tactics tile set: every structure and cover voxel is drawn with one of these pieces instead of a cube.
-// Pure three.js geometry (no DOM), so the same code runs in the bake tool (tools/kit/bake_tileset.mjs → GLB) and as
-// the in-browser fallback when the baked tile set is missing.
-//
-// Conventions (same contract as vibe-game's MeshKit, PLAN 19 §1.4):
-//   * one voxel cell = x, z ∈ [-0.5, 0.5], y ∈ [0, 1] (three's Y is up); pieces never leave their cell except where
-//     noted (eaves, awnings, foliage), and never define collision — the voxel grid stays the gameplay truth;
-//   * pieces that run along a line are authored along +X and rotated by the renderer;
-//   * every part names a material SLOT; the renderer resolves slots to textures:
-//       self  — the voxel's own material (stone / plaster / timber wall …)     trim  — dark structural timber
-//       quoin — dressed corner stone      wood — planks      door — door leaf     glass — window pane
-//       iron, glow, cloth, crate, barrel, hay, sandbag, drystone, rock, leaves, hedge, bark, cap (cutaway section)
-//   * UVs: parts whose slot uses world-space mapping ignore these UVs (walls stay seamless across pieces); crates,
-//     barrels, hay, sandbags and cloth use the UVs authored here.
 import * as THREE from 'three';
 import { rng, box, clean, merge, softBox, blob, cyl, profileX } from './Geo.js';
 import { ARCHITECTURE_PIECES } from './ArchitecturePieces.js';
@@ -22,10 +8,8 @@ import { VEHICLE_PIECES } from './VehiclePieces.js';
 export { WALL_T, ARM } from './Geo.js';
 import { WALL_T, ARM } from './Geo.js';
 
-// ------------------------------------------------------------------------------------------- pieces
-/** id → () => [{ slot, geometry }]. Each piece also lists `meta` for the manifest. */
 export const PIECES = {
-    // --- walls (autotiled by the renderer: core + one arm per connected side, arms authored toward +X)
+
     wall_core: { meta: { group: 'wall', text: 'Wall post / junction' }, build: () => [{ slot: 'self', geometry: box(WALL_T, 1, WALL_T) }] },
     wall_arm: { meta: { group: 'wall', text: 'Wall run from the post to the cell edge (+X)' }, build: () => [{ slot: 'self', geometry: box(ARM, 1, WALL_T, WALL_T / 2 + ARM / 2) }] },
     wall_beam: { meta: { group: 'wall', text: 'Timber storey beam on a wall run' }, build: () => [{ slot: 'trim', geometry: box(0.5, 0.13, WALL_T + 0.06, 0.25, 0.855) }] },
@@ -41,7 +25,6 @@ export const PIECES = {
     cap_core: { meta: { group: 'cutaway', text: 'Section cap where the storey cutaway slices a wall' }, build: () => [{ slot: 'cap', geometry: box(WALL_T + 0.1, 0.025, WALL_T + 0.1, 0, 1.001) }] },
     cap_arm: { meta: { group: 'cutaway' }, build: () => [{ slot: 'cap', geometry: box(ARM, 0.025, WALL_T + 0.1, WALL_T / 2 + ARM / 2, 1.001) }] },
 
-    // --- openings
     window: { meta: { group: 'opening', text: 'Window in a wall run (+X): piers, lintel, frame, pane, sill' }, build: () => [
         { slot: 'self', geometry: merge([box(0.16, 1, WALL_T, -0.42), box(0.16, 1, WALL_T, 0.42), box(1, 0.16, WALL_T, 0, 0.84)]) },
         { slot: 'trim', geometry: merge([box(0.06, 0.7, 0.1, -0.31, 0.12), box(0.06, 0.7, 0.1, 0.31, 0.12), box(0.68, 0.06, 0.1, 0, 0.78), box(0.03, 0.66, 0.08, 0, 0.13), box(0.62, 0.03, 0.08, 0, 0.47)]) },
@@ -78,17 +61,16 @@ export const PIECES = {
         ]) }
     ] },
 
-    // --- stairs (rising toward +X)
     stair_block: { meta: { group: 'stairs', text: 'Slim structural under-stair support posts aligned with +X flight' }, build: () => [{ slot: 'self', geometry: merge([
         box(0.08, 1, 0.08, 0.36, 0, -0.4),
         box(0.08, 1, 0.08, 0.36, 0, 0.4),
         box(0.18, 0.08, 0.88, 0.36, 0.88, 0)
     ]) }] },
     stair_step: { meta: { group: 'stairs', text: 'Architectural open-riser flight of six treads rising toward +X' }, build: () => [{ slot: 'self', geometry: merge([
-        // Twin slim sloped side stringers rising cleanly from (x=-0.5, y=0) to (x=0.5, y=1.0)
+
         profileX([[-0.5, 0], [-0.32, 0], [0.5, 0.82], [0.5, 1.0], [-0.5, 0.16]], 0.07).translate(0, 0, -0.43),
         profileX([[-0.5, 0], [-0.32, 0], [0.5, 0.82], [0.5, 1.0], [-0.5, 0.16]], 0.07).translate(0, 0, 0.43),
-        // Six crisp treads anchored cleanly between the stringers (top tread flush at y = 1.0, strictly inside [-0.5, 0.5])
+
         ...Array.from({ length: 6 }, (_, i) => box(1 / 6, 0.055, 0.86, -0.5 + (i + 0.5) / 6, (i + 1) / 6 - 0.055))
     ]) }] },
     road_ramp: { meta: { group: 'stairs', text: 'Smooth sloped road wedge rising toward +X' }, build: () => [{ slot: 'self', geometry: merge([profileX([[-0.5, 0], [0.5, 0], [0.5, 0.87], [-0.5, 0.04]], 1)]) }] },
@@ -117,8 +99,13 @@ export const PIECES = {
         ]) }];
     } },
 
-    // --- cover props (see shared/mission/PropCatalog.js for their gameplay)
-    crate: { meta: { group: 'cover', text: 'Wooden crate' }, build: () => [{ slot: 'crate', geometry: softBox(0.86, 0.86, 0.86, 0.03, 1).translate(0, 0.43, 0) }] },
+    crate: { meta: { group: 'cover', text: 'Beveled strapped supply crate' }, build: () => [
+        { slot: 'crate', geometry: softBox(0.84, 0.84, 0.84, 0.06, 2).translate(0, 0.42, 0) },
+        { slot: 'iron', geometry: merge([
+            box(0.86, 0.045, 0.06, 0, 0.78, 0.39), box(0.86, 0.045, 0.06, 0, 0.78, -0.39),
+            box(0.86, 0.045, 0.06, 0, 0.02, 0.39), box(0.86, 0.045, 0.06, 0, 0.02, -0.39)
+        ]) }
+    ] },
     barrel: { meta: { group: 'cover', text: 'Barrel (powder or water by material)' }, build: () => {
         const pts = [];
         for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(new THREE.Vector2(0.3 + Math.sin(t * Math.PI) * 0.06, t * 0.92)); }
@@ -222,14 +209,13 @@ export const PIECES = {
         for (let i = 0; i < 5; i++) parts.push(new THREE.OctahedronGeometry(0.14 + r() * 0.08).scale(0.7, 2.2, 0.7).rotateZ((r() - 0.5) * 0.7).rotateX((r() - 0.5) * 0.7).translate((r() - 0.5) * 0.4, 0.62, (r() - 0.5) * 0.4));
         return [{ slot: 'crystal', geometry: merge(parts) }];
     } },
-    // Present-day pieces (walls trims, glazing, doors, furniture, vehicles, street furniture, trees, decor).
+
     ...MODERN_PIECES,
     ...VEHICLE_PIECES,
     ...CONNECTED_PIECES,
     ...ARCHITECTURE_PIECES
 };
 
-/** Build every piece: Map id → [{ slot, geometry }] (variants as `id#n`). */
 export function buildAllPieces() {
     const out = new Map();
     for (const [id, def] of Object.entries(PIECES)) {

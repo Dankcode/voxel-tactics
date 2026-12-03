@@ -1,6 +1,6 @@
 import { initializeEquipment, loadPenalty, gearMove } from '../inventory/Equipment.js';
 import { packItems } from '../inventory/Inventory.js';
-// Units: segmented body parts on a tactical squad member, plus Will and Stress.
+
 import { CLASSES, ENEMIES, PARTS, BODY } from '../content/units.js';
 import { ARMOR, WEAPONS, THROWABLES } from '../content/weapons.js';
 import { STATUS_DEFS } from '../elements/Elements.js';
@@ -11,7 +11,7 @@ export const FACING_VEC = Object.freeze({ n: [0, -1], ne: [1, -1], e: [1, 0], se
 
 export function facingToward(dx, dy) {
     if (!dx && !dy) return 's';
-    const a = Math.atan2(dy, dx);                      // 0 = east, +π/2 = south
+    const a = Math.atan2(dy, dx);
     const i = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
     return ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'][i];
 }
@@ -38,7 +38,7 @@ export function createUnit(typeId, side, pos, id, overrides = {}) {
         ...overrides.extra
     };
     initializeEquipment(unit,def);
-    // PLAN-14: search drones carry nothing and have no armour; armed gun drones keep their light chassis armour.
+
     if (def.drone) {
         unit.drone = true; unit.equipment = {}; unit.rigInventory = []; unit.pocketInventory = []; unit.inventory = [];
         if (def.armor === 'drone') for (const p of PARTS) unit.parts[p].armor = 0;
@@ -46,7 +46,6 @@ export function createUnit(typeId, side, pos, id, overrides = {}) {
     return unit;
 }
 
-/** On the map and able to act (not dead, downed or extracted). */
 export const alive = u => !u.dead && !u.down && !u.extracted;
 export const hasStatus = (u, id) => u.statuses.some(s => s.id === id);
 export function addStatus(u, id, rounds) {
@@ -61,7 +60,6 @@ export function addStatus(u, id, rounds) {
 }
 export function removeStatus(u, id) { u.statuses = u.statuses.filter(s => s.id !== id); }
 
-/** Accuracy multiplier from wounds, stress and statuses (1 = as trained). */
 export function accuracyMult(u) {
     let m = u.accuracy;
     const arms = ['armL', 'armR'].filter(p => u.parts[p].disabled).length;
@@ -73,17 +71,17 @@ export function accuracyMult(u) {
     return m;
 }
 export function mobilityPerAp(u, formationPenalty = 0) {
-    // PLAN-14: faster soldiers (B.moveScale) and gear that changes it (light rigs and packs add, heavy kit takes off).
+
     let m = ((u.mobility + gearMove(u)) * B.moveScale + formationPenalty)*(1-loadPenalty(u));
     if (u.parts.legs.disabled) m *= 0.5;
     if (hasStatus(u, 'frozen')) return 0;
     const chill = u.statuses?.find(s => s.id === 'chilled');
-    if (chill) m *= Math.max(0.2, 1 - B.chillMobility * (chill.stacks || 1));   // cold, dry: slowed, not frozen
+    if (chill) m *= Math.max(0.2, 1 - B.chillMobility * (chill.stacks || 1));
     return Math.max(0.5, m);
 }
 export function partArmor(u, part) { return u.parts[part].armor + (hasStatus(u, 'braced') ? STATUS_DEFS.braced.armorBonus : 0); }
 export function weaponOf(u, id = u.weapon) { return WEAPONS[id]; }
 export function throwableOf(id) { return THROWABLES[id]; }
-/** World-space feet position (centre of the tile, top of the surface voxel). */
+
 export const feet = u => ({ x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 });
 export const EYE = 1.55, SHOULDER = 1.35, CHEST = 1.05;

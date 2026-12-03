@@ -1,4 +1,3 @@
-// PLAN-18: calmer transitions (no flashing banners) and rounded destruction (breach fillets, softer walls and terrain).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VoxelStore } from '../../../../shared/voxel/VoxelStore.js';
@@ -33,7 +32,7 @@ test('a taller opening rounds only its outer corners, never the middle of the ga
     const breaches = d.collect(s, 0, 0, 0).filter(x => x.kind === 'breach');
     assert.equal(breaches.length, 8, 'two corners at the top, two at the bottom, both faces');
     assert.ok(breaches.every(b => Math.abs(b.matrix.elements[13] - 3) > 0.2), 'nothing floats across the seam between the two cells');
-    // An interior floor running up to the wall must not put floor fillets across the opening.
+
     s.fill(3, 6, 2, 9, 9, 2, 'oak_floor'); s.fill(3, 1, 2, 9, 4, 2, 'oak_floor');
     const again = d.collect(s, 0, 0, 0).filter(x => x.kind === 'breach');
     assert.ok(again.every(b => Math.abs(b.matrix.elements[9]) < 0.5), 'only wall-plane fillets');

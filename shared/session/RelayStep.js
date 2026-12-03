@@ -1,7 +1,6 @@
 import { decide, formationIntents, aiOrder } from '../battle/Ai.js';
 import { alive } from '../battle/Units.js';
 
-/** Run the deterministic enemy phase after a player turn ends in relay co-op mode. */
 export function runDeterministicEnemyTurn(battle) {
     const events = [];
     if (!battle || battle.outcome || battle.activeSide !== 'enemy') return events;
@@ -25,7 +24,6 @@ export function runDeterministicEnemyTurn(battle) {
     return events;
 }
 
-/** Run deterministic player AI for one owner on turn timeout. */
 export function runDeterministicPlayerAi(battle, ownerId) {
     const events = [];
     if (!battle || battle.outcome || battle.activeSide !== 'player' || !ownerId) return events;
@@ -42,7 +40,6 @@ export function runDeterministicPlayerAi(battle, ownerId) {
     return events;
 }
 
-/** Apply one relay-ordered intent (including deterministic enemy/timeout phases) on a client Battle. */
 export function applyRelayIntent(battle, intent) {
     if (!battle || !intent) return { ok: false, reason: 'bad_intent', events: [] };
     if (intent.type === 'timeoutAutoPlay') {

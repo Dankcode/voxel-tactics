@@ -1,7 +1,3 @@
-// PLAN-06 §5.1 — the district pipeline after the skeleton (footprint, levels, roads and landmark features) is down:
-//   blocks → parcel partition → mix WFC → build pass → dress pass → strips → skybridges → street rules → vehicles.
-// Callers own the skeleton (LargeDistricts, ConnectingDistricts, TerraceLevels); everything that fills the land
-// between the roads happens here, so every generated district follows the same rules and passes the same gates.
 import { createRng, hashString } from '../../util/Rng.js';
 import { reachable, nodeKey } from '../../world/PathSearch.js';
 import { AGENT_PROFILES } from '../../world/TraversalRules.js';
@@ -15,16 +11,11 @@ import { evaluateDistrictGates } from '../DistrictGates.js';
 import { repairCover } from './CoverRepair.js';
 import { STOREY } from '../../mission/modern/ModernBuilder.js';
 
-/** Snapshot the standing level of every cell once the skeleton's terrain is final. */
 export function snapshotGround(m) {
     const d = m.district;
     for (let y = 0; y < d.D; y++) for (let x = 0; x < d.W; x++) if (d.contains(x, y)) { const t = m.store.topSolid(x, y); if (t >= 0) setGround(m, x, y, t); }
 }
 
-/**
- * Fill the district. opts: { seed, remix, family, roads, spawn, target, hold, extraBuildings }
- * Returns a report the caller stores in mission.meta.
- */
 export function fillDistrict(m, { seed = 1, remix, family = 'mixed', roads = [], spawn = null, target = null, hold = false, existingBuildings = m.buildings.length, glaze = null, bias = {} } = {}) {
     const d = m.district, rng = createRng(hashString(`district:${m.id}:${seed}`));
     const avail = (x, y) => d.contains(x, y) && tagAt(m, x, y) === 'plain' && !inBuilding(m, x, y) && m.store.topSolid(x, y) === groundAt(m, x, y);
@@ -36,7 +27,7 @@ export function fillDistrict(m, { seed = 1, remix, family = 'mixed', roads = [],
     const { assignments, connectors } = layoutLeaves(m, leaves, assignment, { seed, family, remix, hostId: host, buildingCap: cap, glaze });
     d.connectors.push(...connectors);
     const strips = dressStrips(m, (x, y) => d.contains(x, y) && !inBuilding(m, x, y) && m.store.topSolid(x, y) === groundAt(m, x, y), { seed });
-    // Skybridges: only between buildings whose storey-2 landings are already reachable.
+
     let bridges = [];
     if (remix.skybridges !== false && spawn) {
         const pre = reachable(m.store, spawn, Infinity, AGENT_PROFILES.player);
@@ -45,7 +36,7 @@ export function fillDistrict(m, { seed = 1, remix, family = 'mixed', roads = [],
         const keep = m.buildings; m.buildings = keep.filter(b => ok.has(b.id) || b.storeys < 2);
         try { bridges = buildSkybridges(m, roads.filter(r => r.kind !== 'service'), { max: 2, rng }); } finally { m.buildings = keep; }
     }
-    // Street rules after the parcels (they need the driveways and the shop doors).
+
     const sets = roadSets(m, roads, { spawn });
     kerbStalls(m, roads, { avoid: (x, y) => spawn && Math.hypot(x - spawn.x, y - spawn.y) < 10 });
     const shelters = remix.traffic === 'none' ? [] : busStops(m, roads);
@@ -60,7 +51,6 @@ export function fillDistrict(m, { seed = 1, remix, family = 'mixed', roads = [],
     };
 }
 
-/** After MapKit.finish: gates, land-use snapshot and the debug report. */
 export function finishDistrict(mission, m, report, { enforce = true } = {}) {
     const gates = evaluateDistrictGates(mission, m);
     mission.meta.districtGates = gates;

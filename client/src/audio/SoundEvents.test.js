@@ -1,4 +1,3 @@
-// PLAN-17: optional cue slots fire from game events only once they have clips; footsteps follow the floor material.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventPlayer } from '../anim/EventPlayer.js';

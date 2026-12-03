@@ -1,5 +1,5 @@
 import reference from './reference/more-maps-pack.json' with {type:'json'};
-// Adapt the exposed plot/parcel/PCP selection contracts using this game's own assets.
+
 import { hashString } from '../util/Rng.js';
 export function parseMapDefinitions(files) {
     const parcels=[],plots=[],coverPieces=[];
@@ -27,7 +27,7 @@ export const GAME_PARCELS=[
     {id:'medium-security',size:'medium',plotTypes:['SmallTown','Wilderness'],zones:['Retail','Neighborhood'],programs:['office'],objectiveTags:['Recover','Hack'],allowNonObjectiveOverride:true,wall:'concrete_wall',entrances:['street','service']},
     {id:'large-retail',size:'large',plotTypes:['SmallTown','Slums'],zones:['Retail','Commercial'],programs:['shop','warehouse'],objectiveTags:['Recover'],allowNonObjectiveOverride:true,wall:'brick',entrances:['street','service']},
 ];
-/** Hard compatibility first; stable seeded choice then balances neighbouring architectural styles. */
+
 export function selectParcel(slot,catalog=GAME_PARCELS,seed=1,used=new Map()) {
     if(!reference.parcels.some(p=>p.size===slot.size))throw Error(`parcel.size: unknown imported size ${slot.size}`);
     const pool=catalog.filter(p=>p.size===slot.size&&p.plotTypes.includes(slot.plotType)&&p.zones.includes(slot.zone)&&(!slot.program||p.programs.includes(slot.program))&&(!slot.objectiveTag||p.objectiveTags.includes(slot.objectiveTag))&&(slot.objectiveTag||!p.objectiveTags.length||p.allowNonObjectiveOverride)&&(!slot.entrances||slot.entrances.every(e=>p.entrances.includes(e))));

@@ -1,4 +1,3 @@
-// Export the exact runtime 2D puppet vertices and authored parameter shapes for Blender.
 import fs from 'node:fs';
 import * as THREE from 'three';
 import {aimGunCamera,gunPoint,gunPoseSample} from '../../client/src/anim/SpriteWeapon.js';
