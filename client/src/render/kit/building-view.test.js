@@ -164,3 +164,18 @@ test('Hud setHtml memoizes DOM updates and updateFloorLabel updates without redr
     assert.equal(squad.writes,0,'updateFloorLabel does not touch squad or slot containers');
     assert.equal(slots.writes,0);
 });
+
+test('BuildingView cuts away road_tunnel roofs when unit enters tunnel or cutZ is lowered',()=>{
+    const store=new VoxelStore(16,16,12);
+    for(let y=4;y<12;y++)for(let x=4;x<12;x++){
+        store.setKey(x,y,4,'asphalt');
+        store.setKey(x,y,7,'concrete');
+    }
+    const bv=new BuildingView({store,buildings:[],meta:{terrain:{tunnels:[{x0:4,y0:4,w:8,d:8,floorZ:4,roofZ:7}]}}});
+    bv.update({mode:'auto',cutZ:Infinity,unit:{x:0,y:0,z:4}});
+    assert.equal(bv.hiddenAt(7,7,7),false,'tunnel roof stays visible when squad is outside');
+    bv.update({mode:'auto',cutZ:Infinity,unit:{x:6,y:7,z:4}});
+    assert.equal(bv.hiddenAt(7,7,7),true,'tunnel roof cuts away when unit is inside tunnel');
+    bv.update({mode:'interiors',cutZ:4,unit:{x:0,y:0,z:4}});
+    assert.equal(bv.hiddenAt(7,7,7),true,'tunnel roof cuts away when cutZ drops to road level');
+});

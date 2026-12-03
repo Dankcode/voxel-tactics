@@ -16,7 +16,9 @@ const BACKDROP_PALETTE = {
     arid_compound: { ground: '#4a3e30', groundGrid: '#5c4d3b', groundAccent: '#736049', road: '#3c3329', skyFar: '#40342b', skyNear: '#1f1814', haze: '#3b3027', winWarm: '#ffb864', winCool: '#d6c29e', winRed: '#ff523b', style: 'desert', height: 23 },
     suburb: { ground: '#212b22', groundGrid: '#2c3a2e', groundAccent: '#3d4d3e', road: '#252b30', skyFar: '#222b30', skyNear: '#11161a', haze: '#1b2326', winWarm: '#ffd085', winCool: '#a4c4d8', winRed: '#e8523f', style: 'historic', height: 19 },
     canal_district: { ground: '#162731', groundGrid: '#203744', groundAccent: '#2f4b5a', road: '#262d32', skyFar: '#1c2b35', skyNear: '#0d151b', haze: '#17252e', winWarm: '#ffca78', winCool: '#8ac8dc', winRed: '#ff4a3d', style: 'harbor', height: 24 },
-    hillside_avenue: { ground: '#242b24', groundGrid: '#323b31', groundAccent: '#465143', road: '#2e2f2d', skyFar: '#252c30', skyNear: '#121619', haze: '#1e2528', winWarm: '#ffce80', winCool: '#a8c6da', winRed: '#e8523f', style: 'historic', height: 22 }
+    hillside_avenue: { ground: '#242b24', groundGrid: '#323b31', groundAccent: '#465143', road: '#2e2f2d', skyFar: '#252c30', skyNear: '#121619', haze: '#1e2528', winWarm: '#ffce80', winCool: '#a8c6da', winRed: '#e8523f', style: 'historic', height: 22 },
+    sewer_works: { ground: '#121c22', groundGrid: '#1a2830', groundAccent: '#253842', road: '#1d2226', skyFar: '#141c22', skyNear: '#080c10', haze: '#10181d', winWarm: '#ffae4d', winCool: '#7ac4d4', winRed: '#ff3d33', style: 'industrial', height: 22 },
+    tunnel_pass: { ground: '#202624', groundGrid: '#2d3531', groundAccent: '#3e4a44', road: '#292c2e', skyFar: '#212930', skyNear: '#0f1419', haze: '#1b2228', winWarm: '#ffc978', winCool: '#9ec4da', winRed: '#e8523f', style: 'overpass', height: 26 }
 };
 
 const THEME_TO_FAMILY = {
@@ -24,7 +26,7 @@ const THEME_TO_FAMILY = {
     Waterfront: 'harbor', Alpine: 'winter_outpost', Historic: 'old_quarter',
     Highrise: 'highrise_corridors', Overpass: 'highway_overpass',
     Metro: 'metro_line', Transit: 'metro_line',
-    Desert: 'arid_compound', Suburbs: 'suburb', Canal: 'canal_district', Hillside: 'hillside_avenue'
+    Desert: 'arid_compound', Suburbs: 'suburb', Canal: 'canal_district', Hillside: 'hillside_avenue', Sewer: 'sewer_works', Tunnel: 'tunnel_pass'
 };
 
 function makeCanvas(width, height) {

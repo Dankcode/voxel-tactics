@@ -35,6 +35,8 @@ export function resolveVerticalFlow(flow, family, seed = 1) {
     const byFamily = {
         canal_district: ['low_to_high_to_low', 'high_to_low'],
         hillside_avenue: ['bottom_to_top', 'top_to_bottom', 'high_to_low'],
+        tunnel_pass: ['auto'],
+        sewer_works: ['auto'],
         highrise_corridors: ['auto'],
         highrise_plaza: ['auto'],
         highway_overpass: ['auto'],
@@ -60,20 +62,28 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
     const { LW, LD, W, D, family, insertion, objective, lots, underground } = plot;
     const lotDz = new Int8Array(LW * LD);
     const effectiveFlow = resolveVerticalFlow(flow, family, seed);
-    if (['canal_district', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'metro_line'].includes(family) || plot.picture) return lotDz;
+    if (['canal_district', 'sewer_works', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'metro_line'].includes(family) || plot.picture) return lotDz;
 
     const wantElevation = family === 'hillside_avenue'
+        || family === 'tunnel_pass'
         || (flow && flow !== 'auto' && OPERATION_FLOWS.includes(flow));
     if (!wantElevation) return lotDz;
 
     const minDz = underground ? 0 : -2;
-    const maxStep = family === 'hillside_avenue' ? 3 : 2;
+    const maxStep = family === 'hillside_avenue' || family === 'tunnel_pass' ? 3 : 2;
     const insLx = Math.max(0, Math.min(LW - 1, Math.floor((insertion?.x ?? 0) / 8)));
     const insLy = Math.max(0, Math.min(LD - 1, Math.floor((insertion?.y ?? 0) / 8)));
     const objLx = objective ? objective.lx + 0.5 : (LW - 1) / 2;
     const objLy = objective ? objective.ly + 0.5 : (LD - 1) / 2;
 
-    if (family === 'hillside_avenue' || effectiveFlow !== 'auto') {
+    if (family === 'tunnel_pass') {
+        const leftToRight = insLx < LW / 2;
+        for (let lx = 0; lx < LW; lx++) {
+            const pos = leftToRight ? lx : (LW - 1 - lx);
+            const band = pos === 0 ? -2 : pos === 1 ? 0 : pos === 2 ? 2 : (pos < LW - 1 ? 3 : (LW >= 6 ? 1 : 3));
+            for (let ly = 0; ly < LD; ly++) lotDz[lx + ly * LW] = band;
+        }
+    } else if (family === 'hillside_avenue' || effectiveFlow !== 'auto') {
         const climbX = Math.abs(objLx - insLx) >= Math.abs(objLy - insLy);
         const reverse = effectiveFlow === 'high_to_low' || effectiveFlow === 'top_to_bottom';
 
@@ -133,10 +143,18 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
     return lotDz;
 }
 
-export function planTerrainFeatures({ plot, ground, buildings, layers = null, flow = 'auto', seed = 1, lotDz = null }) {
+export function planTerrainFeatures({ plot, ground, buildings, layers = null, play = null, flow = 'auto', seed = 1, lotDz = null }) {
     const { W, D, LW, LD, family, lots } = plot;
     const effectiveFlow = resolveVerticalFlow(flow, family, seed);
     const terraces = lotDz || planLotTerraces({ plot, buildings, flow: effectiveFlow, seed });
+    const insLx = Math.max(0, Math.min(LW - 1, Math.floor((plot.insertion?.x ?? 0) / 8)));
+    const insLy = Math.max(0, Math.min(LD - 1, Math.floor((plot.insertion?.y ?? 0) / 8)));
+    const roadDz = family === 'tunnel_pass'
+        ? 0
+        : family === 'hillside_avenue'
+            ? (effectiveFlow === 'high_to_low' || effectiveFlow === 'top_to_bottom' ? 2 : 1)
+            : (lots?.[insLx + insLy * LW]?.road ? terraces[insLx + insLy * LW] : 0);
+
     const baseDz = new Int8Array(W * D);
     for (let ly = 0; ly < LD; ly++) for (let lx = 0; lx < LW; lx++) {
         const v = terraces[lx + ly * LW];
@@ -164,25 +182,87 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
 
     const features = [];
     const slopeMask = new Uint8Array(W * D);
+    const protectMask = new Uint8Array(W * D);
     const markSlope = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < D) slopeMask[x + y * W] = 1; };
+    const markProtect = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < D) protectMask[x + y * W] = 1; };
+    const playRouteSet = new Set();
+    const flankSet = new Set();
+    if (play) {
+        for (const p of play.main?.path || []) playRouteSet.add(`${p.x},${p.y}`);
+        for (const f of play.flanks || []) for (const fp of f.path || []) {
+            const fx = Array.isArray(fp) ? fp[0] : fp.x;
+            const fy = Array.isArray(fp) ? fp[1] : fp.y;
+            playRouteSet.add(`${fx},${fy}`);
+            flankSet.add(`${fx},${fy}`);
+        }
+    }
     const overpass = planHighwayOverpass(plot);
     if (overpass) {
-        for (const [ox, oy] of overpass.protectedCoords || []) markSlope(ox, oy);
+        for (const [ox, oy] of overpass.protectedCoords || []) { markSlope(ox, oy); markProtect(ox, oy); }
     }
     const metro = planMetroTrack(plot);
     if (metro) {
-        for (const [mx, my] of metro.protectedCoords || []) markSlope(mx, my);
+        for (const [mx, my] of metro.protectedCoords || []) { markSlope(mx, my); markProtect(mx, my); }
+    }
+
+    const lotAt = (lx, ly) => (lx >= 0 && ly >= 0 && lx < LW && ly < LD ? lots[lx + ly * LW] : null);
+    const isTunnelLot = lot => Boolean(lot?.road && (terraces[lot.lx + lot.ly * LW] - roadDz >= 3));
+    const lotEffectiveDz = lot => {
+        const nat = terraces[lot.lx + lot.ly * LW];
+        if (!lot.road) return nat;
+        return nat - roadDz >= 3 ? nat : roadDz;
+    };
+
+    for (const lot of lots || []) {
+        if (!lot.road) continue;
+        const natDz = terraces[lot.lx + lot.ly * LW];
+        if (natDz < roadDz) {
+            features.push({
+                kind: 'road_scaffold',
+                lx: lot.lx, ly: lot.ly, x0: lot.x0, y0: lot.y0,
+                roadDz, groundDz: natDz, road: lot.road
+            });
+            for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+                if (!isAsphaltCell(lot.road, cx, cy) && !isShoulderCell(lot.road, cx, cy)) markSlope(lot.x0 + cx, lot.y0 + cy);
+            }
+        } else if (natDz - roadDz >= 3) {
+            features.push({
+                kind: 'road_tunnel',
+                lx: lot.lx, ly: lot.ly, x0: lot.x0, y0: lot.y0,
+                roadDz, roofDz: natDz, road: lot.road,
+                portals: {
+                    w: !!lot.road.w && !isTunnelLot(lotAt(lot.lx - 1, lot.ly)),
+                    e: !!lot.road.e && !isTunnelLot(lotAt(lot.lx + 1, lot.ly)),
+                    n: !!lot.road.n && !isTunnelLot(lotAt(lot.lx, lot.ly - 1)),
+                    s: !!lot.road.s && !isTunnelLot(lotAt(lot.lx, lot.ly + 1))
+                }
+            });
+            for (let dy = 0; dy < 8; dy++) for (let dx = 0; dx < 8; dx++) {
+                if (isShoulderCell(lot.road, dx, dy) || (!isAsphaltCell(lot.road, dx, dy) && !isShoulderCell(lot.road, dx, dy))) {
+                    markSlope(lot.x0 + dx, lot.y0 + dy);
+                }
+            }
+        } else if (natDz > roadDz) {
+            features.push({
+                kind: 'road_cutout',
+                lx: lot.lx, ly: lot.ly, x0: lot.x0, y0: lot.y0,
+                roadDz, bankDz: natDz, road: lot.road
+            });
+            for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+                if (!isAsphaltCell(lot.road, cx, cy) && !isShoulderCell(lot.road, cx, cy)) markSlope(lot.x0 + cx, lot.y0 + cy);
+            }
+        }
     }
 
     const seenSeam = new Set();
-    const lotAt = (lx, ly) => (lx >= 0 && ly >= 0 && lx < LW && ly < LD ? lots[lx + ly * LW] : null);
     for (let ly = 0; ly < LD; ly++) for (let lx = 0; lx < LW; lx++) {
         const a = lotAt(lx, ly); if (!a) continue;
-        const za = terraces[lx + ly * LW];
+        const za = lotEffectiveDz(a);
         for (const [dx, dy, axis] of [[1, 0, 'x'], [0, 1, 'y']]) {
             const bx = lx + dx, by = ly + dy;
             const b = lotAt(bx, by); if (!b) continue;
-            const zb = terraces[bx + by * LW];
+            if ((a.road && b.road) || isTunnelLot(a) || isTunnelLot(b)) continue;
+            const zb = lotEffectiveDz(b);
             if (za === zb) continue;
             const seamKey = `${lx},${ly}->${bx},${by}`;
             if (seenSeam.has(seamKey)) continue;
@@ -198,101 +278,104 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
             const uy = Math.sign(highLot.ly - lowLot.ly);
             const yaw = stairYawFor(ux, uy);
 
-            const bothRoad = Boolean(a.road && b.road);
-            if (bothRoad) {
-
-                const roadCells = [], stairCells = [];
-                for (let step = 0; step < steps; step++) {
-                    const depthOff = step;
-                    for (let t = 0; t < 8; t++) {
-
-                        const cx = axis === 'x'
-                            ? (ux > 0 ? highLot.x0 - 1 - depthOff : highLot.x0 + 8 + depthOff)
-                            : lowLot.x0 + t;
-                        const cy = axis === 'y'
-                            ? (uy > 0 ? highLot.y0 - 1 - depthOff : highLot.y0 + 8 + depthOff)
-                            : lowLot.y0 + t;
-                        const dzVal = zHigh - step;
-                        const isCarriageway = t >= 2 && t <= 5;
-                        const rec = { x: cx, y: cy, dz: dzVal, yaw };
-                        if (isCarriageway) roadCells.push(rec); else stairCells.push(rec);
-                        markSlope(cx, cy);
-                    }
-                }
-                features.push({ kind: 'road_slope', axis, ux, uy, yaw, zLow, zHigh, roadCells, stairCells });
-            } else {
-
-                const stairs = [], rails = [], ladders = [];
-
-                let widthStair = 3;
-                let candidates = [];
-                for (const wCand of [3, 2]) {
-                    candidates = [];
-                    for (let t = 1; t <= 6 - wCand; t++) {
+            const stairs = [], rails = [], ladders = [], landings = [];
+            let widthStair = 3;
+            let candidates = [];
+            const searchStairs = (widths, tMin, tMaxFn, allowDriveway) => {
+                for (const wCand of widths) {
+                    const found = [];
+                    for (let t = tMin; t <= tMaxFn(wCand); t++) {
                         let ok = true;
                         for (let k = 0; k < wCand && ok; k++) {
-                            const tx = axis === 'x' ? highLot.x0 : lowLot.x0 + t + k;
-                            const ty = axis === 'y' ? highLot.y0 : lowLot.y0 + t + k;
-                            if (nearBuilding(tx, ty, 0) || layerBlocked(tx, ty, 1) || ground?.cls?.[tx + ty * W] === 'driveway') { ok = false; break; }
+                            const tx = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : lowLot.x0 + t + k;
+                            const ty = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : lowLot.y0 + t + k;
+                            if (nearBuilding(tx, ty, 0) || layerBlocked(tx, ty, 1) || (!allowDriveway && ground?.cls?.[tx + ty * W] === 'driveway')) { ok = false; break; }
                             for (let step = 0; step < steps && ok; step++) {
                                 const sx = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 - step : highLot.x0 + 8 + step) : lowLot.x0 + t + k;
                                 const sy = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 - step : highLot.y0 + 8 + step) : lowLot.y0 + t + k;
-                                if (nearBuilding(sx, sy, 0) || layerBlocked(sx, sy, 1) || ground?.cls?.[sx + sy * W] === 'driveway') ok = false;
+                                if (nearBuilding(sx, sy, 0) || layerBlocked(sx, sy, 1) || (!allowDriveway && ground?.cls?.[sx + sy * W] === 'driveway')) ok = false;
                             }
                         }
-                        if (ok) candidates.push(t);
+                        if (ok) found.push(t);
                     }
-                    if (candidates.length) { widthStair = wCand; break; }
+                    if (found.length) { widthStair = wCand; candidates = found; return true; }
                 }
-                const stairStart = candidates.length ? candidates[Math.floor(unit(`${seed}:stair:${seamKey}`) * candidates.length)] : null;
-                const stairOffsets = new Set(stairStart != null ? Array.from({ length: widthStair }, (_, k) => stairStart + k) : []);
+                return false;
+            };
+            if (!searchStairs([3, 2], 1, wCand => 6 - wCand, false)) {
+                searchStairs([2, 1], 0, wCand => 7 - wCand, true);
+            }
+            const candidateScore = t => {
+                let hits = 0;
+                for (let k = 0; k < widthStair; k++) {
+                    const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t + k;
+                    const edgeY = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : highLot.y0 + t + k;
+                    if (playRouteSet.has(`${edgeX},${edgeY}`)) hits += 4;
+                    for (let step = 0; step < steps; step++) {
+                        const sx = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 - step : highLot.x0 + 8 + step) : highLot.x0 + t + k;
+                        const sy = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 - step : highLot.y0 + 8 + step) : highLot.y0 + t + k;
+                        if (playRouteSet.has(`${sx},${sy}`)) hits += 2;
+                    }
+                }
+                return hits;
+            };
+            let stairStart = null;
+            if (candidates.length) {
+                const scored = candidates.map(t => ({ t, s: candidateScore(t) })).sort((p, q) => q.s - p.s);
+                if (scored[0].s > 0) stairStart = scored[0].t;
+                else stairStart = candidates[Math.floor(unit(`${seed}:stair:${seamKey}`) * candidates.length)];
+            }
+            const stairOffsets = new Set(stairStart != null ? Array.from({ length: widthStair }, (_, k) => stairStart + k) : []);
 
-                const ladderOffsets = new Set();
-                if (zHigh - zLow >= 2) {
-                    for (const t of [1, 6]) {
-                        if (stairOffsets.has(t) || stairOffsets.has(t - 1) || stairOffsets.has(t + 1)) continue;
-                        const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
-                        const edgeY = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : highLot.y0 + t;
-                        const lx = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 : highLot.x0 + 8) : highLot.x0 + t;
-                        const ly = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 : highLot.y0 + 8) : highLot.y0 + t;
-                        if (!nearBuilding(edgeX, edgeY, 1) && !nearBuilding(lx, ly, 1) && !roadMask[lx + ly * W] && !roadMask[edgeX + edgeY * W]
-                            && !layerBlocked(lx, ly, 1) && !layerBlocked(edgeX, edgeY, 1) && ground?.cls?.[lx + ly * W] !== 'driveway') {
-                            ladderOffsets.add(t);
-                            ladders.push({ x: lx, y: ly, backX: edgeX, backY: edgeY, dzLow: zLow, dzHigh: zHigh });
-                            markSlope(lx, ly);
-                            if (ladderOffsets.size >= 1) break;
-                        }
-                    }
-                }
-                for (let t = 0; t < 8; t++) {
+            const ladderOffsets = new Set();
+            if (zHigh - zLow >= 2 && !highLot.road && !lowLot.road) {
+                for (const t of [1, 6]) {
+                    if (stairOffsets.has(t) || stairOffsets.has(t - 1) || stairOffsets.has(t + 1)) continue;
                     const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
                     const edgeY = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : highLot.y0 + t;
-                    if (stairOffsets.has(t)) {
-                        for (let step = 0; step < steps; step++) {
-                            const sx = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 - step : highLot.x0 + 8 + step) : highLot.x0 + t;
-                            const sy = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 - step : highLot.y0 + 8 + step) : highLot.y0 + t;
-                            stairs.push({ x: sx, y: sy, dz: zHigh - step, yaw });
-                            markSlope(sx, sy);
-                        }
-                    } else if (!ladderOffsets.has(t) && !nearBuilding(edgeX, edgeY, 0) && !roadMask[edgeX + edgeY * W]
-                        && ground?.cls?.[edgeX + edgeY * W] !== 'driveway' && !layerBlocked(edgeX, edgeY, 1)) {
-
-                        if (lowLot.road && (zHigh - zLow) < 2 && t >= 2 && t <= 5) continue;
-                        rails.push({ x: edgeX, y: edgeY, dz: zHigh });
+                    const lx2 = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 : highLot.x0 + 8) : highLot.x0 + t;
+                    const ly2 = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 : highLot.y0 + 8) : highLot.y0 + t;
+                    if (!nearBuilding(edgeX, edgeY, 1) && !nearBuilding(lx2, ly2, 1) && !roadMask[lx2 + ly2 * W] && !roadMask[edgeX + edgeY * W]
+                        && !layerBlocked(lx2, ly2, 1) && !layerBlocked(edgeX, edgeY, 1) && ground?.cls?.[lx2 + ly2 * W] !== 'driveway') {
+                        ladderOffsets.add(t);
+                        ladders.push({ x: lx2, y: ly2, backX: edgeX, backY: edgeY, dzLow: zLow, dzHigh: zHigh });
+                        markSlope(lx2, ly2);
+                        markProtect(lx2, ly2);
+                        if (ladderOffsets.size >= 1) break;
                     }
                 }
-                if (stairs.length || rails.length || ladders.length) {
-                    features.push({ kind: 'terrace_edge', zLow, zHigh, yaw, stairs, rails, ladders });
+            }
+            for (let t = 0; t < 8; t++) {
+                const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
+                const edgeY = axis === 'y' ? (uy > 0 ? highLot.y0 : highLot.y0 + 7) : highLot.y0 + t;
+                if (stairOffsets.has(t)) {
+                    if (highLot.road) landings.push({ x: edgeX, y: edgeY, dz: zHigh, ux, uy });
+                    for (let step = 0; step < steps; step++) {
+                        const sx = axis === 'x' ? (ux > 0 ? highLot.x0 - 1 - step : highLot.x0 + 8 + step) : highLot.x0 + t;
+                        const sy = axis === 'y' ? (uy > 0 ? highLot.y0 - 1 - step : highLot.y0 + 8 + step) : highLot.y0 + t;
+                        stairs.push({ x: sx, y: sy, dz: zHigh - step, yaw });
+                        markSlope(sx, sy);
+                        markProtect(sx, sy);
+                    }
+                } else if (!ladderOffsets.has(t) && !nearBuilding(edgeX, edgeY, 0) && !roadMask[edgeX + edgeY * W]
+                    && ground?.cls?.[edgeX + edgeY * W] !== 'driveway' && !layerBlocked(edgeX, edgeY, 1)) {
+                    if (lowLot.road && (zHigh - zLow) < 2 && t >= 2 && t <= 5) continue;
+                    if (flankSet.has(`${edgeX},${edgeY}`)) continue;
+                    rails.push({ x: edgeX, y: edgeY, dz: zHigh });
                 }
+            }
+            if (stairs.length || rails.length || ladders.length || landings.length) {
+                features.push({ kind: 'terrace_edge', zLow, zHigh, yaw, stairs, rails, ladders, landings });
             }
         }
     }
 
-    const wantDitch = family === 'canal_district' || family === 'highway_viaduct'
+    const wantDitch = family === 'canal_district' || family === 'sewer_works' || family === 'highway_viaduct'
         || (!layers && ['industrial', 'harbor'].includes(family) && unit(`${family}:${seed}:ditch`) < 0.45);
     if (wantDitch) {
+        const isSewer = family === 'sewer_works';
         const midY = Math.floor(D / 2);
-        const widthTry = [7, 6, 5];
+        const widthTry = isSewer ? [6, 5, 4] : [7, 6, 5];
         let bestRow = null, ditchW = 6;
         const depth = Math.min(3, Math.max(1, (plot.datum ?? 4) - 1));
         const hitsProtectedRow = (cand, wCand) => {
@@ -335,13 +418,12 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
             }
             features.push({
                 kind: 'canal', axis: 'x', y0: bestRow, width: ditchW, x0: 2, x1: W - 3,
-                bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null
+                bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null, sewer: isSewer
             });
             for (let cx = 2; cx <= W - 3; cx++) {
-                for (let dy = -1; dy <= ditchW; dy++) markSlope(cx, bestRow + dy);
+                for (let dy = -1; dy <= ditchW; dy++) { markSlope(cx, bestRow + dy); markProtect(cx, bestRow + dy); }
             }
-        } else if (!plot.overpass && plot.mainRow != null && family === 'canal_district') {
-
+        } else if (!plot.overpass && plot.mainRow != null && (family === 'canal_district' || isSewer)) {
             const y0 = plot.mainRow * 8 + 1;
             const dW = 6;
             const insX = plot.insertion?.x ?? 3;
@@ -361,14 +443,13 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 if (bridges.length < 2) pushBridge(x0 + Math.floor((x1 - x0) * 0.72));
                 features.push({
                     kind: 'canal', axis: 'x', y0, width: dW, x0, x1,
-                    bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null
+                    bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null, sewer: isSewer
                 });
                 for (let cx = x0; cx <= x1; cx++) {
-                    for (let dy = -1; dy <= dW; dy++) markSlope(cx, y0 + dy);
+                    for (let dy = -1; dy <= dW; dy++) { markSlope(cx, y0 + dy); markProtect(cx, y0 + dy); }
                 }
             }
         } else if (plot.overpass && family === 'highway_viaduct') {
-
             const insX = plot.insertion?.x ?? 3;
             const col = (plot.crossCols || []).find(c => Math.abs(c * 8 + 3 - insX) >= 7) ?? (plot.crossCols || [])[0];
             if (col != null) {
@@ -387,10 +468,10 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
                 }
                 features.push({
                     kind: 'canal', axis: 'y', x0: cx0, width: dW, y0, y1,
-                    bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null
+                    bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null, sewer: false
                 });
                 for (let cy = y0; cy <= y1; cy++) {
-                    for (let dx = 0; dx < dW; dx++) markSlope(cx0 + dx, cy);
+                    for (let dx = 0; dx < dW; dx++) { markSlope(cx0 + dx, cy); markProtect(cx0 + dx, cy); }
                 }
             }
         }
@@ -416,7 +497,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
 
     const protectedCoords = [];
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
-        if (slopeMask[x + y * W]) protectedCoords.push([x, y]);
+        if (protectMask[x + y * W]) protectedCoords.push([x, y]);
     }
     for (const pad of [highPad, lowerPad]) if (pad) {
         for (let y = pad.y0 + 1; y <= pad.y1 - 1; y++) for (let x = pad.x0 + 1; x <= pad.x1 - 1; x++) {
@@ -429,6 +510,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
         family,
         flow: effectiveFlow,
         requestedFlow: flow || 'auto',
+        roadDz,
         lotDz: terraces,
         baseDz,
         slopeMask,
@@ -437,12 +519,9 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, fl
         metro,
         highPad,
         lowerPad,
+        flankSet,
         protectedCoords
     };
-}
-
-function roadSlopeMatFor(family) {
-    return ['old_quarter', 'canal_district'].includes(family) ? MAT.cobble_slope : MAT.road_slope;
 }
 
 export function compileTerrainBase(m, terrain, layout, mats) {
@@ -461,17 +540,27 @@ export function compileTerrainBase(m, terrain, layout, mats) {
     }
 }
 
-function roadLotCellsFlag(layout, x, y) {
-    const lx = Math.floor(x / 8), ly = Math.floor(y / 8);
-    const lots = layout?.plot?.lots;
-    if (!lots) return false;
-    return !!lots.find(l => l.lx === lx && l.ly === ly)?.road;
-}
+const isAsphaltCell = (road, cx, cy) => {
+    const any = road.n || road.e || road.s || road.w;
+    const bx = cy >= 2 && cy <= 5, by = cx >= 2 && cx <= 5;
+    return Boolean(any && ((bx && ((cx < 2 && road.w) || (cx > 5 && road.e) || by)) || (by && ((cy < 2 && road.n) || (cy > 5 && road.s) || bx))));
+};
+
+const isShoulderCell = (road, cx, cy) => {
+    if (isAsphaltCell(road, cx, cy)) return false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx >= 0 && ny >= 0 && nx < 8 && ny < 8 && isAsphaltCell(road, nx, ny)) return true;
+    }
+    return false;
+};
 
 export function compileTerrainFeatures(m, terrain, layout) {
     if (!terrain) return null;
     const s = m.store, G = m.G, W = layout.width, D = layout.depth;
     const family = layout.plot?.family || 'downtown';
+    const roadMatId = (family === 'old_quarter' || family === 'canal_district') ? MAT.cobble : MAT.asphalt;
+    const curbMatId = family === 'sewer_works' ? MAT.stone_floor : MAT.concrete;
     const dzMap = terrain.baseDz ? Array.from(terrain.baseDz) : new Array(W * D).fill(0);
     const kindMap = new Array(W * D).fill('flat');
     for (let i = 0; i < dzMap.length; i++) if (dzMap[i] !== 0) kindMap[i] = dzMap[i] > 0 ? 'terrace_high' : 'terrace_low';
@@ -496,19 +585,218 @@ export function compileTerrainFeatures(m, terrain, layout) {
         kindMap[x + y * W] = kindLabel;
     };
 
-    const roadSlopeMat = roadSlopeMatFor(family);
+    const roadLots = layout?.plot?.lots || [];
+    const lotByCoord = new Map(roadLots.map(l => [`${l.lx},${l.ly}`, l]));
+    const stairLandings = new Set();
+    const stairCellsForEdge = new Set();
+    for (const f of terrain.features || []) {
+        if (f.kind !== 'terrace_edge') continue;
+        for (const ld of f.landings || []) stairLandings.add(`${ld.x},${ld.y}`);
+        for (const st of f.stairs || []) stairCellsForEdge.add(`${st.x},${st.y}`);
+    }
+
+    const scaffoldLots = new Set();
+    const cutoutLots = new Set();
+    const tunnelLots = new Set();
+    for (const f of terrain.features || []) {
+        if (f.kind === 'road_scaffold') scaffoldLots.add(`${f.lx},${f.ly}`);
+        else if (f.kind === 'road_cutout') cutoutLots.add(`${f.lx},${f.ly}`);
+        else if (f.kind === 'road_tunnel') tunnelLots.add(`${f.lx},${f.ly}`);
+    }
+
+    const tunnels = [];
     const terrainLadders = [];
     const stairCellSet = new Set();
 
     for (const f of terrain.features || []) {
-        if (f.kind === 'road_slope') {
-            for (const c of f.roadCells || []) {
-                placeRamp(c.x, c.y, Math.max(1, G + c.dz), roadSlopeMat, c.yaw, 'road_slope');
+        if (f.kind === 'road_scaffold') {
+            const { lx, ly, x0, y0, roadDz, groundDz, road } = f;
+            const roadZ = Math.max(2, G + roadDz);
+            const gZ = Math.max(1, G + groundDz);
+            if (!s.inBounds(x0, y0, roadZ + 3)) continue;
+
+            const deckLocal = (cx, cy) => isAsphaltCell(road, cx, cy) || isShoulderCell(road, cx, cy);
+            const isBridgeEnd = (cx, cy) => {
+                if (cx === 0 && road.w) return true;
+                if (cx === 7 && road.e) return true;
+                if (cy === 0 && road.n) return true;
+                if (cy === 7 && road.s) return true;
+                return false;
+            };
+
+            for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+                const x = x0 + cx, y = y0 + cy;
+                if (!s.inBounds(x, y, roadZ + 3)) continue;
+                const asph = isAsphaltCell(road, cx, cy);
+                const sh = isShoulderCell(road, cx, cy);
+                if (!asph && !sh) {
+                    clearAbove(x, y, gZ + 1, roadZ + 3);
+                    continue;
+                }
+                for (let z = gZ + 1; z < roadZ; z++) s.set(x, y, z, AIR);
+                s.set(x, y, roadZ, asph ? roadMatId : curbMatId);
+                clearAbove(x, y, roadZ + 1, roadZ + 4);
+                dzMap[x + y * W] = roadZ - G;
+                kindMap[x + y * W] = 'road_scaffold';
             }
-            for (const c of f.stairCells || []) {
-                placeRamp(c.x, c.y, Math.max(1, G + c.dz), MAT.sidewalk_stair, c.yaw, 'stair');
+
+            const straightX = (road.e || road.w) && !road.n && !road.s;
+            const straightY = (road.n || road.s) && !road.e && !road.w;
+            const pierCoords = straightX
+                ? [[1, 1], [1, 6], [5, 1], [5, 6]]
+                : straightY
+                    ? [[1, 1], [6, 1], [1, 5], [6, 5]]
+                    : [[1, 1], [6, 1], [1, 6], [6, 6]];
+
+            for (const [cx, cy] of pierCoords) {
+                const x = x0 + cx, y = y0 + cy;
+                if (!s.inBounds(x, y, roadZ)) continue;
+                s.set(x, y, 0, MAT.bedrock);
+                for (let z = 1; z <= gZ; z++) if (!s.isSolid(x, y, z)) s.set(x, y, z, MAT.concrete);
+                for (let z = gZ + 1; z < roadZ; z++) {
+                    s.set(x, y, z, z === roadZ - 1 ? MAT.concrete : MAT.concrete_wall);
+                }
             }
-        } else if (f.kind === 'terrace_edge') {
+            if (roadZ - gZ >= 2) {
+                if (straightX) {
+                    for (const cx of [1, 5]) for (let cy = 2; cy <= 5; cy++) {
+                        if (s.inBounds(x0 + cx, y0 + cy, roadZ - 1)) s.set(x0 + cx, y0 + cy, roadZ - 1, MAT.concrete);
+                    }
+                } else if (straightY) {
+                    for (const cy of [1, 5]) for (let cx = 2; cx <= 5; cx++) {
+                        if (s.inBounds(x0 + cx, y0 + cy, roadZ - 1)) s.set(x0 + cx, y0 + cy, roadZ - 1, MAT.concrete);
+                    }
+                }
+            }
+
+            for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+                if (!isShoulderCell(road, cx, cy)) continue;
+                if (isBridgeEnd(cx, cy)) continue;
+                const x = x0 + cx, y = y0 + cy;
+                let exposedRim = false;
+                for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    const ncx = cx + dx, ncy = cy + dy;
+                    if (stairLandings.has(`${x + dx},${y + dy}`) || stairCellsForEdge.has(`${x + dx},${y + dy}`)) {
+                        exposedRim = false;
+                        break;
+                    }
+                    if (ncx < 0 || ncx >= 8 || ncy < 0 || ncy >= 8) {
+                        const nlx = lx + (ncx < 0 ? -1 : ncx >= 8 ? 1 : 0);
+                        const nly = ly + (ncy < 0 ? -1 : ncy >= 8 ? 1 : 0);
+                        const nLot = lotByCoord.get(`${nlx},${nly}`);
+                        if (!nLot?.road && !nLot) exposedRim = true;
+                        else if (!nLot?.road && (terrain.lotDz?.[nlx + nly * (layout.plot?.LW || 6)] ?? 0) < roadDz) exposedRim = true;
+                    } else if (!deckLocal(ncx, ncy)) {
+                        exposedRim = true;
+                    }
+                }
+                if (exposedRim && !terrain.flankSet?.has(`${x},${y}`) && s.inBounds(x, y, roadZ + 1) && s.get(x, y, roadZ + 1) === AIR) {
+                    s.set(x, y, roadZ + 1, MAT.railing);
+                    m.ctx.hints[`${x},${y},${roadZ + 1}`] = { railType: 'highway' };
+                }
+            }
+        } else if (f.kind === 'road_cutout') {
+            const { x0, y0, roadDz, bankDz, road } = f;
+            const roadZ = Math.max(1, G + roadDz);
+            const bankZ = Math.min(s.height - 3, Math.max(roadZ + 1, G + bankDz));
+
+            for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+                const x = x0 + cx, y = y0 + cy;
+                if (!s.inBounds(x, y, bankZ + 2)) continue;
+                const asph = isAsphaltCell(road, cx, cy);
+                const sh = isShoulderCell(road, cx, cy);
+                if (asph || sh) {
+                    s.set(x, y, 0, MAT.bedrock);
+                    for (let z = 1; z < roadZ; z++) s.set(x, y, z, MAT.concrete);
+                    s.set(x, y, roadZ, asph ? roadMatId : curbMatId);
+                    clearAbove(x, y, roadZ + 1, bankZ + 3);
+                    dzMap[x + y * W] = roadZ - G;
+                    kindMap[x + y * W] = 'road_cutout';
+                } else {
+                    s.set(x, y, 0, MAT.bedrock);
+                    for (let z = 1; z <= bankZ; z++) s.set(x, y, z, z > roadZ ? MAT.concrete_wall : MAT.concrete);
+                    clearAbove(x, y, bankZ + 1, bankZ + 3);
+                    dzMap[x + y * W] = bankZ - G;
+                }
+            }
+            for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+                if (isAsphaltCell(road, cx, cy) || isShoulderCell(road, cx, cy)) continue;
+                const touchesShoulder = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+                    const nx = cx + dx, ny = cy + dy;
+                    return nx >= 0 && ny >= 0 && nx < 8 && ny < 8 && isShoulderCell(road, nx, ny);
+                });
+                const x = x0 + cx, y = y0 + cy;
+                if (touchesShoulder && !terrain.flankSet?.has(`${x},${y}`) && s.inBounds(x, y, bankZ + 1) && isFootprintFree(x, y) && !stairCellsForEdge.has(`${x},${y}`) && s.get(x, y, bankZ + 1) === AIR) {
+                    s.set(x, y, bankZ + 1, MAT.railing);
+                    m.ctx.hints[`${x},${y},${bankZ + 1}`] = { railType: 'highway' };
+                }
+            }
+        } else if (f.kind === 'road_tunnel') {
+            const { x0, y0, roadDz, roofDz, road, portals = {} } = f;
+            const roadZ = Math.max(1, G + roadDz);
+            const roofZ = Math.min(s.height - 3, Math.max(roadZ + 3, G + roofDz));
+            const openX = Math.max(x0, 0), openY = Math.max(y0, 0);
+            tunnels.push({ x0: openX, y0: openY, w: 8, d: 8, floorZ: roadZ, roofZ });
+
+            for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+                const x = x0 + cx, y = y0 + cy;
+                if (!s.inBounds(x, y, roofZ + 2)) continue;
+                const asph = isAsphaltCell(road, cx, cy);
+                const sh = isShoulderCell(road, cx, cy);
+                const roofMat = asph || sh ? MAT.concrete : MAT.grass;
+                if (asph || sh) {
+                    s.set(x, y, 0, MAT.bedrock);
+                    for (let z = 1; z < roadZ; z++) s.set(x, y, z, MAT.concrete);
+                    s.set(x, y, roadZ, asph ? roadMatId : curbMatId);
+                    clearAbove(x, y, roadZ + 1, roofZ - 1);
+                    const portalBeam = (portals.w && cx === 0) || (portals.e && cx === 7) || (portals.n && cy === 0) || (portals.s && cy === 7);
+                    s.set(x, y, roofZ, portalBeam ? MAT.concrete_wall : roofMat);
+                    clearAbove(x, y, roofZ + 1, roofZ + 3);
+                    dzMap[x + y * W] = roadZ - G;
+                    kindMap[x + y * W] = 'road_tunnel';
+                } else {
+                    s.set(x, y, 0, MAT.bedrock);
+                    for (let z = 1; z < roofZ; z++) s.set(x, y, z, z > roadZ ? MAT.concrete_wall : MAT.concrete);
+                    s.set(x, y, roofZ, MAT.concrete);
+                    clearAbove(x, y, roofZ + 1, roofZ + 3);
+                    dzMap[x + y * W] = roofZ - G;
+                }
+            }
+            for (const cx of [1, 5]) {
+                if (road.w || road.e) {
+                    for (const sy of [y0, y0 + 7]) {
+                        const sx = x0 + cx;
+                        if (s.inBounds(sx, sy, roadZ + 2) && s.get(sx, sy, roadZ + 2) === MAT.concrete_wall) {
+                            s.set(sx, sy, roadZ + 2, MAT.lantern);
+                        }
+                    }
+                }
+            }
+            for (const cy of [1, 5]) {
+                if (road.n || road.s) {
+                    for (const sx of [x0, x0 + 7]) {
+                        const sy = y0 + cy;
+                        if (s.inBounds(sx, sy, roadZ + 2) && s.get(sx, sy, roadZ + 2) === MAT.concrete_wall) {
+                            s.set(sx, sy, roadZ + 2, MAT.lantern);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for (const f of terrain.features || []) {
+        if (f.kind === 'terrace_edge') {
+            for (const ld of f.landings || []) {
+                const lz = Math.max(1, G + ld.dz);
+                if (!s.inBounds(ld.x, ld.y, lz + 2) || !isFootprintFree(ld.x, ld.y)) continue;
+                s.set(ld.x, ld.y, 0, MAT.bedrock);
+                for (let k = 1; k < lz; k++) s.set(ld.x, ld.y, k, MAT.concrete);
+                s.set(ld.x, ld.y, lz, MAT.concrete);
+                clearAbove(ld.x, ld.y, lz + 1, lz + 3);
+                const ix = ld.x + (ld.ux || 0), iy = ld.y + (ld.uy || 0);
+                if (s.inBounds(ix, iy, lz + 1) && s.get(ix, iy, lz + 1) === MAT.railing) s.set(ix, iy, lz + 1, AIR);
+            }
             for (const st of f.stairs || []) {
                 placeRamp(st.x, st.y, Math.max(1, G + st.dz), MAT.sidewalk_stair, st.yaw, 'stair');
             }
@@ -624,9 +912,8 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 }
             }
         } else if (f.kind === 'canal') {
-            const { x0, x1, y0, width } = f;
+            const { x0, x1, y0, width, sewer = false } = f;
             const ditchZ = Math.max(1, G - (f.depth ?? 3));
-            const depth = Math.max(1, G - ditchZ);
             const bridgeSet = new Set();
             for (const b of f.bridges || []) for (let x = b.x0; x < b.x0 + b.w; x++) bridgeSet.add(x);
 
@@ -634,8 +921,8 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 for (const ey of [y0 - 1, y0 + width]) {
                     if (s.inBounds(x, ey, G) && isFootprintFree(x, ey)) {
                         s.set(x, ey, 0, MAT.bedrock);
-                        for (let z = 1; z < G; z++) s.set(x, ey, z, MAT.concrete_wall);
-                        s.set(x, ey, G, MAT.cobble);
+                        for (let z = 1; z < G; z++) s.set(x, ey, z, sewer ? MAT.brick : MAT.concrete_wall);
+                        s.set(x, ey, G, sewer ? MAT.stone_floor : MAT.cobble);
                         clearAbove(x, ey, G + 1, G + 3);
                     }
                 }
@@ -646,10 +933,10 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     s.set(x, y, 0, MAT.bedrock);
                     for (let z = 1; z < ditchZ; z++) s.set(x, y, z, MAT.concrete);
                     const isQuay = dy === 0 || (width >= 4 && dy === width - 1);
-                    s.set(x, y, ditchZ, isQuay ? MAT.cobble : MAT.water);
+                    s.set(x, y, ditchZ, isQuay ? (sewer ? MAT.stone_floor : MAT.cobble) : MAT.water);
                     if (onBridge) {
                         clearAbove(x, y, ditchZ + 1, G - 1);
-                        s.set(x, y, G, MAT.stone_floor);
+                        s.set(x, y, G, sewer ? MAT.grate : MAT.stone_floor);
                         clearAbove(x, y, G + 1, G + 3);
                         dzMap[x + y * W] = 0;
                         kindMap[x + y * W] = 'bridge';
@@ -669,8 +956,8 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     if (stairCellSet.has(`${x},${qy}`) || ladderTops.has(`${x - 1},${backY}`) || ladderTops.has(`${x + 1},${backY}`)) continue;
                     if (!s.inBounds(x, qy, G + 2) || !s.inBounds(x, backY, G + 2)) continue;
                     if (!isFootprintFree(x, qy) || !isFootprintFree(x, backY)) continue;
-                    for (let z = 1; z < G; z++) s.set(x, backY, z, MAT.concrete_wall);
-                    s.set(x, backY, G, MAT.cobble);
+                    for (let z = 1; z < G; z++) s.set(x, backY, z, sewer ? MAT.brick : MAT.concrete_wall);
+                    s.set(x, backY, G, sewer ? MAT.stone_floor : MAT.cobble);
                     clearAbove(x, backY, G + 1, G + 2);
                     clearAbove(x, qy, ditchZ + 1, G + 2);
                     for (let z = ditchZ + 1; z <= G; z++) {
@@ -682,12 +969,30 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 }
             }
 
+            if (sewer) {
+                for (let x = x0 + 4; x <= x1 - 4; x += 10) {
+                    if (bridgeSet.has(x) || ladderTops.has(`${x},${y0 - 1}`) || ladderTops.has(`${x},${y0 + width}`)) continue;
+                    if (!isFootprintFree(x, y0 - 1) || !isFootprintFree(x, y0 + width)) continue;
+                    const archZ = G + 3;
+                    if (!s.inBounds(x, y0 + width, archZ)) continue;
+                    for (const ey of [y0 - 1, y0 + width]) {
+                        for (let z = G + 1; z <= archZ; z++) s.set(x, ey, z, MAT.concrete_wall);
+                    }
+                    for (let dy = 0; dy < width; dy++) {
+                        s.set(x, y0 + dy, archZ, MAT.concrete);
+                    }
+                    if (s.inBounds(x, y0, ditchZ + 2)) s.set(x, y0 - 1, ditchZ + 2, MAT.lantern);
+                    if (s.inBounds(x, y0 + width, ditchZ + 2)) s.set(x, y0 + width, ditchZ + 2, MAT.lantern);
+                }
+            }
+
             for (let x = x0; x <= x1; x++) {
                 if (bridgeSet.has(x)) continue;
                 for (const ey of [y0 - 1, y0 + width]) {
                     if (ladderTops.has(`${x},${ey}`)) continue;
                     if (s.inBounds(x, ey, G + 2) && isFootprintFree(x, ey) && s.isSolid(x, ey, G) && s.get(x, ey, G + 1) === AIR) {
                         s.set(x, ey, G + 1, MAT.railing);
+                        if (sewer) m.ctx.hints[`${x},${ey},${G + 1}`] = { railType: 'industrial' };
                     }
                 }
             }
@@ -698,6 +1003,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     if (ladderTops.has(`${ex},${y}`)) continue;
                     if (s.inBounds(ex, y, G + 2) && isFootprintFree(ex, y) && s.isSolid(ex, y, G) && s.get(ex, y, G + 1) === AIR) {
                         s.set(ex, y, G + 1, MAT.railing);
+                        if (sewer) m.ctx.hints[`${ex},${y},${G + 1}`] = { railType: 'industrial' };
                     }
                 }
             }
@@ -708,6 +1014,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                         const y = y0 + dy;
                         if (s.inBounds(rx, y, G + 2) && isFootprintFree(rx, y) && s.isSolid(rx, y, G) && s.get(rx, y, G + 1) === AIR) {
                             s.set(rx, y, G + 1, MAT.railing);
+                            if (sewer) m.ctx.hints[`${rx},${y},${G + 1}`] = { railType: 'industrial' };
                         }
                     }
                 }
@@ -732,5 +1039,6 @@ export function compileTerrainFeatures(m, terrain, layout) {
     terrain.dz = dzMap;
     terrain.kindMap = kindMap;
     terrain.ladders = terrainLadders;
+    terrain.tunnels = tunnels;
     return terrain;
 }

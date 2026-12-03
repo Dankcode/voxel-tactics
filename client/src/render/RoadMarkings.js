@@ -15,16 +15,14 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
 
     const top = new Int16Array(W * D).fill(-1);
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
-
         let picked = -1;
-        if (ov) {
-            for (let z = Math.min(H - 1, ov.deckZ - 1); z >= 0; z--) {
-                if (store.isSolid(x, y, z)) {
-                    if (isRoad(store.get(x, y, z)) && !inOverpass(x, y, z)) picked = z;
-                    break;
-                }
-            }
-        } else {
+        const surfs = store.surfaces(x, y);
+        for (let i = surfs.length - 1; i >= 0; i--) {
+            const z = surfs[i].z;
+            if (ov && z >= ov.deckZ) continue;
+            if (isRoad(store.get(x, y, z)) && !inOverpass(x, y, z)) { picked = z; break; }
+        }
+        if (picked < 0 && !ov) {
             const z = store.topSolid(x, y);
             if (z >= 0 && isRoad(store.get(x, y, z)) && !inOverpass(x, y, z)) picked = z;
         }

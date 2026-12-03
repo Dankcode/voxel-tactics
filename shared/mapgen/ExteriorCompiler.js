@@ -35,7 +35,9 @@ const TREE_BIOME = {
     metro_line: ['ornamental', 'maple', 'birch'],
     industrial: ['oak', 'birch', 'maple'],
     canal_district: ['cypress', 'birch', 'ornamental', 'oak'],
-    hillside_avenue: ['cypress', 'ornamental', 'maple', 'oak']
+    hillside_avenue: ['cypress', 'ornamental', 'maple', 'oak'],
+    tunnel_pass: ['cypress', 'conifer', 'oak', 'birch'],
+    sewer_works: []
 };
 
 export function compilePiece(m, p, district = 'commercial', family = 'downtown', zAt = () => m.G, onSlope = () => false) {
@@ -48,8 +50,14 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
     if (p.base === 'dumpster') { m.dumpster(p.cells[0][0], p.cells[0][1], p.axis, G); return; }
     if (p.base === 'tree') {
         const list = TREE_BIOME[family] || (district === 'residential' || district === 'park' ? TREE_BIOME.suburb : TREE_BIOME.downtown);
+        if (!list.length) return;
+        const [tx, ty] = p.cells[0];
+        const tz = zAt(tx, ty);
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+            if (onSlope(tx + dx, ty + dy) || zAt(tx + dx, ty + dy) !== tz) return;
+        }
         const kind = list[Math.floor(unit(`${m.id}:${p.x},${p.y}:tree`) * list.length) % list.length];
-        m.tree(p.cells[0][0], p.cells[0][1], kind, zAt(p.cells[0][0], p.cells[0][1]));
+        m.tree(tx, ty, kind, tz);
         return;
     }
     if (p.base === 'lamp') return;
@@ -203,9 +211,10 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         const pts = pickPadSpawns(Math.floor((pad.x0 + pad.x1) / 2), Math.floor((pad.y0 + pad.y1) / 2), pad.z, pad);
         if (pts.length >= 6) playerSpawns = pts;
     }
-    if (!playerSpawns) playerSpawns = pickPadSpawns(sx, sy, G);
+    const roadSpawnZ = G + (terrainMeta?.roadDz ?? 0);
+    if (!playerSpawns) playerSpawns = pickPadSpawns(sx, sy, roadSpawnZ);
     if (playerSpawns.length < 6) {
-        playerSpawns = [[-1, 0], [1, 0], [0, 0], [-1, 1], [1, 1], [0, 1]].map(([dx, dy]) => ({ x: sx + dx, y: sy + dy, z: surfaceZAt(m.store, sx + dx, sy + dy, G) }));
+        playerSpawns = [[-1, 0], [1, 0], [0, 0], [-1, 1], [1, 1], [0, 1]].map(([dx, dy]) => ({ x: sx + dx, y: sy + dy, z: surfaceZAt(m.store, sx + dx, sy + dy, roadSpawnZ) }));
     }
     const spawnAnchor = playerSpawns[0];
 
@@ -251,7 +260,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             cutLevels, imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
             flow, briefing: design.mission.briefing, storyBeats: design.beats, congruence: layout.congruence, repairs: layout.repairs, packageId: manifest?.id, concepts: manifest?.concepts || [],
             objectiveBuilding: layout.objective?.building, plot: layout.plot ? { family: layout.plot.family, seed: layout.plot.seed, picture: layout.plot.picture } : null,
-            terrain: terrainMeta ? { flow: terrainMeta.flow, requestedFlow: terrainMeta.requestedFlow, highPad: terrainMeta.highPad, lowerPad: terrainMeta.lowerPad, featureCount: terrainMeta.features.length, overpass: overpassMeta, metro: metroMeta } : null,
+            terrain: terrainMeta ? { flow: terrainMeta.flow, requestedFlow: terrainMeta.requestedFlow, roadDz: terrainMeta.roadDz ?? 0, tunnels: terrainMeta.tunnels || [], highPad: terrainMeta.highPad, lowerPad: terrainMeta.lowerPad, featureCount: terrainMeta.features.length, overpass: overpassMeta, metro: metroMeta } : null,
             terrainLadders: terrainMeta?.ladders || [],
             corridorBridges: m.corridorBridges || [],
             parcelAssignments:layout.parcelAssignments||[],roads:layout.roads||[],pockets: layout.pockets || [], lineOfPlay: layout.lineOfPlay, dressing: layout.dressing,

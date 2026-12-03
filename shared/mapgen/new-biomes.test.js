@@ -8,41 +8,53 @@ import { SCENARIOS, buildMission, sanitizeDesc } from '../session/Scenarios.js';
 import { TEST_PRESETS } from '../session/TestGround.js';
 import { MAT } from '../voxel/Materials.js';
 
-const NEW_BIOMES = ['harbor', 'winter_outpost', 'old_quarter', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'metro_line', 'arid_compound', 'canal_district', 'hillside_avenue'];
+const NEW_BIOMES = ['harbor', 'winter_outpost', 'old_quarter', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'metro_line', 'arid_compound', 'canal_district', 'hillside_avenue', 'sewer_works', 'tunnel_pass'];
 
-test('PLOT_IDS registers all 14 cleaned operation biomes without underground tunnel maps', () => {
+test('PLOT_IDS registers all 16 operation biomes without legacy underground mazes', () => {
     for (const id of ['downtown', 'industrial', 'suburb', ...NEW_BIOMES]) {
         assert.ok(PLOT_IDS.includes(id), `missing biome ${id} in PLOT_IDS`);
     }
-    assert.equal(PLOT_IDS.length, 14);
+    assert.equal(PLOT_IDS.length, 16);
     assert.equal(PLOT_IDS.includes('metro_hub'), false);
     assert.equal(PLOT_IDS.includes('sunken_basin'), false);
 });
 
-test('all 10 expanded biomes pass operation generation gates without clutter or underground tunnels', () => {
+test('all 13 expanded biomes pass operation generation gates without clutter', () => {
     for (const plot of NEW_BIOMES) {
         const { mission: m } = generateOperation({ plot, seed: 1 });
         assert.equal(m.metrics.pass, true, `${plot} failed gates: ${JSON.stringify(m.metrics.gates)}`);
         assert.equal(m.metrics.gates.noClutter, true, `${plot}: noClutter`);
         assert.equal(m.metrics.gates.roomsReachable, true, `${plot}: roomsReachable`);
         assert.equal(m.metrics.gates.objectiveZoneReachable, true, `${plot}: objectiveZoneReachable`);
-        assert.ok(!m.meta.underground, `${plot} stays above ground with no underground tunnels`);
+        assert.ok(!m.meta.underground, `${plot} stays above ground with no underground layers`);
     }
 });
 
-test('dynamic elevation biomes produce real height variation, canals/hills/corridors/overpasses/metro and pass multi-seed gates', () => {
-    for (const plot of ['canal_district', 'hillside_avenue', 'highrise_corridors', 'highway_overpass', 'highway_viaduct', 'metro_line']) {
+test('dynamic elevation biomes produce real height variation, flat roads, tunnels, sewers and pass multi-seed gates', () => {
+    for (const plot of ['canal_district', 'sewer_works', 'hillside_avenue', 'tunnel_pass', 'highrise_corridors', 'highway_overpass', 'highway_viaduct', 'metro_line']) {
         for (const seed of [1, 7, 19]) {
             const { mission: m, layout } = generateOperation({ plot, seed });
             assert.equal(m.metrics.pass, true, `${plot}:${seed} failed: ${JSON.stringify(m.metrics.gates)}`);
             const dz = layout.terrain?.dz || [];
             assert.ok(dz.length > 0, `${plot}:${seed} missing terrain dz map`);
-            if (plot === 'canal_district' || plot === 'highway_viaduct') {
+            let roadSlopes = 0;
+            for (let z = 0; z < m.store.height; z++) for (let y = 0; y < m.store.depth; y++) for (let x = 0; x < m.store.width; x++) {
+                const mat = m.store.get(x, y, z);
+                if (mat === MAT.road_slope || mat === MAT.cobble_slope) roadSlopes++;
+            }
+            assert.equal(roadSlopes, 0, `${plot}:${seed} must keep all roads flat with zero road_slope/cobble_slope tiles`);
+            if (plot === 'canal_district' || plot === 'highway_viaduct' || plot === 'sewer_works') {
                 assert.ok(dz.some(v => v < 0), `${plot}:${seed} has sheer recessed drainage canal`);
                 const canals = (layout.terrain?.features || []).filter(f => f.kind === 'canal');
                 assert.ok(canals.length >= 1 && canals.every(c => c.width >= 4), `${plot}:${seed} drainage waterway is wide (>= 4 cells)`);
-            } else if (plot === 'hillside_avenue') {
+            } else if (plot === 'hillside_avenue' || plot === 'tunnel_pass') {
                 assert.ok(dz.some(v => v >= 2), `${plot}:${seed} has elevated terrace tiers`);
+                const feats = layout.terrain?.features || [];
+                assert.ok(feats.some(f => f.kind === 'road_scaffold'), `${plot}:${seed} builds road_scaffold piers over lower ground`);
+                assert.ok(feats.some(f => f.kind === 'road_cutout' || f.kind === 'road_tunnel'), `${plot}:${seed} builds road_cutout/tunnel through higher ground`);
+                if (plot === 'tunnel_pass') {
+                    assert.ok((m.meta.terrain?.tunnels || []).length >= 1, `${plot}:${seed} exposes tunnel metadata for roof cutaway`);
+                }
             }
             if (plot === 'highway_overpass' || plot === 'highway_viaduct') {
                 assert.ok(dz.some(v => v >= 6), `${plot}:${seed} has high full-span highway overpass deck`);
@@ -50,12 +62,23 @@ test('dynamic elevation biomes produce real height variation, canals/hills/corri
             if (plot === 'metro_line') {
                 assert.ok(dz.some(v => v >= 5), `${plot}:${seed} has elevated metro rail viaduct`);
                 assert.ok(m.meta.terrain?.metro, `${plot}:${seed} includes metro metadata`);
-                assert.ok(!m.meta.underground, `${plot}:${seed} stays above ground with no tunnels`);
+                assert.ok(!m.meta.underground, `${plot}:${seed} stays above ground with no underground tunnels`);
             }
             if (plot === 'highrise_corridors') {
                 assert.ok((m.meta.corridorBridges || []).length >= 1, `${plot}:${seed} has highrise connecting corridors`);
             }
         }
+    }
+});
+
+test('open-horizon plots omit outer perimeter walls while enclosed plots retain perimeter edges', () => {
+    for (const plot of ['suburb', 'harbor', 'hillside_avenue', 'tunnel_pass', 'canal_district']) {
+        const { layout } = generateOperation({ plot, seed: 1 });
+        assert.equal(layout.edges.length, 0, `${plot} openEdges plot should not emit outside perimeter walls`);
+    }
+    for (const plot of ['downtown', 'sewer_works', 'industrial']) {
+        const { layout } = generateOperation({ plot, seed: 1 });
+        assert.ok(layout.edges.length >= 1, `${plot} enclosed plot retains perimeter edges`);
     }
 });
 

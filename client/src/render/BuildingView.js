@@ -33,6 +33,15 @@ export class BuildingView {
                 deckZ: mt.trackZ, hideFromZ: mt.trackZ - 1
             });
         }
+        const tunnels = mission.meta?.terrain?.tunnels || [];
+        tunnels.forEach((tn, i) => {
+            if (!tn || !Number.isFinite(tn.roofZ)) return;
+            this.spans.push({
+                id: `__tunnel_${i}__`, kind: 'tunnel',
+                x0: tn.x0, y0: tn.y0, w: tn.w, d: tn.d,
+                deckZ: tn.roofZ, floorZ: tn.floorZ ?? tn.roofZ - 3, hideFromZ: tn.roofZ
+            });
+        });
         this.hiddenSpans = new Set();
     }
 
@@ -97,9 +106,16 @@ export class BuildingView {
         }
 
         const nextSpans = new Set();
-        if (mode !== 'exterior' && zoomFloor !== 0 && Number.isFinite(cutZ)) {
+        const obs = [...units, ...(unit ? [unit] : [])];
+        if (mode !== 'exterior' && zoomFloor !== 0) {
             for (const sp of this.spans) {
-                if (cutZ <= sp.deckZ) nextSpans.add(sp);
+                if (sp.kind === 'tunnel') {
+                    const lowCut = Number.isFinite(cutZ) && cutZ <= sp.deckZ;
+                    const unitInside = obs.some(u => u && u.z < sp.deckZ && u.x >= sp.x0 - 2 && u.x < sp.x0 + sp.w + 2 && u.y >= sp.y0 - 2 && u.y < sp.y0 + sp.d + 2);
+                    if (lowCut || unitInside) nextSpans.add(sp);
+                } else if (Number.isFinite(cutZ) && cutZ <= sp.deckZ) {
+                    nextSpans.add(sp);
+                }
             }
         }
 

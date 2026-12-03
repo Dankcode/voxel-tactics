@@ -16,7 +16,9 @@ const PROFILES = {
     metro_line: { ambience: 'metro' },
     arid_compound: { ambience: 'desert' },
     canal_district: { ambience: 'canal' },
-    hillside_avenue: { ambience: 'suburban' }
+    hillside_avenue: { ambience: 'suburban' },
+    sewer_works: { ambience: 'canal' },
+    tunnel_pass: { ambience: 'highway' }
 };
 
 const THEME_ALIASES = { Suburbs: 'suburb', 'Strip centre': 'suburb', Roadside: 'suburb', Landmark: 'old_quarter', Waterfront: 'harbor', Desert: 'arid_compound' };

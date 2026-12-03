@@ -53,9 +53,12 @@ export function buildMapSurface(store) {
                 else break;
             }
             if (bestZ < 1) continue;
+            const cellKey = MATERIALS[store.get(x, y, bestZ)]?.key;
             const aboveId = bestZ + 1 < H ? store.get(x, y, bestZ + 1) : AIR;
             const aboveKey = MATERIALS[aboveId]?.key;
-            if (PIN_ABOVE_KEYS.has(aboveKey)) {
+            if (ROAD_KEYS.has(cellKey)) {
+                terrainFlags[x + y * W] = 2;
+            } else if (PIN_ABOVE_KEYS.has(aboveKey)) {
                 terrainFlags[x + y * W] = 2;
             } else if ((store.roomAt?.(x, y, bestZ + 1) ?? -1) >= 0) {
                 terrainFlags[x + y * W] = 2;
@@ -96,7 +99,7 @@ export function buildMapSurface(store) {
                 if (store.scars?.has(`${cx},${cy},${gz}`)) forcePin = true;
                 const k = MATERIALS[store.get(cx, cy, gz)]?.key;
                 if (!NATURAL_KEYS.has(k)) allNatural = false;
-                if (k === 'road_slope' || k === 'cobble_slope') anyRoadSlope = true;
+                if (ROAD_KEYS.has(k)) forcePin = true;
                 if (gz < minZ) minZ = gz;
                 if (gz > maxZ) maxZ = gz;
                 sumZ += gz;
@@ -180,6 +183,9 @@ export function buildMapSurface(store) {
         const cy = Math.max(0, Math.min(D, vy));
         const vi = cx + cy * VW;
         const raw = cornerH[vi];
+        if (pinned[vi]) {
+            return Math.abs(raw - (z + 1)) <= 0.01 ? raw - drop : z + 1 - drop;
+        }
         if (Math.abs(raw - (z + 1)) > 0.72) return z + 1 - drop;
         return raw - drop;
     };

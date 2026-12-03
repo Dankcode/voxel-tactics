@@ -50,7 +50,9 @@ const PLOT_TAGS = {
     metro_line: 'Transit · Elevated Metro Track',
     arid_compound: 'Desert · Compound',
     canal_district: 'Drainage · Steep Railed Drops',
-    hillside_avenue: 'Hillside · Terraced Streets'
+    hillside_avenue: 'Hillside · Viaduct & Cutouts',
+    sewer_works: 'Sewer · Arched Channel',
+    tunnel_pass: 'Tunnel · Viaduct & Mountain Pass'
 };
 const NORMAL_ARENA_IDS = ['prison-block', 'highrise-bridge', 'skyscraper-rooftop'];
 const NORMAL_ARENAS = NORMAL_ARENA_IDS.map(id => SCENARIOS.find(s => s.id === id)).filter(Boolean);

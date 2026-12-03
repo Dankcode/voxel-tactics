@@ -90,7 +90,7 @@ export function checkV3Gates(mission,layout,{checkClutter=true}={}) {
     const walkable=f=>f.path.filter(([x,y])=>search.costs.has(nodeKey({x,y,z:G}))||store.surfaces(x,y).some(s=>search.costs.has(nodeKey(s)))).length/f.path.length;
 
     const noClutter=!checkClutter||!(layout.pieces||[]).some(p=>CLUTTER_BASES.includes(p.base||BAY_PIECES[p.piece]?.base));
-    return {worldEdges:border===0||open/border<=0.02,pockets:(layout.pockets||[]).length>=2,flanksWalkable:flanks.length>=1&&flanks.every(f=>walkable(f)>=0.95),noClutter};
+    return {worldEdges:!!layout?.plot?.openEdges||border===0||open/border<=0.02,pockets:(layout.pockets||[]).length>=2,flanksWalkable:flanks.length>=1&&flanks.every(f=>walkable(f)>=0.95),noClutter};
 }
 
 export function checkLayerGates(mission) {

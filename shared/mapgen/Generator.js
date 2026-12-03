@@ -35,6 +35,8 @@ function groundFromPlot(plot, lotKind) {
         harbor: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
         canal_district: c => (c.mat === 'asphalt' ? 'cobble' : 'stone_floor'),
         hillside_avenue: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
+        tunnel_pass: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
+        sewer_works: c => (c.mat === 'asphalt' ? 'concrete' : 'stone_floor'),
         highrise_corridors: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving'),
         highrise_plaza: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving'),
         highway_overpass: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
@@ -206,13 +208,14 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         const density = {
             downtown: 0.75, industrial: 0.6, suburb: 0.55, harbor: 0.62, winter_outpost: 0.55,
             old_quarter: 0.72, metro_hub: 0.76, arid_compound: 0.56,
-            canal_district: 0.56, hillside_avenue: 0.64, hillside_ridge: 0.48, sunken_basin: 0.52
+            canal_district: 0.56, hillside_avenue: 0.64, hillside_ridge: 0.48, sunken_basin: 0.52,
+            tunnel_pass: 0.52, sewer_works: 0.48
         }[plot.family] ?? 0.6;
         const dn = noiseField(`${plot.family}:${seed}:density`, W, D, 'lot');
         for (const lot of plot.lots) for (let y = lot.y0; y < lot.y0 + LOT; y++) for (let x = lot.x0; x < lot.x0 + LOT; x++) {
             if (lot.road) { prior.road.set(x, y, 1); continue; }
             prior.building.set(x, y, Math.min(1, density * (0.55 + 0.9 * dn.get(x, y))));
-            prior.green.set(x, y, ['suburb', 'winter_outpost', 'hillside_ridge'].includes(plot.family) ? 0.68 : plot.family === 'hillside_avenue' ? 0.38 : 0.25 * dn.get(y, x));
+            prior.green.set(x, y, ['suburb', 'winter_outpost', 'hillside_ridge'].includes(plot.family) ? 0.68 : ['hillside_avenue', 'tunnel_pass'].includes(plot.family) ? 0.38 : 0.25 * dn.get(y, x));
             prior.paved.set(x, y, ['suburb', 'winter_outpost', 'arid_compound', 'hillside_ridge'].includes(plot.family) ? 0.28 : 0.65);
             prior.height.set(x, y, Math.min(1, 0.25 + 0.6 * dn.get(y, x)));
         }
@@ -358,7 +361,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const blocked = (x, y) => !inRegion(x,y)||buildings.some(b => x >= b.x0 - 1 && y >= b.y0 - 1 && x <= b.x0 + b.w && y <= b.y0 + b.d);
     const ground = plot.picture ? pictureGround(plot, siteRead, W, D) : groundFromPlot(plot, lotKindAt);
     if (!plot.picture) { markParking(plot, ground, lotKindAt); carveDriveways(plot, ground, lotKindAt, protect); }
-    const terrain = plot.picture ? null : planTerrainFeatures({ plot, ground, buildings, layers, flow: verticalFlow, seed, lotDz });
+    const terrain = plot.picture ? null : planTerrainFeatures({ plot, ground, buildings, layers, play, flow: verticalFlow, seed, lotDz });
     for (const [px, py] of terrain?.protectedCoords || []) protect(px, py, 0);
     let bayGrid = classifyBays(W, D, ground, blocked, protectedCells);
     const sight = sightlineField(W, D, (x, y) => !blocked(x, y));
@@ -421,7 +424,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const layout = {
         roads:plot.site?.roads||[],parking:plot.site?.parking||[],parcelAssignments:plot.parcelAssignments||[],
         version: 3, generatorVersion: GENERATOR_VERSION, datum: plot.datum, id: id || `${plot.family}-${seed}`, width: W, depth: D, height: plot.height,
-        plot: { family: plot.family, theme: plot.theme, seed: plot.seed, lots: plot.lots.map(l => ({ lx: l.lx, ly: l.ly, road: l.road, kind: lotKindAt(l), district: districts?.at?.(l.lx, l.ly) ?? null })), roadExits: plot.roadExits, picture: !!plot.picture },
+        plot: { family: plot.family, theme: plot.theme, seed: plot.seed, openEdges: !!plot.openEdges, sewer: !!plot.sewer, tunnel: !!plot.tunnel, lots: plot.lots.map(l => ({ lx: l.lx, ly: l.ly, road: l.road, kind: lotKindAt(l), district: districts?.at?.(l.lx, l.ly) ?? null })), roadExits: plot.roadExits, picture: !!plot.picture },
         ground: { mat: encodeGround(ground.mat) },
         buildings: buildings.map(b => ({ ...b, bounds: undefined })), pieces, edges, pockets, dressing,
         lineOfPlay: { main: play.main.path.map(p => [p.x, p.y]), cost: play.main.cost, flanks: play.flanks.map(f => ({ side: f.side, cost: f.cost, path: f.path.map(p => [p.x, p.y]) })) },
@@ -575,6 +578,7 @@ function pictureGround(plot, siteRead, W, D) {
 }
 
 export function planEdges(plot, ground, buildings, districts, seed, protectedCells) {
+    if (plot.openEdges && !plot.picture) return [];
     const { W, D } = plot, out = [];
     const isAsphalt = (x, y) => (['asphalt', 'road_mark', 'cobble', 'road'].includes(ground.mat[x + y * W]) && (plot.picture || !!plotLot(plot, Math.floor(x / LOT), Math.floor(y / LOT))?.road));
     const occupied = (x, y) => buildings.some(b => x >= b.x0 && y >= b.y0 && x < b.x0 + b.w && y < b.y0 + b.d);
@@ -593,6 +597,10 @@ export function planEdges(plot, ground, buildings, districts, seed, protectedCel
     for (const run of runs) {
         const [mx, my] = run.cells[run.cells.length >> 1], district = districts?.at?.(Math.floor(mx / LOT), Math.floor(my / LOT)) || 'commercial';
         if (run.kind === 'road') { out.push({ kind: 'barricade', side: run.side, cells: run.cells }); continue; }
+        if (plot.family === 'sewer_works') {
+            out.push({ kind: 'wall', side: run.side, cells: run.cells, height: 4 });
+            continue;
+        }
         const style = ['commercial', 'plaza', 'historic', 'transit'].includes(district) ? (unit(`${seed}:${mx},${my}:edge`) < 0.7 ? 'facade' : 'wall')
             : ['industrial', 'yard', 'dock', 'desert'].includes(district) ? 'chainlink' : 'fence';
         out.push({ kind: style, side: run.side, cells: run.cells, height: style === 'facade' ? 6 + 3 * Math.floor(unit(`${seed}:${mx},${my}:h`) * 2) : 2 });
