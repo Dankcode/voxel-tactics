@@ -1,4 +1,5 @@
 """Blender background stage. Simplify, align to the kit pivot and transfer existing material slots."""
+import os
 import json
 import math
 import sys
@@ -13,10 +14,19 @@ import numpy as np
 from mathutils.bvhtree import BVHTree
 
 piece = sys.argv[-1]
-work = Path('output/prop-jobs')
-folder = work/'jobs'/piece
-job = next(j for j in json.loads(Path('art/props/queue.json').read_text()) if j['id']==piece)
-reference = json.loads((work/'geometry'/(piece+'.json')).read_text())
+vehicle_work=os.environ.get('VOXEL_VEHICLE_WORK')
+if vehicle_work:
+    work=Path(vehicle_work)
+    folder=work/piece
+    inventory=work/'vehicles.json'
+    source_file=folder/'geometry.json'
+else:
+    work=Path('output/prop-jobs')
+    folder=work/'jobs'/piece
+    inventory=Path('art/props/queue.json')
+    source_file=work/'geometry'/(piece+'.json')
+job=next(j for j in json.loads(inventory.read_text()) if j['id']==piece)
+reference=json.loads(source_file.read_text())
 slots = [f[0] for f in reference]
 source = np.array([f[1:] for f in reference]).reshape(-1,3)
 source_faces = np.arange(len(source)).reshape(-1,3)

@@ -81,30 +81,40 @@ export const SLOTS = {
     roof: { tex: 'roof', uv: 'mesh', rough: 0.8, side: 'double' }
 };
 
+// Each finished desktop vehicle carries its own small embedded paint atlas.
+const vehicleUrls = import.meta.env ? import.meta.glob('./vehicle-art/*.glb', {eager:true,query:'?url',import:'default'}) : {};
+
 export class KitLibrary {
     constructor(materials) {
         this.mats = materials;
         this.pieces = new Map();
         this.cache = new Map();
         this.source = 'none';
+        this.vehicleMaterials = new Map();
     }
     async load() {
         const loader = new GLTFLoader();
-        const read = async url => {
+        const read = async (url,vehicle=false) => {
             const gltf = await loader.loadAsync(url);
             const out = new Map();
             gltf.scene.updateMatrixWorld(true);
             for (const node of gltf.scene.children) {
                 const parts = [];
-                node.traverse(o => { if (o.isMesh) parts.push({ slot: o.material?.name || 'self', geometry: o.geometry.clone().applyMatrix4(o.matrixWorld) }); });
+                node.traverse(o => {
+                    if (!o.isMesh) return;
+                    const slot=o.material?.name || 'self';
+                    if(vehicle && o.material?.map) this.vehicleMaterials.set(slot,o.material);
+                    parts.push({slot,geometry:o.geometry.clone().applyMatrix4(o.matrixWorld)});
+                });
                 if (parts.length) out.set(node.name, parts);
             }
             return out;
         };
         const hasArt = typeof __HAS_KIT_ART__ === 'undefined' || __HAS_KIT_ART__;
-        const [baseRes, artRes] = await Promise.allSettled([
+        const [baseRes, artRes, ...vehicles] = await Promise.allSettled([
             read('/assets/kit/tileset.glb'),
-            hasArt ? read('/assets/kit/tileset-art.glb') : Promise.resolve(null)
+            hasArt ? read('/assets/kit/tileset-art.glb') : Promise.resolve(null),
+            ...Object.values(vehicleUrls).map(url=>read(url,true))
         ]);
         if (baseRes.status === 'fulfilled') { this.pieces = baseRes.value; this.source = 'tileset.glb'; }
         else { console.warn('[kit] baked tile set missing, building pieces in the browser:', baseRes.reason?.message || 'load failed'); this.pieces = buildAllPieces(); this.source = 'procedural'; }
@@ -139,6 +149,9 @@ export class KitLibrary {
                 art.delete(key);
             }
         }
+        for (const asset of vehicles) if(asset.status==='fulfilled') {
+            for(const [id,parts] of asset.value) art.set(id,parts);
+        }
         for (const [id,parts] of art) this.pieces.set(id,parts);
         if (art.size) this.source += ' + tileset-art.glb';
         this.artIds = new Set(art.keys());
@@ -171,6 +184,15 @@ export class KitLibrary {
     }
 
     material(slot, selfKey, clipping) {
+        if (this.vehicleMaterials.has(slot)) {
+            const key=slot+(clipping?'|clip':'|free');
+            if (!this.cache.has(key)) {
+                const m=this.vehicleMaterials.get(slot).clone();
+                m.clippingPlanes=clipping;
+                this.cache.set(key,m);
+            }
+            return this.cache.get(key);
+        }
         const def = SLOTS[slot] || SLOTS.self;
         const texName = def.tex === 'self' ? (RENDER[selfKey] || FALLBACK).tex : def.tex;
         const key = `${slot}|${texName}|${def.tex === 'self' ? selfKey : ''}|${clipping ? 'clip' : 'free'}`;
