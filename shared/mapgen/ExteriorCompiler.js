@@ -312,6 +312,14 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const flow = layout.flow;
     const storeysMax = Math.max(...layout.buildings.map(b => b.storeys));
     const topCutMax = Math.max(overpassMeta ? overpassMeta.deckZ + 3 : 0, metroMeta ? metroMeta.trackZ + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
+    const edgeRoadExits = (layout.edges || []).filter(e => e.kind === 'barricade').map(e => ({ side: e.side, from: e.cells[0], to: e.cells.at(-1) }));
+    const openRoadExits = edgeRoadExits.length ? edgeRoadExits : (layout.plot?.roadExits || []).map(e => {
+        const a = e.at * 8 + 1, b = e.at * 8 + 6;
+        if (e.side === 'w') return { side: 'w', from: [0, a], to: [0, b] };
+        if (e.side === 'e') return { side: 'e', from: [width - 1, a], to: [width - 1, b] };
+        if (e.side === 'n') return { side: 'n', from: [a, 0], to: [b, 0] };
+        return { side: 's', from: [a, depth - 1], to: [b, depth - 1] };
+    });
     const cutLevels = [G];
     for (let z = G + 3; z <= topCutMax; z += 3) cutLevels.push(z);
     cutLevels.push(Infinity);
@@ -330,7 +338,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             parcelAssignments:layout.parcelAssignments||[],roads:layout.roads||[],pockets: layout.pockets || [], lineOfPlay: layout.lineOfPlay, dressing: layout.dressing,
             backdrop: {
                 family: layout.plot?.family,
-                roadExits: (layout.edges || []).filter(e => e.kind === 'barricade').map(e => ({ side: e.side, from: e.cells[0], to: e.cells.at(-1) })),
+                roadExits: openRoadExits,
                 overpass: overpassMeta ? { y0: overpassMeta.y0, y1: overpassMeta.y1, deckZ: overpassMeta.deckZ, wide: !!overpassMeta.wide } : null,
                 metro: metroMeta ? { y0: metroMeta.y0, y1: metroMeta.y1, trackZ: metroMeta.trackZ } : null
             }

@@ -172,6 +172,27 @@ const wallTrims = {
             box(1.65, 2.7, 0.72, 0, -1.35, 0).rotateX(0.58).translate(0, 1.02, 0.76),
             box(1.7, 0.56, 1.08, 0, 1.56, 1.04)
         ]) }
+    ]),
+    highway_portal_bent: P({ group: 'decor', overhang: true, text: 'Monolithic concrete portal bent straddling road sidewalks without blocking carriageway' }, () => [
+        { slot: 'plinth', geometry: profileZ([
+            [-4.04, 1.04], [4.04, 1.04],
+            [4.04, 0.08], [3.96, -0.35], [3.96, -3.55], [4.14, -3.72], [4.14, -4.02],
+            [2.90, -4.02], [2.90, -3.72], [3.02, -3.55], [3.02, -1.55],
+            [2.78, -0.92], [2.35, -0.38], [1.72, -0.06], [1.15, 0.02],
+            [-1.15, 0.02],
+            [-1.72, -0.06], [-2.35, -0.38], [-2.78, -0.92], [-3.02, -1.55],
+            [-3.02, -3.55], [-2.90, -3.72], [-2.90, -4.02],
+            [-4.14, -4.02], [-4.14, -3.72], [-3.96, -3.55], [-3.96, -0.35], [-4.04, 0.08]
+        ], 1.12) }
+    ]),
+    road_scaffold_bent: P({ group: 'decor', overhang: true, text: 'Monolithic concrete arched trestle bent under flat elevated road scaffold' }, () => [
+        { slot: 'plinth', geometry: profileZ([
+            [-3.04, 1.04], [3.04, 1.04],
+            [3.04, -0.02], [2.02, -0.02],
+            [1.92, 0.24], [1.56, 0.44], [0.96, 0.54], [0, 0.56],
+            [-0.96, 0.54], [-1.56, 0.44], [-1.92, 0.24],
+            [-2.02, -0.02], [-3.04, -0.02]
+        ], 1.08) }
     ])
 };
 

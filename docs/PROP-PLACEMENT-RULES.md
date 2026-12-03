@@ -18,7 +18,13 @@ Voxel street furniture (benches, planters, bollards, trees) also counts as cover
 | **wall** | Flush on an opaque facade. Never on glass, a door or open air | sconces, wall signs, vents, awnings |
 | **open** | On clear, walkable ground off the road and off the kerb row | park lamps, bollard lights, work lights, floodlights, checkpoint signs, cable spools |
 | **attached** | Part of another object, so it moves with that object | flowers in a planter, cordon tape on a barrier, the bus-stop sign on its shelter, roof vents |
-| *mounted* | Any prop whose generator sets `mounted: true` because it's fixed to a structure on purpose. It's left alone like an attached prop | speed signs on the overpass deck parapet |
+| **mounted** | Any prop whose generator sets `mounted: true` because it's fixed to a structure on purpose. It's left alone like an attached prop | speed signs and exit signs on the overpass gantry/parapet |
+
+## 5. Highway, Overhead Road & Roadblock Constraints
+
+- **Monolithic Scaffolding**: Elevated highways and `road_scaffold` decks rest on single-piece poured concrete portal/arched bents (`highway_portal_bent`, `road_scaffold_bent` with `MAT.concrete` piers), keeping pier legs on sidewalks (`legNorth`, `legSouth`) so the underlying ground road is never blocked.
+- **No Overhead Walkways**: Elevated highway and `road_scaffold` decks use `MAT.asphalt` across all lanes with zero concrete walkway strips on top.
+- **Road-Block Barriers (No Transverse Blocking)**: Elevated highway edges, `road_scaffold` decks, and `road_cutout` banks use `MAT.jersey` concrete barriers rather than `MAT.railing`, and neither highway ends nor ground road map exits spawn transverse `MAT.jersey` blockades across active lanes.
 
 ## 2. Every prop faces something
 

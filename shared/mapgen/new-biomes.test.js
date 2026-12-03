@@ -93,7 +93,7 @@ test('open-horizon plots omit outer perimeter walls while enclosed plots retain 
     }
 });
 
-test('road scaffolds and cutouts carry continuous guardrails broken only at vertical climb exits', () => {
+test('road scaffolds and cutouts carry continuous jersey barriers, pure asphalt decks, and open road exits', () => {
     for (const plot of ['hillside_avenue', 'tunnel_pass']) {
         const { mission: m, layout } = generateOperation({ plot, seed: 1 });
         const s = m.store, G = m.meta.streetDatum;
@@ -104,11 +104,30 @@ test('road scaffolds and cutouts carry continuous guardrails broken only at vert
             if (!straightX) continue;
             const zRim = (f.kind === 'road_scaffold' ? G + f.roadDz : G + f.bankDz) + 1;
             const ys = f.kind === 'road_scaffold' ? [f.y0 + 1, f.y0 + 6] : [f.y0, f.y0 + 7];
-            let rails = 0;
+            let barriers = 0;
             for (const ry of ys) for (let cx = 0; cx < 8; cx++) {
-                if (s.get(f.x0 + cx, ry, zRim) === MAT.railing) rails++;
+                const cellMat = s.get(f.x0 + cx, ry, zRim);
+                assert.notEqual(cellMat, MAT.railing, `${plot} (${f.kind}) uses road-block jersey barriers instead of railings`);
+                if (cellMat === MAT.jersey) barriers++;
             }
-            assert.ok(rails >= 6, `${plot} (${f.kind}) expects continuous guardrails across lot span (got ${rails})`);
+            if (f.kind === 'road_scaffold') {
+                for (let ry = f.y0 + 1; ry <= f.y0 + 6; ry++) for (let cx = 0; cx < 8; cx++) {
+                    assert.equal(s.get(f.x0 + cx, ry, G + f.roadDz), MAT.asphalt, `${plot} road_scaffold deck uses asphalt without walkways`);
+                }
+            }
+            assert.ok(barriers >= 6, `${plot} (${f.kind}) expects continuous jersey road blocks across lot span (got ${barriers})`);
+        }
+    }
+    for (const plot of ['downtown', 'industrial']) {
+        const { mission: m, layout } = generateOperation({ plot, seed: 1 });
+        const s = m.store, G = m.meta.streetDatum;
+        assert.equal((layout.edges || []).some(e => e.kind === 'barricade'), false, `${plot} does not spawn transverse road-exit barricades`);
+        for (const ex of layout.plot?.roadExits || []) {
+            for (let t = ex.at * 8 + 1; t <= ex.at * 8 + 6; t++) {
+                const x = ex.side === 'w' ? 0 : ex.side === 'e' ? s.width - 1 : t;
+                const y = ex.side === 'n' ? 0 : ex.side === 's' ? s.depth - 1 : t;
+                assert.notEqual(s.get(x, y, G + 1), MAT.jersey, `${plot} ground road exit (${x},${y}) is not blocked by jersey barrier`);
+            }
         }
     }
 });

@@ -81,7 +81,6 @@ export const SLOTS = {
     roof: { tex: 'roof', uv: 'mesh', rough: 0.8, side: 'double' }
 };
 
-// Each finished desktop vehicle carries its own small embedded paint atlas.
 const vehicleUrls = import.meta.env ? import.meta.glob('./vehicle-art/*.glb', {eager:true,query:'?url',import:'default'}) : {};
 
 export class KitLibrary {
@@ -133,7 +132,7 @@ export class KitLibrary {
             'highway_gantry_sign', 'highway_exit_sign',
             'climb_pipe', 'climb_pipe_bottom', 'climb_pipe_top', 'climb_pipe_foot',
             'ladder', 'ladder_bottom', 'ladder_top', 'ladder_foot', 'ladder_wall_brace',
-            'highway_y_strut', 'metro_track_tie', 'metro_catenary', 'metro_car',
+            'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'metro_track_tie', 'metro_catenary', 'metro_car',
             'escape_rail', 'stair_rail', ...Object.keys(RAILING_PIECES),
             'column', 'crate', 'jersey', 'dumpster', 'hvac'
         ]) {

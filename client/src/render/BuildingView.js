@@ -16,9 +16,11 @@ export class BuildingView {
         const ov = mission.meta?.terrain?.overpassBuilt || mission.meta?.terrain?.overpass || mission.meta?.backdrop?.overpass;
         if (ov && Number.isFinite(ov.deckZ)) {
             const x0 = ov.x0 ?? 0, x1 = ov.x1 ?? (this.store.width - 1);
+            const sy0 = ov.legNorth != null ? Math.min(ov.y0, ov.legNorth) : ov.y0;
+            const sy1 = ov.legSouth != null ? Math.max(ov.y1, ov.legSouth) : ov.y1;
             this.spans.push({
                 id: '__overpass__', kind: 'overpass',
-                x0, y0: ov.y0, w: x1 - x0 + 1, d: ov.y1 - ov.y0 + 1,
+                x0, y0: sy0, w: x1 - x0 + 1, d: sy1 - sy0 + 1,
                 deckZ: ov.deckZ, hideFromZ: ov.deckZ - 2
             });
         }

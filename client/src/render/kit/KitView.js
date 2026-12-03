@@ -20,7 +20,7 @@ const FURNITURE = new Set(['sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelv
 const PROPS = new Set(['planter', 'privacy_fence', 'chainlink', 'railing', 'jersey', 'bench', 'bin', 'pump']);
 const CAR_COLORS = [[.74,.80,.78],[.13,.27,.32],[.47,.16,.12],[.22,.29,.22],[.40,.44,.48]];
 const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
-const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
+const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
 
 const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign']);
 const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]];

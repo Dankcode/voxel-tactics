@@ -184,3 +184,14 @@ test('entire runtime codebase contains zero code comments', () => {
     }
     assert.deepEqual(offenders, [], `files still containing comments: ${offenders.join(', ')}`);
 });
+
+test('actionbar slotname tooltip is decoupled from bar width so hover cannot shift skill slots', () => {
+    const root = path.resolve(new URL('../../../../', import.meta.url).pathname);
+    const css = fs.readFileSync(path.join(root, 'client/src/styles/game.css'), 'utf8');
+    const match = [...css.matchAll(/\.actionbar\s+\.slotname\s*\{([^}]*)\}/g)].at(-1);
+    assert.ok(match, 'final .actionbar .slotname CSS rule present');
+    const rule = match[1];
+    assert.match(rule, /position:\s*absolute/, 'slotname must be absolutely positioned above the bar');
+    assert.match(rule, /pointer-events:\s*none/, 'slotname must ignore pointer events');
+    assert.match(rule, /white-space:\s*normal/, 'slotname wraps cleanly across lines');
+});

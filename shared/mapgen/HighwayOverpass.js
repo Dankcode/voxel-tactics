@@ -6,15 +6,17 @@ export function planHighwayOverpass(plot) {
     if (mainRow == null) return null;
 
     const wide = plot.overpass === 'urban';
-    const y0 = wide ? mainRow * 8 : mainRow * 8 + 1;
-    const y1 = wide ? mainRow * 8 + 7 : mainRow * 8 + 6;
+    const legNorth = mainRow * 8;
+    const legSouth = mainRow * 8 + 7;
+    const y0 = wide ? legNorth : legNorth + 1;
+    const y1 = wide ? legSouth : legSouth - 1;
     const x0 = 0;
     const x1 = W - 1;
     const deckZ = datum + 6;
     const insX = insertion?.x ?? 3;
 
-    const inCrossStreet = x => crossCols.some(col => (x >= col * 8 && x <= col * 8 + 7) || (x + 1 >= col * 8 && x + 1 <= col * 8 + 7));
-    const nearInsertion = x => Math.abs(x - insX) <= 3 || Math.abs(x + 1 - insX) <= 3;
+    const inCrossStreet = x => crossCols.some(col => x >= col * 8 && x <= col * 8 + 7);
+    const nearInsertion = x => Math.abs(x - insX) <= 3;
 
     const piers = [];
     for (let x = 9; x <= W - 10; x += 16) {
@@ -45,10 +47,10 @@ export function planHighwayOverpass(plot) {
     const midA = wide ? y0 + 3 : y0 + 2;
     const midB = wide ? y0 + 4 : y0 + 3;
     for (const px of piers) {
-        for (let dx = -1; dx <= 2; dx++) {
-            for (let y = Math.max(0, midA - 1); y <= Math.min((plot.D || 40) - 1, midB + 1); y++) {
+        for (let dx = -1; dx <= 1; dx++) {
+            for (const py of [legNorth, legSouth]) {
                 const x = px + dx;
-                if (x >= 0 && x < W) protectedCoords.push([x, y]);
+                if (x >= 0 && x < W && py >= 0 && py < (plot.D || 40)) protectedCoords.push([x, py]);
             }
         }
     }
@@ -57,6 +59,7 @@ export function planHighwayOverpass(plot) {
         kind: plot.overpass,
         wide,
         x0, x1, y0, y1,
+        legNorth, legSouth,
         midA, midB,
         deckZ,
         piers,
@@ -70,6 +73,8 @@ export function compileHighwayOverpass(m, overpass, layout) {
     const s = m.store;
     const G = m.G;
     const { x0, x1, y0, y1, deckZ, piers = [], wide = false } = overpass;
+    const legNorth = overpass.legNorth ?? (wide ? y0 : y0 - 1);
+    const legSouth = overpass.legSouth ?? (wide ? y1 : y1 + 1);
     const midA = overpass.midA ?? (wide ? y0 + 3 : y0 + 2);
     const midB = overpass.midB ?? (wide ? y0 + 4 : y0 + 3);
     const W = layout.width, D = layout.depth;
@@ -93,46 +98,36 @@ export function compileHighwayOverpass(m, overpass, layout) {
 
     const builtPiers = [];
     for (const px of piers) {
-        if (inCrossCarriageway(px) || inCrossCarriageway(px + 1)) continue;
-        if (px < 3 || px + 1 > W - 4) continue;
-        if (s.get(px, midA, G) === MAT.water || s.get(px, midB, G) === MAT.water) continue;
+        if (inCrossCarriageway(px)) continue;
+        if (px < 3 || px > W - 4) continue;
+        if (legNorth < 0 || legSouth >= D) continue;
+        if (isBuildingAt(px, legNorth) || isBuildingAt(px, legSouth)) continue;
+        if (s.get(px, legNorth, G) === MAT.water || s.get(px, legSouth, G) === MAT.water) continue;
         builtPiers.push(px);
 
-        for (const sx of [px, px + 1]) {
-            for (const sy of [midA, midB]) {
-                if (!s.inBounds(sx, sy, deckZ)) continue;
-                const surfZ = surfaceTop(sx, sy);
-
-                for (let z = surfZ + 1; z <= deckZ - 1; z++) s.set(sx, sy, z, MAT.concrete_wall);
-            }
-
-            for (let y = y0 + 1; y <= y1 - 1; y++) {
-                if (s.inBounds(sx, y, deckZ - 2)) s.set(sx, y, deckZ - 2, MAT.concrete);
-            }
-            for (let y = y0; y <= y1; y++) {
-                if (s.inBounds(sx, y, deckZ - 1)) s.set(sx, y, deckZ - 1, MAT.concrete);
-            }
+        for (const sy of [legNorth, legSouth]) {
+            if (!s.inBounds(px, sy, deckZ)) continue;
+            const surfZ = surfaceTop(px, sy);
+            for (let z = surfZ + 1; z <= deckZ - 1; z++) s.set(px, sy, z, MAT.concrete);
+        }
+        for (let y = legNorth; y <= legSouth; y++) {
+            if (s.inBounds(px, y, deckZ - 1)) s.set(px, y, deckZ - 1, MAT.concrete);
         }
 
         if (deckZ - 3 >= G + 2) {
-            m.decorAt('highway_y_strut', px + 0.5, midA - 0.5, { z: deckZ - 3, yaw: Math.PI, free: true });
-            m.decorAt('highway_y_strut', px + 0.5, midB + 0.5, { z: deckZ - 3, yaw: 0, free: true });
+            m.decorAt('highway_portal_bent', px, (legNorth + legSouth) / 2, { z: deckZ - 1, yaw: 0, free: true });
         }
     }
 
     for (let x = x0; x <= x1; x++) {
         for (let y = y0; y <= y1; y++) {
             if (!s.inBounds(x, y, deckZ + 3)) continue;
-            const isOuter = y === y0 || y === y1;
-            const isMedian = wide && (y === midA || y === midB);
-            s.set(x, y, deckZ, isOuter || isMedian ? MAT.concrete : MAT.asphalt);
+            s.set(x, y, deckZ, MAT.asphalt);
             for (let z = deckZ + 1; z <= deckZ + 4 && z < s.height; z++) s.set(x, y, z, AIR);
         }
 
         for (const ey of [y0, y1]) {
-            const mat = x === x0 || x === x1 ? MAT.concrete_wall : MAT.railing;
-            s.set(x, ey, deckZ + 1, mat);
-            if (mat === MAT.railing) m.ctx.hints[`${x},${ey},${deckZ + 1}`] = { railType: 'highway' };
+            s.set(x, ey, deckZ + 1, MAT.jersey);
         }
 
         if (wide && x > x0 + 3 && x < x1 - 3 && x % 10 < 7) {
@@ -161,41 +156,26 @@ export function compileHighwayOverpass(m, overpass, layout) {
 
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) m.reserve(x, y, x, y);
 
-    for (const ex of [x0, x1]) {
-        for (let y = y0 + 1; y <= y1 - 1; y++) {
-            s.set(ex, y, deckZ + 1, MAT.jersey);
-            if ((y - y0) % 2 === 1) m.decorAt('cordon', ex, y, { z: deckZ + 2, yaw: Math.PI / 2, free: true });
-        }
-    }
-    if (W >= 8) {
-        m.decorAt('no_entry_sign', 1, y0 + 2, { z: deckZ + 1, yaw: Math.PI / 2, free: true, mounted: true });
-        m.decorAt('no_entry_sign', W - 2, wide ? y0 + 5 : y0 + 2, { z: deckZ + 1, yaw: -Math.PI / 2, free: true, mounted: true });
-    }
-
     const pipePiers = builtPiers.length <= 2 ? builtPiers.slice() : [builtPiers[0], builtPiers.at(-1)];
-    const pipeExitSet = new Set();
     const ladders = [];
     for (let i = 0; i < pipePiers.length; i++) {
         const px = pipePiers[i];
-        const py = i % 2 === 0 ? midA : midB;
-        const candidates = [px - 1, px + 2];
+        const py = i % 2 === 0 ? legNorth : legSouth;
+        const candidates = [px - 1, px + 1];
         const lx = candidates.find(cx => cx >= 2 && cx <= W - 3 && !inCrossCarriageway(cx) && !isBuildingAt(cx, py) && s.get(cx, py, G) !== MAT.water);
         if (lx == null || !s.inBounds(lx, py, deckZ + 2)) continue;
         const surfZ = surfaceTop(lx, py);
         if (!s.isSolid(lx, py, surfZ)) continue;
 
-        const backX = lx < px ? px : px + 1;
-        for (let z = surfZ + 1; z <= deckZ; z++) {
-            if (!s.isSolid(backX, py, z)) s.set(backX, py, z, MAT.concrete_wall);
+        for (let z = surfZ + 1; z < deckZ; z++) {
+            if (!s.isSolid(px, py, z)) s.set(px, py, z, MAT.concrete);
         }
-        s.set(backX, py, deckZ, wide && (py === midA || py === midB) ? MAT.concrete : MAT.asphalt);
-
-        s.set(backX, py, deckZ + 1, AIR);
-        s.set(backX, py, deckZ + 2, AIR);
-        for (const adjY of [py - 1, py + 1]) {
-            if (adjY >= y0 && adjY <= y1 && s.get(backX, adjY, deckZ + 1) === MAT.jersey) {
-                s.set(backX, adjY, deckZ + 1, AIR);
-            }
+        s.set(px, py, deckZ, wide ? MAT.asphalt : MAT.concrete);
+        s.set(px, py, deckZ + 1, AIR);
+        s.set(px, py, deckZ + 2, AIR);
+        if (!wide) {
+            const edgeY = py === legNorth ? y0 : y1;
+            if (s.get(px, edgeY, deckZ + 1) === MAT.jersey) s.set(px, edgeY, deckZ + 1, AIR);
         }
         for (let z = surfZ + 1; z <= deckZ + 2 && z < s.height; z++) s.set(lx, py, z, AIR);
         for (let z = surfZ + 1; z <= deckZ; z++) {
@@ -203,7 +183,6 @@ export function compileHighwayOverpass(m, overpass, layout) {
             m.ctx.hints[`${lx},${py},${z}`] = { piece: 'climb_pipe' };
             ladders.push({ x: lx, y: py, z, pipe: true });
         }
-        pipeExitSet.add(`${backX},${py}`);
     }
 
     for (let x = 8; x <= W - 9; x += 14) {
@@ -230,6 +209,7 @@ export function compileHighwayOverpass(m, overpass, layout) {
 
     return {
         x0, x1, y0, y1,
+        legNorth, legSouth,
         wide, deckZ,
         piers: builtPiers.length,
         ramps: 0,

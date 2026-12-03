@@ -128,13 +128,55 @@ test('noir lighting preset and LightField wire cleanly across operations', () =>
     assert.equal(lf._skyAmbient, 2, 'noir uses low dark-sky ambient level 2');
 });
 
-test('highway overpass builds Y-struts, hides on zoom, and draws straight lines with zero crosswalks', () => {
-    assert.ok(MODERN_PIECES.highway_y_strut && PIECES.highway_y_strut, 'highway_y_strut registered');
-    assert.ok(PIECES.highway_y_strut.build().length >= 1, 'highway_y_strut geometry builds cleanly');
+test('highway overpass builds one-piece sidewalk portal bents, jersey edge barriers, pure asphalt deck, hides on zoom, and draws straight lines with zero crosswalks', () => {
+    for (const id of ['highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent']) {
+        assert.ok(MODERN_PIECES[id] && PIECES[id], `${id} registered`);
+        assert.ok(PIECES[id].build().length >= 1, `${id} geometry builds cleanly`);
+        assert.equal(PIECES[id].build().length, 1, `${id} renders as one unified concrete mesh`);
+    }
+
+    for (const plot of ['highway_overpass', 'highway_viaduct']) {
+        const { mission: m, layout } = generateOperation({ plot, seed: 1, timeOfDay: 'noir' });
+        const ov = m.meta.terrain.overpass;
+        assert.ok(ov && ov.piers >= 2 && ov.piers <= 3, `${plot}: expected 2-3 sidewalk portal piers, got ${ov?.piers}`);
+        const G = m.meta.streetDatum;
+        const mainRoad = (layout.plot?.lots || []).find(l => l.road && (l.road.e || l.road.w) && !l.road.n && !l.road.s);
+        if (mainRoad) {
+            const laneY0 = mainRoad.ly * 8 + 1, laneY1 = mainRoad.ly * 8 + 6;
+            for (let x = ov.x0; x <= ov.x1; x++) {
+                for (let y = laneY0; y <= laneY1; y++) {
+                    for (let z = G + 3; z <= ov.deckZ - 2; z++) {
+                        assert.equal(m.store.isSolid(x, y, z), false, `${plot}: ground lane (${x},${y},${z}) blocked under overpass`);
+                    }
+                    for (let z = G + 1; z <= ov.deckZ - 2; z++) {
+                        const cell = m.store.get(x, y, z);
+                        assert.ok(cell !== MAT.concrete && cell !== MAT.concrete_wall, `${plot}: overpass pier descends into ground lane (${x},${y},${z})`);
+                    }
+                }
+            }
+        }
+        for (let x = ov.x0; x <= ov.x1; x++) {
+            for (let y = ov.y0; y <= ov.y1; y++) {
+                const cellMat = m.store.get(x, y, ov.deckZ);
+                assert.ok(cellMat === MAT.asphalt || cellMat === MAT.ladder, `${plot}: overhead deck (${x},${y}) uses asphalt without walkways (got ${cellMat})`);
+            }
+            for (const ey of [ov.y0, ov.y1]) {
+                const top = m.store.get(x, ey, ov.deckZ + 1);
+                assert.notEqual(top, MAT.railing, `${plot}: overhead edge (${x},${ey}) uses jersey barrier instead of pedestrian railing`);
+            }
+        }
+        for (const ex of [ov.x0, ov.x1]) {
+            for (let y = ov.y0 + 1; y <= ov.y1 - 1; y++) {
+                assert.notEqual(m.store.get(ex, y, ov.deckZ + 1), MAT.jersey, `${plot}: highway end (${ex},${y}) must not be blocked by transverse jersey barrier`);
+            }
+        }
+        const bents = (m.visual?.decor || []).filter(d => d.kind === 'highway_portal_bent');
+        assert.equal(bents.length, ov.piers, `${plot}: emits one monolithic highway_portal_bent per pier`);
+        assert.equal((m.visual?.decor || []).filter(d => d.kind === 'highway_y_strut').length, 0, `${plot}: no legacy split y-struts`);
+    }
 
     const { mission: m } = generateOperation({ plot: 'highway_overpass', seed: 1, timeOfDay: 'noir' });
     const ov = m.meta.terrain.overpass;
-    assert.ok(ov && ov.piers <= 3, `expected <= 3 wide Y-piers, got ${ov?.piers}`);
     assert.ok(m.store.mat.every(id => id !== MAT.road_mark), 'highway deck uses pure asphalt with no voxel road_mark squares');
 
     const { bars, overpassQuads } = planRoadPaint(m.store, id => id === MAT.asphalt || id === MAT.road_mark, {
@@ -152,6 +194,10 @@ test('highway overpass builds Y-struts, hides on zoom, and draws straight lines 
     bv.update({ cutZ: m.meta.streetDatum + 3, mode: 'auto', zoomFloor: 1 });
     assert.equal(bv.isOverpassHidden(), true, 'overpass hides cleanly when zooming into floor level');
     assert.equal(bv.hiddenAt(10, ov.y0 + 1, ov.deckZ), true, 'overpass deck cells hidden when zoomed in');
+    const bent = (m.visual?.decor || []).find(d => d.kind === 'highway_portal_bent');
+    assert.ok(bent, 'highway_overpass emits highway_portal_bent');
+    assert.equal(bv.hiddenAt(bent.x, ov.legNorth, ov.deckZ - 1), true, 'portal bent cap beam hides with overpass');
+    assert.equal(bv.hiddenAt(Math.floor(bent.x + 0.5), Math.floor(bent.y + 0.5), bent.z), true, 'highway_portal_bent decor hides with overpass');
 });
 
 test('ladder and climb pipe segments ground into floors, brace into slim walls, and stay noticeable yet low-profile', () => {

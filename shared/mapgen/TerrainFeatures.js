@@ -794,7 +794,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     continue;
                 }
                 for (let z = gZ + 1; z < roadZ; z++) s.set(x, y, z, AIR);
-                s.set(x, y, roadZ, asph ? roadMatId : curbMatId);
+                s.set(x, y, roadZ, roadMatId);
                 clearAbove(x, y, roadZ + 1, roadZ + 4);
                 dzMap[x + y * W] = roadZ - G;
                 kindMap[x + y * W] = 'road_scaffold';
@@ -814,17 +814,23 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 s.set(x, y, 0, MAT.bedrock);
                 for (let z = 1; z <= gZ; z++) if (!s.isSolid(x, y, z)) s.set(x, y, z, MAT.concrete);
                 for (let z = gZ + 1; z < roadZ; z++) {
-                    s.set(x, y, z, z === roadZ - 1 ? MAT.concrete : MAT.concrete_wall);
+                    s.set(x, y, z, MAT.concrete);
                 }
             }
             if (roadZ - gZ >= 2) {
                 if (straightX) {
-                    for (const cx of [1, 5]) for (let cy = 2; cy <= 5; cy++) {
-                        if (s.inBounds(x0 + cx, y0 + cy, roadZ - 1)) s.set(x0 + cx, y0 + cy, roadZ - 1, MAT.concrete);
+                    for (const cx of [1, 5]) {
+                        for (let cy = 2; cy <= 5; cy++) {
+                            if (s.inBounds(x0 + cx, y0 + cy, roadZ - 1)) s.set(x0 + cx, y0 + cy, roadZ - 1, MAT.concrete);
+                        }
+                        if (s.inBounds(x0 + cx, y0 + 3, roadZ - 1)) m.decorAt('road_scaffold_bent', x0 + cx, y0 + 3.5, { z: roadZ - 1, yaw: 0, free: true });
                     }
                 } else if (straightY) {
-                    for (const cy of [1, 5]) for (let cx = 2; cx <= 5; cx++) {
-                        if (s.inBounds(x0 + cx, y0 + cy, roadZ - 1)) s.set(x0 + cx, y0 + cy, roadZ - 1, MAT.concrete);
+                    for (const cy of [1, 5]) {
+                        for (let cx = 2; cx <= 5; cx++) {
+                            if (s.inBounds(x0 + cx, y0 + cy, roadZ - 1)) s.set(x0 + cx, y0 + cy, roadZ - 1, MAT.concrete);
+                        }
+                        if (s.inBounds(x0 + 3, y0 + cy, roadZ - 1)) m.decorAt('road_scaffold_bent', x0 + 3.5, y0 + cy, { z: roadZ - 1, yaw: Math.PI / 2, free: true });
                     }
                 }
             }
@@ -835,8 +841,8 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 s.set(cl.x, cl.y, 0, MAT.bedrock);
                 for (let z = 1; z <= gZ; z++) s.set(cl.x, cl.y, z, MAT.concrete);
                 s.set(cl.backX, cl.backY, 0, MAT.bedrock);
-                for (let z = 1; z < roadZ; z++) s.set(cl.backX, cl.backY, z, MAT.concrete_wall);
-                s.set(cl.backX, cl.backY, roadZ, curbMatId);
+                for (let z = 1; z < roadZ; z++) s.set(cl.backX, cl.backY, z, MAT.concrete);
+                s.set(cl.backX, cl.backY, roadZ, roadMatId);
                 clearAbove(cl.backX, cl.backY, roadZ + 1, roadZ + 3);
                 clearAbove(cl.x, cl.y, gZ + 1, roadZ + 3);
                 for (let z = gZ + 1; z <= roadZ; z++) {
@@ -870,8 +876,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     }
                 }
                 if (exposedRim && s.inBounds(x, y, roadZ + 1) && s.get(x, y, roadZ + 1) === AIR) {
-                    s.set(x, y, roadZ + 1, MAT.railing);
-                    m.ctx.hints[`${x},${y},${roadZ + 1}`] = { railType: 'highway' };
+                    s.set(x, y, roadZ + 1, MAT.jersey);
                 }
             }
         } else if (f.kind === 'road_cutout') {
@@ -887,7 +892,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 if (asph || sh) {
                     s.set(x, y, 0, MAT.bedrock);
                     for (let z = 1; z < roadZ; z++) s.set(x, y, z, MAT.concrete);
-                    s.set(x, y, roadZ, asph ? roadMatId : curbMatId);
+                    s.set(x, y, roadZ, roadMatId);
                     clearAbove(x, y, roadZ + 1, bankZ + 3);
                     dzMap[x + y * W] = roadZ - G;
                     kindMap[x + y * W] = 'road_cutout';
@@ -923,8 +928,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 });
                 const x = x0 + cx, y = y0 + cy;
                 if (touchesShoulder && !climbTops.has(`${x},${y}`) && s.inBounds(x, y, bankZ + 1) && isFootprintFree(x, y) && !stairCellsForEdge.has(`${x},${y}`) && s.get(x, y, bankZ + 1) === AIR) {
-                    s.set(x, y, bankZ + 1, MAT.railing);
-                    m.ctx.hints[`${x},${y},${bankZ + 1}`] = { railType: 'highway' };
+                    s.set(x, y, bankZ + 1, MAT.jersey);
                 }
             }
         } else if (f.kind === 'road_tunnel') {
@@ -943,7 +947,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 if (asph || sh) {
                     s.set(x, y, 0, MAT.bedrock);
                     for (let z = 1; z < roadZ; z++) s.set(x, y, z, MAT.concrete);
-                    s.set(x, y, roadZ, asph ? roadMatId : curbMatId);
+                    s.set(x, y, roadZ, roadMatId);
                     clearAbove(x, y, roadZ + 1, roofZ - 1);
                     const portalBeam = (portals.w && cx === 0) || (portals.e && cx === 7) || (portals.n && cy === 0) || (portals.s && cy === 7);
                     s.set(x, y, roofZ, portalBeam ? MAT.concrete_wall : roofMat);

@@ -124,21 +124,21 @@ export class Hud {
 
         root.addEventListener('click', e => this.onClick(e));
         root.addEventListener('mouseover', e => {
-            const b = e.target.closest('.slot');
+            const b = e.target?.closest?.('.slot');
             if (b && this._hoveredSlotIdx !== b.dataset.arg) {
                 this._hoveredSlotIdx = b.dataset.arg;
                 setHtml(this.el('.slotname'), b.dataset.tip || '');
             }
-            const h = e.target.closest('.squad-head');
+            const h = e.target?.closest?.('.squad-head');
             if (h) game.views.get(h.dataset.arg)?.setHovered?.(true);
         });
         root.addEventListener('mouseout', e => {
-            const b = e.target.closest('.slot');
+            const b = e.target?.closest?.('.slot');
             if (b && !b.contains(e.relatedTarget) && !e.relatedTarget?.closest?.('.slot')) {
                 this._hoveredSlotIdx = null;
                 setHtml(this.el('.slotname'), this.activeSlotName || '');
             }
-            const h = e.target.closest('.squad-head');
+            const h = e.target?.closest?.('.squad-head');
             if (h) game.views.get(h.dataset.arg)?.setHovered?.(false);
         });
         this.lines = [];

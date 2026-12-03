@@ -596,7 +596,10 @@ export function planEdges(plot, ground, buildings, districts, seed, protectedCel
     }
     for (const run of runs) {
         const [mx, my] = run.cells[run.cells.length >> 1], district = districts?.at?.(Math.floor(mx / LOT), Math.floor(my / LOT)) || 'commercial';
-        if (run.kind === 'road') { out.push({ kind: 'barricade', side: run.side, cells: run.cells }); continue; }
+        if (run.kind === 'road') {
+            if (plot.picture) out.push({ kind: 'barricade', side: run.side, cells: run.cells });
+            continue;
+        }
         if (plot.family === 'sewer_works') {
             out.push({ kind: 'wall', side: run.side, cells: run.cells, height: 4 });
             continue;

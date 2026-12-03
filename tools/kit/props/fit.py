@@ -130,7 +130,8 @@ if (rules or not accepted or len(faces)>job['budget']) and len(reference)<=job['
     for point in unique:
         nearest=surface.find_nearest(point)
         delta=np.array(nearest[0])-point
-        limit=span*.10
+        # Preserve the authored clearance between layered vehicle trim, hubs and bodywork.
+        limit=np.minimum(span*.10, .0015) if vehicle_work else span*.10
         delta=np.clip(delta,-limit,limit)
         for axis in range(3):
             if any(abs(point[axis]-edge)<1e-5 for edge in bounds[:,axis]):
