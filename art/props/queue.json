@@ -192,29 +192,6 @@
   "budget": 80
  },
  {
-  "id": "stair_rail",
-  "group": "stairs",
-  "sheet": "concepts/stair_rail.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.5214912295341492,
-    0.020000001415610313,
-    0.3799999952316284
-   ],
-   [
-    0.5214912295341492,
-    1.671491265296936,
-    0.5
-   ]
-  ],
-  "slots": [
-   "iron"
-  ],
-  "triangles": 96,
-  "budget": 96
- },
- {
   "id": "sandbags",
   "group": "cover",
   "sheet": "concepts/sandbags.png",
@@ -236,98 +213,6 @@
   ],
   "triangles": 756,
   "budget": 600
- },
- {
-  "id": "hedge",
-  "group": "foliage",
-  "sheet": "concepts/hedge.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.5,
-    -5.9604645663569045e-9,
-    -0.4300000071525574
-   ],
-   [
-    0.5,
-    0.9287940263748169,
-    0.4300000071525574
-   ]
-  ],
-  "slots": [
-   "hedge"
-  ],
-  "triangles": 272,
-  "budget": 272
- },
- {
-  "id": "foliage",
-  "group": "foliage",
-  "sheet": "concepts/foliage.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.7798433303833008,
-    -0.17053431272506714,
-    -0.713618814945221
-   ],
-   [
-    0.7279490232467651,
-    1.1233164072036743,
-    0.7887876033782959
-   ]
-  ],
-  "slots": [
-   "leaves"
-  ],
-  "triangles": 80,
-  "budget": 80
- },
- {
-  "id": "trunk",
-  "group": "foliage",
-  "sheet": "concepts/trunk.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.19696155190467834,
-    0,
-    -0.18793852627277374
-   ],
-   [
-    0.19696155190467834,
-    1,
-    0.20000000298023224
-   ]
-  ],
-  "slots": [
-   "bark"
-  ],
-  "triangles": 36,
-  "budget": 36
- },
- {
-  "id": "trunk_base",
-  "group": "foliage",
-  "sheet": "concepts/trunk_base.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.4136192500591278,
-    -3.5762786065873797e-9,
-    -0.39467090368270874
-   ],
-   [
-    0.4136192500591278,
-    1,
-    0.41999998688697815
-   ]
-  ],
-  "slots": [
-   "bark"
-  ],
-  "triangles": 72,
-  "budget": 72
  },
  {
   "id": "lamp_post",
@@ -543,29 +428,6 @@
   "budget": 12
  },
  {
-  "id": "crystal",
-  "group": "decor",
-  "sheet": "concepts/crystal.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.2976387143135071,
-    0.14930152893066406,
-    -0.3134509027004242
-   ],
-   [
-    0.29608353972435,
-    1.090698480606079,
-    0.2635464072227478
-   ]
-  ],
-  "slots": [
-   "crystal"
-  ],
-  "triangles": 40,
-  "budget": 40
- },
- {
   "id": "supply_crates",
   "group": "street-cover",
   "sheet": "concepts/supply_crates.png",
@@ -716,7 +578,7 @@
   "frontAxis": "+Z",
   "bounds": [
    [
-    -0.2282535582780838,
+    -0.25999999046325684,
     1.3411045607369942e-9,
     -2.3249945640563965
    ],
@@ -923,12 +785,12 @@
   "frontAxis": "+Z",
   "bounds": [
    [
-    -1.100000023841858,
+    -0.20923243463039398,
     -9.536743306171047e-8,
     -2.1838219165802
    ],
    [
-    1.100000023841858,
+    0.20923243463039398,
     4.559999942779541,
     3.174999952316284
    ]
@@ -969,56 +831,6 @@
   "budget": 348
  },
  {
-  "id": "metro_track_tie",
-  "group": "decor",
-  "sheet": "concepts/metro_track_tie.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -1,
-    6.705522803684971e-10,
-    -0.6600000262260437
-   ],
-   [
-    1,
-    0.1599999964237213,
-    0.6600000262260437
-   ]
-  ],
-  "slots": [
-   "plinth",
-   "chrome",
-   "steel_yellow"
-  ],
-  "triangles": 84,
-  "budget": 84
- },
- {
-  "id": "metro_catenary",
-  "group": "decor",
-  "sheet": "concepts/metro_catenary.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -1.100000023841858,
-    -4.7683716530855236e-8,
-    -1.8250000476837158
-   ],
-   [
-    1.100000023841858,
-    3.1700000762939453,
-    1.8250000476837158
-   ]
-  ],
-  "slots": [
-   "iron",
-   "chrome",
-   "lamp_cool"
-  ],
-  "triangles": 124,
-  "budget": 124
- },
- {
   "id": "utility_pole",
   "group": "decor",
   "sheet": "concepts/utility_pole.png",
@@ -1043,30 +855,6 @@
   ],
   "triangles": 264,
   "budget": 264
- },
- {
-  "id": "storefront_awning",
-  "group": "decor",
-  "sheet": "concepts/storefront_awning.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.5,
-    1.7262896299362183,
-    -0.4699999988079071
-   ],
-   [
-    0.5,
-    2.5199999809265137,
-    1.6349905729293823
-   ]
-  ],
-  "slots": [
-   "canvas",
-   "iron"
-  ],
-  "triangles": 60,
-  "budget": 60
  },
  {
   "id": "shopping_cart",
@@ -1145,205 +933,6 @@
   ],
   "triangles": 528,
   "budget": 528
- },
- {
-  "id": "rail_highway_post",
-  "group": "railing",
-  "sheet": "concepts/rail_highway_post.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.10999999940395355,
-    -0.09999999403953552,
-    -0.10999999940395355
-   ],
-   [
-    0.10999999940395355,
-    0.9200000166893005,
-    0.10999999940395355
-   ]
-  ],
-  "slots": [
-   "plinth",
-   "iron",
-   "steel_yellow"
-  ],
-  "triangles": 84,
-  "budget": 84
- },
- {
-  "id": "rail_highway_span",
-  "group": "railing",
-  "sheet": "concepts/rail_highway_span.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    0,
-    -0.059999994933605194,
-    -0.09000000357627869
-   ],
-   [
-    1,
-    0.8999999761581421,
-    0.09000000357627869
-   ]
-  ],
-  "slots": [
-   "plinth",
-   "chrome",
-   "iron"
-  ],
-  "triangles": 84,
-  "budget": 84
- },
- {
-  "id": "rail_canal_post",
-  "group": "railing",
-  "sheet": "concepts/rail_canal_post.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.10000000149011612,
-    -0.10000000149011612,
-    -0.10000000149011612
-   ],
-   [
-    0.10000000149011612,
-    0.949999988079071,
-    0.10000000149011612
-   ]
-  ],
-  "slots": [
-   "plinth",
-   "frame"
-  ],
-  "triangles": 48,
-  "budget": 48
- },
- {
-  "id": "rail_canal_span",
-  "group": "railing",
-  "sheet": "concepts/rail_canal_span.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    0,
-    -0.05999999865889549,
-    -0.07999999821186066
-   ],
-   [
-    1,
-    0.9150000214576721,
-    0.07999999821186066
-   ]
-  ],
-  "slots": [
-   "plinth",
-   "iron",
-   "frame",
-   "self"
-  ],
-  "triangles": 84,
-  "budget": 84
- },
- {
-  "id": "rail_transit_post",
-  "group": "railing",
-  "sheet": "concepts/rail_transit_post.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.09000000357627869,
-    -0.07999999821186066,
-    -0.09000000357627869
-   ],
-   [
-    0.09000000357627869,
-    0.9300000071525574,
-    0.09000000357627869
-   ]
-  ],
-  "slots": [
-   "frame",
-   "chrome"
-  ],
-  "triangles": 76,
-  "budget": 76
- },
- {
-  "id": "rail_transit_span",
-  "group": "railing",
-  "sheet": "concepts/rail_transit_span.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    0,
-    -0.06000000238418579,
-    -0.07750000059604645
-   ],
-   [
-    1,
-    0.9323359131813049,
-    0.07750000059604645
-   ]
-  ],
-  "slots": [
-   "frame",
-   "steel_yellow",
-   "glass",
-   "chrome"
-  ],
-  "triangles": 100,
-  "budget": 100
- },
- {
-  "id": "rail_industrial_post",
-  "group": "railing",
-  "sheet": "concepts/rail_industrial_post.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.09000000357627869,
-    -0.07999999821186066,
-    -0.09000000357627869
-   ],
-   [
-    0.09000000357627869,
-    0.9350000023841858,
-    0.09000000357627869
-   ]
-  ],
-  "slots": [
-   "iron",
-   "steel_yellow"
-  ],
-  "triangles": 36,
-  "budget": 36
- },
- {
-  "id": "rail_industrial_span",
-  "group": "railing",
-  "sheet": "concepts/rail_industrial_span.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    0,
-    -0.06000000238418579,
-    -0.054999999701976776
-   ],
-   [
-    1,
-    0.925000011920929,
-    0.054999999701976776
-   ]
-  ],
-  "slots": [
-   "iron",
-   "frame",
-   "steel_yellow"
-  ],
-  "triangles": 72,
-  "budget": 72
  },
  {
   "id": "aid_station",
@@ -1443,99 +1032,6 @@
   ],
   "triangles": 204,
   "budget": 204
- },
- {
-  "id": "escape_rail",
-  "group": "circulation",
-  "sheet": "concepts/escape_rail.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.5249999761581421,
-    -0.05999999865889549,
-    0.38499999046325684
-   ],
-   [
-    0.5249999761581421,
-    0.9200000166893005,
-    0.4950000047683716
-   ]
-  ],
-  "slots": [
-   "self"
-  ],
-  "triangles": 120,
-  "budget": 120
- },
- {
-  "id": "steel_post",
-  "group": "circulation",
-  "sheet": "concepts/steel_post.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.07500000298023224,
-    0,
-    -0.07500000298023224
-   ],
-   [
-    0.07500000298023224,
-    1,
-    0.07500000298023224
-   ]
-  ],
-  "slots": [
-   "self"
-  ],
-  "triangles": 12,
-  "budget": 12
- },
- {
-  "id": "grate",
-  "group": "circulation",
-  "sheet": "concepts/grate.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.5,
-    0.8999999761581421,
-    -0.5
-   ],
-   [
-    0.5,
-    1,
-    0.5
-   ]
-  ],
-  "slots": [
-   "self"
-  ],
-  "triangles": 108,
-  "budget": 108
- },
- {
-  "id": "column",
-  "group": "structure",
-  "sheet": "concepts/column.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.20000000298023224,
-    -2.98023217215615e-10,
-    -0.20000000298023224
-   ],
-   [
-    0.20000000298023224,
-    1,
-    0.20000000298023224
-   ]
-  ],
-  "slots": [
-   "plinth",
-   "iron"
-  ],
-  "triangles": 252,
-  "budget": 252
  },
  {
   "id": "ladder_bottom",
@@ -1709,29 +1205,6 @@
   ],
   "triangles": 532,
   "budget": 532
- },
- {
-  "id": "highway_y_strut",
-  "group": "decor",
-  "sheet": "concepts/highway_y_strut.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.8500000238418579,
-    -0.3065131604671478,
-    -0.280958890914917
-   ],
-   [
-    0.8500000238418579,
-    2.346513271331787,
-    1.8009588718414307
-   ]
-  ],
-  "slots": [
-   "plinth"
-  ],
-  "triangles": 24,
-  "budget": 24
  },
  {
   "id": "sofa",
@@ -2891,150 +2364,6 @@
   "budget": 600
  },
  {
-  "id": "tree_round",
-  "group": "foliage",
-  "sheet": "concepts/tree_round.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -1.118903398513794,
-    2.3841858265427618e-8,
-    -1.3292365074157715
-   ],
-   [
-    1.1697627305984497,
-    4.721685886383057,
-    1.4870326519012451
-   ]
-  ],
-  "slots": [
-   "bark",
-   "leaves"
-  ],
-  "triangles": 644,
-  "budget": 600
- },
- {
-  "id": "tree_conifer",
-  "group": "foliage",
-  "sheet": "concepts/tree_conifer.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -1.0542635917663574,
-    -1.1920929132713809e-8,
-    -0.9539591670036316
-   ],
-   [
-    1.0138328075408936,
-    5.699999809265137,
-    1.082718014717102
-   ]
-  ],
-  "slots": [
-   "bark",
-   "needles"
-  ],
-  "triangles": 208,
-  "budget": 208
- },
- {
-  "id": "tree_oak",
-  "group": "foliage",
-  "sheet": "concepts/tree_oak.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -1.7317450046539307,
-    -4.7683716530855236e-8,
-    -2.216590166091919
-   ],
-   [
-    2.301039218902588,
-    4.208487510681152,
-    2.288482904434204
-   ]
-  ],
-  "slots": [
-   "bark",
-   "leaves"
-  ],
-  "triangles": 1096,
-  "budget": 600
- },
- {
-  "id": "tree_birch",
-  "group": "foliage",
-  "sheet": "concepts/tree_birch.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.6518718004226685,
-    -4.7683716530855236e-8,
-    -0.7638075351715088
-   ],
-   [
-    0.8097391724586487,
-    5.79638671875,
-    0.4223403036594391
-   ]
-  ],
-  "slots": [
-   "bark",
-   "leaves"
-  ],
-  "triangles": 612,
-  "budget": 600
- },
- {
-  "id": "tree_ornamental",
-  "group": "foliage",
-  "sheet": "concepts/tree_ornamental.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.910551130771637,
-    4.7683716530855236e-8,
-    -0.9545709490776062
-   ],
-   [
-    0.9692123532295227,
-    3.3577709197998047,
-    0.812579333782196
-   ]
-  ],
-  "slots": [
-   "bark",
-   "leaves"
-  ],
-  "triangles": 432,
-  "budget": 432
- },
- {
-  "id": "tree_cypress",
-  "group": "foliage",
-  "sheet": "concepts/tree_cypress.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.6617998480796814,
-    1.1920929132713809e-8,
-    -0.6622567176818848
-   ],
-   [
-    0.6587555408477783,
-    5.831972599029541,
-    0.598767876625061
-   ]
-  ],
-  "slots": [
-   "bark",
-   "needles"
-  ],
-  "triangles": 668,
-  "budget": 600
- },
- {
   "id": "checkpoint_sign",
   "group": "decor",
   "sheet": "concepts/checkpoint_sign.png",
@@ -3660,53 +2989,6 @@
   "budget": 172
  },
  {
-  "id": "flowers",
-  "group": "decor",
-  "sheet": "concepts/flowers.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.306354284286499,
-    -0.016419874504208565,
-    -0.3596583604812622
-   ],
-   [
-    0.33860495686531067,
-    0.26782897114753723,
-    0.34874820709228516
-   ]
-  ],
-  "slots": [
-   "leaves",
-   "flowers"
-  ],
-  "triangles": 180,
-  "budget": 180
- },
- {
-  "id": "shrub",
-  "group": "decor",
-  "sheet": "concepts/shrub.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.5592659115791321,
-    -0.09117861837148666,
-    -0.5290558934211731
-   ],
-   [
-    0.5150437951087952,
-    0.7032722234725952,
-    0.46115243434906006
-   ]
-  ],
-  "slots": [
-   "hedge"
-  ],
-  "triangles": 80,
-  "budget": 80
- },
- {
   "id": "patio_set",
   "group": "decor",
   "sheet": "concepts/patio_set.png",
@@ -3755,29 +3037,6 @@
   "budget": 32
  },
  {
-  "id": "drain",
-  "group": "decor",
-  "sheet": "concepts/drain.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.25,
-    0.001999999862164259,
-    -0.1599999964237213
-   ],
-   [
-    0.25,
-    0.014000000432133675,
-    0.1599999964237213
-   ]
-  ],
-  "slots": [
-   "frame"
-  ],
-  "triangles": 12,
-  "budget": 12
- },
- {
   "id": "bus_stop",
   "group": "decor",
   "sheet": "concepts/bus_stop.png",
@@ -3822,29 +3081,6 @@
   "slots": [
    "iron",
    "canvas_white"
-  ],
-  "triangles": 36,
-  "budget": 36
- },
- {
-  "id": "crane_leg",
-  "group": "decor",
-  "sheet": "concepts/crane_leg.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.20000000298023224,
-    0,
-    -0.20000001788139343
-   ],
-   [
-    0.20000000298023224,
-    6.099999904632568,
-    4.072485446929932
-   ]
-  ],
-  "slots": [
-   "steel_yellow"
   ],
   "triangles": 36,
   "budget": 36
@@ -3921,54 +3157,6 @@
   ],
   "triangles": 132,
   "budget": 132
- },
- {
-  "id": "canopy",
-  "group": "decor",
-  "sheet": "concepts/canopy.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.5019999742507935,
-    0.019999999552965164,
-    -0.5019999742507935
-   ],
-   [
-    0.5019999742507935,
-    0.4000000059604645,
-    0.5019999742507935
-   ]
-  ],
-  "slots": [
-   "lacquer",
-   "red",
-   "lamp"
-  ],
-  "triangles": 36,
-  "budget": 36
- },
- {
-  "id": "stepping",
-  "group": "decor",
-  "sheet": "concepts/stepping.png",
-  "frontAxis": "+Z",
-  "bounds": [
-   [
-    -0.25,
-    3.3527614018424856e-10,
-    -0.20000000298023224
-   ],
-   [
-    0.25,
-    0.029999999329447746,
-    0.20000000298023224
-   ]
-  ],
-  "slots": [
-   "plinth"
-  ],
-  "triangles": 108,
-  "budget": 108
  },
  {
   "id": "cash_stack",

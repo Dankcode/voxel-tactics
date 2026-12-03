@@ -83,6 +83,25 @@ test('simplified circular road signs, highway signs, climb pipes, and metro piec
     }
 });
 
+test('highway_gantry_sign faces oncoming ±X traffic, traffic_signal heads face perpendicular (-X), and fountain renders as 2x2 object', () => {
+    const boxOf = part => {
+        part.geometry.computeBoundingBox();
+        return part.geometry.boundingBox;
+    };
+    const gantryGreen = boxOf(PIECES.highway_gantry_sign.build().find(p => p.slot === 'sign_green'));
+    assert.ok((gantryGreen.max.z - gantryGreen.min.z) > (gantryGreen.max.x - gantryGreen.min.x) * 4,
+        'highway_gantry_sign signboard should span along Z to face oncoming ±X traffic');
+
+    const signalRed = boxOf(PIECES.traffic_signal.build().find(p => p.slot === 'red'));
+    assert.ok(signalRed.max.x < -0.05 && signalRed.max.z < 2.4,
+        'traffic_signal lamps should face perpendicular (-X) rather than along the +Z mast arm');
+
+    assert.ok(SLOTS.fountain_water, 'fountain_water slot should be defined');
+    assert.ok(MODERN_OVERHANG.has('fountain'), 'fountain should be registered in MODERN_OVERHANG');
+    const fountainParts = PIECES.fountain.build();
+    assert.ok(fountainParts.some(p => p.slot === 'fountain_water'), 'fountain should include recessed water geometry');
+});
+
 test('LanternLights remain strictly static across camera and mouse focus moves in dark maps', () => {
     const lights = new LanternLights(scene('noir'), 6);
     const decor = [];

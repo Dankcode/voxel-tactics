@@ -1,4 +1,4 @@
-import { usesNativeProp } from '../../../client/src/render/kit/NativeProps.js';
+import { isReplacementProp } from './scope.mjs';
 import { installedPropIds, cleanPublishedReferences } from './references.mjs';
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
@@ -7,7 +7,6 @@ import { PIECES, buildAllPieces } from '../../../client/src/render/kit/KitPieces
 import { raster } from './pixel-view.mjs';
 
 const work = 'output/prop-jobs', root = work+'/art';
-const groups = new Set(['light','decor','cover','foliage','interior','vehicle','street-cover','railing','furniture','circulation','structure','connected-cover']);
 const authored = new Set(['sandbags','utility_cabinet','workbench','parts_bin','packing_table']);
 await fs.mkdir(root+'/turnarounds-640',{recursive:true});
 await fs.mkdir(root+'/concepts',{recursive:true});
@@ -17,7 +16,7 @@ const installed=await installedPropIds();
 const jobs=[];
 for(const [id,parts] of buildAllPieces()) {
     const meta=PIECES[id.split('#')[0]].meta;
-    if(usesNativeProp(id,meta.group) || (!groups.has(meta.group) && id!=='stair_rail')) continue;
+    if(!isReplacementProp(id,meta.group)) continue;
     const box=new Box3();
     const faces=[];
     for(const {slot,geometry} of parts) {

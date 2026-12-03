@@ -74,7 +74,7 @@ function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
     if (p.base === 'bus_stop') m.decorAt('bus_stop', p.x + 1, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
     if (p.base === 'planter' && unit(`${m.id}:${p.x},${p.y}:flowers`) < 0.4) m.decorAt('flowers', p.cells[0][0], p.cells[0][1], { z: zAt(p.cells[0][0], p.cells[0][1]) + 2, free: true });
     if (p.base === 'market_stall') m.decorAt('storefront_awning', p.x + 0.5, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
-    if (p.base === 'fountain') m.decorAt('flowers', p.x + 0.5, p.y + 0.5, { z: baseG + 2, free: true });
+    if (p.base === 'fountain') m.object('fountain', p.cells.map(([x, y]) => [x, y, zAt(x, y) + 1]), { axis: 'x', dir: 1, size: [2, 2] });
     return true;
 }
 
@@ -427,8 +427,8 @@ function dressBiomeFeatures(m, layout, mats, family, aprons = null) {
             if (chosen) {
                 const [cx, cy, cz, yaw] = chosen;
                 m.decorAt(urbanSig ? 'traffic_signal' : 'street_sign', cx, cy, { z: cz + 1, yaw, free: true });
-                const ne = pickCorner([[lx0 + 6, ly0 + 1], [lx0 + 7, ly0 + 1], [lx0 + 6, ly0]], Math.PI);
-                const sw = pickCorner([[lx0 + 1, ly0 + 6], [lx0, ly0 + 6], [lx0 + 1, ly0 + 7]], 0);
+                const ne = pickCorner([[lx0 + 6, ly0 + 1], [lx0 + 7, ly0 + 1], [lx0 + 6, ly0]], -Math.PI / 2);
+                const sw = pickCorner([[lx0 + 1, ly0 + 6], [lx0, ly0 + 6], [lx0 + 1, ly0 + 7]], Math.PI / 2);
                 const other = ne || sw;
                 if (other) {
                     m.decorAt(urbanSig ? 'street_sign' : 'stop_sign', other[0], other[1], { z: other[2] + 1, yaw: other[3], free: true });
@@ -447,7 +447,10 @@ function dressBiomeFeatures(m, layout, mats, family, aprons = null) {
             for (const [cx, cy, yaw] of candidates) {
                 const cz = isSidewalkSpot(cx, cy);
                 if (cz != null) {
-                    m.decorAt(kind, cx, cy, { z: cz + 1, yaw: industrial ? 0 : yaw, free: true });
+                    const signYaw = kind === 'street_sign'
+                        ? (ew ? (cy === ly0 + 1 ? 0 : Math.PI) : (cx === lx0 + 1 ? Math.PI / 2 : -Math.PI / 2))
+                        : yaw;
+                    m.decorAt(kind, cx, cy, { z: cz + 1, yaw: industrial ? 0 : signYaw, free: true });
                     break;
                 }
             }

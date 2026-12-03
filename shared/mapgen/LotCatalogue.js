@@ -160,7 +160,7 @@ export const BAY_PIECES = Object.freeze({
     abandoned_car_y_a: { id: 'abandoned_car_y_a', base: 'abandoned_car', part: 0, parts: 2, axis: 'y', make: 'abandoned_car', cells: [[0, 0, ['car_body']], [1, 0, ['car_body']], [0, 1, ['car_body']], [1, 1, ['car_body']]], cover: 'full', surfaces: ['asphalt', 'concrete', 'gravel', 'sand', 'cobble'], w: 0.6 },
     abandoned_car_y_b: { id: 'abandoned_car_y_b', base: 'abandoned_car', part: 1, parts: 2, axis: 'y', cells: [[0, 0, ['car_body']], [1, 0, ['car_body']], [0, 1, ['car_body']], [1, 1, ['car_body']]], cover: 'full', surfaces: ['asphalt', 'concrete', 'gravel', 'sand', 'cobble'], w: 0.6 },
     boulder: { id: 'boulder', base: 'boulder', cells: [[0, 0, ['rock']], [1, 0, ['rock']]], cover: 'half', surfaces: ['lawn', 'gravel', 'sand', 'snow', 'yard', 'cobble'], w: 0.7, run: null },
-    fountain: { id: 'fountain', base: 'fountain', cells: [[0, 0, ['stone']], [1, 0, ['water']], [0, 1, ['water']], [1, 1, ['stone']]], cover: 'half', surfaces: ['paving', 'cobble', 'concrete', 'lawn'], w: 0.5, run: null },
+    fountain: { id: 'fountain', base: 'fountain', cells: [[0, 0, ['drystone']], [1, 0, ['drystone']], [0, 1, ['drystone']], [1, 1, ['drystone']]], cover: 'half', surfaces: ['paving', 'cobble', 'concrete', 'lawn'], w: 0.5, run: null },
     ...line('drystone', ['drystone'], { surfaces: ['sand', 'gravel', 'lawn', 'snow', 'cobble', 'yard'], w: 0.9 }),
     ...line('bollard', ['steel_post'], { surfaces: [...WALK, 'asphalt', 'gravel', 'sand', 'snow'], cover: 'half', w: 0.9 }),
     ...line('checkpoint', i => [i ? 'jersey' : 'sandbag'], { surfaces: ['gravel', 'concrete', 'asphalt', 'sand', 'snow'], cover: 'half', w: 0.8 }),

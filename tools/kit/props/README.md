@@ -1,6 +1,6 @@
 # Mobile prop production
 
-Open `output/prop-jobs/art/index.html` for the concept gallery. Each transparent PNG contains three 64 × 64 pixel elevations in front, back, side order. The live kit supplies the silhouettes, materials and pivots. Connected cover variants and furniture segments keep their individual kit IDs.
+Open `output/prop-jobs/art/index.html` for the concept gallery. Each transparent PNG contains three 64 × 64 pixel elevations in front, back, side order. The live kit supplies the silhouettes, materials and pivots. The inventory covers furniture, equipment, street fixtures, sandbags, and modular pipe and ladder props. Map structures, terrain, vegetation and individual cover blocks use the native kit. Vehicles and wrecks have their own workflow.
 
 From the repository root, prepare the sheets, reference geometry, single-view model inputs and ordered inventory with `node tools/kit/props/sheets.mjs`. The desktop's Hunyuan3D v2 checkpoint takes one image per shape. The preparation step enlarges a three-quarter pixel view with nearest-neighbor sampling for that input.
 

@@ -1,4 +1,4 @@
-import { usesNativeProp } from '../../../client/src/render/kit/NativeProps.js';
+import { isReplacementProp } from './scope.mjs';
 import { PIECES } from '../../../client/src/render/kit/KitPieces.js';
 import { cleanPublishedReferences } from './references.mjs';
 import fs from 'node:fs/promises';
@@ -8,6 +8,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { writeGlb } from '../write_glb.mjs';
 
 const id = process.argv[2], work = 'output/prop-jobs/jobs/'+id;
+if (!isReplacementProp(id, PIECES[id.split('#')[0]]?.meta.group)) throw Error('Outside the prop replacement inventory: '+id);
 const status = await fs.readFile(work+'/candidate.json','utf8');
 if (JSON.parse(status).accepted) {
     const file='client/public/assets/kit/tileset-art.glb';
@@ -18,7 +19,7 @@ if (JSON.parse(status).accepted) {
         const gltf=await new GLTFLoader().parseAsync(previous.buffer.slice(previous.byteOffset,previous.byteOffset+previous.length),'');
         gltf.scene.updateMatrixWorld();
         for(const node of gltf.scene.children) {
-            if (usesNativeProp(node.name,PIECES[node.name.split('#')[0]]?.meta.group)) continue;
+            if (!isReplacementProp(node.name,PIECES[node.name.split('#')[0]]?.meta.group)) continue;
             const parts=[];
             node.traverse(o=>{ if(o.isMesh) parts.push({slot:o.material.name,geometry:o.geometry.clone().applyMatrix4(o.matrixWorld)}); });
             pieces.set(node.name,parts);

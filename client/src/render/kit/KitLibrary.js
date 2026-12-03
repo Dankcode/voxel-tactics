@@ -38,6 +38,7 @@ export const SLOTS = {
     shade: { tex: null, color: 0xf2e6cc, rough: 0.8, emissive: 0xffd9a0, emissiveIntensity: 0.6 },
     soil: { tex: 'soil', uv: 'world', scale: 1, color: 0x8a7a6a, rough: 1 },
     flowers: { tex: null, color: 0xd96f86, rough: 0.8 },
+    fountain_water: { tex: null, color: 0x3fa4c8, rough: 0.1, metal: 0.1, opacity: 0.86 },
     goods_a: { tex: null, color: 0xc2553f, rough: 0.7 },
     goods_b: { tex: null, color: 0x3f78a8, rough: 0.7 },
     goods_c: { tex: null, color: 0xe1b94c, rough: 0.7 },
@@ -134,7 +135,7 @@ export class KitLibrary {
             'ladder', 'ladder_bottom', 'ladder_top', 'ladder_foot', 'ladder_wall_brace',
             'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'metro_track_tie', 'metro_catenary', 'metro_car',
             'escape_rail', 'stair_rail', ...Object.keys(RAILING_PIECES),
-            'column', 'crate', 'jersey', 'dumpster', 'hvac'
+            'column', 'crate', 'jersey', 'dumpster', 'hvac', 'fountain'
         ]) {
             if (PIECES[id]) this.pieces.set(id, PIECES[id].build());
         }

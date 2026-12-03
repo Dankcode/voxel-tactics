@@ -78,7 +78,7 @@ function dressRoofs(m) {
  for(const b of m.buildings)if(b.w>=20){const cells=[];for(let dx=0;dx<2;dx++)for(let dy=0;dy<2;dy++)for(let h=1;h<=2;h++){
   const x=b.x0+Math.floor(b.w/2)+dx,y=b.y0+Math.floor(b.d/2)+dy,z=b.top+h;if(m.store.isSolid(x,y,z))continue;m.store.set(x,y,z,MAT.appliance);cells.push([x,y,z]);
  }if(cells.length)m.object('rooftop_ac',cells,{axis:'x',dir:1,size:[2,2]});}
- for(const b of m.buildings){for(const dx of [2,5])for(const dy of [2,5])m.decorAt(dx===2?'rooftop_vent':'cable_spool',b.x0+dx,b.y0+dy,{z:b.top+1});m.decorAt('wall_sign',b.x0-.5,b.y0+3,{z:b.baseZ+2,free:true});}
+ for(const b of m.buildings){for(const dx of [2,5])for(const dy of [2,5])m.decorAt(dx===2?'rooftop_vent':'cable_spool',b.x0+dx,b.y0+dy,{z:b.top+1});m.decorAt('wall_sign',b.x0-.5,b.y0+3,{z:b.baseZ+2,yaw:-Math.PI/2,free:true});}
 }
 
 export const DISTRICT_THEMES=Object.freeze({

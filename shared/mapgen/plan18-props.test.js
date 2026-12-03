@@ -98,3 +98,30 @@ test('generated maps carry a prop report, and outdoor decor ends up rule-clean',
     const again = enforcePropRules({ store: mission.store, ctx: { decor: mission.visual.decor }, keep: new Set() }, { apply: false });
     assert.equal(again.violations.filter(v => v.why === 'breaks its placement rule').length, 0);
 });
+
+test('street_sign and traffic_signal use orthogonal directions and plaza fountains render as unified objects', () => {
+    const orthogonalAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+    const isOrthogonal = yaw => orthogonalAngles.some(a => Math.abs(Math.atan2(Math.sin(yaw - a), Math.cos(yaw - a))) < 1e-4);
+
+    for (const plot of ['downtown', 'suburb']) {
+        const mission = buildMission({ scenario: OPERATION_ID, seed: 1, operation: { plot } });
+        const signs = mission.visual.decor.filter(d => d.kind === 'street_sign' || d.kind === 'traffic_signal');
+        assert.ok(signs.length > 0, `${plot} should place street_sign / traffic_signal`);
+        for (const d of signs) {
+            assert.ok(isOrthogonal(d.yaw ?? 0), `${plot} ${d.kind} at ${d.x},${d.y} has non-orthogonal yaw ${d.yaw}`);
+        }
+    }
+
+    const downtown = buildMission({ scenario: OPERATION_ID, seed: 1, operation: { plot: 'downtown' } });
+    const fountainHints = Object.entries(downtown.visual.hints).filter(([, h]) => h.piece === 'fountain');
+    assert.ok(fountainHints.length > 0, 'downtown seed 1 should generate plaza fountains');
+    for (const [key, h] of fountainHints) {
+        const [x, y, z] = key.split(',').map(Number);
+        assert.ok(Array.isArray(h.cells) && h.cells.length === 4, `fountain at ${key} should cover 2x2 cells`);
+        for (const [cx, cy, cz] of h.cells) {
+            assert.notEqual(downtown.store.get(cx, cy, cz), MAT.water, `fountain cell ${cx},${cy},${cz} must not be floating MAT.water`);
+        }
+        const badFlower = downtown.visual.decor.find(d => d.kind === 'flowers' && Math.hypot(d.x - (x + 0.5), d.y - (y + 0.5)) < 1.2 && Math.abs(d.z - (z + 1)) <= 1);
+        assert.equal(badFlower, undefined, `fountain at ${key} should not spawn top flowers decor`);
+    }
+});

@@ -105,14 +105,18 @@ export function enforcePropRules(m, { apply = true, rules = PROP_RULES } = {}) {
             const [rx, ry] = roads[0], j = junctionDir(x + 0, y + 0, z, roads[0]);
             if (rule.junctionClear && j && j.k <= rule.junctionClear) return null;
             if (rule.junctionWithin && (!j || j.k > rule.junctionWithin)) return null;
-            if (rule.faces === 'road') return { yaw: yawOf(rx, ry) };
+            if (rule.faces === 'road' || rule.faces === 'junction') return { yaw: yawOf(rx, ry) };
             if (rule.faces === 'traffic') { const s = j ? [-j.s[0], -j.s[1]] : [Math.abs(ry), Math.abs(rx)]; return { yaw: yawOf(s[0], s[1]) }; }
             return { yaw: null };
         }
         if (anchor === 'corner') {
             const c = corner(x, y, z);
             if (!c) return null;
-            return { yaw: rule.faces === 'junction' ? yawOf(c[0], c[1]) : null };
+            if (rule.faces !== 'junction') return { yaw: null };
+            if (d.kind === 'street_sign') {
+                return { yaw: c[0] > 0 && c[1] > 0 ? 0 : c[0] < 0 && c[1] > 0 ? -Math.PI / 2 : c[0] < 0 && c[1] < 0 ? Math.PI : Math.PI / 2 };
+            }
+            return { yaw: c[0] === c[1] ? yawOf(0, c[1]) : yawOf(c[0], 0) };
         }
         if (anchor === 'open') {
             if (roads.length) return null;

@@ -567,7 +567,35 @@ const objects = {
     tree_oak: P({ group: 'foliage', text: 'Broad oak, wide low crown (whole object)', overhang: true }, () => treeOak(41)),
     tree_birch: P({ group: 'foliage', text: 'Birch, slender trunk and tall oval crown (whole object)', overhang: true }, () => treeBirch(53)),
     tree_ornamental: P({ group: 'foliage', text: 'Ornamental street tree, compact round head (whole object)', overhang: true }, () => treeOrnamental(61)),
-    tree_cypress: P({ group: 'foliage', text: 'Columnar cypress (whole object)', overhang: true }, () => treeCypress(67))
+    tree_cypress: P({ group: 'foliage', text: 'Columnar cypress (whole object)', overhang: true }, () => treeCypress(67)),
+    fountain: P({ group: 'outdoor', overhang: true, text: '2x2 tiered stone plaza fountain with recessed water basin and central spout' }, () => [
+        { slot: 'plinth', geometry: merge([
+            box(1.9, 0.14, 1.9, 0, 0, 0),
+            box(1.84, 0.42, 0.15, 0, 0.14, -0.845),
+            box(1.84, 0.42, 0.15, 0, 0.14, 0.845),
+            box(0.15, 0.42, 1.54, -0.845, 0.14, 0),
+            box(0.15, 0.42, 1.54, 0.845, 0.14, 0),
+            box(1.56, 0.08, 1.56, 0, 0.14, 0),
+            cyl(0.2, 0.28, 0.72, 12, 0, 0.22, 0)
+        ]) },
+        { slot: 'quoin', geometry: merge([
+            box(1.92, 0.07, 0.21, 0, 0.56, -0.855),
+            box(1.92, 0.07, 0.21, 0, 0.56, 0.855),
+            box(0.21, 0.07, 1.5, -0.855, 0.56, 0),
+            box(0.21, 0.07, 1.5, 0.855, 0.56, 0),
+            cyl(0.56, 0.26, 0.18, 16, 0, 0.90, 0),
+            cyl(0.6, 0.56, 0.07, 16, 0, 1.07, 0),
+            cyl(0.08, 0.14, 0.4, 12, 0, 1.12, 0),
+            cyl(0.16, 0.08, 0.08, 12, 0, 1.44, 0)
+        ]) },
+        { slot: 'iron', geometry: cyl(0.03, 0.045, 0.14, 10, 0, 1.52, 0) },
+        { slot: 'fountain_water', geometry: merge([
+            box(1.54, 0.26, 1.54, 0, 0.22, 0),
+            cyl(0.52, 0.44, 0.05, 16, 0, 1.07, 0),
+            cyl(0.06, 0.025, 0.26, 10, 0, 1.58, 0),
+            cyl(0.11, 0.06, 0.06, 10, 0, 1.76, 0)
+        ]) }
+    ])
 };
 
 const decor = {

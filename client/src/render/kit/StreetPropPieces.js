@@ -9,11 +9,19 @@ const head = (x, y, z) => ({
     visor: merge([0.28, 0, -0.28].map(o => box(0.26, 0.03, 0.16, x, y + o + 0.1, z + 0.18))),
     lamps: [0.28, 0, -0.28].map(o => disc(0.09, 0.03, 12, x, y + o, z + 0.13))
 });
+const armHead = z => {
+    const h = head(0, 0, 0);
+    return {
+        body: h.body.rotateY(-Math.PI / 2).translate(0, 4.35, z),
+        visor: h.visor.rotateY(-Math.PI / 2).translate(0, 4.35, z),
+        lamps: h.lamps.map(g => g.rotateY(-Math.PI / 2).translate(0, 4.35, z))
+    };
+};
 const octagon = (r, t) => { const s = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false }); };
 
 export const STREET_PROP_PIECES = {
-    traffic_signal: P({ group: 'decor', overhang: true, text: 'Simplified mast-arm traffic signal: corner pole, clean arm over road (+Z), dual signal heads; visual only' }, () => {
-        const heads = [1.4, 2.3].map(z => head(0, 4.35, z));
+    traffic_signal: P({ group: 'decor', overhang: true, text: 'Simplified mast-arm traffic signal: corner pole, clean arm over road (+Z), dual signal heads facing perpendicular (-X); visual only' }, () => {
+        const heads = [1.4, 2.3].map(armHead);
         return [
             { slot: 'iron', geometry: merge([cyl(0.085, 0.115, 4.6, 10), cyl(0.22, 0.24, 0.12, 10), cyl(0.055, 0.065, 2.55, 8).rotateX(Math.PI / 2).translate(0, 4.48, 0.05), box(0.04, 0.48, 0.04, 0, 4.12, 0.35).rotateX(-0.6)]) },
             { slot: 'self_dark', geometry: merge([...heads.map(h => h.body), ...heads.map(h => h.visor), box(0.2, 0.28, 0.16, 0.14, 2.2, 0.08)]) },
@@ -63,11 +71,11 @@ export const STREET_PROP_PIECES = {
         { slot: 'canvas_white', geometry: merge([disc(0.22, 0.04, 18, 0, 3.12, 0), box(0.76, 0.045, 0.056, 0, 3.1, 0)]) },
         { slot: 'sign_blue', geometry: sb(0.92, 0.2, 0.048, 0.02, 0, 3.02, 0) }
     ]),
-    highway_gantry_sign: P({ group: 'decor', overhang: true, text: 'Overhead cantilevered green highway directional sign board with circular route badge; visual only' }, () => [
+    highway_gantry_sign: P({ group: 'decor', overhang: true, text: 'Overhead cantilevered green highway directional sign board spanning Z over lanes to face oncoming ±X traffic; visual only' }, () => [
         { slot: 'iron', geometry: merge([cyl(0.07, 0.095, 4.55, 10), cyl(0.2, 0.22, 0.14, 10), box(0.1, 0.1, 3.25, 0, 4.45, 1.55), box(0.06, 0.6, 0.06, 0, 4.1, 0.35).rotateX(-0.55)]) },
-        { slot: 'sign_green', geometry: sb(2.2, 0.88, 0.08, 0.025, 0, 3.68, 2.05) },
-        { slot: 'canvas_white', geometry: merge([box(2.05, 0.04, 0.09, 0, 4.5, 2.05), box(2.05, 0.04, 0.09, 0, 3.74, 2.05), box(1.15, 0.08, 0.095, 0.3, 4.22, 2.05), box(0.88, 0.06, 0.095, 0.3, 3.98, 2.05), disc(0.26, 0.095, 18, -0.7, 4.14, 2.05)]) },
-        { slot: 'red', geometry: disc(0.19, 0.102, 16, -0.7, 4.14, 2.05) }
+        { slot: 'sign_green', geometry: sb(0.08, 0.88, 2.1, 0.025, 0, 3.68, 1.95) },
+        { slot: 'canvas_white', geometry: merge([box(0.09, 0.04, 1.95, 0, 4.5, 1.95), box(0.09, 0.04, 1.95, 0, 3.74, 1.95), box(0.095, 0.08, 1.05, 0, 4.22, 2.25), box(0.095, 0.06, 0.82, 0, 3.98, 2.25), disc(0.26, 0.095, 18).rotateY(Math.PI / 2).translate(0, 4.14, 1.28)]) },
+        { slot: 'red', geometry: disc(0.19, 0.102, 16).rotateY(Math.PI / 2).translate(0, 4.14, 1.28) }
     ]),
     highway_exit_sign: P({ group: 'decor', overhang: true, text: 'Simplified dual-post green highway sign board paired with circular exit badge; visual only' }, () => [
         { slot: 'iron', geometry: merge([cyl(0.036, 0.042, 2.55, 8, -0.55, 0, 0), cyl(0.036, 0.042, 2.55, 8, 0.55, 0, 0)]) },
