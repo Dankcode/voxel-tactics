@@ -10,6 +10,7 @@ import { placeVehicles, pocketWeight } from './VehicleNoise.js';
 import { evaluateDistrictGates } from '../DistrictGates.js';
 import { repairCover } from './CoverRepair.js';
 import { STOREY } from '../../mission/modern/ModernBuilder.js';
+import { meldAdjacentBuildings } from '../BuildingMeld.js';
 
 export function snapshotGround(m) {
     const d = m.district;
@@ -25,6 +26,7 @@ export function fillDistrict(m, { seed = 1, remix, family = 'mixed', roads = [],
     const cap = Math.max(0, remix.buildingCount - existingBuildings);
     const { assignment, host } = assignMixes(m, leaves, { seed, family, elevated: remix.elevated, buildingCap: cap, hold, spawn, bias });
     const { assignments, connectors } = layoutLeaves(m, leaves, assignment, { seed, family, remix, hostId: host, buildingCap: cap, glaze });
+    meldAdjacentBuildings(m);
     d.connectors.push(...connectors);
     const strips = dressStrips(m, (x, y) => d.contains(x, y) && !inBuilding(m, x, y) && m.store.topSolid(x, y) === groundAt(m, x, y), { seed });
 

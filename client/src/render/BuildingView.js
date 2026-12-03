@@ -63,6 +63,37 @@ export class BuildingView {
                 const floor = Math.max(0, Math.min(Math.max(0, (b.storeys ?? 1) - 1), zoomFloor === null ? Math.min(maxFloor, Math.floor((z - base) / 3)) : zoomFloor - 1));
                 next.set(b, base + floor * 3);
             }
+            const byId = new Map(this.buildings.map(b => [b.id, b]));
+            let spread = true;
+            while (spread) {
+                spread = false;
+                for (const b of this.buildings) {
+                    const cutFloor = next.get(b);
+                    if (cutFloor === undefined) continue;
+                    const bBase = b.baseZ ?? b.rooms?.[0]?.floorZ ?? 1;
+                    const fIdx = Math.max(0, Math.round((cutFloor - bBase) / 3));
+                    const linkedIds = [
+                        ...(b.mergedWith || []),
+                        ...(typeof b.wing === 'string' ? [b.wing] : []),
+                        ...(typeof b.wingOf === 'string' ? [b.wingOf] : [])
+                    ];
+                    for (const o of this.buildings) {
+                        if (o === b) continue;
+                        const oLinked = linkedIds.includes(o.id)
+                            || o.mergedWith?.includes(b.id)
+                            || o.wing === b.id
+                            || o.wingOf === b.id;
+                        if (!oLinked) continue;
+                        const oBase = o.baseZ ?? o.rooms?.[0]?.floorZ ?? 1;
+                        const oCut = oBase + Math.min(Math.max(0, (o.storeys ?? 1) - 1), fIdx) * 3;
+                        const cur = next.get(o);
+                        if (cur === undefined || oCut < cur) {
+                            next.set(o, oCut);
+                            spread = true;
+                        }
+                    }
+                }
+            }
         }
 
         const nextSpans = new Set();

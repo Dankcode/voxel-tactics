@@ -17,6 +17,7 @@ import { compileMetroTrack } from './MetroTrack.js';
 import { runPlacementPass } from './placement/PlacementPass.js';
 import { auditPieceRules } from './placement/PropRules.js';
 import { themeProfile } from '../content/ThemeProfiles.js';
+import { meldAdjacentBuildings, seamBetween } from './BuildingMeld.js';
 
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 
@@ -113,26 +114,12 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const fam = layout.plot?.family || 'downtown';
     const modernCurved = new Set(['downtown', 'highrise_corridors', 'highrise_plaza', 'metro_line', 'highway_overpass', 'canal_district']);
     for (const b of layout.buildings) {
-        const allowCurve = modernCurved.has(fam) && b.w >= 7 && b.d >= 7 && !b.wingOf && !b.wing && (hashString(`${site.id}:${b.id}:${seed}`) & 1) === 0;
+        const hasSeam = layout.buildings.some(o => o !== b && seamBetween(b, o));
+        const allowCurve = modernCurved.has(fam) && b.w >= 7 && b.d >= 7 && !b.wingOf && !b.wing && !hasSeam && (hashString(`${site.id}:${b.id}:${seed}`) & 1) === 0;
         compileBuilding(m, allowCurve ? { ...b, rounded: true } : b);
     }
 
-    for (const b of layout.buildings) if (b.wingLink) {
-        const bG = b.baseZ ?? G;
-        const [mx, my] = b.wingLink.mainCell, [wx, wy] = b.wingLink.wingCell;
-        for (const [cx, cy] of [[mx, my], [wx, wy]]) {
-            if (!m.store.inBounds(cx, cy, bG + 1)) continue;
-            for (let h = 1; h <= 2; h++) { m.store.set(cx, cy, bG + h, MAT.door); delete m.ctx.hints[`${cx},${cy},${bG + h}`]; }
-        }
-        const dx = Math.sign(wx - mx), dy = Math.sign(wy - my);
-        for (const [fx, fy] of [[mx - dx, my - dy], [wx + dx, wy + dy]]) if (m.store.inBounds(fx, fy, bG + 1)) {
-            const vid = m.store.get(fx, fy, bG + 1);
-            if (vid && vid !== MAT.stairs_stone && vid !== MAT.stairs_wood && !m.store.material(fx, fy, bG + 1).structural) {
-                m.store.set(fx, fy, bG + 1, 0); delete m.ctx.hints[`${fx},${fy},${bG + 1}`];
-            }
-        }
-        m.buildings.find(x => x.id === b.id)?.doors?.push({ x: wx, y: wy, z: bG, storey: 0, exterior: false, wingLink: true });
-    }
+    meldAdjacentBuildings(m);
     m.connectorPaths=new Set([...(layout.lineOfPlay?.main||[]),...(layout.lineOfPlay?.flanks||[]).flatMap(f=>f.path)].map(([x,y])=>`${x},${y}`));
     const underground = compileUnderground(m, layout.layers);
     const family = layout.plot?.family || 'downtown';

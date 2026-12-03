@@ -1,3 +1,4 @@
+import { cleanPublishedReferences } from './references.mjs';
 import fs from 'node:fs/promises';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -41,3 +42,4 @@ if (JSON.parse(status).accepted) {
 }
 await fs.writeFile(work+'/review.tmp',status);
 await fs.rename(work+'/review.tmp',work+'/review.json');
+if (JSON.parse(status).accepted) await cleanPublishedReferences();

@@ -1,3 +1,4 @@
+import { installedPropIds, cleanPublishedReferences } from './references.mjs';
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
 import { Box3, Vector3 } from 'three';
@@ -63,9 +64,12 @@ function raster(parts, box, yaw, tilt, scale) {
     return sharp(image,{raw:{width:size,height:size,channels:4}}).png().toBuffer();
 }
 
+const authored = new Set(['sandbags','utility_cabinet']);
+await fs.mkdir(root+'/turnarounds-640',{recursive:true});
 await fs.mkdir(root+'/concepts',{recursive:true});
 await fs.mkdir(work+'/inputs',{recursive:true});
 await fs.mkdir(work+'/geometry',{recursive:true});
+const installed=await installedPropIds();
 const jobs=[];
 for(const [id,parts] of buildAllPieces()) {
     const meta=PIECES[id.split('#')[0]].meta;
@@ -80,19 +84,26 @@ for(const [id,parts] of buildAllPieces()) {
             return [p.getX(n),p.getY(n),p.getZ(n)].map(v=>+v.toFixed(5));
         })]);
     }
-    const dims=box.getSize(new Vector3());
-    const scale=58/Math.max(dims.x,dims.y,dims.z);
-    const yaw=meta.group==='vehicle' || id==='shelf' ? Math.PI/2 : 0;
-    const views=await Promise.all([0,Math.PI,Math.PI/2].map(angle=>raster(parts,box,yaw+angle,0,scale)));
     const sheet='concepts/'+id+'.png';
-    await sharp({create:{width:192,height:64,channels:4,background:'#00000000'}})
-        .composite(views.map((input,i)=>({input,left:i*64,top:0}))).png().toFile(root+'/'+sheet);
+    const yaw=meta.group==='vehicle' || id==='shelf' ? Math.PI/2 : 0;
+    if (!installed.has(id)) {
+        const dims=box.getSize(new Vector3());
+        const scale=58/Math.max(dims.x,dims.y,dims.z);
+        const views=await Promise.all([0,Math.PI,Math.PI/2].map(angle=>raster(parts,box,yaw+angle,0,scale)));
+        if (!authored.has(id)) await sharp({create:{width:192,height:64,channels:4,background:'#00000000'}})
+            .composite(views.map((input,i)=>({input,left:i*64,top:0}))).png().toFile(root+'/'+sheet);
 
-    const angle=0.36, tilt=0.19;
-    const w=dims.x*Math.abs(Math.cos(yaw+angle))+dims.z*Math.abs(Math.sin(yaw+angle));
-    const h=dims.y*Math.cos(tilt)+(dims.x*Math.abs(Math.sin(yaw+angle))+dims.z*Math.abs(Math.cos(yaw+angle)))*Math.sin(tilt);
-    const input=await raster(parts,box,yaw+angle,tilt,56/Math.max(w,h));
-    await sharp(input).flatten({background:'#ffffff'}).resize(512,512,{kernel:'nearest'}).png().toFile(work+'/inputs/'+id+'.png');
+        await sharp(root+'/'+sheet).resize(576,192,{kernel:'nearest'})
+            .extend({left:32,right:32,top:16,bottom:16,background:'#00000000'})
+            .png().toFile(root+'/turnarounds-640/'+id+'.png');
+        const angle=0.36, tilt=0.19;
+        const w=dims.x*Math.abs(Math.cos(yaw+angle))+dims.z*Math.abs(Math.sin(yaw+angle));
+        const h=dims.y*Math.cos(tilt)+(dims.x*Math.abs(Math.sin(yaw+angle))+dims.z*Math.abs(Math.cos(yaw+angle)))*Math.sin(tilt);
+        const input=authored.has(id)
+            ? await sharp(root+'/'+sheet).extract({left:0,top:0,width:64,height:64}).png().toBuffer()
+            : await raster(parts,box,yaw+angle,tilt,56/Math.max(w,h));
+        await sharp(input).flatten({background:'#ffffff'}).resize(640,640,{kernel:'nearest'}).png().toFile(work+'/inputs/'+id+'.png');
+    }
     await fs.writeFile(work+'/geometry/'+id+'.json',JSON.stringify(faces));
     jobs.push({id,group:meta.group,sheet,frontAxis:yaw?'+X':'+Z',bounds:[box.min.toArray(),box.max.toArray()],slots:[...new Set(parts.map(p=>p.slot))],triangles:faces.length,budget:Math.min(600,faces.length)});
 }
@@ -100,10 +111,5 @@ const first=['tv','office_chair','desk_mid','streetlight','climb_pipe','ladder']
 const order=id=>first.includes(id)?first.indexOf(id):first.length;
 jobs.sort((a,b)=>order(a.id)-order(b.id));
 await fs.writeFile(root+'/queue.json',JSON.stringify(jobs,null,1)+'\n');
-console.log(jobs.length+' prop reference sheets');
+await cleanPublishedReferences();
 
-const sections=Object.entries(Object.groupBy(jobs,j=>j.group)).map(([group,items])=>
-    '<section><h2>'+group.replaceAll('-',' ')+'</h2><div>'+items.map(j=>
-        '<figure><img loading="lazy" width="192" height="64" src="'+encodeURI(j.sheet).replaceAll('#','%23')+'" alt="'+j.id+' front, back and side"><figcaption>'+j.id.replaceAll('_',' ')+'</figcaption></figure>'
-    ).join('')+'</div></section>').join('');
-await fs.writeFile(root+'/index.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prop turnarounds</title><style>body{font:16px system-ui;color:#233134;background:#eeeae0;margin:4vw}h1{font-size:2rem}h2,figcaption{text-transform:capitalize}section div{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:12px}figure{margin:0;padding:12px 0;background:#e0ddd2;text-align:center}img{width:96%;height:auto;image-rendering:pixelated}figcaption{margin-top:8px}</style><h1>Prop turnarounds</h1><p>'+jobs.length+' kit pieces · Front / back / side · 64 × 64 pixels per view</p>'+sections+'</html>');

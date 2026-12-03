@@ -8,8 +8,12 @@ import { coverAgainst } from '../voxel/Cover.js';
 import { facingToward } from '../battle/Units.js';
 import { WALKERS, occupiedCells } from '../battle/Walker.js';
 import { tagMissionBuildings } from './BuildingTags.js';
+import { meldAdjacentBuildings } from '../mapgen/BuildingMeld.js';
 
 export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng, objective, meta = {}, visual = null, secure = true }) {
+    if (buildings?.length > 1) {
+        meldAdjacentBuildings({ store, rooms, buildings, visual, hints: visual?.hints, decor: visual?.decor, G: meta?.streetDatum ?? 1 });
+    }
 
     const occupied = new Set();
     const key = p => `${p.x},${p.y},${p.z}`;

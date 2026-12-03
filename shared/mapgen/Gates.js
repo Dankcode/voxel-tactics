@@ -63,7 +63,10 @@ export function checkInteriorGates(mission,search) {
         let ways=0,windows=0,outside=false;
         for(const [x,y] of r.cells)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
             const nx=x+dx,ny=y+dy;if(own.has(`${nx},${ny}`))continue;
-            if(b&&(nx===b.x0||ny===b.y0||nx===b.x0+b.w-1||ny===b.y0+b.d-1))outside=true;
+            if(b&&(nx===b.x0||ny===b.y0||nx===b.x0+b.w-1||ny===b.y0+b.d-1)){
+                const inSibling=mission.buildings.some(o=>o!==b&&nx+dx>=o.x0&&nx+dx<o.x0+o.w&&ny+dy>=o.y0&&ny+dy<o.y0+o.d&&(o.baseZ??1)<=z&&z<(o.top??(o.baseZ??1)+(o.storeys??1)*3));
+                if(!inSibling)outside=true;
+            }
             const a=s.get(nx,ny,z+1),h=s.get(nx,ny,z+2);
             if(DOORS.has(a)||DOORS.has(h))ways++;
             else if(a===MAT.glass||h===MAT.glass)windows++;

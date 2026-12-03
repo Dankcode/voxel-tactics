@@ -4,6 +4,9 @@ import math
 import sys
 from pathlib import Path
 
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from symmetry import mirrored_parts, constrain_offsets
+
 import bmesh
 import bpy
 import numpy as np
@@ -88,6 +91,7 @@ world = np.array([tuple(obj.matrix_world @ v.co) for v in obj.data.vertices])
 points = world[:,[0,2,1]].copy()
 points[:,2] *= -1
 bounds = np.array(job['bounds'])
+rules = mirrored_parts(source,slots,bounds,job)
 target = silhouette(source,source_faces,bounds)
 best = -1
 for angle in [0,.36,-.36,math.pi/2,math.pi/2+.36,math.pi/2-.36,math.pi,math.pi+.36,-math.pi/2,-math.pi/2+.36]:
@@ -108,7 +112,7 @@ for f in faces:
     parts.setdefault(slots[nearest[2]],[]).extend(verts.round(6).flatten().tolist())
 accepted=min(scores)>=0.65 and set(parts)==set(slots)
 method='decimation'
-if (not accepted or len(faces)>job['budget']) and len(reference)<=job['budget']:
+if (rules or not accepted or len(faces)>job['budget']) and len(reference)<=job['budget']:
     surface=tree(chosen,faces)
     span=np.maximum(bounds[1]-bounds[0],1e-7)
     unique,inverse=np.unique(source,axis=0,return_inverse=True)
@@ -122,7 +126,8 @@ if (not accepted or len(faces)>job['budget']) and len(reference)<=job['budget']:
             if any(abs(point[axis]-edge)<1e-5 for edge in bounds[:,axis]):
                 delta[axis]=0
         fitted.append(point+delta)
-    vertices=np.array(fitted)[inverse]
+    offsets=constrain_offsets(np.array(fitted)-unique,rules)
+    vertices=(unique+offsets)[inverse]
     full=vertices
     for weight in (1,.5,.25,.125):
         vertices=source+(full-source)*weight
@@ -139,7 +144,19 @@ if (not accepted or len(faces)>job['budget']) and len(reference)<=job['budget']:
     faces=source_faces
 else:
     accepted=accepted and 4<=len(faces)<=job['budget']
-result={'accepted':bool(accepted),'method':method,'triangles':len(faces),'rawTriangles':raw_count,'silhouettes':scores,'slots':list(parts)}
+# Verify reflected displacements on the final output, including independently decimated meshes.
+mirror_error=0.
+if rules:
+    anchors=np.unique(source,axis=0)
+    mesh_tree=tree(vertices,faces) if method=='surface-fitted reference topology' else tree(chosen,faces)
+    corrections=vertices.reshape(-1,3)[np.unique(source,axis=0,return_index=True)[1]]-anchors if method=='surface-fitted reference topology' else np.array([mesh_tree.find_nearest(v)[0] for v in anchors])-anchors
+    for axis,left,right in rules:
+        reflected=corrections[right].copy()
+        reflected[:,axis]*=-1
+        mirror_error=max(mirror_error,float(np.max(np.abs(corrections[left]-reflected))))
+    tolerance=1e-5 if method=='surface-fitted reference topology' else .015*np.max(bounds[1]-bounds[0])
+    accepted=accepted and mirror_error<=tolerance
+result={'mirrorGroups':len(rules),'mirrorError':mirror_error,'accepted':bool(accepted),'method':method,'triangles':len(faces),'rawTriangles':raw_count,'silhouettes':scores,'slots':list(parts)}
 if accepted:
     (folder/'parts.json').write_text(json.dumps(parts))
 (folder/'candidate.json').write_text(json.dumps(result))

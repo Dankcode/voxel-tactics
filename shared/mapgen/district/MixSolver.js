@@ -6,6 +6,7 @@ import { frame, tag, tagAt, tagRect, groundAt, inMap, k2, put, registerSolids, S
 import { MIXES, MIX_IDS, mixWeight, mixFits } from './MixCatalogue.js';
 import { paint, run, plantTree, canStand, addStall } from './Props.js';
 import { fortifyHoldZone } from './HoldZone.js';
+import { meldBuildings } from '../BuildingMeld.js';
 
 const ROADSIDE = new Set(['sidewalk', 'kerb', 'road', 'driveway']);
 const ZONING = new Set(['warehouse-yard|house-plot', 'warehouse-yard|townhouse-row', 'warehouse-yard|playground', 'self-storage|house-plot']);
@@ -195,45 +196,7 @@ export function assignMixes(m, leaves, { seed, family, elevated, buildingCap = I
 }
 
 export function mergeShells(m, a, b) {
-    if (a.baseZ !== b.baseZ) return null;
-    const xAdj = a.x0 + a.w === b.x0 || b.x0 + b.w === a.x0, yAdj = a.y0 + a.d === b.y0 || b.y0 + b.d === a.y0;
-    if (!xAdj && !yAdj) return null;
-    const [L, Rr] = xAdj ? (a.x0 < b.x0 ? [a, b] : [b, a]) : (a.y0 < b.y0 ? [a, b] : [b, a]);
-    const z = a.baseZ, cells = [];
-
-    const stairCells = new Set([L, Rr].flatMap(b => (b.stairs || []).flatMap(st => [...st.cells, st.before, st.after].filter(Boolean).flatMap(c => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => `${c.x + dx},${c.y + dy}`)))));
-
-    for (const b of [L, Rr]) for (const r of b.rooms || []) if (r.gameplay === false && r.storey === 0) for (const [x, y] of r.cells) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) stairCells.add(`${x + dx},${y + dy}`);
-    const clear = (xs, ys) => xs.every(x => ys.every(y => !stairCells.has(`${x},${y}`)));
-    const pick = (lo, hi, test) => { const mid = lo + Math.floor((hi - lo) / 2) - 1; for (let o = 0; o <= hi - lo; o++) for (const c of [mid - o, mid + o]) if (c >= lo + 1 && c + 2 <= hi - 2 && test(c)) return c; return null; };
-    if (xAdj) {
-        const lo = Math.max(L.y0, Rr.y0), hi = Math.min(L.y0 + L.d, Rr.y0 + Rr.d); if (hi - lo < 6) return null;
-        const y = pick(lo, hi, c => clear([Rr.x0 - 2, Rr.x0 - 1, Rr.x0, Rr.x0 + 1], [c, c + 1, c + 2])); if (y == null) return null;
-        for (let x = Rr.x0 - 2; x <= Rr.x0 + 1; x++) for (let dy = 0; dy < 3; dy++) { m.store.set(x, y + dy, z, MAT.ceramic); for (let h = 1; h <= 2; h++) { m.store.set(x, y + dy, z + h, 0); delete m.hints[`${x},${y + dy},${z + h}`]; } m.reserve(x, y + dy, x, y + dy); if (dy === 1) cells.push({ x, y: y + dy, z }); }
-    } else {
-        const lo = Math.max(L.x0, Rr.x0), hi = Math.min(L.x0 + L.w, Rr.x0 + Rr.w); if (hi - lo < 6) return null;
-        const x = pick(lo, hi, c => clear([c, c + 1, c + 2], [Rr.y0 - 2, Rr.y0 - 1, Rr.y0, Rr.y0 + 1])); if (x == null) return null;
-        for (let y = Rr.y0 - 2; y <= Rr.y0 + 1; y++) for (let dx = 0; dx < 3; dx++) { m.store.set(x + dx, y, z, MAT.ceramic); for (let h = 1; h <= 2; h++) { m.store.set(x + dx, y, z + h, 0); delete m.hints[`${x + dx},${y},${z + h}`]; } m.reserve(x + dx, y, x + dx, y); if (dx === 1) cells.push({ x: x + dx, y, z }); }
-    }
-
-    const inUnion = (x, y) => [L, Rr].some(s => x >= s.x0 && x < s.x0 + s.w && y >= s.y0 && y < s.y0 + s.d);
-
-    for (const s of [L, Rr]) {
-        const keep = [];
-        for (const e of s.exits || []) {
-            const [dx, dy] = SIDES[e.side];
-            const landing = [1, 2].map(i => [e.x + dx * i, e.y + dy * i]).filter(([x, y]) => inUnion(x, y));
-            if (e.storey == null && landing.length && stairCells.has(`${landing[0][0]},${landing[0][1]}`)) {
-                for (let h = 1; h <= 2; h++) { m.store.set(e.x, e.y, z + h, MAT[s.wall] ?? MAT.brick); delete m.hints[`${e.x},${e.y},${z + h}`]; }
-                continue;
-            }
-            for (const [x, y] of landing) if (!stairCells.has(`${x},${y}`)) for (let h = 1; h <= 2; h++) { m.store.set(x, y, z + h, 0); delete m.hints[`${x},${y},${z + h}`]; }
-            keep.push(e);
-        }
-        if (s.exits) s.exits.splice(0, s.exits.length, ...keep);
-    }
-    (a.mergedWith ||= []).push(b.id); (b.mergedWith ||= []).push(a.id);
-    return { id: `${a.id}-${b.id}`, template: 'merged-retail-passage', cells, sockets: [cells[0], cells.at(-1)] };
+    return meldBuildings(m, a, b, { mode: 'open', connector: true });
 }
 
 const WALLS = { warehouse: 'siding', garage: 'siding', office: 'concrete_wall', station: 'concrete_wall' };
