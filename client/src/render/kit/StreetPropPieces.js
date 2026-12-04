@@ -23,7 +23,7 @@ export const STREET_PROP_PIECES = {
     traffic_signal: P({ group: 'decor', overhang: true, text: 'Simplified mast-arm traffic signal: corner pole, clean arm over road (+Z), dual signal heads facing perpendicular (-X); visual only' }, () => {
         const heads = [1.4, 2.3].map(armHead);
         return [
-            { slot: 'iron', geometry: merge([cyl(0.085, 0.115, 4.6, 10), cyl(0.22, 0.24, 0.12, 10), cyl(0.055, 0.065, 2.55, 8).rotateX(Math.PI / 2).translate(0, 4.48, 0.05), box(0.04, 0.48, 0.04, 0, 4.12, 0.35).rotateX(-0.6)]) },
+            { slot: 'iron', geometry: merge([cyl(0.085, 0.115, 4.6, 10), cyl(0.22, 0.24, 0.12, 10), cyl(0.055, 0.065, 2.55, 8).rotateX(Math.PI / 2).translate(0, 4.48, 0.05), box(0.04, 0.52, 0.04).translate(0, -0.26, 0).rotateX(0.76).translate(0, 4.29, 0.18)]) },
             { slot: 'self_dark', geometry: merge([...heads.map(h => h.body), ...heads.map(h => h.visor), box(0.2, 0.28, 0.16, 0.14, 2.2, 0.08)]) },
             { slot: 'red', geometry: merge(heads.map(h => h.lamps[0])) },
             { slot: 'steel_yellow', geometry: merge(heads.map(h => h.lamps[1])) },

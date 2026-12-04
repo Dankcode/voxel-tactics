@@ -484,10 +484,13 @@ const outdoor = {
     ])
 };
 
-function container() {
+export function container(ribCount = 24) {
 
     const ribs = [];
-    for (let i = 0; i < 24; i++) ribs.push(box(0.08, 1.7, 0.04, -2.3 + i * 0.2, 0.12, 0.93), box(0.08, 1.7, 0.04, -2.3 + i * 0.2, 0.12, -0.93));
+    for (let i = 0; i < ribCount; i++) {
+        const x = -2.3 + i * (4.6 / (ribCount - 1));
+        ribs.push(box(0.08, 1.7, 0.04, x, 0.12, 0.93), box(0.08, 1.7, 0.04, x, 0.12, -0.93));
+    }
     return [
         { slot: 'self', geometry: merge([box(4.9, 1.84, 1.84, 0, 0.06), ...ribs, box(4.8, 0.08, 1.8, 0, 1.88)]) },
         { slot: 'frame', geometry: merge([...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => box(0.14, 1.96, 0.14, a * 2.39, 0, b * 0.9)), box(4.92, 0.08, 0.1, 0, 1.88, 0.92), box(4.92, 0.08, 0.1, 0, 1.88, -0.92), box(4.92, 0.12, 1.94)]) },

@@ -2,6 +2,7 @@
 import os
 import json
 import math
+import subprocess
 import sys
 from pathlib import Path
 
@@ -101,8 +102,36 @@ world = np.array([tuple(obj.matrix_world @ v.co) for v in obj.data.vertices])
 points = world[:,[0,2,1]].copy()
 points[:,2] *= -1
 bounds = np.array(job['bounds'])
-rules = mirrored_parts(source,slots,bounds,job)
 target = silhouette(source,source_faces,bounds)
+if not vehicle_work and len(reference)>job['budget']:
+    # Remove coplanar subdivisions per material before conforming the lightweight kit to the render.
+    sharp=json.loads(subprocess.check_output(['node',str(Path(__file__).with_name('sharp-reference.mjs')),piece]))
+    reduced=[]
+    for slot in dict.fromkeys(slots):
+        mesh=bmesh.new()
+        lookup={}
+        for face in sharp:
+            if face[0]!=slot:
+                continue
+            corners=[]
+            for k in (1,4,7):
+                key=tuple(round(v,5) for v in face[k:k+3])
+                if key not in lookup:
+                    lookup[key]=mesh.verts.new(key)
+                corners.append(lookup[key])
+            if len(set(corners))==3 and mesh.faces.get(corners) is None:
+                mesh.faces.new(corners)
+        mesh.normal_update()
+        bmesh.ops.dissolve_limit(mesh,angle_limit=.001,verts=list(mesh.verts),edges=list(mesh.edges))
+        bmesh.ops.triangulate(mesh,faces=list(mesh.faces))
+        reduced.extend([slot,*[v for vert in f.verts for v in vert.co]] for f in mesh.faces)
+        mesh.free()
+    if len(reduced)<=job['budget'] and {f[0] for f in reduced}==set(slots):
+        reference=reduced
+        slots=[f[0] for f in reduced]
+        source=np.array([f[1:] for f in reduced]).reshape(-1,3).round(5)
+        source_faces=np.arange(len(source)).reshape(-1,3)
+rules = mirrored_parts(source,slots,bounds,job)
 best = -1
 for angle in [0,.36,-.36,math.pi/2,math.pi/2+.36,math.pi/2-.36,math.pi,math.pi+.36,-math.pi/2,-math.pi/2+.36]:
     c,s=math.cos(angle),math.sin(angle)
@@ -126,21 +155,32 @@ if (rules or not accepted or len(faces)>job['budget']) and len(reference)<=job['
     surface=tree(chosen,faces)
     span=np.maximum(bounds[1]-bounds[0],1e-7)
     unique,inverse=np.unique(source,axis=0,return_inverse=True)
+    # Bound each displacement by adjacent edge lengths to keep thin posts and glass solid.
+    clearance=np.full(len(unique),np.inf)
+    for indices in inverse.reshape(-1,3):
+        for a,b in zip(indices,np.roll(indices,-1)):
+            length=np.linalg.norm(unique[a]-unique[b])
+            if length>1e-6:
+                clearance[a]=min(clearance[a],length*.12)
+                clearance[b]=min(clearance[b],length*.12)
     fitted=[]
-    for point in unique:
+    for vertex,point in enumerate(unique):
         nearest=surface.find_nearest(point)
         delta=np.array(nearest[0])-point
         # Preserve the authored clearance between layered vehicle trim, hubs and bodywork.
-        limit=np.minimum(span*.10, .0015) if vehicle_work else span*.10
-        delta=np.clip(delta,-limit,limit)
+        limit=np.minimum(span*.10, .0015) if vehicle_work else np.minimum(span*.10,clearance[vertex])
+        delta=np.clip(np.clip(delta,-limit,limit),bounds[0]-point,bounds[1]-point)
         for axis in range(3):
-            if any(abs(point[axis]-edge)<1e-5 for edge in bounds[:,axis]):
+            at_edge=any(abs(point[axis]-edge)<1e-5 for edge in bounds[:,axis])
+            # Keep the base footprint and height. Upper box corners can follow the generated surface.
+            pin=vehicle_work or axis==1 or len(reference)>24 or point[1]<=bounds[:,1].mean()
+            if at_edge and pin:
                 delta[axis]=0
         fitted.append(point+delta)
     offsets=constrain_offsets(np.array(fitted)-unique,rules)
     vertices=(unique+offsets)[inverse]
     full=vertices
-    for weight in (1,.5,.25,.125):
+    for weight in (1,.5,.25,.125,.0625,.03125,.015625):
         vertices=source+(full-source)*weight
         mask=silhouette(vertices,source_faces,bounds)
         scores=((mask & target).sum(1)/np.maximum((mask | target).sum(1),1)).tolist()
