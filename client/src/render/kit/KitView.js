@@ -438,7 +438,7 @@ export class KitView {
             case 'circulation': {
                 if (hint?.piece && add(hint.piece, x, y, z, hint.yaw || 0, k)) break;
                 add(k,x,y,z,0,k);
-                if(k==='grate')for(const [dx,dy] of DIRS) {
+                if (k === 'grate' && store.get(x, y, z + 1) !== MAT.railing) for (const [dx, dy] of DIRS) {
                     const neighbor=store.get(x+dx,y+dy,z);
 
                     if(neighbor!==AIR&&neighbor!==MAT.ladder)continue;

@@ -104,18 +104,18 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
         buildingsById.get(buildingId).doors.push({ x, y, z: 1 + floor * 3, locked });
     };
 
-    const railLine = (x0, y0, x1, y1, z, railType = 'industrial') => {
+    const railLine = (x0, y0, x1, y1, z, railType = 'prison') => {
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
             store.set(x, y, z, MAT.railing);
             m.ctx.hints[`${x},${y},${z}`] = { railType };
         }
     };
 
-    const roofParapet = (x0, y0, x1, y1, z, railType = 'industrial') => {
+    const roofParapet = (x0, y0, x1, y1, z, railType = 'prison') => {
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
             if (x !== x0 && x !== x1 && y !== y0 && y !== y1) continue;
             const corner = (x <= x0 + 1 || x >= x1 - 1) && (y <= y0 + 1 || y >= y1 - 1);
-            if (corner || (x + y) % 5 === 0) {
+            if (corner) {
                 store.set(x, y, z, MAT.concrete_wall);
             } else {
                 store.set(x, y, z, MAT.railing);
@@ -179,7 +179,6 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     store.set(6, 5, 8, MAT.appliance); store.set(7, 5, 8, MAT.appliance);
     m.ctx.hints['6,5,8'] = { piece: 'hvac', yaw: 0 };
     m.ctx.hints['7,5,8'] = { piece: 'hvac', yaw: 0 };
-    m.line(7, 9, 2, 'x', 'sandbag', 1, 7);
 
     makeBuilding('guardhouse_sw', 'South Screening & Comms', 3, 31, 10, 10, 2);
     fillSlab(3, 31, 12, 40, 4, 'concrete');
@@ -212,7 +211,6 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     store.set(6, 37, 8, MAT.appliance); store.set(7, 37, 8, MAT.appliance);
     m.ctx.hints['6,37,8'] = { piece: 'hvac', yaw: 0 };
     m.ctx.hints['7,37,8'] = { piece: 'hvac', yaw: 0 };
-    m.line(7, 34, 2, 'x', 'sandbag', 1, 7);
 
     makeBuilding('cellblock_north', 'North Cellblock Tier', 15, 3, 29, 12, 2);
     fillSlab(15, 3, 43, 14, 4, 'concrete');
@@ -250,11 +248,15 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     wallSeg(16, 9, 42, 9, 4, 'concrete_wall', [[19, 9], [28 + shift, 9], [37, 9]], [[17, 9], [21, 9], [26, 9], [31, 9], [39, 9]]);
     wallSeg(24, 4, 24, 8, 4, 'brick', [[24, 6]]);
     wallSeg(34, 4, 34, 8, 4, 'brick', [[34, 6]]);
-    for (let x = 16; x <= 42; x++) store.set(x, 13, 4, MAT.grate);
-    for (const sx of [28, 29, 30, 31]) store.set(sx, 13, 4, MAT.concrete);
-    railLine(16, 13, 21, 13, 5, 'industrial');
-    railLine(23, 13, 27, 13, 5, 'industrial');
-    railLine(32, 13, 42, 13, 5, 'industrial');
+    for (let x = 16; x <= 42; x++) store.set(x, 13, 4, MAT.concrete);
+    wallSeg(24, 13, 24, 13, 4, 'concrete_wall');
+    wallSeg(28, 13, 28, 13, 4, 'concrete_wall');
+    wallSeg(31, 13, 31, 13, 4, 'concrete_wall');
+    railLine(16, 13, 21, 13, 5, 'prison');
+    store.set(23, 13, 5, MAT.railing); m.ctx.hints['23,13,5'] = { railType: 'prison' };
+    railLine(25, 13, 27, 13, 5, 'prison');
+    railLine(32, 13, 35, 13, 5, 'prison');
+    railLine(37, 13, 42, 13, 5, 'prison');
     addRoom('cellblock_north', 1, 'office', 16, 4, 23, 8, 'oak_floor');
     addRoom('cellblock_north', 1, 'barracks', 25, 4, 33, 8, 'ceramic');
     addRoom('cellblock_north', 1, 'armory', 35, 4, 42, 8, 'tile_dark');
@@ -273,7 +275,7 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     m.line(37, 5, 2, 'x', 'crate', 2, 4);
 
     roofParapet(15, 3, 43, 13, 8);
-    store.set(14, 9, 8, AIR);
+    store.set(24, 13, 8, AIR);
     for (const [hx, hy] of [[21, 6], [38, 6]]) {
         store.set(hx, hy, 8, MAT.appliance); store.set(hx + 1, hy, 8, MAT.appliance);
         m.ctx.hints[`${hx},${hy},8`] = { piece: 'hvac', yaw: 0 };
@@ -309,7 +311,6 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     m.line(27, 37, 3, 'x', 'bench', 1, 1);
     m.line(36, 36, 2, 'x', 'appliance', 1, 1);
     m.line(39, 36, 2, 'x', 'cabinet', 1, 1);
-    store.set(37, 38, 2, MAT.crate);
 
     wallSeg(15, 40, 43, 40, 4, 'concrete_wall', [], [[19, 40], [20, 40], [29, 40], [30, 40], [38, 40], [39, 40]]);
     wallSeg(15, 30, 15, 40, 4, 'concrete_wall', [[15, 33], [15, 34]]);
@@ -317,11 +318,15 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     wallSeg(16, 34, 42, 34, 4, 'concrete_wall', [[19, 34], [28 + shift, 34], [37, 34]], [[17, 34], [21, 34], [26, 34], [32, 34], [39, 34]]);
     wallSeg(24, 35, 24, 39, 4, 'brick', [[24, 37]]);
     wallSeg(34, 35, 34, 39, 4, 'brick', [[34, 37]]);
-    for (let x = 16; x <= 42; x++) store.set(x, 30, 4, MAT.grate);
-    for (const sx of [28, 29, 30, 31]) store.set(sx, 30, 4, MAT.concrete);
-    railLine(16, 30, 21, 30, 5, 'industrial');
-    railLine(23, 30, 27, 30, 5, 'industrial');
-    railLine(32, 30, 42, 30, 5, 'industrial');
+    for (let x = 16; x <= 42; x++) store.set(x, 30, 4, MAT.concrete);
+    wallSeg(24, 30, 24, 30, 4, 'concrete_wall');
+    wallSeg(28, 30, 28, 30, 4, 'concrete_wall');
+    wallSeg(31, 30, 31, 30, 4, 'concrete_wall');
+    railLine(16, 30, 21, 30, 5, 'prison');
+    store.set(23, 30, 5, MAT.railing); m.ctx.hints['23,30,5'] = { railType: 'prison' };
+    railLine(25, 30, 27, 30, 5, 'prison');
+    railLine(32, 30, 35, 30, 5, 'prison');
+    railLine(37, 30, 42, 30, 5, 'prison');
     addRoom('mess_infirmary', 1, 'clinic', 16, 35, 23, 39, 'ceramic');
     addRoom('mess_infirmary', 1, 'library', 25, 35, 33, 39, 'oak_floor');
     addRoom('mess_infirmary', 1, 'office', 35, 35, 42, 39, 'carpet');
@@ -341,6 +346,7 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     m.line(37, 37, 2, 'x', 'desk', 1, 4);
 
     roofParapet(15, 30, 43, 40, 8);
+    store.set(24, 30, 8, AIR);
     for (const [hx, hy] of [[21, 37], [38, 37]]) {
         store.set(hx, hy, 8, MAT.appliance); store.set(hx + 1, hy, 8, MAT.appliance);
         m.ctx.hints[`${hx},${hy},8`] = { piece: 'hvac', yaw: 0 };
@@ -363,7 +369,6 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     regDoor('panopticon', 25, 21, 0);
     regDoor('panopticon', 34, 21, 0);
     m.line(28, 22, 2, 'x', 'desk', 1, 1);
-    m.line(31, 20, 2, 'y', 'sandbag', 1, 1);
 
     wallSeg(25, 17, 34, 17, 4, 'concrete_wall', [[29, 17], [30, 17]], [[27, 17], [32, 17]]);
     wallSeg(25, 26, 34, 26, 4, 'concrete_wall', [[29, 26], [30, 26]], [[27, 26], [32, 26]]);
@@ -387,14 +392,13 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
             store.set(x, y, 9, MAT.concrete_wall);
         } else {
             store.set(x, y, 8, MAT.railing);
-            m.ctx.hints[`${x},${y},8`] = { railType: 'industrial' };
+            m.ctx.hints[`${x},${y},8`] = { railType: 'prison' };
             store.set(x, y, 9, AIR);
         }
     }
     addRoom('panopticon', 2, 'office', 26, 18, 33, 25, 'paving');
     addStair('panopticon', 27, 24, 'x', 1, 4, 0);
     m.line(28, 20, 2, 'x', 'desk', 1, 7);
-    m.line(28, 22, 2, 'x', 'sandbag', 1, 7);
     store.set(32, 21, 8, MAT.crate);
     for (const [cx, cy] of [[25, 17], [34, 17], [25, 26], [34, 26]]) store.set(cx, cy, 11, MAT.emergency_light);
 
@@ -441,52 +445,56 @@ export function buildPrisonBlock({ seed = 1 } = {}) {
     m.line(49, 34, 2, 'x', 'cabinet', 1, 4);
 
     roofParapet(46, 4, 56, 39, 8);
+    addStair('warden_wing', 51, 27, 'x', 1, 4, 0);
     for (const [hx, hy] of [[50, 8], [50, 34]]) {
         store.set(hx, hy, 8, MAT.appliance); store.set(hx + 1, hy, 8, MAT.appliance);
         m.ctx.hints[`${hx},${hy},8`] = { piece: 'hvac', yaw: 0 };
         m.ctx.hints[`${hx + 1},${hy},8`] = { piece: 'hvac', yaw: 0 };
     }
     m.line(49, 20, 3, 'y', 'crate', 2, 7);
-    m.line(49, 25, 2, 'x', 'sandbag', 1, 7);
 
     const bridges = [];
-    const buildBridge = (x0, y0, x1, y1, z, guardNorth = false, guardSouth = false, guardWest = false, guardEast = false) => {
+    const buildBridge = (x0, y0, x1, y1, z, axis = 'x') => {
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-            store.set(x, y, z, MAT.concrete);
+            const side = axis === 'x' ? (y === y0 || y === y1) : (x === x0 || x === x1);
+            store.set(x, y, z, side ? MAT.concrete : MAT.tile_dark);
             for (let h = 1; h <= 3; h++) store.set(x, y, z + h, AIR);
         }
-        if (guardNorth) railLine(x0, y0, x1, y0, z + 1, 'industrial');
-        if (guardSouth) railLine(x0, y1, x1, y1, z + 1, 'industrial');
-        if (guardWest) railLine(x0, y0, x0, y1, z + 1, 'industrial');
-        if (guardEast) railLine(x1, y0, x1, y1, z + 1, 'industrial');
+        const span = axis === 'x' ? x1 - x0 + 1 : y1 - y0 + 1;
+        for (let t = 0; t < span; t++) {
+            const pier = span > 2 && (t === 0 || t === span - 1 || t === 3 || t === 7);
+            if (axis === 'x') {
+                const x = x0 + t;
+                for (const y of [y0, y1]) {
+                    store.set(x, y, z + 1, MAT.concrete_wall);
+                    store.set(x, y, z + 2, pier ? MAT.concrete_wall : MAT.glass);
+                }
+            } else {
+                const y = y0 + t;
+                for (const x of [x0, x1]) {
+                    store.set(x, y, z + 1, MAT.concrete_wall);
+                    store.set(x, y, z + 2, pier ? MAT.concrete_wall : MAT.glass);
+                }
+            }
+        }
         m.reserve(x0, y0, x1, y1);
         bridges.push({ x0, y0, w: x1 - x0 + 1, d: y1 - y0 + 1, deckZ: z });
     };
 
-    buildBridge(13, 8, 14, 11, 4, false, true, false, false);
-    buildBridge(13, 32, 14, 35, 4, true, false, false, false);
-    buildBridge(28, 14, 31, 16, 4, false, false, true, true);
-    buildBridge(28, 27, 31, 29, 4, false, false, true, true);
-    buildBridge(44, 10, 45, 13, 4, true, false, false, false);
-    buildBridge(44, 30, 45, 33, 4, false, true, false, false);
-    buildBridge(35, 20, 45, 23, 4, true, true, false, false);
-    store.set(44, 13, 5, MAT.railing); m.ctx.hints['44,13,5'] = { railType: 'industrial' };
-    store.set(44, 30, 5, MAT.railing); m.ctx.hints['44,30,5'] = { railType: 'industrial' };
+    buildBridge(13, 8, 14, 11, 4, 'x');
+    buildBridge(13, 32, 14, 35, 4, 'x');
+    buildBridge(28, 14, 31, 16, 4, 'y');
+    buildBridge(28, 27, 31, 29, 4, 'y');
+    buildBridge(44, 10, 45, 13, 4, 'x');
+    buildBridge(44, 30, 45, 33, 4, 'x');
+    buildBridge(35, 20, 45, 23, 4, 'x');
 
-    store.set(15, 8, 8, AIR);
-    store.set(15, 35, 8, AIR);
-    store.set(12, 8, 8, AIR);
-    store.set(12, 35, 8, AIR);
-    store.set(46, 13, 8, AIR);
-    store.set(46, 30, 8, AIR);
-    m.ladder(14, 8, 1, 0);
-    m.ladder(14, 35, 1, 0);
-    m.ladder(13, 8, -1, 0);
-    m.ladder(13, 35, -1, 0);
-    m.ladder(45, 13, 1, 0);
-    m.ladder(45, 30, 1, 0);
     m.ladder(22, 15, 0, -1);
+    m.ladder(36, 15, 0, -1);
     m.ladder(22, 28, 0, 1);
+    m.ladder(36, 28, 0, 1);
+    m.ladder(24, 14, 0, -1);
+    m.ladder(24, 29, 0, 1);
 
     m.car(5, 15, 'x', 1, [0.16, 0.20, 0.24], 1);
     m.car(8, 26, 'x', -1, [0.18, 0.22, 0.27], 1);

@@ -2,7 +2,7 @@ import { materialById } from './Materials.js';
 import { curveCell, doubleCurveFootprint } from './DoubleTileCurves.js';
 export const WALL_THICKNESS = 0.4;
 export const WALL_KEYS = new Set(['stone', 'plaster', 'timber', 'stucco', 'brick', 'concrete_wall', 'siding', 'city_wall']);
-const OPENINGS = new Set(['glass', 'door', 'door_open', 'door_locked', 'lantern']);
+const OPENINGS = new Set(['glass', 'door', 'door_open', 'door_locked', 'lantern', 'chainlink']);
 export const CONNECTION_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const keyAt = (s, x, y, z) => materialById(s.get(x, y, z)).key;
 export const wallLike = key => WALL_KEYS.has(key) || OPENINGS.has(key);
@@ -54,7 +54,7 @@ export const BANDS = {
     jersey: { thickness: 0.62, radius: 0.12, family: new Set(['jersey']) },
     privacy_fence: { thickness: 0.14, radius: 0.05, family: new Set(['privacy_fence']) },
     fence: { thickness: 0.14, radius: 0.05, family: new Set(['fence']) },
-    chainlink: { thickness: 0.08, radius: 0.03, family: new Set(['chainlink']) }
+    chainlink: { thickness: 0.08, radius: 0.03, family: new Set(['chainlink', ...WALL_KEYS, 'door', 'door_open', 'door_locked', 'glass', 'steel_post']) }
 };
 export function bandMask(store, x, y, z, family) {
     return CONNECTION_DIRS.reduce((mask, [dx, dy], i) => mask | (family.has(keyAt(store, x + dx, y + dy, z)) ? 1 << i : 0), 0);

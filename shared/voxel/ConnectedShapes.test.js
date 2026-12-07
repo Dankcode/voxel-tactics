@@ -140,3 +140,12 @@ test('shots above a car hood or roof clear it while body and cabin shots still c
     assert.equal(legacy.store.vehicleCollision.size,m.store.vehicleCollision.size,'older snapshots rebuild profiles from their vehicle hints');
     assert.equal(castRay(legacy.store,{x:2,y:5.5,h:2.9},{x:12,y:5.5,h:2.9}).hit,null);
 });
+
+test('walls and chainlink partitions fuse seamlessly across brick, concrete_wall, doors and steel posts',async()=>{
+    const {bandMask,BANDS}=await import('./ConnectedShapes.js');
+    const s=fresh();
+    s.set(4,5,2,MAT.brick);s.set(5,5,2,MAT.chainlink);s.set(6,5,2,MAT.concrete_wall);
+    assert.equal(wallMask(s,4,5,2)&1,1,'brick extends East into chainlink');
+    assert.equal(wallMask(s,6,5,2)&4,4,'concrete_wall extends West into chainlink');
+    assert.equal(bandMask(s,5,5,2,BANDS.chainlink.family)&5,5,'chainlink connects into flanking walls');
+});

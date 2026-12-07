@@ -260,6 +260,11 @@ test('Overhaul regressions: canal sky light & samplePoint, dual-track metro stat
 
     const prison = mapById('prison-block').build({ seed: 1 });
     assert.equal(prison.store.mat.includes(MAT.roof), false, 'prison-block uses flat concrete/metal decks with zero pitched terracotta roof');
+    assert.equal(prison.store.mat.includes(MAT.grate), false, 'prison-block removes metal fire-escape grates from bridges and galleries');
+    const { wallMask } = await import('../voxel/ConnectedShapes.js');
+    assert.equal(wallMask(prison.store, 13, 8, 5) & 5, 5, 'prison NW bridge north wall fuses East/West into wings');
+    assert.equal(wallMask(prison.store, 28, 14, 5) & 10, 10, 'prison North Panopticon bridge west wall fuses North/South into portal piers');
+    assert.equal(wallMask(prison.store, 35, 20, 5) & 5, 5, 'prison East Panopticon-Warden bridge north wall fuses cleanly');
     assert.deepEqual(prison.meta.cutLevels, [4, 7, 10, Infinity], 'prison-block exposes Floor 1, Floor 2, Floor 3, and Roof cleanly');
     assert.ok(prison.buildings.length >= 6, `prison-block has multi-wing buildings (${prison.buildings.length})`);
     assert.ok(prison.rooms.filter(r => r.floorZ === 1).length >= 6, 'prison-block has furnished Floor 1 rooms');
