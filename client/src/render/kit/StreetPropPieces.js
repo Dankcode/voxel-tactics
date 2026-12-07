@@ -40,30 +40,30 @@ export const STREET_PROP_PIECES = {
         ];
     }),
     stop_sign: P({ group: 'decor', overhang: true, text: 'Octagonal stop sign on slim post (faces ±Z); visual only' }, () => [
-        { slot: 'iron', geometry: merge([cyl(0.032, 0.036, 2.35, 10), cyl(0.1, 0.12, 0.06, 10)]) },
-        { slot: 'red', geometry: octagon(0.32, 0.035).translate(0, 2.25, -0.017) },
-        { slot: 'canvas_white', geometry: octagon(0.355, 0.026).translate(0, 2.25, -0.013) }
+        { slot: 'iron', geometry: merge([cyl(0.036, 0.042, 2.5, 10), cyl(0.11, 0.13, 0.06, 10)]) },
+        { slot: 'red', geometry: octagon(0.39, 0.04).translate(0, 2.38, -0.02) },
+        { slot: 'canvas_white', geometry: octagon(0.43, 0.03).translate(0, 2.38, -0.015) }
     ]),
     street_sign: P({ group: 'decor', overhang: true, text: 'Slim intersection corner pole with two rounded green street-name blades; visual only' }, () => [
-        { slot: 'iron', geometry: merge([cyl(0.034, 0.04, 2.88, 10), cyl(0.11, 0.13, 0.07, 10), cyl(0.06, 0.06, 0.07, 8, 0, 2.86)]) },
-        { slot: 'sign_green', geometry: merge([sb(1.05, 0.2, 0.04, 0.015, 0.48, 2.6, 0), sb(0.04, 0.2, 1.05, 0.015, 0, 2.36, 0.48)]) },
-        { slot: 'canvas_white', geometry: merge([box(0.86, 0.055, 0.046, 0.48, 2.68, 0), box(0.046, 0.055, 0.86, 0, 2.44, 0.48)]) }
+        { slot: 'iron', geometry: merge([cyl(0.038, 0.046, 3.05, 10), cyl(0.12, 0.14, 0.08, 10), cyl(0.065, 0.065, 0.08, 8, 0, 3.03)]) },
+        { slot: 'sign_green', geometry: merge([sb(1.25, 0.25, 0.055, 0.018, 0.56, 2.72, 0), sb(0.055, 0.25, 1.25, 0.018, 0, 2.42, 0.56)]) },
+        { slot: 'canvas_white', geometry: merge([box(1.04, 0.07, 0.062, 0.56, 2.81, 0), box(0.062, 0.07, 1.04, 0, 2.51, 0.56)]) }
     ]),
     speed_sign: P({ group: 'decor', overhang: true, text: 'Circular regulatory speed limit sign on slim post; visual only' }, () => [
-        { slot: 'iron', geometry: merge([cyl(0.032, 0.036, 2.35, 10), cyl(0.1, 0.12, 0.06, 10)]) },
-        { slot: 'red', geometry: disc(0.31, 0.03, 20, 0, 2.25, 0) },
-        { slot: 'canvas_white', geometry: disc(0.23, 0.036, 20, 0, 2.25, 0) },
-        { slot: 'self_dark', geometry: merge([box(0.09, 0.18, 0.042, -0.07, 2.16, 0), box(0.09, 0.18, 0.042, 0.07, 2.16, 0)]) }
+        { slot: 'iron', geometry: merge([cyl(0.036, 0.042, 2.5, 10), cyl(0.11, 0.13, 0.06, 10)]) },
+        { slot: 'red', geometry: disc(0.37, 0.035, 20, 0, 2.38, 0) },
+        { slot: 'canvas_white', geometry: disc(0.28, 0.042, 20, 0, 2.38, 0) },
+        { slot: 'self_dark', geometry: merge([box(0.11, 0.21, 0.048, -0.08, 2.28, 0), box(0.11, 0.21, 0.048, 0.08, 2.28, 0)]) }
     ]),
     no_entry_sign: P({ group: 'decor', overhang: true, text: 'Circular Do Not Enter road sign on slim post; visual only' }, () => [
-        { slot: 'iron', geometry: merge([cyl(0.032, 0.036, 2.35, 10), cyl(0.1, 0.12, 0.06, 10)]) },
-        { slot: 'red', geometry: disc(0.31, 0.03, 20, 0, 2.25, 0) },
-        { slot: 'canvas_white', geometry: box(0.42, 0.09, 0.038, 0, 2.21, 0) }
+        { slot: 'iron', geometry: merge([cyl(0.036, 0.042, 2.5, 10), cyl(0.11, 0.13, 0.06, 10)]) },
+        { slot: 'red', geometry: disc(0.37, 0.035, 20, 0, 2.38, 0) },
+        { slot: 'canvas_white', geometry: box(0.48, 0.11, 0.044, 0, 2.33, 0) }
     ]),
     roundabout_sign: P({ group: 'decor', overhang: true, text: 'Circular blue advisory traffic sign on slim post; visual only' }, () => [
-        { slot: 'iron', geometry: merge([cyl(0.032, 0.036, 2.35, 10), cyl(0.1, 0.12, 0.06, 10)]) },
-        { slot: 'sign_blue', geometry: merge([disc(0.31, 0.03, 20, 0, 2.25, 0), disc(0.11, 0.04, 16, 0, 2.25, 0)]) },
-        { slot: 'canvas_white', geometry: disc(0.19, 0.035, 18, 0, 2.25, 0) }
+        { slot: 'iron', geometry: merge([cyl(0.036, 0.042, 2.5, 10), cyl(0.11, 0.13, 0.06, 10)]) },
+        { slot: 'sign_blue', geometry: merge([disc(0.37, 0.035, 20, 0, 2.38, 0), disc(0.13, 0.045, 16, 0, 2.38, 0)]) },
+        { slot: 'canvas_white', geometry: disc(0.23, 0.04, 18, 0, 2.38, 0) }
     ]),
     metro_roundel: P({ group: 'decor', overhang: true, text: 'Circular Metro rapid-transit station roundel emblem on post; visual only' }, () => [
         { slot: 'iron', geometry: merge([cyl(0.042, 0.052, 3.05, 10), cyl(0.14, 0.16, 0.08, 10)]) },

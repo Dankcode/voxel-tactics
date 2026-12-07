@@ -13,6 +13,7 @@ export function streetLightKindFor(family) {
 }
 
 export function planStreetLighting(store,buildings=[],{roads=[],datum=store.datum??1,spacing=12,minSpacing=8,family=null,kind=null}={}) {
+    if (family === 'sewer_works' || family === 'metro_line') return [];
     const poleKind = kind || streetLightKindFor(family);
     const lights=[],inside=(x,y)=>buildings.some(b=>x>=b.x0&&y>=b.y0&&x<b.x0+b.w&&y<b.y0+b.d);
     const doorNear=(x,y)=>buildings.some(b=>(b.exits||b.doors||[]).some(d=>d.exterior!==false&&Math.hypot(d.x-x,d.y-y)<3.5));

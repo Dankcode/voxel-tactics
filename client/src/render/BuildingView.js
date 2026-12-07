@@ -25,7 +25,7 @@ export class BuildingView {
             });
         }
         const mt = mission.meta?.terrain?.metroBuilt || mission.meta?.terrain?.metro || mission.meta?.backdrop?.metro;
-        if (mt && Number.isFinite(mt.trackZ)) {
+        if (mt && Number.isFinite(mt.trackZ) && mt.kind !== 'station') {
             const x0 = mt.x0 ?? 0, x1 = mt.x1 ?? (this.store.width - 1);
             const y0 = mt.platY0 != null ? Math.min(mt.y0, mt.platY0) : mt.y0;
             const y1 = mt.platY1 != null ? Math.max(mt.y1, mt.platY1) : mt.y1;

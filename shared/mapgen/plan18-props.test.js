@@ -103,11 +103,11 @@ test('street_sign and traffic_signal use orthogonal directions and plaza fountai
     const orthogonalAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
     const isOrthogonal = yaw => orthogonalAngles.some(a => Math.abs(Math.atan2(Math.sin(yaw - a), Math.cos(yaw - a))) < 1e-4);
 
-    for (const plot of ['downtown', 'suburb']) {
+    for (const plot of ['downtown', 'suburb', 'old_quarter']) {
         const mission = buildMission({ scenario: OPERATION_ID, seed: 1, operation: { plot } });
-        const signs = mission.visual.decor.filter(d => d.kind === 'street_sign' || d.kind === 'traffic_signal');
-        assert.ok(signs.length > 0, `${plot} should place street_sign / traffic_signal`);
-        for (const d of signs) {
+        const signs = mission.visual.decor.filter(d => ['street_sign', 'speed_sign', 'stop_sign', 'traffic_signal'].includes(d.kind));
+        assert.ok(signs.length > 0, `${plot} should place street signs / traffic signals`);
+        for (const d of signs.filter(s => s.kind === 'street_sign' || s.kind === 'traffic_signal')) {
             assert.ok(isOrthogonal(d.yaw ?? 0), `${plot} ${d.kind} at ${d.x},${d.y} has non-orthogonal yaw ${d.yaw}`);
         }
     }

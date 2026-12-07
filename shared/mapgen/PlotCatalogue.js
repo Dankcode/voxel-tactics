@@ -121,11 +121,11 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     metro_line: {
-        name: 'Metro Train Station', theme: 'Metro', size: [48, 40], metro: 'elevated', openEdges: true, times: ['noir', 'dusk', 'night-ops', 'night', 'overcast'],
+        name: 'Metro Central Station', theme: 'Metro', size: [48, 40], metro: 'station', interiorOnly: true, openEdges: false, times: ['noir', 'dusk', 'overcast', 'night-ops'],
         districts: { commercial: 2.8, highrise: 1.8, plaza: 1.2 },
-        text: 'Dual-track metro train station with sunken twin tracks, center & outer boarding platforms, stairs, and parked trains.',
+        text: 'Grand interior Metro Central Station with ticket hall, fare gates, sunken twin tracks with docked trains, island platform, baggage wing, and 1-storey mezzanine overpasses.',
         roads(rng, LW, LD) {
-            const row = rng.pick([LD - 2, 1]), col = rng.pick([1, LW - 2]), cells = [];
+            const row = Math.floor(LD / 2), col = rng.pick([1, LW - 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
             for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };

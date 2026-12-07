@@ -41,7 +41,7 @@ function groundFromPlot(plot, lotKind) {
         highrise_plaza: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving'),
         highway_overpass: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
         highway_viaduct: c => (c.mat === 'asphalt' ? 'asphalt' : 'cobble'),
-        metro_line: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving')
+        metro_line: c => (c.mat === 'asphalt' ? 'tile_dark' : 'stone_floor')
     }[family];
     const lotGround = g => {
         if (family === 'winter_outpost') return (g === 'concrete' || g === 'asphalt') ? g : 'snow';
@@ -232,7 +232,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         const lots = solveLots(plot, districts, fields, seed);
         parcels = lots.parcels;
         lotKindAt = lot => lots.byLot.get(`${lot.lx},${lot.ly}`)?.kind || null;
-        buildings = plot.sewer ? [] : placeBuildings(plot, parcels, fields, seed);
+        buildings = (plot.sewer || plot.metro === 'station') ? [] : placeBuildings(plot, parcels, fields, seed);
         plot.lotKinds = Object.fromEntries([...lots.byLot].map(([k, p]) => [k, p.kind]));
     } else {
         ({ parcels, lotKindAt, buildings, districts } = pictureLots(plot, fields, seed, siteRead));
@@ -605,6 +605,10 @@ export function planEdges(plot, ground, buildings, districts, seed, protectedCel
     }
     for (const run of runs) {
         const [mx, my] = run.cells[run.cells.length >> 1], district = districts?.at?.(Math.floor(mx / LOT), Math.floor(my / LOT)) || 'commercial';
+        if (plot.family === 'metro_line') {
+            out.push({ kind: 'wall', side: run.side, cells: run.cells, height: 6 });
+            continue;
+        }
         if (run.kind === 'road') {
             if (plot.picture) out.push({ kind: 'barricade', side: run.side, cells: run.cells });
             continue;

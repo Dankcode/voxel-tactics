@@ -133,6 +133,16 @@ test('missionBackdrop uses lightweight 2D plane geometry with no 3D house clutte
         assert.equal(card.material.side, THREE.FrontSide, 'skyline card faces inward with FrontSide culling');
     }
     assert.ok(bg.children.every(c => c.geometry?.type === 'PlaneGeometry'), 'flat backdrop uses only PlaneGeometry without 3D house boxes');
+    const horizonStrips = bg.children.filter(c => c.userData.isHorizonGround);
+    assert.equal(horizonStrips.length, 4, 'four exterior horizon ground strips leave map interior open for lower floors');
+    for (const h of horizonStrips) {
+        h.geometry.computeBoundingBox();
+        const bb = h.geometry.boundingBox;
+        const minX = h.position.x + bb.min.x, maxX = h.position.x + bb.max.x;
+        const minZ = h.position.z + bb.min.z, maxZ = h.position.z + bb.max.z;
+        const overlapsPlayfield = maxX > 0.01 && minX < 47.99 && maxZ > 0.01 && minZ < 39.99;
+        assert.equal(overlapsPlayfield, false, 'exterior horizon strips never cover [0..W, 0..D] lower terrain');
+    }
     bg.userData.dispose();
 });
 

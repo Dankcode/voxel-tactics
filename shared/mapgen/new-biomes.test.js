@@ -71,9 +71,11 @@ test('dynamic elevation biomes produce real height variation, flat roads, tunnel
                 assert.ok(dz.some(v => v >= 6), `${plot}:${seed} has high full-span highway overpass deck`);
             }
             if (plot === 'metro_line') {
-                assert.ok(dz.some(v => v >= 5), `${plot}:${seed} has elevated metro rail viaduct`);
-                assert.ok(m.meta.terrain?.metro, `${plot}:${seed} includes metro metadata`);
-                assert.ok(!m.meta.underground, `${plot}:${seed} stays above ground with no underground tunnels`);
+                assert.ok(dz.some(v => v <= -1), `${plot}:${seed} has sunken metro track trenches`);
+                assert.ok(dz.some(v => v >= 3), `${plot}:${seed} has mezzanine overpass decks`);
+                assert.equal(m.buildings.length, 0, `${plot}:${seed} is a dedicated metro station with 0 house buildings`);
+                assert.ok(m.meta.terrain?.metro?.kind === 'station', `${plot}:${seed} includes station metro metadata`);
+                assert.ok(!m.meta.underground, `${plot}:${seed} uses station cutaways without legacy maze tunnels`);
             }
             if (plot === 'highrise_corridors') {
                 assert.ok((m.meta.corridorBridges || []).length >= 1, `${plot}:${seed} has highrise connecting corridors`);
@@ -85,8 +87,8 @@ test('dynamic elevation biomes produce real height variation, flat roads, tunnel
 test('all operation plots omit outer perimeter walls so borders never merge into buildings', () => {
     for (const plot of PLOT_IDS) {
         const { layout } = generateOperation({ plot, seed: 1 });
-        if (plot === 'sewer_works') {
-            assert.equal(layout.buildings.length, 0, 'sewer_works has no surface buildings for outer walls to merge into');
+        if (plot === 'sewer_works' || plot === 'metro_line') {
+            assert.equal(layout.buildings.length, 0, `${plot} has no surface buildings for outer walls to merge into`);
             continue;
         }
         assert.equal(layout.plot.openEdges, true, `${plot} enables openEdges`);

@@ -103,7 +103,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         highrise_plaza: 'skyline plaza towers and crossing skywalks',
         highway_overpass: 'elevated highway overpass over city blocks',
         highway_viaduct: 'industrial highway viaduct above a steep drainage channel',
-        metro_line: 'elevated rapid-transit metro rail viaduct and station platforms'
+        metro_line: 'grand subterranean metro central station with ticket concourse, twin tracks, and mezzanine bridges'
     }[plot.family] || 'city block';
     const flowNote = {
         high_to_low: 'Insert on the high ridge, push downhill, and finish at the lower field.',
@@ -111,10 +111,11 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         bottom_to_top: 'Deploy in the lower basin and fight uphill to seize the upper crest.',
         top_to_bottom: 'Hold the elevated crest and sweep down into the lower compound.'
     }[verticalFlow] || null;
-    const roomDesc = topRooms[0] ? `${ORDINAL[targetFloor]}-floor ${topRooms[0].kind.replace('_', ' ')}` : 'main junction chamber';
-    const goal = { recover: `recover the intelligence from the ${roomDesc}`, extract: target ? `get three soldiers to the ${ORDINAL[targetFloor]}-floor rendezvous` : 'fight through the sewer complex to extraction', hold: `take and hold the ${roomDesc}`, eliminate: 'clear every Syndicate cell in the sector' }[kind];
+    const isMetro = plot.family === 'metro_line';
+    const roomDesc = topRooms[0] ? `${ORDINAL[targetFloor]}-floor ${topRooms[0].kind.replace('_', ' ')}` : (isMetro ? 'central island platform' : 'main junction chamber');
+    const goal = { recover: `recover the intelligence from the ${roomDesc}`, extract: target ? `get three soldiers to the ${ORDINAL[targetFloor]}-floor rendezvous` : (isMetro ? 'fight through the metro station to extraction' : 'fight through the sewer complex to extraction'), hold: `take and hold the ${roomDesc}`, eliminate: 'clear every Syndicate cell in the sector' }[kind];
     const under = { subway: 'the subway tunnel', 'storm-drain': 'the storm drain' }[plot.underground];
-    const flank = under ? `use ${under} or a fire escape` : (target ? 'use a fire escape' : 'use grated catwalks and sluice ledges');
+    const flank = under ? `use ${under} or a fire escape` : (target ? 'use a fire escape' : isMetro ? 'use the mezzanine footbridges and recessed tracks' : 'use grated catwalks and sluice ledges');
     const design = {
         version: 1, generated: true,
         mission: { kind, title: name || code, timeOfDay, target: target ? { building: target.id, floor: targetFloor, room: topRooms[0].id } : { building: null, floor: 0, room: 'junction' },
@@ -124,6 +125,9 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
             { id: 'approach', text: 'Reach the cover outside the objective.', building: target.id, floor: 0, room: 'hall' },
             { id: 'escalation', text: 'Push past the guarded stair core.', building: target.id, floor: Math.min(1, top), room: 'hall' },
             { id: 'climax', text: kind === 'eliminate' ? 'Break the cell holding the objective.' : 'Secure the command room.', building: target.id, floor: targetFloor, room: topRooms[0].id }
+        ] : isMetro ? [
+            { id: 'approach', text: 'Advance past the ticket hall and fare gates.', building: null, floor: 0, room: 'junction' },
+            { id: 'climax', text: 'Seize the island platform and mezzanine overpasses.', building: null, floor: 0, room: 'junction' }
         ] : [
             { id: 'approach', text: 'Breach the outer sluice channel.', building: null, floor: 0, room: 'junction' },
             { id: 'climax', text: 'Clear the subterranean pump galleries and central culvert.', building: null, floor: 0, room: 'junction' }

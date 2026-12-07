@@ -330,11 +330,28 @@ export function missionBackdrop(w, d, id, backdrop = null) {
     const groundMat = material('ground', groundTex
         ? { color: 0xffffff, map: groundTex, roughness: 0.92, metalness: 0.06 }
         : { color: pal.ground, roughness: 0.95 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w + 160, d + 160), groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(w / 2, groundY, d / 2);
-    ground.userData.isHorizonGround = true;
-    addMesh(ground);
+    const stripSpecs = [
+        [w / 2, -40, w + 160, 80],
+        [w / 2, d + 40, w + 160, 80],
+        [-40, d / 2, 80, d],
+        [w + 40, d / 2, 80, d]
+    ];
+    for (const [sx, sz, bw, bd] of stripSpecs) {
+        const geo = new THREE.PlaneGeometry(bw, bd);
+        geo.rotateX(-Math.PI / 2);
+        const posAttr = geo.attributes.position;
+        const uvAttr = geo.attributes.uv;
+        for (let i = 0; i < posAttr.count; i++) {
+            const wx = sx + posAttr.getX(i);
+            const wz = sz + posAttr.getZ(i);
+            uvAttr.setXY(i, (wx + 80) / (w + 160), 1 - (wz + 80) / (d + 160));
+        }
+        uvAttr.needsUpdate = true;
+        const stripGround = new THREE.Mesh(geo, groundMat);
+        stripGround.position.set(sx, groundY, sz);
+        stripGround.userData.isHorizonGround = true;
+        addMesh(stripGround);
+    }
 
     const { map: skyMap, glow: skyGlow } = paintSkylineTextures(pal, rng);
     if (skyMap) textures.push(skyMap);

@@ -1113,6 +1113,15 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     }
                 }
             }
+            for (let y = y0 + 2; y <= y1 - 2; y += 7) {
+                if (bridgeSet.has(y)) continue;
+                if (s.inBounds(x0 - 1, y, ditchZ + 2) && s.isSolid(x0 - 1, y, ditchZ + 2) && !s.isSolid(x0, y, ditchZ + 2)) {
+                    m.decorAt('wall_sconce', x0 - 0.55, y, { z: ditchZ + 2, yaw: Math.PI / 2, free: true });
+                }
+                if (s.inBounds(x0 + width, y, ditchZ + 2) && s.isSolid(x0 + width, y, ditchZ + 2) && !s.isSolid(x0 + width - 1, y, ditchZ + 2)) {
+                    m.decorAt('wall_sconce', x0 + width - 0.45, y, { z: ditchZ + 2, yaw: -Math.PI / 2, free: true });
+                }
+            }
         } else if (f.kind === 'canal') {
             const { x0, x1, y0, width, sewer = false } = f;
             const ditchZ = Math.max(1, G - (f.depth ?? 3));
@@ -1211,6 +1220,16 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     if (s.inBounds(px + 2, py, G + 1) && s.isSolid(px + 2, py, G) && !s.isSolid(px + 2, py, G + 1)) s.set(px + 2, py, G + 1, MAT.pump);
                 }
                 tunnels.push({ x0: 1, y0: 1, w: W - 2, d: D - 2, floorZ: G, roofZ: G + 3 });
+            }
+
+            for (let x = x0 + 2; x <= x1 - 2; x += 7) {
+                if (bridgeSet.has(x)) continue;
+                if (s.inBounds(x, y0 - 1, ditchZ + 2) && s.isSolid(x, y0 - 1, ditchZ + 2) && !s.isSolid(x, y0, ditchZ + 2)) {
+                    m.decorAt('wall_sconce', x, y0 - 0.55, { z: ditchZ + 2, yaw: 0, free: true });
+                }
+                if (s.inBounds(x, y0 + width, ditchZ + 2) && s.isSolid(x, y0 + width, ditchZ + 2) && !s.isSolid(x, y0 + width - 1, ditchZ + 2)) {
+                    m.decorAt('wall_sconce', x, y0 + width - 0.45, { z: ditchZ + 2, yaw: Math.PI, free: true });
+                }
             }
 
             for (let x = x0; x <= x1; x++) {

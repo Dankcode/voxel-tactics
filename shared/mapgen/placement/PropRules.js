@@ -28,7 +28,7 @@ export const PROP_RULES = Object.freeze({
     rooftop_vent: R('attached', 0, 0, 'any')
 });
 
-const ROAD_KEYS = new Set(['asphalt', 'road_mark', 'road']);
+const ROAD_KEYS = new Set(['asphalt', 'road_mark', 'road', 'cobble']);
 const WET_KEYS = new Set(['water', 'deep_water', 'ice', 'deep_ice']);
 const DOOR_KEYS = new Set(['door', 'door_locked', 'door_open']);
 const SEE_THROUGH = new Set(['glass', ...DOOR_KEYS]);
@@ -87,8 +87,8 @@ export function enforcePropRules(m, { apply = true, rules = PROP_RULES } = {}) {
     };
     const corner = (x, y, z) => {
         let sx = 0, sy = 0;
-        for (let k = 1; k <= 2 && !sx; k++) for (const dx of [1, -1]) if (S.isRoad(x + dx * k, y, z)) { sx = dx; break; }
-        for (let k = 1; k <= 2 && !sy; k++) for (const dy of [1, -1]) if (S.isRoad(x, y + dy * k, z)) { sy = dy; break; }
+        for (let k = 1; k <= 3 && !sx; k++) for (const dx of [1, -1]) if (S.isRoad(x + dx * k, y, z)) { sx = dx; break; }
+        for (let k = 1; k <= 3 && !sy; k++) for (const dy of [1, -1]) if (S.isRoad(x, y + dy * k, z)) { sy = dy; break; }
         return sx && sy ? [sx, sy] : null;
     };
     const spacedOk = (d, x, y, rule) => standing.every(o => {
@@ -101,7 +101,7 @@ export function enforcePropRules(m, { apply = true, rules = PROP_RULES } = {}) {
         if (aprons.has(k2(x, y)) || keep.has(k2(x, y)) || !spacedOk(d, x, y, rule)) return null;
         const roads = S.roadDirs(x, y, z);
         if (anchor === 'kerb') {
-            if (roads.length !== 1) return null;
+            if (!roads.length || (roads.length !== 1 && rule.fallback !== 'kerb')) return null;
             const [rx, ry] = roads[0], j = junctionDir(x + 0, y + 0, z, roads[0]);
             if (rule.junctionClear && j && j.k <= rule.junctionClear) return null;
             if (rule.junctionWithin && (!j || j.k > rule.junctionWithin)) return null;

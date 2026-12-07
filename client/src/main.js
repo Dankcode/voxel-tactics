@@ -47,7 +47,7 @@ const PLOT_TAGS = {
     highrise_plaza: 'Highrise · Skyline Skywalks',
     highway_overpass: 'Bridge · Divided Overpass',
     highway_viaduct: 'Bridge · Viaduct & Drainage',
-    metro_line: 'Transit · Elevated Metro Track',
+    metro_line: 'Transit · Grand Metro Station',
     arid_compound: 'Desert · Compound',
     canal_district: 'Drainage · Steep Railed Drops',
     hillside_avenue: 'Hillside · Viaduct & Cutouts',

@@ -169,12 +169,15 @@ test('Pillar 3 & 4: Procedural maps mix closed roofs, 3+ block elevation deltas,
     const { mission: metro } = generateOperation({ plot: 'metro_line', seed: 1 });
     assert.equal(metro.metrics.pass, true, `metro_line#1 gates: ${JSON.stringify(metro.metrics.gates)}`);
     const mt = metro.meta.terrain?.metro;
-    assert.ok(mt, 'metro_line builds elevated metro viaduct metadata');
-    assert.ok(mt.trackZ >= metro.meta.streetDatum + 5, 'metro_line track stands at least datum + 5');
+    assert.ok(mt && mt.kind === 'station', 'metro_line builds dedicated station metadata');
+    assert.equal(mt.trackZ, metro.meta.streetDatum - 1, 'metro_line sunken tracks sit 1 voxel below concourse datum');
+    assert.equal(mt.platZ, metro.meta.streetDatum, 'metro_line platforms sit flush at concourse datum');
+    assert.equal(mt.mezzZ, metro.meta.streetDatum + 3, 'metro_line mezzanine spans 1 storey above concourse');
+    assert.equal(metro.buildings.length, 0, 'metro_line contains zero surface filler houses');
     assert.equal(mt.x0, 0);
     assert.equal(mt.x1, metro.store.width - 1);
-    assert.ok(validateLadders(metro.store), 'metro_line pier pipes/ladders valid');
-    assert.ok(Object.values(metro.visual?.hints || {}).some(h => h.piece === 'metro_car'), 'metro_line parks an elevated metro_car');
+    assert.ok(validateLadders(metro.store), 'metro_line maintenance pipes/ladders valid');
+    assert.ok(Object.values(metro.visual?.hints || {}).some(h => h.piece === 'metro_car'), 'metro_line parks metro_car trains');
     assert.ok((metro.visual?.decor || []).some(d => d.kind === 'metro_roundel'), 'metro_line places circular metro_roundel signs');
 });
 
@@ -228,8 +231,12 @@ test('Overhaul regressions: canal sky light & samplePoint, dual-track metro stat
     const { mission: metro } = generateOperation({ plot: 'metro_line', seed: 1 });
     const mt = metro.meta.terrain?.metro;
     assert.ok(mt.trackZ === mt.platZ - 1, 'metro tracks sit exactly 1 voxel below boarding platforms');
-    assert.ok(mt.y1 - mt.y0 === 7 && Number.isInteger(mt.carNorthX) && Number.isInteger(mt.carSouthX), 'metro builds dual tracks bracketing central platform');
-    assert.ok(metro.store.get(mt.platX0, mt.y0 + 3, mt.platZ) === MAT.steel_stair && metro.store.get(mt.platX1, mt.y0 + 3, mt.platZ) === MAT.steel_stair, 'metro station includes boarding stairs on both ends');
+    assert.ok(mt.trackSouthY0 > mt.trackNorthY0 && Number.isInteger(mt.carNorthX) && Number.isInteger(mt.carSouthX), 'metro builds dual tracks bracketing central platform');
+    let mezzStairCount = 0;
+    for (let y = 0; y < metro.store.depth; y++) for (let x = 0; x < metro.store.width; x++) {
+        if (metro.store.get(x, y, mt.mezzZ) === MAT.steel_stair) mezzStairCount++;
+    }
+    assert.ok(mezzStairCount >= 4, 'metro station provides short 3-step stairs onto mezzanine overpasses');
     assert.ok(!metro.visual.decor.some(d => (d.kind === 'no_entry_sign' || d.kind === 'cordon') && d.y >= mt.y0 && d.y <= mt.y1), 'no invalid signs block tracks');
     const metroCars = Object.values(metro.visual?.hints || {}).filter(h => h.piece === 'metro_car');
     assert.ok(metroCars.length >= 2, 'dual-track metro stations place cars on both directions');
