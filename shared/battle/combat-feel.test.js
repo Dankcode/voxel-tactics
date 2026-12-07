@@ -316,3 +316,38 @@ test('step-out: half-cover parapet over-lean, pillar edge lean, ±1 slope step-o
     assert.equal(Math.floor(mBox.x), uBox.x);
     assert.equal(Math.floor(mBox.y), uBox.y);
 });
+
+test('throw step-out routes grenades around blocking wall cover, populates HP preview without KILL logic, and AI filters blocked throws', async () => {
+    const b = corner();
+    for (let h = 2; h <= 6; h++) for (let x = 9; x <= 12; x++) b.store.set(x, 22, h, MAT.concrete);
+    const u = b.unit('p0'), e = b.unit('e0');
+    e.x = 12; e.y = 18; e.z = 1;
+    b.startSide('player');
+
+    const prev = b.throwPreview(u, 'powder_bomb', { x: e.x, y: e.y, z: e.z });
+    assert.equal(prev.arc.ok, true, 'throwArc steps out around high wall');
+    assert.deepEqual(prev.step, { x: 13, y: 23, z: 1 });
+    assert.equal(prev.blocked, false);
+    const hit = prev.units.find(v => v.id === e.id);
+    assert.ok(hit && hit.hp > 0 && hit.maxHp > 0 && Number.isFinite(hit.dmg), 'throw preview provides unit HP and estimated damage');
+
+    const r = b.apply({ type: 'throw', unitId: u.id, itemId: 'powder_bomb', to: { x: e.x, y: e.y, z: e.z } });
+    assert.ok(r.ok, r.reason);
+    const peek = r.events.find(ev => ev.t === 'peek'), back = r.events.find(ev => ev.t === 'peekBack'), thr = r.events.find(ev => ev.t === 'throw');
+    assert.deepEqual(peek?.to, { x: 13, y: 23, z: 1 });
+    assert.ok(back && u.x === 12 && u.y === 23, 'thrower returns to home cover after stepping out');
+    assert.ok(thr && thr.points.length >= 2);
+
+    const { gadget } = await import('./EnemyAi.js');
+    const bBlocked = arena(['grenadier'], { enemy: [{ x: 12, y: 12 }] });
+    const eu = bBlocked.unit('e0'), pu = bBlocked.unit('p0');
+    pu.x = 12; pu.y = 18; pu.z = 1;
+    eu.items = { powder_bomb: 1 };
+    for (let h = 2; h <= 7; h++) {
+        bBlocked.store.set(eu.x, eu.y - 1, h, MAT.concrete);
+        bBlocked.store.set(eu.x, eu.y + 1, h, MAT.concrete);
+        bBlocked.store.set(eu.x - 1, eu.y, h, MAT.concrete);
+        bBlocked.store.set(eu.x + 1, eu.y, h, MAT.concrete);
+    }
+    assert.equal(gadget(bBlocked, eu, [{ u: pu, x: pu.x, y: pu.y, z: pu.z }]), null, 'AI gadget filters out completely walled throws');
+});

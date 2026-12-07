@@ -7,7 +7,7 @@ export const OPPOSITE = Object.freeze({ n: 's', s: 'n', e: 'w', w: 'e' });
 
 export const PLOT_FAMILIES = Object.freeze({
     downtown: {
-        name: 'Downtown grid', theme: 'Downtown', size: [48, 40], times: ['noir', 'dusk', 'night-ops', 'overcast', 'night'],
+        name: 'Downtown grid', theme: 'Downtown', size: [48, 40], openEdges: true, times: ['noir', 'dusk', 'night-ops', 'overcast', 'night'],
         districts: { commercial: 4, residential: 1.4, plaza: 1.1 },
         text: 'A main road and a cross street through shops, offices and apartments.',
         roads(rng, LW, LD) {
@@ -19,7 +19,7 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     industrial: {
-        name: 'Industrial yard', theme: 'Industrial', size: [48, 40], times: ['noir', 'night', 'night-ops', 'dusk', 'overcast'],
+        name: 'Industrial yard', theme: 'Industrial', size: [48, 40], openEdges: true, times: ['noir', 'night', 'night-ops', 'dusk', 'overcast'],
         districts: { industrial: 4, yard: 2, commercial: 0.5 },
         text: 'An access road and a service road around depots, container stacks and loading yards.',
         roads(rng, LW, LD) {
@@ -66,7 +66,7 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     old_quarter: {
-        name: 'Old Quarter', theme: 'Historic', size: [48, 40], times: ['dusk', 'noir', 'night', 'overcast', 'dawn'],
+        name: 'Old Quarter', theme: 'Historic', size: [48, 40], openEdges: true, times: ['dusk', 'noir', 'night', 'overcast', 'dawn'],
         districts: { historic: 3.8, plaza: 1.6, commercial: 1.0 },
         text: 'Cobblestone market lanes, pitched-roof stone townhouses and a historic civic hall.',
         roads(rng, LW, LD) {
@@ -77,7 +77,7 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     highrise_corridors: {
-        name: 'Highrise Skybridges', theme: 'Highrise', size: [48, 40], corridors: 'dense', times: ['noir', 'dusk', 'night-ops', 'overcast', 'night'],
+        name: 'Highrise Skybridges', theme: 'Highrise', size: [48, 40], corridors: 'dense', openEdges: true, times: ['noir', 'dusk', 'night-ops', 'overcast', 'night'],
         districts: { highrise: 4.2, commercial: 1.6, plaza: 0.8 },
         text: 'Multi-storey corporate tower parcels joined across streets by multi-level glass corridors and steel skywalks.',
         roads(rng, LW, LD) {
@@ -88,7 +88,7 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     highrise_plaza: {
-        name: 'Skyline Concourse', theme: 'Highrise', size: [48, 40], corridors: 'plaza', times: ['noir', 'dusk', 'night-ops', 'night', 'overcast'],
+        name: 'Skyline Concourse', theme: 'Highrise', size: [48, 40], corridors: 'plaza', openEdges: true, times: ['noir', 'dusk', 'night-ops', 'night', 'overcast'],
         districts: { highrise: 3.8, plaza: 1.8, commercial: 1.2 },
         text: 'High-density corporate towers framing central plazas and linked by crisscrossing elevated skybridges.',
         roads(rng, LW, LD) {
@@ -121,9 +121,9 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     metro_line: {
-        name: 'Elevated Metro Line', theme: 'Metro', size: [48, 40], metro: 'elevated', times: ['noir', 'dusk', 'night-ops', 'night', 'overcast'],
+        name: 'Metro Train Station', theme: 'Metro', size: [48, 40], metro: 'elevated', openEdges: true, times: ['noir', 'dusk', 'night-ops', 'night', 'overcast'],
         districts: { commercial: 2.8, highrise: 1.8, plaza: 1.2 },
-        text: 'Above-ground elevated rapid-transit rail viaduct, station platforms, catenary arches, and parked metro railcar.',
+        text: 'Dual-track metro train station with sunken twin tracks, center & outer boarding platforms, stairs, and parked trains.',
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, 1]), col = rng.pick([1, LW - 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -172,11 +172,11 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     sewer_works: {
-        name: 'Sewer Network', theme: 'Sewer', size: [48, 40], sewer: true, times: ['noir', 'night', 'night-ops'],
-        districts: { canal: 3.8, industrial: 1.6 },
-        text: 'Deep concrete drainage sewers spanned by grated catwalks, culvert arches, maintenance ladders, and pump rooms.',
+        name: 'Sewer Network', theme: 'Sewer', size: [48, 40], sewer: true, interiorOnly: true, openEdges: false, times: ['noir', 'night', 'night-ops'],
+        districts: { canal: 4.0, industrial: 1.4 },
+        text: 'Subterranean brick & concrete sewer complex with vaulted chambers, grated catwalks, sluice gates, and pump stations.',
         roads(rng, LW, LD) {
-            const row = LD - 2, col = rng.pick([1, LW - 2]), cells = [];
+            const row = Math.floor(LD / 2), col = rng.pick([2, LW - 3]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
             for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };

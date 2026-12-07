@@ -31,9 +31,11 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
     const offsets = enclosed && spanLen >= 5 ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
     const halfW = offsets.length === 5 ? 2 : 1;
     const walkOffsets = offsets.length === 5 ? [-1, 0, 1] : [0];
-    if (spanLen < offsets.length) return null;
+    if (spanLen < 1) return null;
 
-    const cands = [mid, mid - 1, mid + 1, mid - 2, mid + 2].filter(c => c - halfW >= lo && c + halfW <= hi);
+    const centered = [mid, mid - 1, mid + 1, mid - 2, mid + 2].filter(c => c - halfW >= lo && c + halfW <= hi);
+    const edgeFlush = halfW === 1 ? [mid, mid - 1, mid + 1, mid - 2, mid + 2, lo, hi].filter(c => c >= lo && c <= hi) : [];
+    const cands = [...new Set([...centered, ...edgeFlush])];
     for (const c of cands) {
         const at = (t, w) => (axis === 'y' ? [c + w, t] : [t, c + w]);
 
@@ -59,8 +61,10 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
                 if (!s.isSolid(wx, wy, z) || !s.isSolid(ix, iy, z)) { landingsOk = false; break; }
                 if (hasStairOrLocked(s, wx, wy, z) || hasStairOrLocked(s, ix, iy, z)) { landingsOk = false; break; }
                 if (isClosedRoom(m, s, ix, iy, z)) { landingsOk = false; break; }
-                for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-                    if (isClosedRoom(m, s, ix + dx, iy + dy, z)) { landingsOk = false; break; }
+                if (s.get(ix, iy, z + 1) !== AIR) {
+                    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                        if (isClosedRoom(m, s, ix + dx, iy + dy, z)) { landingsOk = false; break; }
+                    }
                 }
             }
             if (!landingsOk) break;
@@ -99,12 +103,16 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
             }
         }
 
-        if (enclosed && halfW === 2 && span[1] - span[0] >= 5) {
-            const [cx, cy] = at(spanMid, -1);
-            if (s.get(cx, cy, z + 1) === AIR) s.set(cx, cy, z + 1, MAT.jersey);
-        }
-
+        const doorPair = walkOffsets.length >= 2 ? walkOffsets.slice(0, 2) : walkOffsets;
+        const flankW = walkOffsets.length >= 2 ? [walkOffsets[0] - 1, walkOffsets.at(-1) + 1] : [-1, 1];
         for (const [wallT, inT] of facades) {
+            for (const w of flankW) {
+                const [fx, fy] = at(wallT, w);
+                for (let h = 1; h <= 2; h++) {
+                    if (s.get(fx, fy, z + h) === MAT.glass) s.set(fx, fy, z + h, MAT.concrete_wall);
+                }
+                s.windowOpenings?.delete(`${fx},${fy},${z}`);
+            }
             for (const w of walkOffsets) {
                 for (const t of [wallT, inT]) {
                     const [x, y] = at(t, w);
@@ -115,6 +123,15 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
                             delete m.ctx.hints[`${x},${y},${z + h}`];
                         }
                     }
+                    s.windowOpenings?.delete(`${x},${y},${z}`);
+                }
+            }
+            if (enclosed && doorPair.length >= 2) {
+                for (let di = 0; di < doorPair.length; di++) {
+                    const [dx, dy] = at(wallT, doorPair[di]);
+                    s.set(dx, dy, z + 1, MAT.door_open);
+                    s.set(dx, dy, z + 2, MAT.door_open);
+                    m.ctx.hints[`${dx},${dy},${z + 1}`] = { doubleDoor: di === 0 ? 1 : -1 };
                 }
             }
         }
@@ -141,7 +158,7 @@ export function compileCorridorBridges(m, layout) {
 
     const maxBridges = isHighrise ? 5 : 2;
     const minGap = 2;
-    const maxGap = isHighrise ? 16 : 12;
+    const maxGap = isHighrise ? 18 : 12;
     const towers = (layout.buildings || []).filter(b => b.storeys >= 2 && !b.wingOf);
     const pairs = [];
 

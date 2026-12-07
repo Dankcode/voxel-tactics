@@ -44,7 +44,7 @@ def('road', { label: 'Road', color: 0xb49a76, hp: 6, family: 'stone' });
 def('cobble', { label: 'Cobblestone', color: 0x9b958a, hp: 7, family: 'stone' });
 def('stone', { label: 'Stone wall', color: 0xa8a29a, hp: 9, family: 'stone', debris: 'rubble' , walkable: false});
 def('city_wall', { label: 'City wall', color: 0x8f8a82, hp: 14, family: 'stone', debris: 'rubble' , walkable: false});
-def('plaster', { label: 'Plaster wall', element: ELEMENTS.STRUCTURE, color: 0xe8d7b4, hp: 6, family: 'stone', debris: 'rubble' , walkable: false});
+def('plaster', { label: 'Plaster wall', element: ELEMENTS.STRUCTURE, color: 0xeee8dc, hp: 6, family: 'stone', debris: 'rubble' , walkable: false});
 def('timber', { label: 'Timber wall', element: ELEMENTS.STRUCTURE, color: 0x9a6a43, hp: 4, flammable: true, burnTo: 'ash', family: 'wood' , walkable: false});
 def('plank', { label: 'Wood floor', element: ELEMENTS.STRUCTURE, color: 0xb0814f, hp: 4, flammable: true, burnTo: 'ash', family: 'wood' });
 def('stone_floor', { label: 'Stone floor', element: ELEMENTS.STRUCTURE, color: 0xb9b2a6, hp: 8, family: 'stone' });

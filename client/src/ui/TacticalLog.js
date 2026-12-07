@@ -26,6 +26,8 @@ export class TacticalLog {
         this.collapsed = false;
         this.filter = 'all';
         this.showBuildings = false;
+        this.view = 'log';
+        this.missionInfo = { title: '', briefing: '', objective: '' };
         this.applyCornerClass();
         this.render();
     }
@@ -34,7 +36,22 @@ export class TacticalLog {
         this.entries = [];
         this.nextId = 1;
         this.buildings = Array.isArray(buildings) ? buildings : [];
+        this.view = 'log';
         this.render();
+    }
+
+    setMission(info = {}) {
+        const next = { title: info.title || '', briefing: info.briefing || '', objective: info.objective || '' };
+        if (next.title === this.missionInfo.title && next.briefing === this.missionInfo.briefing && next.objective === this.missionInfo.objective) return;
+        this.missionInfo = next;
+        this.render();
+    }
+
+    setView(v) {
+        this.view = v === 'mission' ? 'mission' : 'log';
+        this.collapsed = false;
+        this.render();
+        return this.view;
     }
 
     setBuildings(buildings = []) {
@@ -182,11 +199,19 @@ export class TacticalLog {
         const listHtml = visible.length
             ? visible.map(e => this.renderEntryHtml(e)).join('')
             : '<div class="log-empty">Awaiting field observations…</div>';
+        const m = this.missionInfo || {};
+        const missionHtml = `<div class="chatlog-mission">
+            ${m.title ? `<h4>${esc(m.title)}</h4>` : ''}
+            ${m.objective ? `<p class="mission-obj"><b>Objective:</b> ${esc(m.objective)}</p>` : ''}
+            ${m.briefing ? `<p class="mission-brief">${esc(m.briefing)}</p>` : ''}
+            ${!m.title && !m.objective && !m.briefing ? '<div class="log-empty">No briefing available.</div>' : ''}
+        </div>`;
 
         this.root.innerHTML = `
             <div class="chatlog-head">
                 <span class="chatlog-title">OBSERVATIONS <small>${intelCount || visible.length}</small></span>
                 <div class="chatlog-tools">
+                    <button type="button" data-act="logMission" class="${this.view === 'mission' ? 'on' : ''}" title="Show mission objective and briefing">Mission</button>
                     ${this.buildings.length ? `<button type="button" data-act="logBuildings" class="${this.showBuildings ? 'on' : ''}" title="Show/hide tagged buildings">Sites</button>` : ''}
                     <button type="button" data-act="logFilter" class="${this.filter === 'intel' ? 'on' : ''}" title="Show intel &amp; spotted activity only">${this.filter === 'intel' ? 'Intel' : 'All'}</button>
                     <button type="button" data-act="logCorner" title="Move panel corner (now: ${CORNER_TITLE[this.corner]})">${CORNER_GLYPH[this.corner]}</button>
@@ -195,7 +220,7 @@ export class TacticalLog {
                 </div>
             </div>
             ${sitesHtml}
-            <div class="chatlog-body">${listHtml}</div>
+            <div class="chatlog-body">${this.view === 'mission' ? missionHtml : listHtml}</div>
             ${this.collapsed && latestIntel ? `<div class="chatlog-ticker">${this.renderEntryHtml(latestIntel, true)}</div>` : ''}`;
 
         if (scrollToBottom && !this.collapsed) {

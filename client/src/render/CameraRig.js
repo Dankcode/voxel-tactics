@@ -62,6 +62,7 @@ export class CameraRig {
             yawTarget: this.yawTarget,
             pitchOffsetTarget: this.pitchOffsetTarget,
             distanceTarget: this.distanceTarget,
+            mode: this.mode,
             target: this.target.clone()
         };
     }
@@ -77,10 +78,13 @@ export class CameraRig {
 
     restoreView(saved, { speed = 5.5, target = null } = {}) {
         if (saved) {
+            if (saved.mode && this.mode !== saved.mode) this.mode = saved.mode;
             this.yawTarget = saved.yawTarget;
             this.pitchOffsetTarget = saved.pitchOffsetTarget;
             this.distanceTarget = clampN(saved.distanceTarget, MIN_DIST, MAX_DIST);
         }
+        this.targetYTarget = null;
+        this.panVel.set(0, 0, 0);
         const dest = target || saved?.target;
         if (dest) this.glideTo(dest, speed);
         this.topDownActive = false;
@@ -90,6 +94,7 @@ export class CameraRig {
         const k = (this.yawTarget - BASE) / STEP, r = Math.round(k);
         if (Math.abs(k - r) > 0.02) this.yawTarget = BASE + (steps > 0 ? Math.ceil(k) : Math.floor(k)) * STEP;
         else this.yawTarget = BASE + (r + steps) * STEP;
+        this.topDownActive = false;
     }
 
     syncYawFromDirection(dx, dz) {
@@ -102,6 +107,7 @@ export class CameraRig {
         this.yawTarget -= dxPx * 0.006;
         const base = this.isOrtho ? ORTHO_PITCH : TACTICAL_PITCH;
         this.pitchOffsetTarget = clampN(this.pitchOffsetTarget + dyPx * 0.004, PITCH_MIN - base, PITCH_MAX - base);
+        this.topDownActive = false;
     }
 
     zoom(f, anchor = null) {

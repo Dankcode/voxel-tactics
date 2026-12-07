@@ -64,9 +64,10 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
         const x0 = Math.max(1, ov.x0 ?? 0);
         const x1 = Math.min(W - 2, ov.x1 ?? (W - 1));
         const deckZ = ov.deckZ;
-        const lineRows = ov.wide
-            ? [{ y: ov.y0 + 2, sampleY: ov.y0 + 1, color: 'white' }, { y: ov.y0 + 6, sampleY: ov.y0 + 5, color: 'white' }]
-            : [{ y: ov.y0 + 3, sampleY: ov.y0 + 2, color: 'yellow' }];
+        const lineRows = [];
+        const mid = (ov.y0 + ov.y1 + 1) / 2;
+        lineRows.push({ y: mid - 0.14, sampleY: Math.floor(mid) - 1, color: 'yellow' });
+        lineRows.push({ y: mid + 0.14, sampleY: Math.floor(mid), color: 'yellow' });
         for (const row of lineRows) {
             let runStart = null;
             for (let x = x0; x <= x1 + 1; x++) {

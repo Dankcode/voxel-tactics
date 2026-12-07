@@ -302,7 +302,7 @@ test('fog-hidden enemy moves snap immediately without awaiting walk loops and en
     assert.equal(cutinPlayed, 0, 'routine enemy shot does not trigger blocking 2D cut-in');
 });
 
-test('UX flow: clicking a visible enemy in move mode aims directly or warns when empty/spent; Finish soldier sits last in slotsFor', () => {
+test('UX flow: clicking a visible enemy in move mode aims directly or warns when empty/spent; Skip Action sits last in slotsFor', () => {
     const b = droneArena();
     const u = b.unit('p0'), enemy = b.unit('e1');
     const aimed = [];
@@ -348,7 +348,7 @@ test('UX flow: clicking a visible enemy in move mode aims directly or warns when
     u.ap = 4;
     const slots = Hud.prototype.slotsFor.call({ game: g }, u);
     assert.equal(slots.at(-1).act, 'wait');
-    assert.equal(slots.at(-1).name, 'Finish soldier');
+    assert.equal(slots.at(-1).name, 'Skip Action');
 });
 
 test('destroying a tree voxel prevents KitView from redrawing the intact whole tree piece (no tree regrowth)', () => {
@@ -1174,4 +1174,97 @@ test('clicking estimated outdoor/noise chatlog entries focuses rough search zone
     g.focusLocation(seenLoc, { ping: true });
     assert.equal(topDownCalls.at(-1).opts.distance, 18);
     assert.equal(ringCalls.at(-1)[3], 1);
+});
+
+test('enemy turn completion resets full camera yaw, pitch, distance, and mode back to original player angle', async () => {
+    const { CameraRig } = await import('../CameraRig.js');
+    const squad = { id: 'p0', side: 'player', name: 'Scout', x: 8, y: 12, z: 1, dead: false };
+    const enemy = { id: 'e0', side: 'enemy', name: 'Raider', x: 20, y: 6, z: 1, dead: false };
+    const rig = new CameraRig(16 / 9);
+    rig.rotate(1);
+    rig.orbit(40, -30);
+    rig.zoom(0.9);
+    rig.update(0);
+    const origYaw = rig.yawTarget, origPitchOffset = rig.pitchOffsetTarget, origPitch = rig.pitch(), origDist = rig.distanceTarget;
+
+    const g = {
+        options: { followCamera: true, buildingView: 'auto' },
+        battle: { unitsOf: s => (s === 'player' ? [squad] : [enemy]), store: { width: 40, depth: 40, surfaces: () => [{ z: 1 }] }, mission: { meta: { streetDatum: 1, cutLevels: [Infinity] }, buildings: [] } },
+        scene: { rig, syncPassCamera() {}, setCut() {}, aspect: 16 / 9 },
+        hud: { banner() {}, log() {}, squadSpent() {}, refresh() {} },
+        overlays: { clearAim() {}, clearPath() {} },
+        player: { setActiveEnemy() {} },
+        cutins: { newTurn() {} },
+        readyUnits: () => [squad],
+        focusFloor() {},
+        _savedTurnCamera: null,
+        _baseTurnCamera: rig.saveView(),
+        _preTopDownView: null,
+        _inEnemyTurn: false,
+        _lastEnemyFocusId: null,
+        _enemyTurnSwing: 1
+    };
+    g.saveTurnCamera = Game.prototype.saveTurnCamera;
+    g.focusEnemyAction = Game.prototype.focusEnemyAction;
+    g.restoreTurnCamera = Game.prototype.restoreTurnCamera;
+    g.focusLocation = Game.prototype.focusLocation;
+    g.onTurn = Game.prototype.onTurn;
+
+    g.focusLocation({ x: 20, y: 6, z: 1, estimated: false, lastSeen: true }, { ping: false });
+    rig.update(0.3);
+    assert.equal(rig.topDownActive, true);
+    assert.ok(Math.abs(rig.pitch() - origPitch) > 0.1);
+
+    g.onTurn({ side: 'enemy', round: 1 });
+    g.focusEnemyAction(enemy, new THREE.Vector3(20.5, 2, 6.5));
+    for (let i = 0; i < 4; i++) rig.update(0.25);
+    assert.ok(Math.abs(rig.yaw - origYaw) > 0.05, 'enemy action swings yaw');
+    assert.ok(Math.abs(rig.distance - origDist) > 1, 'enemy action zooms distance');
+
+    g.onTurn({ side: 'player', round: 2 });
+    for (let i = 0; i < 20; i++) rig.update(0.1);
+    assert.equal(rig.topDownActive, false);
+    assert.ok(Math.abs(rig.yaw - origYaw) < 0.01, `expected yaw ${origYaw}, got ${rig.yaw}`);
+    assert.ok(Math.abs(rig.pitchOffsetTarget - origPitchOffset) < 1e-4);
+    assert.ok(Math.abs(rig.pitch() - origPitch) < 0.01, `expected pitch ${origPitch}, got ${rig.pitch()}`);
+    assert.ok(Math.abs(rig.distance - origDist) < 0.1, `expected dist ${origDist}, got ${rig.distance}`);
+    assert.ok(Math.hypot(rig.target.x - 8.5, rig.target.z - 12.5) < 0.1, 'target focuses player unit');
+
+    g.onTurn({ side: 'enemy', round: 2 });
+    rig.orbit(120, 80);
+    for (let i = 0; i < 4; i++) rig.update(0.2);
+    assert.ok(Math.abs(rig.yaw - origYaw) > 0.2);
+    g.onTurn({ side: 'player', round: 3 });
+    for (let i = 0; i < 20; i++) rig.update(0.1);
+    assert.ok(Math.abs(rig.yaw - origYaw) < 0.01, 'manual enemy-turn orbit still resets back to original player yaw');
+    assert.ok(Math.abs(rig.pitch() - origPitch) < 0.01, 'manual enemy-turn orbit still resets back to original player pitch');
+});
+
+test('Game.refreshRange scopes active floor zone cleanly using search.parents and collects stair boundary portals', () => {
+    const b = droneArena();
+    const u = b.unit('p0');
+    const upZ = u.z + 3;
+    b.store.set(u.x + 1, u.y, u.z + 1, MAT.stair);
+    b.store.set(u.x + 2, u.y, upZ, MAT.concrete);
+    b.store.set(u.x + 3, u.y, upZ, MAT.concrete);
+    let capturedPortals = [];
+    const g = {
+        battle: b,
+        mode: { kind: 'move' },
+        selected: u.id,
+        cutLevel: u.z + 3,
+        buildingView: { buildingAt: () => null, active: new Map() },
+        session: { local: true },
+        player: { idle: () => true },
+        overlays: {
+            clearRange() {},
+            showZones(nodes, zones, portals) { capturedPortals = portals; }
+        },
+        selectedUnit: () => u,
+        controllable: unit => unit?.side === 'player',
+        minActionAp: Game.prototype.minActionAp
+    };
+    Game.prototype.refreshRange.call(g);
+    assert.ok(g.zones instanceof Map && g.zones.size > 0);
+    assert.ok(capturedPortals.every(p => p.z === upZ || p.z <= u.z - 3));
 });

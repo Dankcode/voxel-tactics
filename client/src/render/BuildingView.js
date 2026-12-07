@@ -68,10 +68,12 @@ export class BuildingView {
                 const distance = occupants.length ? distanceTo(occupants[0]) : Infinity;
                 if (zoomFloor === null && mode === 'auto' && distance > (this.active.has(b) ? 4 : 2)) continue;
                 const base = b.baseZ ?? b.rooms?.[0]?.floorZ ?? 1;
+                const storeys = Math.max(1, b.storeys ?? 1);
                 const observer = unit && distanceTo(unit) <= 4 ? unit : occupants[0];
                 const z = Number.isFinite(cutZ) ? cutZ - 1 : observer?.z ?? base;
-                const maxFloor = mode === 'interiors' ? Math.max(0, (b.storeys ?? 1) - 1) : (b.storeys ?? 1);
-                const floor = Math.max(0, Math.min(Math.max(0, (b.storeys ?? 1) - 1), zoomFloor === null ? Math.min(maxFloor, Math.floor((z - base) / 3)) : zoomFloor - 1));
+                const maxFloor = mode === 'interiors' ? Math.max(0, storeys - 1) : storeys;
+                const desiredFloor = zoomFloor === null ? Math.floor((z - base) / 3) : zoomFloor - 1;
+                const floor = Math.max(0, Math.min(storeys - 1, mode === 'auto' && zoomFloor === null ? Math.min(maxFloor, desiredFloor) : desiredFloor));
                 next.set(b, base + floor * 3);
             }
             const byId = new Map(this.buildings.map(b => [b.id, b]));

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { VoxelStore } from '../../../../shared/voxel/VoxelStore.js';
+import * as THREE from 'three';
+import { VoxelStore, CHUNK } from '../../../../shared/voxel/VoxelStore.js';
 import { MAT } from '../../../../shared/voxel/Materials.js';
 import { destroyVoxel } from '../../../../shared/voxel/Destruction.js';
 import { ensureMapSurface } from '../../../../shared/world/MapSurface.js';
@@ -12,6 +13,9 @@ import { generateOperation } from '../../../../shared/mapgen/Generator.js';
 import { meshChunk } from '../ChunkMesher.js';
 import { DamageDecals } from '../DamageDecals.js';
 import { setGroundStore, surfaceHeightAt, overlayHeightAt } from '../Ground.js';
+import { buildAllPieces } from './KitPieces.js';
+import { SLOTS } from './KitLibrary.js';
+import { KitView } from './KitView.js';
 
 function hasAnyJsComment(src) {
     let i = 0, canRegex = true;
@@ -194,4 +198,142 @@ test('actionbar slotname tooltip is decoupled from bar width so hover cannot shi
     assert.match(rule, /position:\s*absolute/, 'slotname must be absolutely positioned above the bar');
     assert.match(rule, /pointer-events:\s*none/, 'slotname must ignore pointer events');
     assert.match(rule, /white-space:\s*normal/, 'slotname wraps cleanly across lines');
+});
+
+test('roof and upper floor slabs stop under-wall geometry cleanly without seeping through roof floors', () => {
+    const pieces = buildAllPieces();
+    const geomId = new Map();
+    for (const [id, parts] of pieces) for (const part of parts) geomId.set(part.geometry, id);
+    const mat = new THREE.MeshBasicMaterial();
+
+    const s = new VoxelStore(16, 16, 10);
+    for (let y = 4; y <= 10; y++) for (let x = 4; x <= 10; x++) {
+        s.set(x, y, 1, MAT.oak_floor);
+        const perim = x === 4 || x === 10 || y === 4 || y === 10;
+        if (perim) { s.set(x, y, 2, MAT.brick); s.set(x, y, 3, MAT.brick); s.set(x, y, 5, MAT.brick); }
+        else if (x === 7) { s.set(x, y, 2, MAT.plaster); s.set(x, y, 3, MAT.plaster); }
+        s.set(x, y, 4, MAT.concrete);
+    }
+    const kitMock = { piece: id => pieces.get(id.replace(/@sharp$/, '')) || [], material: () => mat };
+    const kv = new KitView(kitMock, []);
+    const meshes = kv.buildChunk(s, 0, 0, 0, {});
+    const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), pScale = new THREE.Vector3(), pPos = new THREE.Vector3(), pQuat = new THREE.Quaternion();
+    let partitionSlabCount = 0;
+    for (const mesh of meshes) {
+        if (!mesh.isInstancedMesh) continue;
+        const pid = geomId.get(mesh.geometry) || '';
+        mesh.geometry.computeBoundingBox();
+        const bb = mesh.geometry.boundingBox;
+        for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, m4);
+            m4.decompose(pPos, pQuat, pScale);
+            if (Math.abs(pPos.y - 4) < 0.15) {
+                assert.equal(pid.includes('_cap_'), false, `roof slab at z=4 must not emit cap piece (${pid})`);
+                if (Math.floor(pPos.x) === 7 && Math.floor(pPos.z) >= 5 && Math.floor(pPos.z) <= 9) {
+                    partitionSlabCount++;
+                    const worldMaxY = v.set(0, bb.max.y, 0).applyMatrix4(m4).y;
+                    assert.ok(worldMaxY <= 4.801, `interior partition wall under roof slab must stop below 4.80, got ${worldMaxY}`);
+                }
+            }
+        }
+    }
+    assert.ok(partitionSlabCount >= 5, 'verified all interior partition cells beneath roof slab');
+
+    const { mission: oldQ } = generateOperation({ plot: 'old_quarter', seed: 1 });
+    const pitched = oldQ.buildings.filter(b => b.roof === 'pitched');
+    assert.ok(pitched.length >= 1, 'old_quarter includes pitched-roof buildings');
+    for (const b of pitched) {
+        for (let y = b.y0; y < b.y0 + b.d; y++) for (let x = b.x0; x < b.x0 + b.w; x++) {
+            if (x === b.x0 || y === b.y0 || x === b.x0 + b.w - 1 || y === b.y0 + b.d - 1) {
+                assert.notEqual(oldQ.store.get(x, y, b.top + 1), MAT[b.wall], `pitched building ${b.id} must not emit parapet wall at top+1`);
+            }
+        }
+    }
+    const pb = pitched[0];
+    const kvPitched = new KitView(kitMock, []);
+    for (let cy = Math.floor(pb.y0 / CHUNK); cy <= Math.floor((pb.y0 + pb.d - 1) / CHUNK); cy++) {
+        for (let cx = Math.floor(pb.x0 / CHUNK); cx <= Math.floor((pb.x0 + pb.w - 1) / CHUNK); cx++) {
+            for (const mesh of kvPitched.buildChunk(oldQ.store, cx, cy, Math.floor(pb.top / CHUNK), {})) {
+                if (!mesh.isInstancedMesh) continue;
+                const pid = geomId.get(mesh.geometry) || '';
+                if (pid !== 'wall_core' && pid !== 'wall_arm') continue;
+                for (let i = 0; i < mesh.count; i++) {
+                    mesh.getMatrixAt(i, m4);
+                    m4.decompose(pPos, pQuat, pScale);
+                    if (Math.abs(pPos.y - pb.top) < 0.15) {
+                        assert.ok(pScale.y <= 0.35, `pitched eave wall at z=${pb.top} must clamp sy <= 0.35, got ${pScale.y}`);
+                    }
+                }
+            }
+        }
+    }
+});
+
+test('exterior cladding differs from room interior drywall liners and room floor materials vary cleanly', () => {
+    assert.ok(SLOTS.interior_wall && SLOTS.interior_trim, 'KitLibrary registers interior drywall and trim slots');
+    const pieces = buildAllPieces();
+    const geomId = new Map();
+    for (const [id, parts] of pieces) for (const part of parts) geomId.set(part.geometry, id);
+    const mat = new THREE.MeshBasicMaterial();
+
+    const s = new VoxelStore(16, 16, 8);
+    for (let y = 4; y <= 8; y++) for (let x = 4; x <= 8; x++) {
+        s.set(x, y, 1, MAT.oak_floor);
+        if (x === 4 || x === 8 || y === 4 || y === 8) {
+            s.set(x, y, 2, MAT.brick); s.set(x, y, 3, MAT.brick);
+        } else {
+            s.rooms[s.index(x, y, 2)] = 1; s.rooms[s.index(x, y, 3)] = 1;
+        }
+    }
+    const kitMock = { piece: id => pieces.get(id.replace(/@sharp$/, '')) || [], material: () => mat };
+    const kv = new KitView(kitMock, []);
+    const meshes = kv.buildChunk(s, 0, 0, 0, {});
+    const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), center = new THREE.Vector3();
+    let linerCount = 0;
+    for (const mesh of meshes) {
+        if (!mesh.isInstancedMesh) continue;
+        const pid = geomId.get(mesh.geometry) || '';
+        if (!pid.startsWith('interior_liner_core')) continue;
+        for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, m4);
+            center.set(0, 0, 0).applyMatrix4(m4);
+            v.set(0, 0, 0.212).applyMatrix4(m4);
+            const distCenter = Math.hypot(center.x - 6.5, center.z - 6.5);
+            const distLiner = Math.hypot(v.x - 6.5, v.z - 6.5);
+            assert.ok(distLiner < distCenter, `interior liner at (${center.x.toFixed(2)},${center.z.toFixed(2)}) must face inward toward room`);
+            linerCount++;
+        }
+    }
+    assert.ok(linerCount >= 12, `expected interior liners on all room-facing perimeter walls (got ${linerCount})`);
+
+    const { mission: m, layout } = generateOperation({ plot: 'downtown', seed: 1 });
+    for (const b of layout.buildings) {
+        for (const [wx, wy] of b.floors[0].walls) {
+            const id = m.store.get(b.x0 + wx, b.y0 + wy, b.baseZ + 1);
+            if (id !== MAT.air && id !== MAT.door && id !== MAT.door_locked && id !== MAT.door_open) {
+                assert.equal(id, MAT.plaster, `interior partition in ${b.id} uses plaster rather than exterior ${b.wall}`);
+            }
+        }
+    }
+    const floorKeys = new Set();
+    for (const r of m.rooms) for (const [rx, ry] of r.cells) {
+        const k = m.store.material(rx, ry, r.floorZ).key;
+        if (['oak_floor', 'carpet', 'ceramic', 'tile_dark', 'stone_floor'].includes(k)) floorKeys.add(k);
+    }
+    assert.ok(floorKeys.size >= 2, `expected varied interior floor materials across downtown rooms (got ${[...floorKeys].join(', ')})`);
+});
+
+test('InteriorPlanSolver produces pure rectangular room layouts without 1-tile corners across biomes', () => {
+    for (const plot of ['downtown', 'industrial', 'suburb']) {
+        const { layout } = generateOperation({ plot, seed: 1 });
+        for (const b of layout.buildings) {
+            for (const f of b.floors) {
+                for (const r of f.rooms) {
+                    const xs = r.cells.map(c => c[0]), ys = r.cells.map(c => c[1]);
+                    const expected = (Math.max(...xs) - Math.min(...xs) + 1) * (Math.max(...ys) - Math.min(...ys) + 1);
+                    assert.equal(r.cells.length, expected, `${plot} ${b.id} floor ${f.floor} room ${r.id} must be rectangular`);
+                }
+            }
+        }
+    }
 });

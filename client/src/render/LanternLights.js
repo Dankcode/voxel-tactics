@@ -62,10 +62,10 @@ function flicker(t) {
 }
 
 export class LanternLights {
-    constructor(scene, count = 24) {
+    constructor(scene, count = 32) {
         this.scene = scene;
         this.pool = Array.from({ length: count }, () => {
-            const l = new THREE.PointLight(0xffb066, 0, 7.5, 1.4);
+            const l = new THREE.PointLight(0xffb066, 0, 7.5, 1.6);
             l.castShadow = false;
             scene.scene.add(l);
             return l;

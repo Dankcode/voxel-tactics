@@ -1,4 +1,4 @@
-import { MAT, AIR } from './Materials.js';
+import { MATERIALS, MAT, AIR } from './Materials.js';
 const cache=new Map();
 function clip(poly,axis,limit,keepGreater){
     const out=[],inside=p=>keepGreater?p[axis]>=limit-1e-9:p[axis]<=limit+1e-9;
@@ -82,17 +82,21 @@ export function roundRoadCorners(store,{z=store.datum??1,blocked=()=>false,allLe
   }
  }
  let count=0;
+ const ROAD_IDS = [MAT.asphalt, MAT.road_mark, MAT.road, MAT.cobble];
+ const CURB_IDS = [MAT.concrete, MAT.paving, MAT.sand, MAT.lawn, MAT.grass];
  for(const lz of levels){
-  const road=(x,y)=>[MAT.asphalt,MAT.road_mark].includes(store.get(x,y,lz))&&!store.isSolid(x,y,lz+1);
-  const paved=(x,y)=>[MAT.concrete,MAT.paving].includes(store.get(x,y,lz))&&!store.isSolid(x,y,lz+1);
+  const road=(x,y)=>ROAD_IDS.includes(store.get(x,y,lz))&&!store.isSolid(x,y,lz+1);
+  const paved=(x,y)=>CURB_IDS.includes(store.get(x,y,lz))&&!store.isSolid(x,y,lz+1);
   const used=new Set();
   for(let y=1;y<store.depth-2;y++)for(let x=1;x<store.width-2;x++){
    if(![0,1,2,3].every(i=>paved(x+i%2,y+(i>>1))&&!blocked(x+i%2,y+(i>>1))&&!used.has(`${x+i%2},${y+(i>>1)}`)))continue;
    for(let turn=0;turn<4;turn++){
     const west=turn===0||turn===3,north=turn<2;
     if(![0,1].every(i=>road(west?x-1:x+2,y+i)&&road(x+i,north?y-1:y+2)))continue;
-    const floor=store.get(x,y,lz)===MAT.paving?'paving':'concrete';
-    stampDoubleCurve(store,{x,y,z:lz,turn,height:0,floor,underlay:MAT.asphalt});
+    const floor=MATERIALS[store.get(x,y,lz)]?.key||'concrete';
+    const roadId=store.get(west?x-1:x+2,y,lz);
+    const underlay=roadId===MAT.road_mark?MAT.asphalt:(ROAD_IDS.includes(roadId)?roadId:MAT.asphalt);
+    stampDoubleCurve(store,{x,y,z:lz,turn,height:0,floor,underlay});
     for(let i=0;i<4;i++)used.add(`${x+i%2},${y+(i>>1)}`);count++;break;
    }
   }

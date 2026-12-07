@@ -16,7 +16,7 @@ export class VoxelView {
         this.group = new THREE.Group();
         scene.scene.add(this.group);
         this.chunks = new Map();
-        this.tint = null; this.interiorVisibility = null;
+        this.tint = null; this.vertexTint = null; this.interiorVisibility = null;
         this.cutZ = Infinity;
         this.stats = { lastRebuildMs: 0, chunks: 0, meshes: 0 };
         this.deps = new Map();
@@ -107,7 +107,7 @@ export class VoxelView {
         const old = this.chunks.get(key);
         if (old) { for (const m of old) { this.group.remove(m); if (m.userData.kit) m.dispose?.(); if (!m.isInstancedMesh) m.geometry.dispose(); else if (m.userData.decals) m.dispose(); } }
         const hidden = (x,y,z) => this.buildingView?.hiddenAt(x,y,z)||(this.xray?.has(`${x},${y},${z}`)??false);
-        const parts = meshChunk(this.store, cx, cy, cz, { hidden, tint: this.tint, cutZ: this.cutZ, kit: this.kitView ? kitHandler : null, apron: false });
+        const parts = meshChunk(this.store, cx, cy, cz, { hidden, tint: this.tint, vertexTint: this.vertexTint, cutZ: this.cutZ, kit: this.kitView ? kitHandler : null, apron: false });
         const meshes = [];
         for (const p of parts) {
             if (!p.indices.length) continue;

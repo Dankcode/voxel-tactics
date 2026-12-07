@@ -34,7 +34,7 @@ const ORDINAL = ['ground', 'first', 'second', 'third'];
 export function roomsFor(b) {
     const { nbx, nby } = bayGridOf(b.w, b.d), core = b.storeys >= 2 ? 6 : 0, rest = nbx * nby - core;
     const corridor = rest > 12 ? Math.max(nbx, nby) - 1 : 0;
-    return Math.max(1, Math.min(3, Math.round((rest - corridor) / 7)));
+    return Math.max(1, Math.min(2, Math.ceil((rest - corridor) / 9)));
 }
 
 const FORCE_PODS = Object.freeze({
@@ -86,11 +86,11 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
             programs.push({ building: b.id, floor, rooms, adjacencies: [] });
         }
     }
-    const top = target.storeys - 1;
-    const kinds = ['recover', 'recover', 'recover', 'extract', 'hold', 'hold', 'eliminate'];
+    const top = target ? target.storeys - 1 : 0;
+    const kinds = !target ? ['eliminate', 'hold'] : ['recover', 'recover', 'recover', 'extract', 'hold', 'hold', 'eliminate'];
     const kind = objectiveKind || pick(kinds, `${plot.family}:${seed}:objective`);
     const targetFloor = verticalFlow === 'top_to_bottom' ? 0 : top;
-    const topRooms = programs.find(p => p.building === target.id && p.floor === targetFloor).rooms.filter(r => r.gameplay);
+    const topRooms = target ? programs.find(p => p.building === target.id && p.floor === targetFloor).rooms.filter(r => r.gameplay) : [];
     const code = `Operation ${pick(CODE_A, `${seed}:code-a`)} ${pick(CODE_B, `${seed}:code-b:${plot.family}`)}`;
     const where = {
         downtown: 'downtown block', industrial: 'freight yard', suburb: 'residential close',
@@ -111,18 +111,22 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         bottom_to_top: 'Deploy in the lower basin and fight uphill to seize the upper crest.',
         top_to_bottom: 'Hold the elevated crest and sweep down into the lower compound.'
     }[verticalFlow] || null;
-    const goal = { recover: `recover the intelligence from the ${ORDINAL[targetFloor]}-floor ${topRooms[0].kind.replace('_', ' ')}`, extract: `get three soldiers to the ${ORDINAL[targetFloor]}-floor rendezvous`, hold: `take and hold the ${ORDINAL[targetFloor]}-floor ${topRooms[0].kind.replace('_', ' ')}`, eliminate: 'clear every Syndicate cell in the block' }[kind];
+    const roomDesc = topRooms[0] ? `${ORDINAL[targetFloor]}-floor ${topRooms[0].kind.replace('_', ' ')}` : 'main junction chamber';
+    const goal = { recover: `recover the intelligence from the ${roomDesc}`, extract: target ? `get three soldiers to the ${ORDINAL[targetFloor]}-floor rendezvous` : 'fight through the sewer complex to extraction', hold: `take and hold the ${roomDesc}`, eliminate: 'clear every Syndicate cell in the sector' }[kind];
     const under = { subway: 'the subway tunnel', 'storm-drain': 'the storm drain' }[plot.underground];
-    const flank = under ? `use ${under} or a fire escape` : 'use a fire escape';
+    const flank = under ? `use ${under} or a fire escape` : (target ? 'use a fire escape' : 'use grated catwalks and sluice ledges');
     const design = {
         version: 1, generated: true,
-        mission: { kind, title: name || code, timeOfDay, target: { building: target.id, floor: targetFloor, room: topRooms[0].id },
-            briefing: `${flowNote ? `${flowNote} ` : ''}The Syndicate has fortified a ${where}. Insert along the approach, ${flank} to flank the ${target.program === 'apartment' ? 'apartment block' : target.program}, and ${goal}.` },
+        mission: { kind, title: name || code, timeOfDay, target: target ? { building: target.id, floor: targetFloor, room: topRooms[0].id } : { building: null, floor: 0, room: 'junction' },
+            briefing: `${flowNote ? `${flowNote} ` : ''}The Syndicate has fortified a ${where}. Insert along the approach, ${flank}, and ${goal}.` },
         programs,
-        beats: [
+        beats: target ? [
             { id: 'approach', text: 'Reach the cover outside the objective.', building: target.id, floor: 0, room: 'hall' },
             { id: 'escalation', text: 'Push past the guarded stair core.', building: target.id, floor: Math.min(1, top), room: 'hall' },
             { id: 'climax', text: kind === 'eliminate' ? 'Break the cell holding the objective.' : 'Secure the command room.', building: target.id, floor: targetFloor, room: topRooms[0].id }
+        ] : [
+            { id: 'approach', text: 'Breach the outer sluice channel.', building: null, floor: 0, room: 'junction' },
+            { id: 'climax', text: 'Clear the subterranean pump galleries and central culvert.', building: null, floor: 0, room: 'junction' }
         ],
         encounters: []
     };
@@ -135,14 +139,16 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
     const midTypes = fl >= 3 ? ['warden_foe', 'medic'] : ['warden_foe'];
     const topTypes = fl <= 1 ? ['officer', 'cultist'] : fl === 2 ? ['officer', 'archer', 'cultist'] : fl === 3 ? ['officer', 'medic', 'demolisher'] : ['officer', 'heavy_gunner', 'medic'];
     design.forceLevel = fl;
-    design.encounters.push({ group: group++, building: target.id, floor: 0, room: 'hall', types: groundTypes });
-    if (top >= 2 && !spread) design.encounters.push({ group: group++, building: target.id, floor: Math.min(2, top - 1), room: 'hall', types: midTypes });
-    design.encounters.push({ group: group++, building: target.id, floor: top, room: topRooms[0].id, types: topTypes });
+    if (target) {
+        design.encounters.push({ group: group++, building: target.id, floor: 0, room: 'hall', types: groundTypes });
+        if (top >= 2 && !spread) design.encounters.push({ group: group++, building: target.id, floor: Math.min(2, top - 1), room: 'hall', types: midTypes });
+        design.encounters.push({ group: group++, building: target.id, floor: top, room: topRooms[0].id, types: topTypes });
 
-    const others = spread ? [] : buildings.filter(b => b !== target).sort((a, c) => Math.hypot(a.x0 - target.x0, a.y0 - target.y0) - Math.hypot(c.x0 - target.x0, c.y0 - target.y0)).slice(0, 1);
-    for (const b of others) {
-        const picketTypes = b.storeys >= 2 ? (fl >= 3 ? ['sniper', 'archer'] : fl === 2 ? ['sniper'] : ['archer']) : ['cultist'];
-        design.encounters.push({ group: group++, building: b.id, floor: b.storeys - 1, room: roomOn(b, b.storeys - 1), types: picketTypes });
+        const others = spread ? [] : buildings.filter(b => b !== target).sort((a, c) => Math.hypot(a.x0 - target.x0, a.y0 - target.y0) - Math.hypot(c.x0 - target.x0, c.y0 - target.y0)).slice(0, 1);
+        for (const b of others) {
+            const picketTypes = b.storeys >= 2 ? (fl >= 3 ? ['sniper', 'archer'] : fl === 2 ? ['sniper'] : ['archer']) : ['cultist'];
+            design.encounters.push({ group: group++, building: b.id, floor: b.storeys - 1, room: roomOn(b, b.storeys - 1), types: picketTypes });
+        }
     }
     Object.defineProperty(design, "roomOn", { value: roomOn, enumerable: false });
     return design;
@@ -159,9 +165,11 @@ export function addPocketPods(design, pockets, seed, { buildings = [], target = 
     };
     if (!spacing || !target) {
 
-        const late = pockets.filter(p => p.along >= 0.45).slice(pockets.length >= 4 ? -2 : -1);
+        const late = !target
+            ? pockets.filter(p => (p.along ?? 0.5) >= 0.28).slice(-3)
+            : pockets.filter(p => p.along >= 0.45).slice(pockets.length >= 4 ? -2 : -1);
 
-        late.forEach((p, i) => design.encounters.push({ group: group++, pocket: p.id, at: { x: p.x, y: p.y }, types: typesFor(p, i) }));
+        late.forEach((p, i) => design.encounters.push({ group: group++, pocket: p.id, at: { x: p.x, y: p.y }, types: !target && i === late.length - 1 ? (fl >= 2 ? ['officer', 'warden_foe', 'medic'] : ['officer', 'cultist']) : typesFor(p, i) }));
         return design;
     }
     const centre = b => ({ x: b.x0 + b.w / 2, y: b.y0 + b.d / 2 });

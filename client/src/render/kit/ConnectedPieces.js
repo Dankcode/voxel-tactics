@@ -2,7 +2,7 @@ import { doubleCurveFootprint } from '../../../../shared/voxel/DoubleTileCurves.
 
 import * as THREE from 'three';
 import { wallFootprint, bandFootprint, BANDS, WALL_THICKNESS } from '../../../../shared/voxel/ConnectedShapes.js';
-import { blob, merge } from './Geo.js';
+import { box, blob, merge } from './Geo.js';
 
 export function prismGeometry(poly, bottom = 0, top = 1, sides = true, closeSeams = false) {
     const positions=[], normals=[], uvs=[], indices=[];
@@ -42,6 +42,25 @@ for(let mask=0;mask<16;mask++) {
     RUNTIME_CONNECTED.push(`square_wall_${mask}`, `square_cap_${mask}`);
     CONNECTED_PIECES[`joined_wall_${mask}`]={meta:{group:'connected-wall',text:'Rounded connected wall; shared collision silhouette'},build:()=>[{slot:'self',geometry:prismGeometry(wallFootprint(mask))}]};
     CONNECTED_PIECES[`joined_cap_${mask}`]={meta:{group:'connected-wall'},build:()=>[{slot:'cap',geometry:prismGeometry(wallFootprint(mask),1,1.016,false)}]};
+}
+
+const LINER_DEFS = [
+    ['interior_liner_core', 0.40, 0, false],
+    ['interior_liner_core_base', 0.40, 0, true],
+    ['interior_liner_arm_r', 0.30, 0.35, false],
+    ['interior_liner_arm_r_base', 0.30, 0.35, true],
+    ['interior_liner_arm_l', 0.30, -0.35, false],
+    ['interior_liner_arm_l_base', 0.30, -0.35, true]
+];
+for (const [id, w, ox, base] of LINER_DEFS) {
+    CONNECTED_PIECES[id] = {
+        meta: { group: 'interior-liner', text: 'Interior drywall liner and baseboard for room-facing walls' },
+        build: () => [
+            { slot: 'interior_wall', geometry: box(w, 0.996, 0.020, ox, 0, 0.212) },
+            ...(base ? [{ slot: 'interior_trim', geometry: box(w, 0.13, 0.030, ox, 0, 0.217) }] : [])
+        ]
+    };
+    RUNTIME_CONNECTED.push(id);
 }
 
 export const GROUPED = {

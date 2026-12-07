@@ -15,8 +15,8 @@ export function streetLightKindFor(family) {
 export function planStreetLighting(store,buildings=[],{roads=[],datum=store.datum??1,spacing=12,minSpacing=8,family=null,kind=null}={}) {
     const poleKind = kind || streetLightKindFor(family);
     const lights=[],inside=(x,y)=>buildings.some(b=>x>=b.x0&&y>=b.y0&&x<b.x0+b.w&&y<b.y0+b.d);
-    const doorNear=(x,y)=>buildings.some(b=>(b.exits||b.doors||[]).some(d=>d.exterior!==false&&Math.hypot(d.x-x,d.y-y)<3));
-    const clear=(x,y)=>store.inBounds(x,y,datum)&&store.isSolid(x,y,datum)&&!ROAD.has(store.get(x,y,datum))&&!inside(x,y)&&!doorNear(x,y)&&[1,2,3,4].every(h=>!store.isSolid(x,y,datum+h));
+    const doorNear=(x,y)=>buildings.some(b=>(b.exits||b.doors||[]).some(d=>d.exterior!==false&&Math.hypot(d.x-x,d.y-y)<3.5));
+    const clear=(x,y)=>store.inBounds(x,y,datum)&&store.isSolid(x,y,datum)&&!ROAD.has(store.get(x,y,datum))&&!store.curveCells?.has(`${x},${y},${datum}`)&&!inside(x,y)&&!doorNear(x,y)&&[1,2,3,4].every(h=>!store.isSolid(x,y,datum+h));
     const add=(x,y,dx,dy,route,station)=>{
         if(!clear(x,y)||lights.some(l=>Math.hypot(l.x-x,l.y-y)<minSpacing))return false;
         lights.push({kind:poleKind,x,y,z:datum+1,yaw:Math.atan2(dx,dy),route,station,planned:true});return true;

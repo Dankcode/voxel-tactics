@@ -109,6 +109,9 @@ export class Game {
         this.running = false;
         this._rafId = null;
         this._savedTurnCamera = null;
+        this._baseTurnCamera = null;
+        this._preTopDownView = null;
+        this._inEnemyTurn = false;
         this._lastEnemyFocusId = null;
         this._enemyTurnSwing = 1;
     }
@@ -129,6 +132,9 @@ export class Game {
         this.actionPending = false;
         this.aiRunning = false;
         this._savedTurnCamera = null;
+        this._baseTurnCamera = null;
+        this._preTopDownView = null;
+        this._inEnemyTurn = false;
         this._lastEnemyFocusId = null;
         this._enemyTurnSwing = 1;
         this.cancelAutoEnd();
@@ -153,7 +159,8 @@ export class Game {
         await this.libraryReady;
         await progress?.('world');
         this.scene.setBounds(store.width, store.depth, store.height);
-        this.scene.rig.resetTactical();this.scene.syncPassCamera();
+        this.scene.rig.resetTactical(); this.scene.syncPassCamera();
+        this._baseTurnCamera = this.scene.rig.saveView?.() || null;
         this.scene.setMission(this.battle.mission);
         this.voxelView = new VoxelView(this.scene, store, this.library, this.options.kit === false ? null : this.kit);
         this.voxelView.onBeforeFlush = () => this.battle?.light?.flush();
@@ -167,6 +174,17 @@ export class Game {
         this.voxelView.tint = (x, y, z) => {
             let light = this.battle.light.tint(x, y, z);
             const w = wear?.(x, y, z);
+            return w ? light.map((c, i) => c * w[i]) : light;
+        };
+        this.voxelView.vertexTint = (px, py, pz, nrm) => {
+            const bx = Math.max(0, Math.min(store.width - 1, Math.floor(px)));
+            const by = Math.max(0, Math.min(store.depth - 1, Math.floor(py)));
+            const bz = Math.max(0, Math.min(store.height - 1, Math.floor(pz)));
+            const sx = px + (nrm?.[0] || 0) * 0.22;
+            const sy = py + (nrm?.[1] || 0) * 0.22;
+            const sz = pz + (nrm?.[2] || 0) * 0.22;
+            const light = this.battle.light.samplePoint(sx, sy, sz);
+            const w = wear?.(bx, by, bz);
             return w ? light.map((c, i) => c * w[i]) : light;
         };
         setGroundStore(store);
@@ -418,11 +436,12 @@ export class Game {
         if (!u || !alive(u) || !(u.side === 'player' || this.controllable(u))) return;
         for (const v of this.views.values()) v.setSelected(false);
         this.selected = id;
+        this.peek = null; this.peekVisible = null; this.peekSide = null;
         this.audio.play('uiSelect',{volume:.22});
         this.views.get(id)?.setSelected(true);
+        this.focusFloor(u, { force: true });
         this.setMode({ kind: 'move' });
         this.focusUnit(u, !snap);
-        this.focusFloor(u);
         this.views.get(id)?.flashStatus?.();
 
         if (u.side === 'player' && this.lastAnnounced !== id) { this.lastAnnounced = id; this.hud.announceUnit?.(u); }
@@ -439,14 +458,27 @@ export class Game {
 
     focusFloor(...units) {
         if (!this.battle?.mission) return;
+        const last = units.at(-1);
+        const opts = last && typeof last === 'object' && !('z' in last) ? units.pop() : {};
+        const force = !!opts.force;
         if (this.options.buildingView === 'exterior') { if (!this.levelLocked) this.applyZoomCut(); return; }
         const u = units.filter(Boolean).sort((a, b) => b.z - a.z)[0];
         const cut = u ? unitCutLevel(this.battle.mission, u) : null;
-        if (this.levelLocked && this.levelSource === 'manual') {
+        if (!force && this.levelLocked && this.levelSource === 'manual') {
             if (u && u.z >= this.cutLevel && cut !== null && cut !== this.cutLevel) this.setLevel(cut);
             return;
         }
-        if (cut === null) { if (this.levelSource === 'unit' || !this.levelLocked) { this.levelSource = null; this.applyZoomCut(); } return; }
+        if (cut === null) {
+            if (force) {
+                this.levelLocked = false; this.levelSource = null;
+                const next = zoomCutLevel(this.battle.mission, this.scene.rig.distanceTarget);
+                const safe = u && Number.isFinite(next) && next <= u.z + 1 ? Math.max(next, u.z + 3) : next;
+                if (safe !== this.cutLevel) this.setLevel(safe);
+                return;
+            }
+            if (this.levelSource === 'unit' || !this.levelLocked) { this.levelSource = null; this.applyZoomCut(); }
+            return;
+        }
         this.levelLocked = true; this.levelSource = 'unit';
         if (cut !== this.cutLevel) this.setLevel(cut);
     }
@@ -460,14 +492,32 @@ export class Game {
     }
     focusUnit(u, glide = true) {
         if (!u) return;
+        if (this.scene?.rig && this.scene.rig.minLayerHeight > u.z + 1) this.scene.rig.minLayerHeight = Math.max(1, u.z + 1);
         const t = new THREE.Vector3(u.x + 0.5, u.z + 1, u.y + 0.5);
-        if (glide && this.options.followCamera) this.scene.glideTo(t, 5); else { this.scene.glide = null; this.scene.target.copy(t); }
+        if (glide && this.options.followCamera) this.scene.glideTo(t, 5);
+        else { this.scene.glide = null; this.scene.target.copy(t); this.scene.rig?.apply?.(); }
+    }
+
+    saveTurnCamera() {
+        const rig = this.scene?.rig;
+        if (!rig?.saveView) return;
+        this._inEnemyTurn = true;
+        if (this._savedTurnCamera) return;
+        const view = rig.saveView();
+        if (rig.topDownActive && this._preTopDownView) {
+            view.yawTarget = this._preTopDownView.yawTarget;
+            view.pitchOffsetTarget = this._preTopDownView.pitchOffsetTarget;
+            view.distanceTarget = this._preTopDownView.distanceTarget;
+            view.mode = this._preTopDownView.mode;
+        }
+        this._preTopDownView = null;
+        this._savedTurnCamera = view;
     }
 
     focusEnemyAction(u, focusPos = null, opts = {}) {
         if (this.options?.followCamera === false || !this.scene?.rig) return;
         const rig = this.scene.rig;
-        if (!this._savedTurnCamera) this._savedTurnCamera = rig.saveView?.() || null;
+        this.saveTurnCamera();
         const pos = focusPos || (u ? new THREE.Vector3(u.x + 0.5, u.z + 1, u.y + 0.5) : null);
         let yawDelta = opts.yawDelta ?? 0;
         if (!yawDelta && u?.id && u.id !== this._lastEnemyFocusId) {
@@ -487,12 +537,17 @@ export class Game {
     }
 
     restoreTurnCamera(unit = null) {
-        const saved = this._savedTurnCamera;
+        if (!this._inEnemyTurn && !this._savedTurnCamera) return;
+        const saved = this._savedTurnCamera || this._baseTurnCamera;
         this._savedTurnCamera = null;
+        this._inEnemyTurn = false;
         this._lastEnemyFocusId = null;
+        this._preTopDownView = null;
         if (!saved || !this.scene?.rig?.restoreView) return;
         const target = unit ? new THREE.Vector3(unit.x + 0.5, unit.z + 1, unit.y + 0.5) : saved.target;
         this.scene.rig.restoreView(saved, { speed: 5.5, target });
+        this.scene.syncPassCamera?.();
+        if (unit && !(this.levelLocked && this.levelSource === 'manual')) this.focusFloor?.(unit);
     }
 
     focusLocation(loc, { ping = true } = {}) {
@@ -512,6 +567,7 @@ export class Game {
         }
         const isRough = !!loc.estimated && !loc.lastSeen;
         const pos = new THREE.Vector3(cell.x + 0.5, cell.z + 1, cell.y + 0.5);
+        if (!this.scene.rig.topDownActive && this.scene.rig.saveView) this._preTopDownView = this.scene.rig.saveView();
         this.scene.rig.focusTopDown?.(pos, {
             distance: isRough ? 27 : 18,
             pitchDeg: isRough ? 58 : 62,
@@ -608,15 +664,37 @@ export class Game {
         const u = this.selectedUnit();
         if (!u || this.mode.kind !== 'move' || !this.controllable(u) || (this.session.local && !this.player.idle()) || this.battle.outcome) { this.overlays.clearRange(); this.search = null; this.zones = null; return; }
         this.search = this.battle.reach(u);
-        const minAct = this.minActionAp(u), zones = new Map();
+        const datum = this.battle.mission?.meta?.streetDatum ?? 1;
+        const b = this.buildingView?.buildingAt(u.x, u.y);
+        const bFloor = b ? this.buildingView.active.get(b) : null;
+        const viewZ = Number.isFinite(this.cutLevel)
+            ? (bFloor != null ? bFloor : (this.cutLevel <= datum ? Math.min(u.z, this.cutLevel - 1) : this.cutLevel - 3))
+            : u.z;
+        const inBuilding = (x, y) => !!this.buildingView?.buildingAt(x, y);
+        const uInBld = inBuilding(u.x, u.y);
+        const multiFloor = Number.isFinite(this.cutLevel) || uInBld || this.battle.mission?.buildings?.length > 0;
+        const minAct = this.minActionAp(u), zones = new Map(), portals = [];
         for (const [k, cost] of this.search.costs) {
             const ap = this.battle.apForCost(u, cost);
             if (ap < 1 || ap > u.ap + u.moveOnlyAp) continue;
+            const n = this.search.nodes.get(k);
+            if (!n) continue;
+            if (multiFloor) {
+                const pKey = this.search.parents?.get(k);
+                const p = pKey ? this.search.nodes.get(pKey) : null;
+                if (n.z >= viewZ + 3) {
+                    if (p && p.z >= viewZ + 3) continue;
+                    portals.push({ x: n.x, y: n.y, z: n.z, dir: 1 });
+                } else if (n.z <= viewZ - 3 && (uInBld || inBuilding(n.x, n.y) || viewZ > datum)) {
+                    if (p && p.z <= viewZ - 3) continue;
+                    portals.push({ x: n.x, y: n.y, z: n.z, dir: -1 });
+                }
+            }
             const spentAp = Math.max(0, ap - u.moveOnlyAp);
             zones.set(k, u.ap - spentAp >= minAct ? 'blue' : 'yellow');
         }
         this.zones = zones;
-        this.overlays.showZones(this.search.nodes, zones);
+        this.overlays.showZones(this.search.nodes, zones, portals);
     }
 
     renderCut(top = this.cutLevel) {
@@ -630,8 +708,9 @@ export class Game {
         const rc = this.renderCut ? this.renderCut(top) : top;
         const changed=rc!==this.voxelView?.cutZ;
         this.cutLevel=top;this.scene.setCut(rc);if(this.cameraDirector)this.cameraDirector.cutZ=rc;this.roadMarks?.setCut(rc);
-        this.scene.rig.minLayerHeight=top===this.battle.mission.meta.streetDatum?2:(this.battle.mission.meta.streetDatum||1)+1;
-        if(top===this.battle.mission.meta.streetDatum){
+        const datum = this.battle.mission.meta?.streetDatum ?? 1;
+        this.scene.rig.minLayerHeight = top <= datum ? 1 : 2;
+        if(top===datum){
             const u=this.selectedUnit(),route=this.battle.mission.meta.underground?.route,p=u&&u.z<top?u:route?.[Math.floor(route.length/2)];
             this.scene.glide=null;if(p)this.scene.rig.target.set(p.x+.5,2,p.y+.5);else this.scene.rig.target.y=2;
         }
@@ -672,9 +751,15 @@ export class Game {
 
     zoomMap(factor, anchor = null) {
         this.scene.zoom(factor, anchor);
-        this.levelLocked = false;
-        this.levelSource = null;
-        if (this.options.buildingView === 'exterior') this.options.buildingView = 'auto';
+        if (this.options.buildingView === 'exterior') return;
+        if (this.levelLocked && this.levelSource === 'manual') return;
+        const u = this.selectedUnit();
+        if (this.levelLocked && this.levelSource === 'unit' && u && Number.isFinite(this.cutLevel)) {
+            const unitFloorCut = unitCutLevel(this.battle.mission, u);
+            if (Number.isFinite(unitFloorCut) && unitFloorCut > (this.battle.mission.meta?.streetDatum ?? 1) + 3) return;
+            const next = zoomCutLevel(this.battle.mission, this.scene.rig.distanceTarget);
+            if (Number.isFinite(unitFloorCut) && Number.isFinite(next) && next < unitFloorCut) return;
+        }
         this.applyZoomCut();
     }
     refreshBuildingView({rebuild=true}={}) {
@@ -702,8 +787,8 @@ export class Game {
     chooseFloor(top) {
         this.levelLocked=true;this.levelSource='manual';
         if(this.options.buildingView==='exterior')this.options.buildingView='auto';
-        if(Number.isFinite(top)){const rig=this.scene.rig;rig.glide=null;if(rig.glideYTo)rig.glideYTo(top-2);else rig.target.y=top-2;}
-        this.setLevel(top);this.hoverPick=null;this.hoverCell=null;
+        if(Number.isFinite(top)){const rig=this.scene.rig;rig.glide=null;if(rig.glideYTo)rig.glideYTo(Math.max(1,top-2));else rig.target.y=Math.max(1,top-2);}
+        this.setLevel(top);this.refreshRange();this.hoverPick=null;this.hoverCell=null;
         this.hud?.tutorial?.onUiAction?.('changeFloor', top);
     }
 
@@ -865,7 +950,9 @@ export class Game {
                 }
             }
             const fm = this.mode.fireMode || fireMode(u, w);
-            return this.intent({ type: 'shoot', weaponId: this.mode.weaponId, fireMode: fm, aim: { point: aimPoint }, ...(this.peek ? { from: { ...this.peek } } : {}) });
+            const fromCell = this.peek && isPeekCell(this.battle, u, this.peek) ? { ...this.peek } : null;
+            if (this.peek && !fromCell) { this.peek = null; this.peekVisible = null; this.peekSide = null; }
+            return this.intent({ type: 'shoot', weaponId: this.mode.weaponId, fireMode: fm, aim: { point: aimPoint }, ...(fromCell ? { from: fromCell } : {}) });
         }
     }
 
@@ -1037,6 +1124,7 @@ export class Game {
         this.hud.squadSpent(false);
         const r = await this.session.submit({ type: 'endTurn', side, by: this.session.playerId || 'player' });
         if (!r.ok) { this.hud.toast(r.reason === 'waiting_for_team' ? reasonText(r.reason) : `Can't end turn: ${reasonText(r.reason)}`, r.reason === 'waiting_for_team' ? '' : 'warn'); return; }
+        if (side === 'player') this.saveTurnCamera();
         this.hud?.tutorial?.onIntent?.({ type: 'endTurn' }, r);
         this.player.enqueue(r.events || []);
         await this.player.whenIdle();
@@ -1109,6 +1197,7 @@ export class Game {
         this.updateEnemyVisibility(); this.overlays.showObjective(this.battle);
     }
     onTurn(e) {
+        this.peek = null; this.peekVisible = null; this.peekSide = null;
         this.player?.setActiveEnemy?.(null);
         if (e.side === 'enemy' && this.cameraDirector?.active) this.cameraDirector.end();
         if (this.battle?.asyncCoop && e.side === 'player' && e.owner && !this.session.local) {
@@ -1121,6 +1210,7 @@ export class Game {
         if (e.side === 'player') {
             this.restoreTurnCamera(this.readyUnits?.()?.[0] || this.battle?.unitsOf?.('player')?.[0] || null);
         } else {
+            this.saveTurnCamera();
             this._lastEnemyFocusId = null;
         }
         this.cutins.newTurn();
@@ -1320,13 +1410,13 @@ export class Game {
             case 'pageup': this.changeLevel(1); break;
             case 'pagedown': this.changeLevel(-1); break;
             case 'tab': e.preventDefault(); this.cycleUnit(e.shiftKey ? -1 : 1); this.hud?.tutorial?.onUiAction?.('nextReady'); break;
-            case 'enter': case ' ': e.preventDefault(); if (this.mode.kind === 'shoot') this.confirmFire(); else if (key === 'enter') this.endTurn(); break;
+            case 'enter': case ' ': e.preventDefault(); if (this.mode.kind === 'shoot') this.confirmFire(); else if (key === ' ') { if (u && this.canAct() && this.controllable(u)) this.intent({ type: 'wait' }); } else this.endTurn(); break;
             case 'backspace': case 'escape': this.cancel(); break;
             case 'h': case 'home': e.preventDefault(); this.focusUnit(u); this.focusFloor(u); break;
             case 'i': this.aimPointer.release();this.hud.equipment.toggle(); if (this.hud.equipment.open) this.hud?.tutorial?.onUiAction?.('openInventory'); break;
             case 'v': this.scene.toggleProjection(); this.hud.toast(this.scene.projection === 'ortho' ? 'Camera: isometric' : 'Camera: perspective'); break;
             case 'o': this.setMode({ kind: 'overwatch' }); break;
-            case 'r': if(this.hud.equipment.open&&this.hud.equipment.selected){this.hud.equipment.rotate();}else if(this.isStrikeMode()){e.preventDefault();this.rotateStrike(1);}else this.intent({ type: 'reload' }); break;
+            case 'r': if(this.hud.equipment.open&&this.hud.equipment.selected){this.hud.equipment.rotate();}else if(this.isStrikeMode()){e.preventDefault();this.rotateStrike(1);}else if(u){const w=WEAPONS[u.weapon];if(!w?.ammo||w.boltAction)this.hud.toast('Weapon does not need reloading','warn');else if((u.ammo[w.id]??0)>=w.ammo)this.hud.toast('Magazine already full','warn');else this.intent({ type: 'reload' });} break;
             case 't': if (u) { const id = Object.keys(u.items).find(k => u.items[k] > 0); if (id&& !THROWABLES[id].placed) this.setMode({ kind: THROWABLES[id].kind==='gadget'?'gadget':'throw', itemId: id }); } break;
             case 'f': this.hud.showFormationPanel(); this.hud?.tutorial?.onUiAction?.('openFormation'); break;
             case 'b': if (u && this.battle.breachPoints(u).length) this.hud.showBreachPanel(); break;

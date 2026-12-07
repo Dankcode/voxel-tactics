@@ -46,13 +46,22 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
     for(const f of b.floors) {
         const fz=G+STOREY*f.floor;
 
-        const PART=f.layout==='v3'?MAT.plaster:WALL;
+        const PART=MAT.plaster;
         for(const [x,y] of f.walls.map(world))for(let h=1;h<=2;h++)store.set(x,y,fz+h,PART);
         for(const r of f.rooms) {
             const rec={id:ctx.nextRoomId(),name:r.id,buildingId:b.id,storey:f.floor,kind:r.kind,gameplay:r.gameplay!==false,cells:r.cells.map(world),floorZ:fz,lit:true,doors:[]};
+            const floorMat=['bathroom','restroom','bath','kitchen','galley','utility','laundry'].includes(r.kind)
+                ? MAT.ceramic
+                : ['office','open_office','meeting','study','bedroom','ward','reading'].includes(r.kind)
+                    ? MAT.carpet
+                    : ['lobby','sales','grocery','hardware','market','convenience','shop','barroom','dining'].includes(r.kind)
+                        ? MAT.tile_dark
+                        : ['warehouse','loading','dispatch','packing','cold_storage','workshop','garage_bay','storeroom'].includes(r.kind)
+                            ? MAT.stone_floor
+                            : null;
             for(const [x,y] of rec.cells) {
                 for(let h=1;h<=2;h++)store.rooms[store.index(x,y,fz+h)]=rec.id;
-                if(['bathroom','restroom','kitchen','utility','galley'].includes(r.kind))store.set(x,y,fz,MAT.ceramic);
+                if(floorMat)store.set(x,y,fz,floorMat);
             }
             out.rooms.push(rec);ctx.rooms.push(rec);
         }
@@ -98,7 +107,7 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
         out.stairs.push({storey:s,...run});
     }
 
-    for(let y=y0;y<y0+d;y++)for(let x=x0;x<x0+w;x++)if(x===x0||x===x0+w-1||y===y0||y===y0+d-1)store.set(x,y,top+1,WALL);
+    if(b.roof!=='pitched')for(let y=y0;y<y0+d;y++)for(let x=x0;x<x0+w;x++)if(x===x0||x===x0+w-1||y===y0||y===y0+d-1)store.set(x,y,top+1,WALL);
 
     const blocked=(x,y)=>m.escapeBlocked?.(x,y)||false;
     const prefer=b.access?.side?[b.access.side]:undefined;

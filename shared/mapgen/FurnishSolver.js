@@ -119,7 +119,7 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
                 report.push({ kind: 'beat', beat: beat.id, item: 'decor', room: room.name });
             }
             const recipe = furnitureForRoom(room, `${seed}:${b.id}`);
-            const pool = [...new Set([...recipe.slice(0, 2), ...(beatItem ? [beatItem] : [])])];
+            const pool = [...new Set([...recipe.slice(0, 3), ...(beatItem ? [beatItem] : [])])];
             const order = new Map([...new Set(recipe)].map((id, i) => [id, i]));
             const geo = new Map(), domains = new Map(), fixed = new Map();
             for (const slot of slots) {
@@ -147,7 +147,7 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
                 const id = t.split('@')[0], G = geo.get(`${slotId}|${t}`);
                 let w = 1.6 - 0.25 * (order.get(id) ?? 3);
                 const d = fight(G.cells);
-                if (COVER_ITEMS.has(id) && d >= 2 && d <= 3) w *= 2.5;
+                if (COVER_ITEMS.has(id) && ((d >= 2 && d <= 3) || slotId.startsWith('c'))) w *= 2.8;
                 if (id === beatItem) w *= 4;
                 return Math.max(0.05, w * (0.8 + clutter));
             };
@@ -155,7 +155,7 @@ export function furnishBuilding(m, b, out, { beats = [], seed = m.seed } = {}) {
             try { pick = solveWaveFunctionCollapse({ nodes, tiles: [...new Set([...domains.values()].flat())].map(id => ({ id, weight: 1 })), domains, fixed, nodeWeights: weight, compatible: (a, c, _d, src, dst) => !clash(g(src, a), g(dst, c)), seed: `${seed}:${b.id}:${f.floor}:${room.name}:furnish` }); }
             catch { pick = new Map(slots.map(sl => [sl.id, fixed.get(sl.id) || 'empty'])); }
 
-            const cap = Math.ceil(room.cells.length * (0.16 + 0.08 * clutter));
+            const cap = Math.ceil(room.cells.length * (0.24 + 0.1 * clutter));
             let used = 0;
             const chosen = slots.map(sl => ({ sl, t: pick.get(sl.id) })).filter(x => x.t && x.t !== 'empty')
                 .sort((a, c) => (a.t.startsWith(`${beatItem}@`) ? -1 : 0) - (c.t.startsWith(`${beatItem}@`) ? -1 : 0) || (order.get(a.t.split('@')[0]) ?? 9) - (order.get(c.t.split('@')[0]) ?? 9));

@@ -433,12 +433,12 @@ export function gadget(battle, u, known, T = DEFAULT_TUNING, role = 'anchor') {
                 score += Math.min(1.5, 0.25 * blastCoverValue(battle.store, e, t.radius, t.power || 0, entrenched, u)) * T.flush * cp;
             }
             if (role === 'support') score *= 1.2;
-            if (score >= 2.2) plays.push({ score, intent: { type: 'throw', unitId: u.id, itemId: id, to: { x: e.x, y: e.y, z: e.z } } });
+            if (score >= 2.2 && battle.throwArc(u, { x: e.x, y: e.y, z: e.z }).ok) plays.push({ score, intent: { type: 'throw', unitId: u.id, itemId: id, to: { x: e.x, y: e.y, z: e.z } } });
         }
     }
 
     if ((u.items?.water_flask || 0) > 0 && u.ap >= THROWABLES.water_flask.ap) {
-        const burning = friends.find(o => hasStatus(o, 'burning') && dist2(o, u) <= THROWABLES.water_flask.range);
+        const burning = friends.find(o => hasStatus(o, 'burning') && dist2(o, u) <= THROWABLES.water_flask.range && battle.throwArc(u, { x: o.x, y: o.y, z: o.z }).ok);
         if (burning) plays.push({ score: 3.5, intent: { type: 'throw', unitId: u.id, itemId: 'water_flask', to: { x: burning.x, y: burning.y, z: burning.z } } });
     }
 

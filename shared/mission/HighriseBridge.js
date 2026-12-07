@@ -84,9 +84,6 @@ export function buildHighriseBridge({ seed = 1 } = {}) {
             }
             if (y === 18 || y === 21) store.set(x, y, 2, MAT.railing);
         }
-
-        if (x === 25 || x === 34) store.set(x, 19, 2, MAT.crate);
-        if (x === 29) { store.set(x, 20, 2, MAT.crate); store.set(x, 20, 3, MAT.crate); }
     }
 
     for (let x = 17; x <= 42; x++) {
@@ -128,20 +125,24 @@ export function buildHighriseBridge({ seed = 1 } = {}) {
 
     for (let y = 8; y <= 9; y++) {
         for (let z = G + 4; z <= G + 5; z++) {
-            store.set(15, y, z, y === 8 ? MAT.door_open : AIR);
-            store.set(44, y, z, y === 8 ? MAT.door_open : AIR);
+            store.set(15, y, z, MAT.door_open);
+            store.set(44, y, z, MAT.door_open);
+        }
+        m.ctx.hints[`15,${y},${G + 4}`] = { doubleDoor: y === 8 ? 1 : -1 };
+        m.ctx.hints[`44,${y},${G + 4}`] = { doubleDoor: y === 8 ? 1 : -1 };
+    }
+    for (const wy of [7, 10]) {
+        for (const wx of [15, 44]) {
+            for (let z = G + 4; z <= G + 5; z++) {
+                if (store.get(wx, wy, z) === MAT.glass) store.set(wx, wy, z, MAT.concrete_wall);
+            }
+            store.windowOpenings?.delete(`${wx},${wy},${G + 3}`);
         }
     }
     for (let x = 16; x <= 43; x++) {
         for (let y = 7; y <= 10; y++) {
             store.set(x, y, G + 3, MAT.grate);
             if (y === 7 || y === 10) store.set(x, y, G + 4, MAT.railing);
-        }
-        if (x === 22 || x === 37) {
-            store.set(x, 8, G + 4, MAT.crate);
-            store.set(x, 9, G + 4, MAT.sandbag);
-        } else if (x === 29) {
-            store.set(x, 8, G + 4, MAT.crate); store.set(x, 8, G + 5, MAT.crate);
         }
     }
 
@@ -197,6 +198,7 @@ export function buildHighriseBridge({ seed = 1 } = {}) {
             kind: 'highrise-bridge',
             theme: 'Highrise',
             lighting: 'overcast',
+            generated: true,
             streetDatum: G,
             defaultCut: G + 3,
             cutLevels: [1, G, G + 3, G + 6, Infinity],

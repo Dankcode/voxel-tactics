@@ -12,13 +12,13 @@ export class LightField {
   this._dirtyGrid=new Uint8Array(this._cw*this._cd*this._ch);
   this._stamp=new Int32Array(store.mat.length);this._stampId=0;
   this._qx=new Int16Array(10000);this._qy=new Int16Array(10000);this._qz=new Int16Array(10000);this._qn=new Int8Array(10000);this._qr=new Int8Array(10000);
+  this._emitters=[];
   this._skyAmbient=['night','night-ops','noir'].includes(this.timeOfDay)?2:['dawn','dusk'].includes(this.timeOfDay)?4:7;
   for(let z=0;z<store.height;z++)for(let y=0;y<store.depth;y++)for(let x=0;x<store.width;x++){const light=store.material(x,y,z).light;if(light)this.sources.set(`${x},${y},${z}`,light);this.dirty.add(chunk(x,y,z));}
   this.listener=(x,y,z,before,after)=>{const k=`${x},${y},${z}`,light=materialById(after).light;if(light)this.sources.set(k,light);else this.sources.delete(k);this.invalidate(x,y,z);};store.listeners.add(this.listener);this.flush();
  }
  invalidate(x,y,z){for(let h=0;h<this.store.height;h+=CHUNK)for(let dy=-8;dy<=8;dy+=8)for(let dx=-8;dx<=8;dx+=8)if(this.store.inBounds(Math.max(0,x+dx),Math.max(0,y+dy),h))this.dirty.add(chunk(Math.max(0,x+dx),Math.max(0,y+dy),h));}
  ambient(x,y,z) {
-  if(z<(this.store.datum||1))return 0;
   for(let h=z+1;h<this.store.height;h++)if(this.store.isOpaque(x,y,h))return 0;
   return this._skyAmbient;
  }
@@ -55,7 +55,7 @@ export class LightField {
     for(let z=zMaxAll;z>=zMinAll;z--){
      if(dg[(Math.floor(z/CHUNK)*cd+cy)*cw+cx]){
       const idx=(z*D+y)*W+x;
-      this.values[idx]=(blocked||z<datum)?0:sky;
+      this.values[idx]=blocked?0:sky;
       this.colors[idx]=0x99bad6;
      }
      if(!blocked&&s.isOpaque(x,y,z))blocked=true;
@@ -65,6 +65,7 @@ export class LightField {
   const sources=[...this.sources].map(([k,n])=>[...k.split(',').map(Number),Math.min(15,7+n*2),s.material(...k.split(',').map(Number)).color]);
   for(const k of this.fires?.keys()||[])sources.push([...k.split(',').map(Number),15,0xff833e]);
   for(const d of this.decor)if(Object.hasOwn(DECOR_HEIGHT,d.kind)&&s.isSolid(Math.round(d.x),Math.round(d.y),d.z-1))sources.push([Math.round(d.x),Math.round(d.y),Math.min(H-1,d.z+DECOR_HEIGHT[d.kind]),13,DECOR_COLOR[d.kind]??0xffd49b]);
+  this._emitters=sources.map(([sx,sy,sz,level,color])=>({x:sx+0.5,y:sy+0.5,z:sz+0.35,level,color,radius:Math.max(6.5,level*0.65)}));
   const bx0=minCx*CHUNK,bx1=(maxCx+1)*CHUNK-1,by0=minCy*CHUNK,by1=(maxCy+1)*CHUNK-1,bz0=minCz*CHUNK,bz1=(maxCz+1)*CHUNK-1;
   const stamp=this._stamp,qx=this._qx,qy=this._qy,qz=this._qz,qn=this._qn,qr=this._qr;
   for(const [sx,sy,sz,level,color] of sources) {
@@ -112,5 +113,49 @@ export class LightField {
  at(x,y,z){this.flush();return this.store.inBounds(x,y,z)?this.values[this.store.index(x,y,z)]:0;}
  dark(x,y,z){return this.at(x,y,z+1)<4;}
  tint(x,y,z){this.flush();let color=0x99bad6;let n=this.store.inBounds(x,y,z)?this.values[this.store.index(x,y,z)]:0;for(const [dx,dy,dz]of DIRS)if(this.store.inBounds(x+dx,y+dy,z+dz)){const i=this.store.index(x+dx,y+dy,z+dz);if(this.values[i]>n){n=this.values[i];color=this.colors[i];}} const k=.52+n/20;const rgb=[color>>16&255,color>>8&255,color&255],max=Math.max(...rgb)||1;return rgb.map(c=>k*(.65+.35*c/max));}
+ samplePoint(px,py,pz){
+  this.flush();
+  const s=this.store,sx=px-0.5,sy=py-0.5,sz=pz-0.5;
+  const x0=Math.floor(sx),y0=Math.floor(sy),z0=Math.floor(sz);
+  const fx=sx-x0,fy=sy-y0,fz=sz-z0;
+  let wSum=0,nSum=0,rSum=0,gSum=0,bSum=0,maxVal=0;
+  for(let dz=0;dz<=1;dz++)for(let dy=0;dy<=1;dy++)for(let dx=0;dx<=1;dx++){
+   const ix=x0+dx,iy=y0+dy,iz=z0+dz;
+   if(!s.inBounds(ix,iy,iz))continue;
+   if(s.isOpaque(ix,iy,iz))continue;
+   const wx=dx?fx:1-fx,wy=dy?fy:1-fy,wz=dz?fz:1-fz,w=wx*wy*wz;
+   if(w<=1e-5)continue;
+   const idx=s.index(ix,iy,iz),val=this.values[idx],col=this.colors[idx];
+   if(val>maxVal)maxVal=val;
+   wSum+=w;nSum+=val*w;
+   rSum+=(col>>16&255)*w;gSum+=(col>>8&255)*w;bSum+=(col&255)*w;
+  }
+  let n=wSum>1e-5?nSum/wSum:this._skyAmbient;
+  let r=wSum>1e-5?rSum/wSum:153,g=wSum>1e-5?gSum/wSum:186,b=wSum>1e-5?bSum/wSum:214;
+  if(maxVal>this._skyAmbient-0.5){
+   for(const e of this._emitters){
+    const ddx=px-e.x,ddy=py-e.y,ddz=pz-e.z,dist=Math.hypot(ddx,ddy,ddz);
+    if(dist>=e.radius)continue;
+    let occluded=false;
+    const steps=Math.min(5,Math.ceil(dist));
+    for(let k=1;k<steps;k++){
+     const t=k/steps;
+     const mx=Math.floor(e.x+ddx*t),my=Math.floor(e.y+ddy*t),mz=Math.floor(e.z+ddz*t);
+     if(s.inBounds(mx,my,mz)&&s.isOpaque(mx,my,mz)){occluded=true;break;}
+    }
+    if(occluded)continue;
+    const t=1-dist/e.radius,contrib=e.level*t*t*(1.1-0.1*t);
+    if(contrib>n){
+     const blend=Math.min(1,(contrib-n)/Math.max(1,contrib)*1.25);
+     r=r*(1-blend)+(e.color>>16&255)*blend;
+     g=g*(1-blend)+(e.color>>8&255)*blend;
+     b=b*(1-blend)+(e.color&255)*blend;
+     n=contrib;
+    }
+   }
+  }
+  const k=.52+Math.min(15,n)/20,max=Math.max(r,g,b)||1;
+  return [k*(.65+.35*r/max),k*(.65+.35*g/max),k*(.65+.35*b/max)];
+ }
  dispose(){this.store.listeners.delete(this.listener);}
 }

@@ -20,10 +20,17 @@ const FURNITURE = new Set(['sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelv
 const PROPS = new Set(['planter', 'privacy_fence', 'chainlink', 'railing', 'jersey', 'bench', 'bin', 'pump']);
 const CAR_COLORS = [[.74,.80,.78],[.13,.27,.32],[.47,.16,.12],[.22,.29,.22],[.40,.44,.48]];
 const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
-const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
+const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_track_tie', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
 
 const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign']);
 const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]];
+const LINER_FACES = [
+    { dx: 0, dy: 1, yaw: 0, rBit: 1, lBit: 4, rDir: [1, 0], lDir: [-1, 0] },
+    { dx: 1, dy: 0, yaw: Math.PI / 2, rBit: 8, lBit: 2, rDir: [0, -1], lDir: [0, 1] },
+    { dx: 0, dy: -1, yaw: Math.PI, rBit: 4, lBit: 1, rDir: [-1, 0], lDir: [1, 0] },
+    { dx: -1, dy: 0, yaw: -Math.PI / 2, rBit: 2, lBit: 8, rDir: [0, 1], lDir: [0, -1] }
+];
+const wallFamilyOf = (wallKey, square) => (square ? 'square_wall' : ({ concrete_wall: 'facade_concrete', siding: 'facade_metal', stucco: 'facade_stucco' }[wallKey] || 'joined_wall'));
 const keyOf = id => MATERIALS[id]?.key;
 const yawToward = (dx, dy) => Math.atan2(-dx, -dy);
 function hash(x, y, z) { let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
@@ -50,8 +57,10 @@ export function slabWallInfo(store, x, y, z) {
     const belowKey = pickWall(z - 1), aboveKey = pickWall(z + 1);
     const wallKey = aboveKey || belowKey;
     if (!wallKey) return null;
-    const mask = (belowKey ? wallMask(store, x, y, z - 1) : 0) | (aboveKey ? wallMask(store, x, y, z + 1) : 0);
-    return { wallKey, mask, square: !!store.squareCorners?.has(`${x},${y}`) };
+    const belowMask = belowKey ? wallMask(store, x, y, z - 1) : 0;
+    const aboveMask = aboveKey ? wallMask(store, x, y, z + 1) : 0;
+    const mask = belowMask | aboveMask;
+    return { wallKey, mask, belowKey, belowMask, aboveKey, aboveMask, square: !!store.squareCorners?.has(`${x},${y}`) };
 }
 
 export function kitHandler(store, x, y, z, id = store.get(x, y, z)) {
@@ -143,12 +152,12 @@ export class KitView {
             if (surface?.isTerrainCell(ix, iy, gz - 1)) return surface.heightAt(wx, wy, gz - 1, terrainDropOf) - gz;
             return -(renderFor(underKey).drop || 0);
         };
-        const add = (piece, x, y, z, yaw = 0, selfKey = 'stone', { scale = 1, sx = 1, sz = 1, dx = 0, dy = 0, dz = 0, tint = null, tintSlots = null } = {}) => {
+        const add = (piece, x, y, z, yaw = 0, selfKey = 'stone', { scale = 1, sx = 1, sy = 1, sz = 1, dx = 0, dy = 0, dz = 0, tint = null, tintSlots = null } = {}) => {
             if (opts.hidden?.(x,y,z)) return false;
 
             if (straight(Math.round(x + dx), Math.round(y + dy)) && !piece.startsWith('square_') && !piece.startsWith('double_curve_')) piece = `${piece}@sharp`;
             const parts = this.kit.piece(piece); if (!parts) return false;
-            q.setFromAxisAngle(up, yaw); s.set(scale * sx, scale, scale * sz); p.set(x + 0.5 + dx, z + dz, y + 0.5 + dy);
+            q.setFromAxisAngle(up, yaw); s.set(scale * sx, scale * sy, scale * sz); p.set(x + 0.5 + dx, z + dz, y + 0.5 + dy);
             m4.compose(p, q, s);
             const fog = opts.tint?.(Math.round(x), Math.round(y), z) || null;
             const shade = WALLS.has(selfKey) || ['glass', 'door', 'door_locked', 'door_open'].includes(selfKey) ? 1 : 0.97 + hash(x, y, z) * 0.04;
@@ -182,7 +191,21 @@ export class KitView {
             }
             return hiddenObjects.get(anchor);
         };
-        const ctx = { store, get, wallLike, add, cut, hidden: opts.hidden, intact, objectHidden, groundDzAt };
+        const emitInteriorLiners = (x, y, z, mask, roomZ, base, sy = 1) => {
+            const isRoom = (rx, ry) => store.roomAt(rx, ry, roomZ) >= 0;
+            const suf = base ? '_base' : '';
+            for (const f of LINER_FACES) {
+                const frontRoom = isRoom(x + f.dx, y + f.dy);
+                if (frontRoom) add(`interior_liner_core${suf}`, x, y, z, f.yaw, 'plaster', { sy });
+                if ((mask & f.rBit) && (frontRoom || isRoom(x + f.dx + f.rDir[0], y + f.dy + f.rDir[1]))) {
+                    add(`interior_liner_arm_r${suf}`, x, y, z, f.yaw, 'plaster', { sy });
+                }
+                if ((mask & f.lBit) && (frontRoom || isRoom(x + f.dx + f.lDir[0], y + f.dy + f.lDir[1]))) {
+                    add(`interior_liner_arm_l${suf}`, x, y, z, f.yaw, 'plaster', { sy });
+                }
+            }
+        };
+        const ctx = { store, get, wallLike, add, cut, hidden: opts.hidden, intact, objectHidden, groundDzAt, emitInteriorLiners };
         for (let z = z0; z < Math.min(z0 + CHUNK, store.height, cut); z++)
             for (let y = y0; y < Math.min(y0 + CHUNK, store.depth); y++)
                 for (let x = x0; x < Math.min(x0 + CHUNK, store.width); x++) {
@@ -194,11 +217,12 @@ export class KitView {
                     if (isBuildingSlab(store, x, y, z, id)) {
                         const sw = slabWallInfo(store, x, y, z);
                         if (sw) {
-                            const family = sw.square ? 'square_wall' : ({ concrete_wall: 'facade_concrete', siding: 'facade_metal', stucco: 'facade_stucco' }[sw.wallKey] || 'joined_wall');
-                            add(`${family}_${sw.mask}`, x, y, z, 0, sw.wallKey);
-                            const above = get(x, y, z + 1);
-                            if (above === AIR || z + 1 >= cut || opts.hidden?.(x, y, z + 1)) {
-                                add(`${sw.square ? 'square_cap' : 'joined_cap'}_${sw.mask}`, x, y, z, 0, sw.wallKey);
+                            if (sw.belowKey) {
+                                add(`${wallFamilyOf(sw.belowKey, sw.square)}_${sw.belowMask}`, x, y, z, 0, sw.belowKey, { sy: 0.795 });
+                                if (sw.belowKey !== 'plaster') emitInteriorLiners(x, y, z, sw.belowMask, z - 1, false, 0.795);
+                            }
+                            if (sw.aboveKey && z + 1 < cut && !opts.hidden?.(x, y, z + 1)) {
+                                add(`${wallFamilyOf(sw.aboveKey, sw.square)}_${sw.aboveMask}`, x, y, z, 0, sw.aboveKey, { dz: 0.795, sy: 0.203 });
                             }
                         }
                     }
@@ -248,7 +272,7 @@ export class KitView {
         return out;
     }
 
-    emit(h, k, x, y, z, { store, get, wallLike, add, cut, hidden, intact, objectHidden, groundDzAt }) {
+    emit(h, k, x, y, z, { store, get, wallLike, add, cut, hidden, intact, objectHidden, groundDzAt, emitInteriorLiners }) {
         const mask = DIRS.map(([dx, dy]) => wallLike(x + dx, y + dy, z));
         const lineYaw = (same) => {
             const ex = same(x + 1, y) || same(x - 1, y), ey = same(x, y + 1) || same(x, y - 1);
@@ -340,8 +364,12 @@ export class KitView {
             case 'wall': {
                 const connections = wallMask(store, x, y, z);
                 const square=store.squareCorners?.has(`${x},${y}`);
-                const family=square?'square_wall':{concrete_wall:'facade_concrete',siding:'facade_metal',stucco:'facade_stucco'}[k]||'joined_wall';
+                const family = wallFamilyOf(k, square);
                 add(`${family}_${connections}`, x, y, z, 0, k);
+                if (k !== 'plaster') {
+                    const base = !WALL_LIKE.has(keyOf(store.get(x, y, z - 1)));
+                    emitInteriorLiners(x, y, z, connections, z, base, 1);
+                }
                 const above = get(x, y, z + 1);
                 if (above === AIR || z + 1 >= cut || hidden?.(x, y, z + 1)) add(`${square?'square_cap':'joined_cap'}_${connections}`, x, y, z, 0, k);
                 break;
@@ -371,9 +399,13 @@ export class KitView {
                 const lower = !isDoor(keyOf(store.get(x, y, z - 1)));
                 const open = k === 'door_open';
                 const wall = neighbourWall(store, x, y, z) || 'plaster';
-                const yaw = wallAxis();
+                const baseZ = lower ? z : z - 1;
+                const dblHint = this.hints[`${x},${y},${baseZ}`]?.doubleDoor;
+                const yawBase = wallAxis();
+                const alongX = Math.abs(Math.sin(yawBase)) < 0.5;
+                const secondLeaf = dblHint ? dblHint < 0 : (alongX ? isDoor(keyOf(store.get(x - 1, y, z))) && !isDoor(keyOf(store.get(x + 1, y, z))) : isDoor(keyOf(store.get(x, y - 1, z))) && !isDoor(keyOf(store.get(x, y + 1, z))));
+                const yaw = secondLeaf ? yawBase + Math.PI : yawBase;
                 if (MODERN_WALLS.has(wall)) {
-                    const baseZ = lower ? z : z - 1;
                     const roller = this.hints[`${x},${y},${baseZ}`]?.roller;
                     const glazed = DIRS.some(([dx, dy]) => [baseZ, baseZ + 1].some(zz => keyOf(store.get(x + dx, y + dy, zz)) === 'glass'));
                     const style = roller ? 'roller' : glazed ? 'gdoor' : 'mdoor';
@@ -550,8 +582,8 @@ export class KitView {
                 const edge = (ax, ay) => DIRS.some(([dx, dy]) => !isRoof(ax + dx, ay + dy, z));
                 if (!edge(x, y)) break;
                 const wall = neighbourWall(store, x, y, z - 1) || 'plaster';
-                add('wall_core', x, y, z, 0, wall);
-                DIRS.forEach(([dx, dy, yaw]) => { if (isRoof(x + dx, y + dy, z) && edge(x + dx, y + dy)) add('wall_arm', x, y, z, yaw, wall); });
+                add('wall_core', x, y, z, 0, wall, { sy: 0.32 });
+                DIRS.forEach(([dx, dy, yaw]) => { if (isRoof(x + dx, y + dy, z) && edge(x + dx, y + dy)) add('wall_arm', x, y, z, yaw, wall, { sy: 0.32 }); });
                 break;
             }
         }

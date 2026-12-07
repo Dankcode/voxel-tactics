@@ -13,6 +13,8 @@ import { RENDER, FALLBACK } from '../RenderTable.js';
 
 export const SLOTS = {
     self: { tex: 'self', uv: 'world' },
+    interior_wall: { tex: null, uv: 'world', color: 0xeee8dc, rough: 0.92 },
+    interior_trim: { tex: null, color: 0xd2cabd, rough: 0.58 },
 
     frame_white: { tex: null, color: 0xcbd6d5, rough: 0.5, metal: 0.15 },
     frame: { tex: null, color: 0x2c3134, rough: 0.45, metal: 0.35 },
@@ -199,12 +201,13 @@ export class KitLibrary {
         let m = this.cache.get(key);
         if (m) return m;
         const r = def.tex === 'self' ? (RENDER[selfKey] || FALLBACK) : {};
-        const continuous = def.tex === 'self' && CONTINUOUS_SURFACES.has(selfKey);
+        const continuous = (def.tex === 'self' && CONTINUOUS_SURFACES.has(selfKey)) || slot === 'interior_wall';
+        const finishKey = slot === 'interior_wall' ? 'plaster' : selfKey;
         const map = !continuous && texName ? this.mats.tex(texName, false) : null, normalMap = !continuous && texName ? this.mats.tex(texName, true) : null;
         const opacity = def.opacity ?? 1;
         const liftOverlay = slot === 'cap' || slot === 'soil';
         m = new THREE.MeshStandardMaterial({
-            map, normalMap, color: continuous ? materialByKey(selfKey).color : def.color ?? r.tint ?? 0xffffff,
+            map, normalMap, color: continuous ? materialByKey(finishKey).color : def.color ?? r.tint ?? 0xffffff,
             roughness: def.rough ?? r.rough ?? 0.9, metalness: def.metal ?? r.metal ?? 0,
             emissive: def.emissive ?? 0x000000, emissiveIntensity: def.emissiveIntensity ?? 0,
             transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
@@ -214,7 +217,7 @@ export class KitLibrary {
         });
         if (r.brightness) m.color.multiplyScalar(r.brightness);
         if (def.uv === 'world') worldUv(m, def.scale ?? r.scale ?? 2);
-        if (continuous) surfaceFinish(m,selfKey);
+        if (continuous) surfaceFinish(m, finishKey);
         this.cache.set(key, m);
         return m;
     }

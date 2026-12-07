@@ -18,7 +18,7 @@ test('single, burst and auto spend 1/3/5 loaded rounds and trace one ray per AR 
  for(const [mode,rounds] of [['single',1],['burst',3],['auto',5]]){const b=arena(),u=b.unit('p0');const ammo=u.ammo.repeater;assert.equal(fireMode(u,WEAPONS.repeater),'burst');const r=b.apply({type:'shoot',unitId:u.id,fireMode:mode,aim:{point:{x:12.5,y:3,h:2.1}}});assert.ok(r.ok);const shot=r.events.find(e=>e.t==='shot');assert.equal(shot.projectiles.length,rounds);assert.equal(u.ammo.repeater,ammo-rounds);}
 });
 test('partial final salvo fires remaining rounds; invalid modes and NaN aims never spend ammo',()=>{
- const b=arena(),u=b.unit('p0');u.ammo.repeater=2;assert.equal(b.apply({type:'shoot',unitId:u.id,fireMode:'unlimited',aim:{point:{x:12,y:3,h:2}}}).reason,'bad_intent');assert.equal(b.apply({type:'shoot',unitId:u.id,aim:{point:{x:NaN,y:3,h:2}}}).reason,'bad_intent');assert.equal(u.ammo.repeater,2);
+ const b=arena(),u=b.unit('p0');u.ammo.repeater=2;assert.equal(b.apply({type:'shoot',unitId:u.id,fireMode:'unlimited',aim:{point:{x:12,y:3,h:2}}}).reason,'bad_intent');assert.equal(b.apply({type:'shoot',unitId:u.id,aim:{point:{x:NaN,y:3,h:2}}}).reason,'invalid_target');assert.equal(u.ammo.repeater,2);
  const r=b.apply({type:'shoot',unitId:u.id,fireMode:'auto',aim:{point:{x:12,y:3,h:2}}});assert.equal(r.events.find(e=>e.t==='shot').rounds,2);
 });
 test('caliber damage and falloff: shotgun pellets sum to one shell, armor absorbs only unpenetrated damage',()=>{
@@ -35,7 +35,7 @@ test('caliber damage and falloff: shotgun pellets sum to one shell, armor absorb
 test('reload transfers real reserve rounds; a bolt-action cycles a single round without reload',()=>{
  const b=arena(),u=b.unit('p0');u.ammo.repeater=0;const before=reserveAmmo(u,WEAPONS.repeater);assert.ok(b.apply({type:'reload',unitId:u.id}).ok);assert.equal(u.ammo.repeater,30);assert.equal(reserveAmmo(u,WEAPONS.repeater),before-30);
  u.rigInventory=[];u.ammo.repeater=0;assert.equal(b.apply({type:'reload',unitId:u.id}).reason,'no_ammo');
- const sniper=arena(['marksman']),s=sniper.unit('p0'),r=reserveAmmo(s,WEAPONS.longrifle);assert.equal(sniper.apply({type:'reload',unitId:s.id}).reason,'bad_intent');assert.ok(sniper.apply({type:'shoot',unitId:s.id,aim:{point:{x:12.5,y:3,h:2}}}).ok);assert.equal(s.ammo.longrifle,1);assert.equal(reserveAmmo(s,WEAPONS.longrifle),r-1);
+ const sniper=arena(['marksman']),s=sniper.unit('p0'),r=reserveAmmo(s,WEAPONS.longrifle);assert.equal(sniper.apply({type:'reload',unitId:s.id}).reason,'no_reload_needed');assert.ok(sniper.apply({type:'shoot',unitId:s.id,aim:{point:{x:12.5,y:3,h:2}}}).ok);assert.equal(s.ammo.longrifle,1);assert.equal(reserveAmmo(s,WEAPONS.longrifle),r-1);
 });
 test('one-turn overwatch consumes one reaction by default, clears on phase refresh, and breaks on wounds/status',()=>{
  const b=arena(['vanguard']),u=b.unit('p0');u.weapon='handcannon';assert.ok(b.apply({type:'overwatch',unitId:u.id,toward:{x:12,y:1}}).ok);assert.ok(u.overwatch);assert.equal(u.reactionsLeft,1);

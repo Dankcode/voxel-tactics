@@ -159,7 +159,7 @@ test('earth cover targets an empty supported tile, costs resources once and chan
     assert.equal(b.apply(cast).reason,'occupied');
     assert.equal(b.apply({...cast,to:{x:u.x,y:u.y,z:u.z}}).reason,'occupied');
     assert.equal(b.apply({...cast,to:{x:1,y:1,z:1}}).reason,'out_of_range');
-    assert.equal(b.apply({...cast,to:{x:NaN,y:15,z:1}}).reason,'bad_intent');
+    assert.equal(b.apply({...cast,to:{x:NaN,y:15,z:1}}).reason,'invalid_tile');
     assert.equal(b.apply({...cast,to:{x:11,y:15,z:3}}).reason,'unreachable');
 });
 

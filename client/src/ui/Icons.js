@@ -21,6 +21,7 @@ export const ICONS = {
     door: svg('<rect x="6" y="3" width="12" height="18" rx="1"/><circle cx="15" cy="12" r="1" fill="currentColor"/>'),
     dash: svg('<path d="M5 12h10M11 6l6 6-6 6"/><path d="M3 8h4M3 16h4"/>'),
     rally: svg('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'),
+    skip: svg('<path d="M5 5l9 7-9 7V5zM18 5v14"/>'),
     suppress: svg('<path d="M3 12h12M3 7h9M3 17h9"/><path d="M17 8l4 4-4 4"/>'),
     rotL: svg('<path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/>'),
     rotR: svg('<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>'),

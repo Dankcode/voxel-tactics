@@ -26,7 +26,7 @@ test('PLAN-10: focusing a unit picks the cut of its own storey',async()=>{
     assert.equal(unitCutLevel(mission,{x:2,y:2,z:7}),10,'on an outdoor deck above the street');
 });
 
-test('wheel zoom disregards manual floor buttons, zooms toward cursor, and reaches 1st floor at max zoom',()=>{
+test('manual floor lock survives wheel zoom, while auto zoom pulls toward cursor and reaches 1st floor at max zoom',()=>{
     const store=new VoxelStore(24,24,18);
     store.fill(0,0,0,23,23,4,'concrete');
     const mission={meta:{streetDatum:4,cutLevels:[4,7,10,13,Infinity]},store,buildings:[{id:'b0',x0:8,y0:8,w:6,d:6,baseZ:6,storeys:3}]};
@@ -38,14 +38,14 @@ test('wheel zoom disregards manual floor buttons, zooms toward cursor, and reach
     const g=Object.create(Game.prototype);
     Object.assign(g,{
         battle:{mission,store,units:[],unitsOf:()=>[]},
-        options:{buildingView:'exterior'},
-        cutLevel:Infinity,
+        options:{buildingView:'auto'},
+        cutLevel:10,
         levelLocked:true,
         levelSource:'manual',
         buildingView:{buildings:mission.buildings,update:()=>false},
         voxelView,
-        cameraDirector:{cutZ:Infinity},
-        scene:{rig,setCut(v){this.cutLevel=v;},zoom(f,a){rig.zoom(f,a);},cutLevel:Infinity},
+        cameraDirector:{cutZ:10},
+        scene:{rig,setCut(v){this.cutLevel=v;},zoom(f,a){rig.zoom(f,a);},cutLevel:10},
         roadMarks:{setCut(){}},
         hud:{floorLabelCalls:0,updateFloorLabel(){this.floorLabelCalls++;},refresh(){throw Error('zoom must not full-refresh HUD');}},
         selectedUnit:()=>null,
@@ -55,16 +55,20 @@ test('wheel zoom disregards manual floor buttons, zooms toward cursor, and reach
     const anchor=new THREE.Vector3(20,5,20);
     g.zoomMap(0.65,anchor);
     rig.update(0.1);
-    assert.equal(g.levelLocked,false,'mouse wheel zoom releases manual floor lock');
-    assert.equal(g.levelSource,null,'mouse wheel zoom clears manual levelSource');
-    assert.equal(g.options.buildingView,'auto','mouse wheel zoom overrides exterior-only lock');
-    assert.ok(rig.target.x>12&&rig.target.z>12,'zoom-in pulls target toward mouse cursor anchor');
+    assert.equal(g.levelLocked,true,'manual floor button keeps levelLocked during scroll zoom');
+    assert.equal(g.cutLevel,10,'manual floor cut stays on selected Floor 2 during scroll zoom');
+    assert.ok(rig.target.x>12&&rig.target.z>12,'zoom-in still pulls target toward mouse cursor anchor');
+
+    g.levelLocked=false;
+    g.levelSource=null;
+    g.zoomMap(0.65,anchor);
+    rig.update(0.1);
     assert.equal(g.renderCut(g.cutLevel),Infinity,'global cut stays Infinity so elevated 1st floors stay intact');
     assert.ok(g.hud.floorLabelCalls>=1,'zoom only updates floor label without flashing HUD');
 
     g.zoomMap(0.05,anchor);
     assert.equal(rig.distanceTarget,8,'max zoom clamps at MIN_DIST=8');
-    assert.equal(g.cutLevel,7,'max zoom always selects 1st floor cut');
+    assert.equal(g.cutLevel,7,'max zoom reaches 1st floor cut in auto mode');
 
     const zoomedOutBefore=rig.target.clone();
     g.zoomMap(10,anchor);

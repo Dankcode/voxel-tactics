@@ -17,6 +17,7 @@ import { runPlacementPass } from './placement/PlacementPass.js';
 import { auditPieceRules } from './placement/PropRules.js';
 import { themeProfile } from '../content/ThemeProfiles.js';
 import { meldAdjacentBuildings, seamBetween } from './BuildingMeld.js';
+import { roundRoadCorners } from '../voxel/DoubleTileCurves.js';
 
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 
@@ -124,6 +125,21 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
         }
         return placeCompiledPiece(m, p, district, family, zAt, onSlope);
     }
+    if (p.base === 'fountain') {
+        if (checkCells.length !== 4) return false;
+        const xs = checkCells.map(c => c[0]), ys = checkCells.map(c => c[1]);
+        const fx0 = Math.min(...xs), fx1 = Math.max(...xs), fy0 = Math.min(...ys), fy1 = Math.max(...ys);
+        if (fx1 - fx0 !== 1 || fy1 - fy0 !== 1) return false;
+        for (let py = fy0 - 1; py <= fy1 + 1; py++) for (let px = fx0 - 1; px <= fx1 + 1; px++) {
+            if (px >= fx0 && px <= fx1 && py >= fy0 && py <= fy1) continue;
+            if (px < 0 || py < 0 || px >= W || py >= D) return false;
+            if (onSlope(px, py) || zAt(px, py) !== baseG) return false;
+            if (layout?.buildings?.some(b => px >= b.x0 && px < b.x0 + b.w && py >= b.y0 && py < b.y0 + b.d)) return false;
+            if (roadMats.has(mats?.[px + py * W])) return false;
+            if (!s.isSolid(px, py, baseG) || s.material(px, py, baseG).liquid || s.isSolid(px, py, baseG + 1)) return false;
+        }
+        return placeCompiledPiece(m, p, district, family, zAt, onSlope);
+    }
     const ownSet = new Set(checkCells.map(([x, y]) => `${x},${y}`));
     const adjCells = checkCells.flatMap(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]))
         .filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < D && !ownSet.has(`${x},${y}`));
@@ -222,6 +238,18 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const metroMeta = compileMetroTrack(m, layout.terrain?.metro, layout);
     if (terrainMeta && metroMeta) terrainMeta.metroBuilt = metroMeta;
     dressBiomeFeatures(m, layout, mats, family, aprons);
+    roundRoadCorners(m.store, {
+        z: G,
+        allLevels: false,
+        blocked: (x, y) => layout.buildings.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d)
+            || m.keep.has(`${x},${y}`)
+            || aprons.has(`${x},${y}`)
+            || !!terrainMeta?.slopeMask?.[x + y * width]
+            || !!terrainMeta?.stairSolid?.has(`${x},${y}`)
+            || !!terrainMeta?.stairApproach?.has(`${x},${y}`)
+            || !!terrainMeta?.climbTops?.has(`${x},${y}`)
+            || !!terrainMeta?.climbFeet?.has(`${x},${y}`)
+    });
 
     const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
     if (placementRules.length) runPlacementPass(m, { layout, mats, ruleIds: placementRules, seed });
@@ -283,21 +311,23 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const spawnAnchor = playerSpawns[0];
 
     const target = design.mission.target;
-    const targetRoom = m.ctx.rooms.find(r => r.buildingId === target.building && r.storey === target.floor && (r.name === target.room || r.kind === target.room));
-    if (!targetRoom) throw Error(`design.objective: target room ${target.building}/${target.floor}/${target.room} does not exist`);
-    const xs = targetRoom.cells.map(c => c[0]), ys = targetRoom.cells.map(c => c[1]);
-    const roomZone = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), z: targetRoom.floorZ, dz: 0 };
+    const targetRoom = target.building ? m.ctx.rooms.find(r => r.buildingId === target.building && r.storey === target.floor && (r.name === target.room || r.kind === target.room)) : null;
+    if (target.building && !targetRoom) throw Error(`design.objective: target room ${target.building}/${target.floor}/${target.room} does not exist`);
+    const roomZone = targetRoom ? (() => {
+        const xs = targetRoom.cells.map(c => c[0]), ys = targetRoom.cells.map(c => c[1]);
+        return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), z: targetRoom.floorZ, dz: 0 };
+    })() : { x0: Math.max(2, layout.objective.cell.x - 3), y0: Math.max(2, layout.objective.cell.y - 3), x1: Math.min(width - 3, layout.objective.cell.x + 3), y1: Math.min(depth - 3, layout.objective.cell.y + 3), z: G, dz: 1 };
     const padToZone = pad => pad ? { x0: pad.x0, y0: pad.y0, x1: pad.x1, y1: pad.y1, z: pad.z, dz: 1 } : null;
     const farFromSpawn = z => z && Math.hypot((z.x0 + z.x1) / 2 - spawnAnchor.x, (z.y0 + z.y1) / 2 - spawnAnchor.y) >= 12;
     const lowerZone = padToZone(terrainMeta?.lowerPad);
     const highZone = padToZone(terrainMeta?.highPad);
     let zone = roomZone;
-    const kind = design.mission.kind;
+    const kind = (design.mission.kind === 'recover' && !targetRoom) ? 'eliminate' : design.mission.kind;
     if ((kind === 'extract' || kind === 'hold')) {
         if ((flowKind === 'high_to_low' || flowKind === 'top_to_bottom') && farFromSpawn(lowerZone)) zone = lowerZone;
         else if (flowKind === 'bottom_to_top' && farFromSpawn(highZone)) zone = highZone;
     }
-    const item = { room: { building: target.building, storey: target.floor, kind: targetRoom.kind, index: m.ctx.rooms.filter(r => r.buildingId === target.building && r.storey === target.floor && r.kind === targetRoom.kind).indexOf(targetRoom) }, label: 'Syndicate intelligence' };
+    const item = targetRoom ? { room: { building: target.building, storey: target.floor, kind: targetRoom.kind, index: m.ctx.rooms.filter(r => r.buildingId === target.building && r.storey === target.floor && r.kind === targetRoom.kind).indexOf(targetRoom) }, label: 'Syndicate intelligence' } : null;
     const recoverZone = (kind === 'recover' && ['high_to_low', 'low_to_high_to_low', 'top_to_bottom'].includes(flowKind))
         ? (farFromSpawn(lowerZone) ? lowerZone : 'spawn') : null;
     const objective = kind === 'recover'
@@ -305,13 +335,13 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             ? { kind, item, zone: recoverZone, text: 'Recover the intelligence from the post, then extract at the lower extraction zone.' }
             : { kind, item, text: design.mission.briefing ? 'Recover the intelligence from the command room.' : 'Recover the intelligence.' })
         : kind === 'hold'
-            ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : 'Take and hold the command room.' }
+            ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : 'Capture and hold the central sewer junction.' }
             : kind === 'extract'
                 ? { kind, zone, needed: 3, text: zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the upper rendezvous with three soldiers.' }
-                : { kind, text: 'Clear the Syndicate from the block.' };
+                : { kind, text: layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : 'Clear the Syndicate from the block.' };
     const flow = layout.flow;
-    const storeysMax = Math.max(...layout.buildings.map(b => b.storeys));
-    const topCutMax = Math.max(overpassMeta ? overpassMeta.deckZ + 3 : 0, metroMeta ? metroMeta.trackZ + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
+    const storeysMax = Math.max(1, ...layout.buildings.map(b => b.storeys));
+    const topCutMax = Math.max(G + (layout.plot?.sewer ? 3 : 0), overpassMeta ? overpassMeta.deckZ + 3 : 0, metroMeta ? (metroMeta.platZ ?? metroMeta.trackZ) + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
     const edgeRoadExits = (layout.edges || []).filter(e => e.kind === 'barricade').map(e => ({ side: e.side, from: e.cells[0], to: e.cells.at(-1) }));
     const openRoadExits = edgeRoadExits.length ? edgeRoadExits : (layout.plot?.roadExits || []).map(e => {
         const a = e.at * 8 + 1, b = e.at * 8 + 6;
@@ -421,16 +451,16 @@ function dressBiomeFeatures(m, layout, mats, family, aprons = null) {
         const r = lot.road, lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
         if ((r.n || r.s) && (r.e || r.w)) {
             const urbanSig = ['downtown', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'metro_line'].includes(family);
-            const nw = pickCorner([[lx0 + 1, ly0 + 1], [lx0, ly0 + 1], [lx0 + 1, ly0]], 0);
-            const se = pickCorner([[lx0 + 6, ly0 + 6], [lx0 + 7, ly0 + 6], [lx0 + 6, ly0 + 7]], Math.PI);
-            const chosen = nw || se;
+            const nw = pickCorner([[lx0 + 1, ly0 + 1], [lx0, ly0 + 1], [lx0 + 1, ly0], [lx0, ly0]], 0);
+            const se = pickCorner([[lx0 + 6, ly0 + 6], [lx0 + 7, ly0 + 6], [lx0 + 6, ly0 + 7], [lx0 + 7, ly0 + 7]], Math.PI);
+            const ne = pickCorner([[lx0 + 6, ly0 + 1], [lx0 + 7, ly0 + 1], [lx0 + 6, ly0], [lx0 + 7, ly0]], -Math.PI / 2);
+            const sw = pickCorner([[lx0 + 1, ly0 + 6], [lx0, ly0 + 6], [lx0 + 1, ly0 + 7], [lx0, ly0 + 7]], Math.PI / 2);
+            const chosen = nw || se || ne || sw;
             if (chosen) {
                 const [cx, cy, cz, yaw] = chosen;
                 m.decorAt(urbanSig ? 'traffic_signal' : 'street_sign', cx, cy, { z: cz + 1, yaw, free: true });
-                const ne = pickCorner([[lx0 + 6, ly0 + 1], [lx0 + 7, ly0 + 1], [lx0 + 6, ly0]], -Math.PI / 2);
-                const sw = pickCorner([[lx0 + 1, ly0 + 6], [lx0, ly0 + 6], [lx0 + 1, ly0 + 7]], Math.PI / 2);
-                const other = ne || sw;
-                if (other) {
+                const other = [ne, sw, nw, se].find(c => c && c !== chosen);
+                if (other && isSidewalkSpot(other[0], other[1]) != null) {
                     m.decorAt(urbanSig ? 'street_sign' : 'stop_sign', other[0], other[1], { z: other[2] + 1, yaw: other[3], free: true });
                 }
             }
@@ -459,16 +489,7 @@ function dressBiomeFeatures(m, layout, mats, family, aprons = null) {
     for (const lot of layout.plot?.lots || []) {
         if (lot.road) continue;
         const lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
-        if (['plaza', 'pocket_park', 'civic_green', 'canal_promenade', 'courtyard_park'].includes(lot.kind)) {
-            for (const [bx, by] of [[lx0 + 1, ly0 + 1], [lx0 + 6, ly0 + 6]]) {
-                const cz = clearGroundZ(bx, by);
-                if (cz != null) m.decorAt('bollard_light', bx, by, { z: cz + 1, free: true });
-            }
-            if (['pocket_park', 'civic_green', 'courtyard_park'].includes(lot.kind)) {
-                const cz = clearGroundZ(lx0 + 3, ly0 + 3);
-                if (cz != null) m.decorAt('park_lamp', lx0 + 3, ly0 + 3, { z: cz + 1, free: true });
-            }
-        } else if (['industrial', 'harbor', 'winter_outpost', 'arid_compound', 'highway_viaduct'].includes(family)
+        if (['industrial', 'harbor', 'winter_outpost', 'arid_compound', 'highway_viaduct'].includes(family)
             && ['depot_yard', 'loading_yard', 'motor_pool', 'checkpoint_yard', 'container_yard', 'alpine_outpost'].includes(lot.kind)) {
             const wx = lx0 + 2, wy = ly0 + 2;
             const cz = clearGroundZ(wx, wy);

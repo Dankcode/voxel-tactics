@@ -82,14 +82,15 @@ test('dynamic elevation biomes produce real height variation, flat roads, tunnel
     }
 });
 
-test('open-horizon plots omit outer perimeter walls while enclosed plots retain perimeter edges', () => {
-    for (const plot of ['suburb', 'harbor', 'hillside_avenue', 'tunnel_pass', 'canal_district']) {
+test('all operation plots omit outer perimeter walls so borders never merge into buildings', () => {
+    for (const plot of PLOT_IDS) {
         const { layout } = generateOperation({ plot, seed: 1 });
+        if (plot === 'sewer_works') {
+            assert.equal(layout.buildings.length, 0, 'sewer_works has no surface buildings for outer walls to merge into');
+            continue;
+        }
+        assert.equal(layout.plot.openEdges, true, `${plot} enables openEdges`);
         assert.equal(layout.edges.length, 0, `${plot} openEdges plot should not emit outside perimeter walls`);
-    }
-    for (const plot of ['downtown', 'sewer_works', 'industrial']) {
-        const { layout } = generateOperation({ plot, seed: 1 });
-        assert.ok(layout.edges.length >= 1, `${plot} enclosed plot retains perimeter edges`);
     }
 });
 

@@ -2,7 +2,7 @@ import { WALKERS, walkerContacts } from './Walker.js';
 import { legPose, rayCapsule } from './WalkerIK.js';
 import { intersectCellShape } from '../voxel/ConnectedShapes.js';
 
-import { castRay } from '../voxel/Raycast.js';
+import { castRay, fitArc } from '../voxel/Raycast.js';
 import { materialById, MAT } from '../voxel/Materials.js';
 import { coverAgainst, COVER } from '../voxel/Cover.js';
 import { createRng, hashString } from '../util/Rng.js';
@@ -99,6 +99,7 @@ export function stepOutTiles(store, u, aimPoint, { occupied = null } = {}) {
         }
         return null;
     };
+    const seen = new Set([`${u.x},${u.y}`]);
     const out = [];
     STEP_DIRS.forEach(([ox, oy], i) => {
         const l = Math.hypot(ox, oy), fwd = (ox * fx + oy * fy) / l, side = (ox * rx + oy * ry) / l;
@@ -114,10 +115,108 @@ export function stepOutTiles(store, u, aimPoint, { occupied = null } = {}) {
             else if (sA || sB) { via = sA || sB; diagPenalty = 0.75; }
             else return;
         }
+        seen.add(`${x},${y}`);
         const rank = Math.abs(fwd) + (ox && oy ? diagPenalty : (Math.abs(side) < 0.1 ? 0.4 : 0)) + i * 1e-3;
         out.push({ x, y, z: surf.z, side: side >= 0 ? 'right' : 'left', ...(via ? { via } : {}), rank });
     });
+    const ring1 = out.slice();
+    let r2Idx = 0;
+    for (const t1 of ring1) {
+        if (t1.via) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const x = t1.x + dx, y = t1.y + dy, key = `${x},${y}`;
+            if (seen.has(key)) continue;
+            const dux = x - u.x, duy = y - u.y, dl = Math.hypot(dux, duy);
+            if (dl < 1e-6 || dl > 2.25) continue;
+            const fwd2 = (dux * fx + duy * fy) / dl;
+            if (fwd2 < -0.05) continue;
+            const surf = surfaceAt(x, y);
+            if (!surf || Math.abs(surf.z - t1.z) > 1) continue;
+            seen.add(key);
+            const side2 = (dux * rx + duy * ry) / dl;
+            const sName = Math.abs(side2) < 0.1 ? t1.side : (side2 >= 0 ? 'right' : 'left');
+            out.push({ x, y, z: surf.z, side: sName, via: { x: t1.x, y: t1.y, z: t1.z }, rank: 1.6 + Math.abs(fwd2) + (r2Idx++) * 1e-3 });
+        }
+    }
     return out.sort((a, b) => a.rank - b.rank).map(({ rank, ...t }) => t);
+}
+
+export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOut = true, requestedApex = 2.8 } = {}) {
+    const base = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + 1.6 };
+    const blocks = (s, x, y, z) => materialById(s.get(x, y, z)).projectile !== 'pass';
+    const dx = land.x - base.x, dy = land.y - base.y, len = Math.hypot(dx, dy) || 1;
+    const fx = dx / len, fy = dy / len, rx = -fy, ry = fx;
+    const clampTile = (v, lo) => Math.max(lo + 0.12, Math.min(lo + 0.88, v));
+    const validHand = (anchor, c, crossTile = true) => {
+        if (store.inBounds?.(Math.floor(c.x), Math.floor(c.y), Math.floor(c.h)) === false) return false;
+        if (materialById(store.get(Math.floor(c.x), Math.floor(c.y), Math.floor(c.h))).solid) return false;
+        if (Math.hypot(c.x - anchor.x, c.y - anchor.y, c.h - anchor.h) > 1e-4) {
+            if (castRay(store, anchor, c, { skipStart: false, blocks, shapedVehicles: true }).hit) return false;
+        }
+        if (!c.step && (Math.floor(c.x) !== u.x || Math.floor(c.y) !== u.y)) {
+            if (!crossTile || occupied?.(Math.floor(c.x), Math.floor(c.y), u.z)) return false;
+        }
+        return true;
+    };
+    const baseArc = fitArc(store, base, land, requestedApex);
+    if (baseArc.ok) return { hand: base, land, lean: null, side: null, step: null, ...baseArc };
+
+    const tryCands = (anchor, cands, crossTile = true) => {
+        for (const c of cands) {
+            if (!validHand(anchor, c, crossTile)) continue;
+            const arc = fitArc(store, c, land, requestedApex);
+            if (arc.ok) return { hand: c, land, lean: c.lean || null, side: c.side || null, step: c.step || null, ...arc };
+        }
+        return null;
+    };
+
+    const hiH = u.z + 1 + 1.82;
+    const overCands = [
+        { x: base.x, y: base.y, h: hiH, lean: 'over', side: 'right' },
+        { x: base.x + fx * 0.42, y: base.y + fy * 0.42, h: hiH, lean: 'over', side: 'right' }
+    ];
+    for (const [cdx, cdy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (cdx * fx + cdy * fy <= 0.15) continue;
+        const nx = u.x + cdx, ny = u.y + cdy;
+        if (materialById(store.get(nx, ny, u.z + 2)).solid) continue;
+        const isWin = materialById(store.get(nx, ny, u.z + 1)).solid || store.get(nx, ny, u.z + 2) === MAT.glass || !!store.windowOpenings?.has(`${nx},${ny},${u.z}`);
+        if (!isWin || occupied?.(nx, ny, u.z)) continue;
+        const side = (cdx * rx + cdy * ry) < -0.1 ? 'left' : 'right';
+        for (const fwd of [0.65, 0.95, 1.25]) overCands.push({ x: u.x + 0.5 + cdx * fwd, y: u.y + 0.5 + cdy * fwd, h: hiH - 0.1, lean: 'over', side });
+    }
+    const rOver = tryCands(base, overCands);
+    if (rOver) return rOver;
+
+    const sideCands = [];
+    for (const h of [base.h, hiH]) {
+        for (const s of [0.35, -0.35, 0.55, -0.55]) {
+            const side = s > 0 ? 'right' : 'left';
+            sideCands.push(Math.abs(s) <= 0.4
+                ? { x: clampTile(base.x + rx * s, u.x), y: clampTile(base.y + ry * s, u.y), h, lean: side, side }
+                : { x: base.x + rx * s, y: base.y + ry * s, h, lean: side, side });
+        }
+    }
+    const rSide = tryCands(base, sideCands);
+    if (rSide) return rSide;
+
+    if (allowStepOut) {
+        for (const t of stepOutTiles(store, u, { x: land.x, y: land.y }, { occupied })) {
+            const step = t.via ? { x: t.x, y: t.y, z: t.z, via: t.via } : { x: t.x, y: t.y, z: t.z };
+            const shH = t.z + 1 + 1.6, sHiH = t.z + 1 + 1.82;
+            const center = { x: t.x + 0.5, y: t.y + 0.5, h: shH, lean: `step-${t.side}`, side: t.side, step };
+            const sign = t.side === 'right' ? 1 : -1;
+            const rStep = tryCands(center, [
+                center,
+                { ...center, h: sHiH },
+                { x: clampTile(t.x + 0.5 + rx * sign * 0.36, t.x), y: clampTile(t.y + 0.5 + ry * sign * 0.36, t.y), h: shH, lean: `step-${t.side}`, side: t.side, step },
+                { x: clampTile(t.x + 0.5 - rx * sign * 0.36, t.x), y: clampTile(t.y + 0.5 - ry * sign * 0.36, t.y), h: shH, lean: `step-${t.side}`, side: t.side, step },
+                { x: clampTile(t.x + 0.5 + fx * 0.34, t.x), y: clampTile(t.y + 0.5 + fy * 0.34, t.y), h: sHiH, lean: `step-${t.side}`, side: t.side, step }
+            ], false);
+            if (rStep) return rStep;
+        }
+    }
+
+    return { hand: base, land, lean: null, side: null, step: null, ...baseArc };
 }
 
 export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut = true } = {}) {
@@ -152,8 +251,8 @@ export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut
         ];
         if (lateral) {
             probes.push(
-                { x: c.x + lpx * 0.10, y: c.y + lpy * 0.10, h: c.h },
-                { x: c.x - lpx * 0.10, y: c.y - lpy * 0.10, h: c.h }
+                { x: c.x + lpx * 0.06, y: c.y + lpy * 0.06, h: c.h },
+                { x: c.x - lpx * 0.06, y: c.y - lpy * 0.06, h: c.h }
             );
         }
         for (const p of probes) {

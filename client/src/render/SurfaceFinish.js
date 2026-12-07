@@ -1,7 +1,7 @@
 export const CONTINUOUS_SURFACES = new Set(['lawn','grass','concrete','paving','asphalt','oak_floor','ceramic','carpet','tile_dark','deck','stucco','city_wall','plaster']);
 export function surfaceFinish(material, key='concrete') {
     const tiles=['ceramic','tile_dark'].includes(key),wood=['oak_floor','deck'].includes(key);
-    const masonry=['stucco','city_wall','plaster'].includes(key),vegetation=['lawn','grass'].includes(key);
+    const masonry=['stucco','city_wall'].includes(key),vegetation=['lawn','grass'].includes(key);
     const detail=tiles?`
             vec2 tileP=finishUv*2.0;
             vec2 edge=min(fract(tileP),1.0-fract(tileP));
@@ -46,6 +46,11 @@ export function surfaceFinish(material, key='concrete') {
             float streak=surfaceGrain(vec2(finishUv.x*5.0,finishUv.y*0.12));
             float weather=smoothstep(0.54,0.88,streak)*0.10;
             diffuseColor.rgb *= 0.85+trowel*0.22+macro*0.12-weather;`
+        :key==='plaster'?`
+            float roller=surfaceGrain(finishUv*18.0)*0.045*hiFade;
+            float verticalSide=1.0-step(0.5,abs(finishNormal.y));
+            float wainscot=smoothstep(0.18,0.22,fract(vFinishWorld.y/3.0));
+            diffuseColor.rgb *= (0.94+roller)*mix(1.0,mix(0.89,1.03,wainscot),verticalSide);`
         :vegetation?`
             float blades=surfaceGrain(finishUv*37.0);
             diffuseColor.rgb *= 0.78+macro*0.28+blades*0.14*hiFade;

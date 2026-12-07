@@ -22,14 +22,15 @@ import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { ABILITIES } from '../content/units.js';
 import { B } from '../content/balance.js';
 import { createUnit, alive, hasStatus, addStatus, removeStatus, accuracyMult, mobilityPerAp, partArmor, facingToward, FACING_VEC, EYE, CHEST } from './Units.js';
-import { estimateShot, chooseMuzzle, occupiedBy, sampleCone, sampleSalvoRay, recoilFrame, recoilStability, traceProjectile, traceCenterTrajectory, aimPointOf, partCentre, stepOutTiles, aimedUnit } from './Ballistics.js';
+import { estimateShot, chooseMuzzle, chooseThrowOrigin, occupiedBy, sampleCone, sampleSalvoRay, recoilFrame, recoilStability, traceProjectile, traceCenterTrajectory, aimPointOf, partCentre, stepOutTiles, aimedUnit } from './Ballistics.js';
 import { Formations } from './Formations.js';
 import { validateDebug, applyDebug } from './DebugOps.js';
 import { createObjective, inZone, extractionOpen } from './Objectives.js';
 import { isPeekCell } from './Peek.js';
 
 export const REJECT = Object.freeze(['not_your_turn', 'not_your_unit', 'unit_down', 'no_ap', 'unreachable', 'occupied', 'no_ammo', 'out_of_range',
-    'no_item', 'no_target', 'bad_intent', 'no_will', 'battle_over', 'no_door', 'not_adjacent', 'formation_invalid', 'not_in_zone', 'formation_blocked', 'arms_disabled', 'legs_disabled']);
+    'no_item', 'no_target', 'bad_intent', 'no_will', 'battle_over', 'no_door', 'not_adjacent', 'formation_invalid', 'not_in_zone', 'formation_blocked', 'arms_disabled', 'legs_disabled',
+    'magazine_full', 'no_reload_needed', 'invalid_peek', 'invalid_target', 'wrong_weapon', 'invalid_tile']);
 
 export function detectionRadiusFor(battle, enemy, target = null) {
     if (!battle?.squadConcealed || enemy?.alerted) return B.sightRange;
@@ -325,7 +326,7 @@ export class Battle {
             }
             case 'shoot': {
                 const w = WEAPONS[intent.weaponId || u.weapon];
-                if (!w || !u.weapons.includes(w.id) || w.kind !== 'ballistic') return 'bad_intent';
+                if (!w || !u.weapons.includes(w.id) || w.kind !== 'ballistic') return 'wrong_weapon';
                 if (u.parts.armL.disabled && u.parts.armR.disabled && w.ap > 1 && w.id !== 'handcannon') return 'arms_disabled';
                 if (u.ap < this.shotAp(u, w)) return 'no_ap';
                 if ((u.ammo[w.id] ?? 0) < 1) return 'no_ammo';
@@ -337,15 +338,15 @@ export class Battle {
                     if (!target || !alive(target) || !this.visibleTo(u.side).has(target.id)) return 'no_target';
                 }
 
-                if (intent.from && !isPeekCell(this, u, intent.from)) return 'bad_intent';
+                if (intent.from && !isPeekCell(this, u, intent.from)) return 'invalid_peek';
                 const p = aimPointOf(this, intent.aim), o = intent.from || u;
-                if(!p||![p.x,p.y,p.h].every(Number.isFinite))return 'bad_intent';
+                if(!p||![p.x,p.y,p.h].every(Number.isFinite))return 'invalid_target';
                 if (Math.hypot(p.x - o.x - 0.5, p.y - o.y - 0.5) > weaponBuild(u,w).maxRange + 0.6) return 'out_of_range';
                 return null;
             }
             case 'melee': {
                 const w = WEAPONS[intent.weaponId || u.weapons.find(id => WEAPONS[id].kind === 'melee')];
-                if (!w || w.kind !== 'melee' || !u.weapons.includes(w.id)) return 'bad_intent';
+                if (!w || w.kind !== 'melee' || !u.weapons.includes(w.id)) return 'wrong_weapon';
                 if (u.ap < w.ap) return 'no_ap';
                 const t = this.unit(intent.targetId); if (!t || !alive(t)) return 'no_target';
                 if (Math.min(...occupiedCells(u).flatMap(a=>occupiedCells(t).map(c=>Math.max(Math.abs(a.x-c.x),Math.abs(a.y-c.y))))) > 1 || Math.abs(t.z - u.z) > 1) return 'not_adjacent';
@@ -355,7 +356,7 @@ export class Battle {
                 const t = THROWABLES[intent.itemId];
                 if (!t || t.kind==='gadget' || !itemCount(u,t.id,intent.cargo)) return 'no_item';
                 if (u.ap < t.ap) return 'no_ap';
-                const to = intent.to; if (!to) return 'bad_intent';
+                const to = intent.to; if (!to) return 'invalid_tile';
                 if (Math.hypot(to.x - u.x, to.y - u.y) > t.range + 0.01) return 'out_of_range';
                 return null;
             }
@@ -375,14 +376,21 @@ export class Battle {
                 return null;
             }
             case 'mark': return validateMark(this,u,intent);
-            case 'reload': { const w = WEAPONS[intent.weaponId || u.weapon]; if (!w?.ammo || w.boltAction || !u.weapons.includes(w.id)||u.ammo[w.id]>=w.ammo) return 'bad_intent'; if(reserveAmmo(u,w)<1)return 'no_ammo';return u.ap < w.reloadAp ? 'no_ap' : null; }
+            case 'reload': {
+                const w = WEAPONS[intent.weaponId || u.weapon];
+                if (!w || !u.weapons.includes(w.id)) return 'wrong_weapon';
+                if (!w.ammo || w.boltAction) return 'no_reload_needed';
+                if (u.ammo[w.id] >= w.ammo) return 'magazine_full';
+                if (reserveAmmo(u, w) < 1) return 'no_ammo';
+                return u.ap < w.reloadAp ? 'no_ap' : null;
+            }
             case 'gadget': {const item=THROWABLES[intent.itemId],target=this.unit(intent.targetId);
                 if(item?.kind!=='gadget'||!itemCount(u,item.id,intent.cargo))return 'no_item';
                 if(u.ap<item.ap)return 'no_ap';
                 if(!target||!alive(target)||target.side!==u.side||target.hp>=target.maxHp)return 'no_target';
                 return this.distance(u,target)<=item.range && this.sees(u,target)?null:'out_of_range';}
             case 'wait': return u.ap + u.moveOnlyAp > 0 ? null : 'no_ap';
-            case 'switchWeapon': return u.weapons.includes(intent.weaponId) ? null : 'bad_intent';
+            case 'switchWeapon': return u.weapons.includes(intent.weaponId) ? null : 'wrong_weapon';
             case 'ability': {
                 const a = ABILITIES[intent.abilityId];
                 if (!a || !(u.abilities.includes(a.id)||(a.support && this.intelMode)||(a.commander&&u.side==='player')||(a.squad&&u.side==='player'))) return 'bad_intent';
@@ -392,12 +400,12 @@ export class Battle {
                 if (u.will < a.wp) return 'no_will';
                 if (u.ap < a.ap) return 'no_ap';
                 if (hasStatus(u, 'panicked')) return 'no_will';
-                if(a.commander){const t=intent.to;if(!t||!Number.isInteger(t.x)||!Number.isInteger(t.y)||(t.z!=null&&!Number.isInteger(t.z))||!this.store.inBounds(t.x,t.y,0))return 'bad_intent';if(intent.dir!=null&&!Number.isInteger(intent.dir))return 'bad_intent';if(this.round<this.strikeReadyAt)return 'support_cooldown';}
+                if(a.commander){const t=intent.to;if(!t||!Number.isInteger(t.x)||!Number.isInteger(t.y)||(t.z!=null&&!Number.isInteger(t.z))||!this.store.inBounds(t.x,t.y,0))return 'invalid_tile';if(intent.dir!=null&&!Number.isInteger(intent.dir))return 'bad_intent';if(this.round<this.strikeReadyAt)return 'support_cooldown';}
                 if (a.id === 'dash' && u.parts.legs.disabled) return 'legs_disabled';
                 if(a.intel)return validateIntel(this,u,intent);
                 if (a.id === 'earth_cover') {
                     const t = intent.to;
-                    if (!t || ![t.x, t.y, t.z].every(Number.isInteger) || !this.store.inBounds(t.x, t.y, t.z + 2)) return 'bad_intent';
+                    if (!t || ![t.x, t.y, t.z].every(Number.isInteger) || !this.store.inBounds(t.x, t.y, t.z + 2)) return 'invalid_tile';
                     if (this.distance(u, t) > a.range) return 'out_of_range';
                     if (this.occupant(t.x, t.y, t.z) || this.store.get(t.x,t.y,t.z+1) !== AIR || this.store.get(t.x,t.y,t.z+2) !== AIR) return 'occupied';
                     if (!this.store.surfaces(t.x,t.y).some(c => c.z === t.z && c.headroom >= 2) || this.store.material(t.x,t.y,t.z).liquid) return 'unreachable';
@@ -408,7 +416,7 @@ export class Battle {
                 if (a.id === 'smash') {
 
                     const t = intent.to;
-                    if (!t || ![t.x, t.y, t.z].every(Number.isInteger) || !this.store.inBounds(t.x, t.y, t.z)) return 'bad_intent';
+                    if (!t || ![t.x, t.y, t.z].every(Number.isInteger) || !this.store.inBounds(t.x, t.y, t.z)) return 'invalid_tile';
                     if (Math.abs(t.z - u.z) > 3) return 'out_of_range';
                     if (Math.min(...occupiedCells(u).map(c => Math.hypot(c.x - t.x, c.y - t.y))) > a.range) return 'out_of_range';
                 }
@@ -420,7 +428,7 @@ export class Battle {
                 }
                 if (a.id === 'suppress') {
                     const supW = u.weapons.includes('lmg') ? WEAPONS.lmg : u.weapons.includes('repeater') ? WEAPONS.repeater : null;
-                    if (!supW) return 'bad_intent';
+                    if (!supW) return 'wrong_weapon';
                     const target = this.unit(intent.targetId);
                     if (!target || !alive(target) || !this.visibleTo(u.side).has(target.id)) return 'no_target';
                     if ((u.ammo[supW.id] ?? 0) < 1) return 'no_ammo';
@@ -824,16 +832,16 @@ export class Battle {
         const autoMuzzle = !intent.from ? chooseMuzzle(this.store, u, aimPoint, { occupied: occupiedBy(this, u), allowStepOut: true }) : null;
         const step = intent.from && !explicitHome ? intent.from : autoMuzzle?.step;
         const from = step && (step.x !== home.x || step.y !== home.y || (step.z ?? home.z) !== home.z)
-            ? { x: step.x, y: step.y, z: step.z ?? home.z }
+            ? { x: step.x, y: step.y, z: step.z ?? home.z, ...(step.via ? { via: step.via } : {}) }
             : null;
         let stepFrom = null;
         if (from) {
-            stepFrom = from;
+            stepFrom = { x: from.x, y: from.y, z: from.z };
             this.emit({ t: 'peek', unitId: u.id, from: home, to: from });
-            Object.assign(u, from);
+            Object.assign(u, stepFrom);
             u.facing = facingToward(aimPoint.x - u.x - 0.5, aimPoint.y - u.y - 0.5);
             this.updateVisibility({ interior: false });
-            this.checkReactions(u, [home, from]);
+            this.checkReactions(u, [home, stepFrom]);
             if (!alive(u)) { this.checkOutcome(); return; }
         } else if (!explicitHome && (autoMuzzle?.lean || coverAt(this.store, home).best !== COVER.NONE)) {
 
@@ -1060,11 +1068,10 @@ export class Battle {
         this.emit({ t: 'stress', unitId: u.id, stress: u.stress, delta: amount, why, breakdown });
     }
 
-    throwArc(u, to) {
-        const hand = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + 1.6 };
+    throwArc(u, to, { allowStepOut = true } = {}) {
         const surf = this.store.surfaceNear(to.x, to.y, to.z ?? Infinity);
         const land = { x: to.x + 0.5, y: to.y + 0.5, h: (surf ? surf.z + 1 : (to.z ?? 0) + 1) + 0.15 };
-        return { hand, land, ...fitArc(this.store, hand, land, 2.8) };
+        return chooseThrowOrigin(this.store, u, land, { occupied: occupiedBy(this, u), allowStepOut, requestedApex: 2.8 });
     }
     doThrow(u, intent) {
         const t = THROWABLES[intent.itemId];
@@ -1078,15 +1085,36 @@ export class Battle {
             centre = { x: intent.to.x + 0.5, y: intent.to.y + 0.5, h: (intent.to.z ?? u.z) + 1.5 };
             this.emit({ t: 'throw', unitId: u.id, itemId: t.id, points: [this.chest(u), centre] });
         } else {
-
-            const dist = Math.hypot(intent.to.x - u.x, intent.to.y - u.y);
+            const home = { x: u.x, y: u.y, z: u.z };
+            const preArc = this.throwArc(u, intent.to);
+            const step = preArc.step;
+            const from = step && (step.x !== home.x || step.y !== home.y || (step.z ?? home.z) !== home.z)
+                ? { x: step.x, y: step.y, z: step.z ?? home.z, ...(step.via ? { via: step.via } : {}) }
+                : null;
+            if (from) {
+                const stepCell = { x: from.x, y: from.y, z: from.z };
+                this.emit({ t: 'peek', unitId: u.id, from: home, to: from });
+                Object.assign(u, stepCell);
+                u.facing = facingToward(intent.to.x - u.x, intent.to.y - u.y);
+                this.updateVisibility({ interior: false });
+                this.checkReactions(u, [home, stepCell]);
+                if (!alive(u)) { this.checkOutcome(); return; }
+            }
+            const dist = Math.hypot(intent.to.x - home.x, intent.to.y - home.y);
             const scatter = dist * Math.tan(3.2 * Math.PI / 180) / Math.max(0.3, accuracyMult(u));
             const a = this.rng.next() * Math.PI * 2, r = Math.sqrt(this.rng.next()) * scatter;
             const tx = Math.round(intent.to.x + Math.cos(a) * r), ty = Math.round(intent.to.y + Math.sin(a) * r);
-            const arc = this.throwArc(u, { x: tx, y: ty, z: intent.to.z });
-            const pts = arc.blockedAt ? arc.points : arc.points;
+            const arc = from ? this.throwArc(u, { x: tx, y: ty, z: intent.to.z }, { allowStepOut: false }) : this.throwArc(u, { x: tx, y: ty, z: intent.to.z });
             centre = arc.ok ? arc.land : (arc.blockedAt || arc.land);
-            this.emit({ t: 'throw', unitId: u.id, itemId: t.id, points: pts, scatter: +r.toFixed(2) });
+            this.emit({ t: 'throw', unitId: u.id, itemId: t.id, points: arc.points, scatter: +r.toFixed(2) });
+            if (from && alive(u)) {
+                const back = this.occupant(home.x, home.y, home.z);
+                if (!back || back === u) {
+                    Object.assign(u, home);
+                    this.emit({ t: 'peekBack', unitId: u.id, from, to: home });
+                    this.updateVisibility({ interior: false });
+                }
+            }
         }
         this.detonate(t, centre, u);
         if (u.side === 'player' && !t.smoke) this.breakConcealment(u, 'throw');
@@ -1156,9 +1184,9 @@ export class Battle {
             const h = this.blastHit({ ...centre, radius: R, damage: t.damage }, v); if (!h) continue;
             const armor = Math.max(0, partArmor(v, 'torso') - Math.ceil(partArmor(v, 'torso') / 2));
             const dmg = h.dmg > 0 ? Math.max(h.dmg - armor, Math.ceil(h.dmg * (B.armorMinDamage || 0))) : 0;
-            units.push({ id: v.id, side: v.side, dmg, shielded: h.shielded, kill: dmg >= v.hp });
+            units.push({ id: v.id, side: v.side, dmg, hp: v.hp, maxHp: v.maxHp, shielded: h.shielded, kill: dmg >= v.hp });
         }
-        return { arc, centre, blocked: !t.placed && !arc.ok && !!arc.blockedAt, scatter: +scatter.toFixed(2), radius: R, cells, units, smoke: !!t.smoke };
+        return { arc, centre, step: arc.step || null, blocked: !t.placed && !arc.ok && !!arc.blockedAt, scatter: +scatter.toFixed(2), radius: R, cells, units, smoke: !!t.smoke };
     }
     blastUnits(e, by, item = null) {
         for (const u of this.units.filter(alive)) {

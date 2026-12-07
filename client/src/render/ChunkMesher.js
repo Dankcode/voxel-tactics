@@ -48,6 +48,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
     };
     const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
     const tint = options.tint || null;
+    const vertexTint = options.vertexTint || null;
     const cut = options.cutZ ?? Infinity;
     const kit = options.kit || (() => null);
     const opaque = (x, y, z) => z < cut && !options.hidden?.(x,y,z) && opaqueAt(store, x, y, z);
@@ -111,7 +112,8 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
             buf.uvs.push(uvs[i][0], uvs[i][1]);
             const r = renderFor(buf.key);
             const k = ks[i] * (r.macro ? 1 - r.macro + 2*r.macro*valueNoise(p[0]/7.3,p[1]/7.3) : 1);
-            buf.colors.push(k * (t ? t[0] : 1), k * (t ? t[1] : 1), k * (t ? t[2] : 1));
+            const vt = vertexTint ? vertexTint(p[0], p[1], p[2], n) : t;
+            buf.colors.push(k * (vt ? vt[0] : 1), k * (vt ? vt[1] : 1), k * (vt ? vt[2] : 1));
             buf.rims.push(...rim); buf.grids.push(grid);
         });
         if (flip) {
@@ -139,7 +141,8 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
             buf.normals.push(ni[0], ni[2], ni[1]);
             buf.uvs.push(uvs[i][0], uvs[i][1]);
             const k = ks[i] * (r.macro ? 1 - r.macro + 2 * r.macro * valueNoise(p[0] / 7.3, p[1] / 7.3) : 1);
-            buf.colors.push(k * (t ? t[0] : 1), k * (t ? t[1] : 1), k * (t ? t[2] : 1));
+            const vt = vertexTint ? vertexTint(p[0], p[1], p[2], ni) : t;
+            buf.colors.push(k * (vt ? vt[0] : 1), k * (vt ? vt[1] : 1), k * (vt ? vt[2] : 1));
             buf.rims.push(...rim); buf.grids.push(grid);
         });
         if (flip) buf.indices.push(start, start + 2, start + 1);
@@ -153,7 +156,8 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
             const k = kOf(i, j) * (rr.macro ? 1 - rr.macro + 2 * rr.macro * valueNoise(p[0] / 7.3, p[1] / 7.3) : 1);
             buf.positions.push(p[0], p[2], p[1]); buf.normals.push(n[0], n[2], n[1]);
             const uv = uvOf(p, n); buf.uvs.push(uv[0], uv[1]);
-            buf.colors.push(k * (t ? t[0] : 1), k * (t ? t[1] : 1), k * (t ? t[2] : 1));
+            const vt = vertexTint ? vertexTint(p[0], p[1], p[2], n) : t;
+            buf.colors.push(k * (vt ? vt[0] : 1), k * (vt ? vt[1] : 1), k * (vt ? vt[2] : 1));
             buf.rims.push(...rim); buf.grids.push(grid);
         }
         const at = (i, j) => start + i * (cols + 1) + j;
@@ -230,7 +234,8 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
                     const uv = uvTop([px, py, pz]);
                     buf.uvs.push(uv[0], uv[1]);
                     const km = kVal * (r0.macro ? 1 - r0.macro + 2 * r0.macro * valueNoise(px / 7.3, py / 7.3) : 1);
-                    buf.colors.push(km * (t ? t[0] : 1), km * (t ? t[1] : 1), km * (t ? t[2] : 1));
+                    const vt = vertexTint ? vertexTint(px, py, pz, nrm) : t;
+                    buf.colors.push(km * (vt ? vt[0] : 1), km * (vt ? vt[1] : 1), km * (vt ? vt[2] : 1));
                     buf.rims.push(...rim); buf.grids.push(grid);
                 };
                 const cornerKs = cCoords.map(([dx, dy], i) => cornerK(dx, dy, cHeights[i]));
@@ -523,10 +528,11 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
         const sw = slabWallInfo(store, x, y, z);
         const T = z + 1 - dropOf(m.key);
         const B = Math.max(z, T - SLAB_THICK);
-        const insetW = sw && !opaque(x - 1, y, z) ? WALL_INSET : 0;
-        const insetE = sw && !opaque(x + 1, y, z) ? WALL_INSET : 0;
-        const insetN = sw && !opaque(x, y - 1, z) ? WALL_INSET : 0;
-        const insetS = sw && !opaque(x, y + 1, z) ? WALL_INSET : 0;
+        const slabInset = sw?.aboveKey ? 0.315 : WALL_INSET;
+        const insetW = sw && !opaque(x - 1, y, z) ? slabInset : 0;
+        const insetE = sw && !opaque(x + 1, y, z) ? slabInset : 0;
+        const insetN = sw && !opaque(x, y - 1, z) ? slabInset : 0;
+        const insetS = sw && !opaque(x, y + 1, z) ? slabInset : 0;
         const x0p = x + insetW, x1p = x + 1 - insetE, y0p = y + insetN, y1p = y + 1 - insetS;
         const key = m.key, r0 = base, scale = r0.scale || 1, faceUv = r0.uv === 'face';
         const buf = bufFor(key, r0);
@@ -638,7 +644,8 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
                         let u = faceUv ? l[face.u] : w[face.u] / scale, v = faceUv ? l[face.v] : w[face.v] / scale;
                         if (face.flipU) u = faceUv ? 1 - u : -u;
                         buf.uvs.push(u, v);
-                        buf.colors.push(k * (t ? t[0] : 1), k * (t ? t[1] : 1), k * (t ? t[2] : 1));
+                        const vt = vertexTint ? vertexTint(x + dx, y + dy, z + dz, face.n) : t;
+                        buf.colors.push(k * (vt ? vt[0] : 1), k * (vt ? vt[1] : 1), k * (vt ? vt[2] : 1));
                         buf.rims.push(...rim); buf.grids.push(grid);
                     }
 

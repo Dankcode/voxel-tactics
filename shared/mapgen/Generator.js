@@ -232,7 +232,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         const lots = solveLots(plot, districts, fields, seed);
         parcels = lots.parcels;
         lotKindAt = lot => lots.byLot.get(`${lot.lx},${lot.ly}`)?.kind || null;
-        buildings = placeBuildings(plot, parcels, fields, seed);
+        buildings = plot.sewer ? [] : placeBuildings(plot, parcels, fields, seed);
         plot.lotKinds = Object.fromEntries([...lots.byLot].map(([k, p]) => [k, p.kind]));
     } else {
         ({ parcels, lotKindAt, buildings, districts } = pictureLots(plot, fields, seed, siteRead));
@@ -268,15 +268,19 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         }
     }
 
-    const target = buildings.find(b => b.objective) || buildings.slice().sort((a, c) => c.storeys - a.storeys || c.w * c.d - a.w * a.d)[0];
-    target.objective = true;
-    if (target.access?.module === 'closed_roof') {
-        target.access = planAccess(target, [target.exits[0]], W, D, seed, false);
-        if (!target.access && target.storeys >= 3) { target.storeys = 2; target.access = planAccess(target, [target.exits[0]], W, D, seed, false); }
+    const target = buildings.find(b => b.objective) || buildings.slice().sort((a, c) => c.storeys - a.storeys || c.w * c.d - a.w * a.d)[0] || null;
+    if (target) {
+        target.objective = true;
+        if (target.access?.module === 'closed_roof') {
+            target.access = planAccess(target, [target.exits[0]], W, D, seed, false);
+            if (!target.access && target.storeys >= 3) { target.storeys = 2; target.access = planAccess(target, [target.exits[0]], W, D, seed, false); }
+        }
     }
     const inside = (x, y) => buildings.some(b => x >= b.x0 && y >= b.y0 && x < b.x0 + b.w && y < b.y0 + b.d);
-    const door = target.exits[0], [ox, oy] = SIDE_VEC[door.side];
-    const goal = { x: target.x0 + door.x + ox * 3, y: target.y0 + door.y + oy * 3 };
+    const door = target?.exits?.[0], ox = door ? SIDE_VEC[door.side][0] : 0, oy = door ? SIDE_VEC[door.side][1] : 0;
+    const goal = target
+        ? { x: target.x0 + door.x + ox * 3, y: target.y0 + door.y + oy * 3 }
+        : { x: plot.insertion.x < W / 2 ? W - 6 : 5, y: Math.max(4, Math.min(D - 5, (plot.mainRow ?? 2) * 8 + 3)) };
     const accessObstacles=new Set(buildings.filter(b=>b.access?.module==='fire_escape').flatMap(b=>fireEscapeTemplate({side:b.access.side,origin:facadeOrigin(b,b.access.side,b.access.offset),datum:0,storeys:b.storeys}).cells.filter(c=>c.role==='post'&&c.z===1).map(c=>k2(c.x,c.y))));
     const passable = (x, y) => inRegion(x,y)&&!accessObstacles.has(k2(x,y)) && x > 0 && y > 0 && x < W - 1 && y < D - 1 && !inside(x, y);
 
@@ -284,7 +288,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     for (const w of waypoints) if (!passable(w.x, w.y)) throw Error(`Gameplay waypoint ${w.x},${w.y} is blocked; revise image analysis flow`);
     const play = lineOfPlay(W, D, passable, plot.insertion, goal, { via: waypoints });
     fields.play = play;
-    objectiveCell = { x: target.x0 + (target.w >> 1), y: target.y0 + (target.d >> 1) };
+    objectiveCell = target ? { x: target.x0 + (target.w >> 1), y: target.y0 + (target.d >> 1) } : { x: goal.x, y: goal.y };
 
     const protectedCells = new Set(), protect = (x, y, r = 0) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) protectedCells.add(k2(x + dx, y + dy)); };
     for (let dy = -1; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) protect(plot.insertion.x + dx, plot.insertion.y + dy);
@@ -313,8 +317,8 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const flank = play.flanks.slice().sort((a, c) => a.cost - c.cost)[0];
 
     const freeCell = (x, y) => passable(x, y) && !moduleCells.has(k2(x, y)) && !buildings.some(b => x >= b.x0 - 1 && x <= b.x0 + b.w && y >= b.y0 - 1 && y <= b.y0 + b.d);
-    const sideMid = s => s === 'n' ? { x: target.x0 + (target.w >> 1), y: target.y0 - 3 } : s === 's' ? { x: target.x0 + (target.w >> 1), y: target.y0 + target.d + 2 } : s === 'w' ? { x: target.x0 - 3, y: target.y0 + (target.d >> 1) } : { x: target.x0 + target.w + 2, y: target.y0 + (target.d >> 1) };
-    const sideOrder = SIDES.filter(s => s !== target.front).sort((a, c) => Math.hypot(sideMid(a).x - plot.insertion.x, sideMid(a).y - plot.insertion.y) - Math.hypot(sideMid(c).x - plot.insertion.x, sideMid(c).y - plot.insertion.y));
+    const sideMid = s => target ? (s === 'n' ? { x: target.x0 + (target.w >> 1), y: target.y0 - 3 } : s === 's' ? { x: target.x0 + (target.w >> 1), y: target.y0 + target.d + 2 } : s === 'w' ? { x: target.x0 - 3, y: target.y0 + (target.d >> 1) } : { x: target.x0 + target.w + 2, y: target.y0 + (target.d >> 1) }) : { x: goal.x, y: goal.y };
+    const sideOrder = target ? SIDES.filter(s => s !== target.front).sort((a, c) => Math.hypot(sideMid(a).x - plot.insertion.x, sideMid(a).y - plot.insertion.y) - Math.hypot(sideMid(c).x - plot.insertion.x, sideMid(c).y - plot.insertion.y)) : ['n', 's'];
 
     const approaches = sideOrder.map(sd => nearestFree(W, D, sideMid(sd), freeCell)).filter(Boolean);
     const approach = approaches.find(p => Math.hypot(p.x - plot.insertion.x, p.y - plot.insertion.y) >= 14) || approaches[0];
@@ -368,6 +372,11 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     fields.sight = (x, y) => sight.get(x, y);
     const { pins, pockets } = planPockets(play.main.path, bayGrid, { seed: `${plot.family}:${seed}` });
     if (!pinnedDesign) addPocketPods(design, pockets.filter(p => Math.hypot(p.x - plot.insertion.x, p.y - plot.insertion.y) >= 16), seed, { buildings, target, insertion: plot.insertion, route: play.main.path, spacing: plot.operation ? B.podSpacing : 0, forceLevel });
+    if (!target && !design.encounters.length) {
+        design.encounters.push({ group: 0, at: { x: goal.x, y: goal.y }, types: ['officer', 'warden_foe', 'cultist'] });
+        const midPt = play.main.path[Math.floor(play.main.path.length * 0.5)] || goal;
+        design.encounters.push({ group: 1, at: { x: midPt.x, y: midPt.y }, types: ['breacher', 'cultist'] });
+    }
 
     if (layers) {
         const pods = [...design.encounters.filter(e => e.at).map(e => ({ ...e.at, own: null })), ...design.encounters.filter(e => !e.at).map(e => { const b = buildings.find(x => x.id === e.building); return b ? { x: b.x0 + b.w / 2, y: b.y0 + b.d / 2, own: b } : null; }).filter(Boolean)];
@@ -428,7 +437,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         ground: { mat: encodeGround(ground.mat) },
         buildings: buildings.map(b => ({ ...b, bounds: undefined })), pieces, edges, pockets, dressing,
         lineOfPlay: { main: play.main.path.map(p => [p.x, p.y]), cost: play.main.cost, flanks: play.flanks.map(f => ({ side: f.side, cost: f.cost, path: f.path.map(p => [p.x, p.y]) })) },
-        insertion: plot.insertion, objective: { building: target.id, cell: objectiveCell },
+        insertion: plot.insertion, objective: { building: target?.id || null, cell: objectiveCell },
         flow: plot.picture ? plot.site.flow.map(([x, y]) => [x, y]) : flowWaypoints(play.main.path), layers, terrain, parcels: parcels4, repairs,
         reference: buildings.map(b => ({ id: b.id, x0: b.x0, y0: b.y0, w: b.w, d: b.d, storeys: b.storeys })), congruence: buildings.map(b => ({ id: b.id, iou: 1, storeys: b.storeys })),
         transform: plot.picture ? plot.site.transform : { scale: 1, margin: 0, frame: { width: W, height: D } }, surfaces: []

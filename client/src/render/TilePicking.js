@@ -24,12 +24,21 @@ export function pickVisibleTile(store,from,to,{cutZ=Infinity,buildingView=null,p
         }
     }
     if(!r.hit)return null;
-    const v=r.hit;let cx=v.x,cy=v.y;
+    const v=r.hit;
+    const hitId=store.get(v.x,v.y,v.z);
+    if(reachable?.size&&(hitId===MAT.railing||hitId===MAT.wire_fence||hitId===MAT.ladder||hitId===MAT.jersey)){
+        const past=castRay(store,from,to,{skipStart:false,blocks:(s,x,y,z)=>{if(z>=cutZ||hidden(x,y,z))return false;const id=s.get(x,y,z);return id!==AIR&&id!==MAT.glass&&id!==MAT.railing&&id!==MAT.wire_fence&&materialById(id).render!=='none';}});
+        if(past.hit){
+            const ps=store.surfaces(past.hit.x,past.hit.y).filter(s=>s.z<=past.hit.z&&s.z<cutZ&&!hidden(past.hit.x,past.hit.y,s.z)).at(-1);
+            if(ps&&reachable.has(`${ps.x},${ps.y},${ps.z}`))return {cell:{x:ps.x,y:ps.y,z:ps.z},voxel:past.hit,point:past.point,normal:past.normal};
+        }
+    }
+    let cx=v.x,cy=v.y;
     if(r.normal&&(r.normal[0]||r.normal[1])){cx+=r.normal[0];cy+=r.normal[1];}
     const surface=(x,y)=>store.surfaces(x,y).filter(s=>s.z<=v.z&&s.z<cutZ&&!hidden(x,y,s.z)).at(-1);
     const surf=surface(cx,cy)||surface(v.x,v.y);
     const cell=surf?{x:surf.x,y:surf.y,z:surf.z}:null;
-    if(Number.isFinite(preferredFloor)&&(!cell||cell.z<preferredFloor))return null;
+    if(Number.isFinite(preferredFloor)&&(!cell||(cell.z<preferredFloor&&!reachable?.has(`${cell.x},${cell.y},${cell.z}`))))return null;
     return {cell,voxel:v,point:r.point,normal:r.normal};
 }
 

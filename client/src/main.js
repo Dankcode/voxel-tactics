@@ -56,6 +56,26 @@ const PLOT_TAGS = {
 };
 const NORMAL_ARENA_IDS = ['prison-block', 'highrise-bridge', 'skyscraper-rooftop'];
 const NORMAL_ARENAS = NORMAL_ARENA_IDS.map(id => SCENARIOS.find(s => s.id === id)).filter(Boolean);
+const SAVED_SQUAD_KEY = 'fireteam.savedSquad';
+
+function loadSavedSquad() {
+    try {
+        const raw = localStorage.getItem(SAVED_SQUAD_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !SQUADS[parsed.squad]) return null;
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
+function saveSquadLoadout(squad, inventories) {
+    if (!SQUADS[squad]) return;
+    try {
+        localStorage.setItem(SAVED_SQUAD_KEY, JSON.stringify({ squad, inventories }));
+    } catch {}
+}
 
 const exitHandler = o => {
     const wasCampaign = !!game?.session?.desc?.campaignOpId;
@@ -65,10 +85,17 @@ const exitHandler = o => {
     showMenu({ tab: o?.tab || (wasCampaign ? 'campaign' : 'play'), ...o });
 };
 
-function launchTheaterOp(op, { skipReview = true, debug = false, seed = null } = {}) {
+function launchTheaterOp(op, { skipReview = true, debug = false, seed = null, squad = null, inventories = null } = {}) {
     if (!op) return;
     setActiveTheaterOp(op.id);
-    const launchDesc = buildLaunchDescriptor(op, { squad: 'standard', seed, extra: { debug } });
+    const saved = loadSavedSquad();
+    const activeSquad = squad && SQUADS[squad] ? squad : (saved?.squad || 'standard');
+    const activeInventories = Array.isArray(inventories) ? inventories : (activeSquad === saved?.squad && Array.isArray(saved?.inventories) ? saved.inventories : null);
+    const launchDesc = buildLaunchDescriptor(op, {
+        squad: activeSquad,
+        seed,
+        extra: { debug, ...(activeInventories ? { inventories: activeInventories } : {}) }
+    });
     return startBattle(() => LocalSession.create(launchDesc), {
         generating: true,
         debug,
@@ -78,8 +105,7 @@ function launchTheaterOp(op, { skipReview = true, debug = false, seed = null } =
             badges: [
                 PLOT_FAMILIES[op.plot]?.name || op.plot,
                 op.objective?.toUpperCase(),
-                FLOW_LABELS[op.verticalFlow] || op.verticalFlow,
-                `Seed ${launchDesc.seed}`
+                FLOW_LABELS[op.verticalFlow] || op.verticalFlow
             ],
             briefing: op.briefing
         }
@@ -139,6 +165,10 @@ async function showMenu(opts = {}) {
     const advancedOpen = debugInit || arsenalInit || intelInit;
     const seedInit = Number(opts.desc?.seed ?? params.get('seed')) || 1 + Math.floor(Math.random() * 99999);
 
+    const savedSquad = loadSavedSquad();
+    const initialSquad = opts.desc?.squad && SQUADS[opts.desc.squad] ? opts.desc.squad : (savedSquad?.squad || 'standard');
+    const initialInventories = opts.desc?.inventories || (initialSquad === savedSquad?.squad ? savedSquad?.inventories : null);
+
     menu.innerHTML = `
       <div class="menu-card">
         <header class="menu-header">
@@ -148,8 +178,7 @@ async function showMenu(opts = {}) {
           </div>
           <div class="menu-actions">
             <button id="m-tutorial" class="tut-launch" title="Interactive Field Training: learn recon, movement, destruction, and every mechanic">🎓 Field Training</button>
-            <button id="m-quick" class="quick" title="Boot into tactical play in one click">⚡ Quick Deploy</button>
-            <button id="m-local" class="primary">▶ Deploy Mission</button>
+            <button id="m-local" class="primary">▶ Play</button>
             <button id="m-brief" title="Inspect squad & map topography before deploying">Briefing</button>
           </div>
         </header>
@@ -243,7 +272,7 @@ async function showMenu(opts = {}) {
 
         <div data-tab-panel="squad" role="tabpanel" hidden>
           <div class="row">
-            <label>Squad preset <select id="m-squad">${Object.keys(SQUADS).map(k => `<option ${opts.desc?.squad === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+            <label>Squad preset <select id="m-squad">${Object.keys(SQUADS).map(k => `<option ${initialSquad === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
           </div>
           <section id="m-inventory"></section>
         </div>
@@ -276,13 +305,18 @@ async function showMenu(opts = {}) {
       </div>`;
 
     const status = t => { const el = $('#m-status'); if (el) el.textContent = t; };
-    const prep = new InventoryPrep($('#m-inventory'), $('#m-squad').value);
+    const prep = new InventoryPrep($('#m-inventory'), $('#m-squad').value, {
+        onChange: () => saveSquadLoadout($('#m-squad').value, prep.inventories())
+    });
     activePrep = prep;
-    if (opts.desc?.inventories && opts.desc.inventories.length <= prep.packs.length) {
-        prep.packs = prep.packs.map((pack, i) => structuredClone(opts.desc.inventories[i] ?? pack));
+    if (initialInventories && initialInventories.length <= prep.packs.length) {
+        prep.packs = prep.packs.map((pack, i) => structuredClone(initialInventories[i] ?? pack));
         prep.render();
     }
-    $('#m-squad').onchange = () => prep.reset($('#m-squad').value);
+    $('#m-squad').onchange = () => {
+        prep.reset($('#m-squad').value);
+        saveSquadLoadout($('#m-squad').value, prep.inventories());
+    };
     $('#m-intel').onchange = e => { $('#m-support-row').hidden = !e.target.checked; };
 
     const theaterSeed = () => {
@@ -343,8 +377,8 @@ async function showMenu(opts = {}) {
         renderTheaterDetail();
     };
 
-    $('#m-deploy-op').onclick = () => launchTheaterOp(activeOp, { skipReview: true, debug: $('#m-debug')?.checked, seed: theaterSeed() });
-    $('#m-brief-op').onclick = () => launchTheaterOp(activeOp, { skipReview: false, debug: $('#m-debug')?.checked, seed: theaterSeed() });
+    $('#m-deploy-op').onclick = () => launchTheaterOp(activeOp, { skipReview: true, debug: $('#m-debug')?.checked, seed: theaterSeed(), squad: $('#m-squad')?.value, inventories: prep.inventories() });
+    $('#m-brief-op').onclick = () => launchTheaterOp(activeOp, { skipReview: false, debug: $('#m-debug')?.checked, seed: theaterSeed(), squad: $('#m-squad')?.value, inventories: prep.inventories() });
     $('#m-theater-reset').onclick = () => { resetTheater(); showMenu({ tab: 'campaign' }); };
 
     let scenario = NORMAL_ARENA_IDS.includes(opts.desc?.scenario) ? opts.desc.scenario : pick;
@@ -425,7 +459,7 @@ async function showMenu(opts = {}) {
         menu.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
         menu.querySelectorAll('[data-tab-panel]').forEach(p => { p.hidden = p.dataset.tabPanel !== tab; });
         const mainBtn = $('#m-local');
-        if (mainBtn) mainBtn.textContent = tab === 'campaign' ? '▶ Deploy Campaign Op' : '▶ Play Skirmish';
+        if (mainBtn) mainBtn.textContent = '▶ Play';
         if (tab === 'campaign') renderTheaterDetail();
         if (tab === 'play') preview();
         if (tab === 'coop') refreshCoopLobbies?.();
@@ -490,39 +524,23 @@ async function showMenu(opts = {}) {
         }
     });
 
-    $('#m-quick').onclick = () => {
-        if (tab === 'campaign' && activeOp) return launchTheaterOp(activeOp, { skipReview: true, debug: $('#m-debug').checked, seed: theaterSeed() });
-        return launch(() => LocalSession.create({
-            scenario: OPERATION_ID,
-            seed: Number($('#m-seed').value) || 1,
-            squad: 'standard',
-            debug: $('#m-debug').checked,
-            operation: operation()
-        }), {
-            generating: true,
-            debug: $('#m-debug').checked,
-            skipReview: true,
-            loadingInfo: {
-                title: PLOT_FAMILIES[op.plot]?.name || op.plot,
-                badges: [PLOT_FAMILIES[op.plot]?.theme, FLOW_LABELS[op.verticalFlow] || op.verticalFlow, `Seed ${Number($('#m-seed').value) || 1}`]
-            }
-        });
-    };
     $('#m-local').onclick = () => {
-        if (tab === 'campaign' && activeOp) return launchTheaterOp(activeOp, { skipReview: true, debug: $('#m-debug').checked, seed: theaterSeed() });
+        if (tab === 'campaign' && activeOp) return launchTheaterOp(activeOp, { skipReview: true, debug: $('#m-debug').checked, seed: theaterSeed(), squad: $('#m-squad')?.value, inventories: prep.inventories() });
         const d = desc();
+        saveSquadLoadout(d.squad, d.inventories);
         const arena = d.scenario !== OPERATION_ID ? NORMAL_ARENAS.find(a => a.id === d.scenario) : null;
         return launch(() => LocalSession.create(d), {
             generating: d.scenario === OPERATION_ID,
             skipReview: true,
             loadingInfo: arena
-                ? { title: arena.name, badges: [arena.theme, `Seed ${d.seed}`], briefing: arena.text }
-                : { title: PLOT_FAMILIES[op.plot]?.name || op.plot, badges: [PLOT_FAMILIES[op.plot]?.theme, op.objective || 'Auto', FLOW_LABELS[op.verticalFlow] || op.verticalFlow, `Seed ${d.seed}`] }
+                ? { title: arena.name, badges: [arena.theme], briefing: arena.text }
+                : { title: PLOT_FAMILIES[op.plot]?.name || op.plot, badges: [PLOT_FAMILIES[op.plot]?.theme, op.objective || 'Auto', FLOW_LABELS[op.verticalFlow] || op.verticalFlow] }
         });
     };
     $('#m-brief').onclick = () => {
-        if (tab === 'campaign' && activeOp) return launchTheaterOp(activeOp, { skipReview: false, debug: $('#m-debug').checked, seed: theaterSeed() });
+        if (tab === 'campaign' && activeOp) return launchTheaterOp(activeOp, { skipReview: false, debug: $('#m-debug').checked, seed: theaterSeed(), squad: $('#m-squad')?.value, inventories: prep.inventories() });
         const d = desc();
+        saveSquadLoadout(d.squad, d.inventories);
         return launch(() => LocalSession.create(d), { generating: d.scenario === OPERATION_ID, skipReview: false });
     };
 

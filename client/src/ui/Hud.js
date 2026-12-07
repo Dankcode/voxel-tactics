@@ -88,8 +88,8 @@ export class Hud {
         root.innerHTML = `
             <div class="topbar">
                 <div class="map-marks" aria-label="Map markers">${['red','blue','green'].map(c=>`<button data-act="mark" data-arg="${c}" aria-label="Mark ${c} block" title="Mark ${c} block · click again on the same block to clear" style="--mark:${c==='red'?'#ff4949':c==='blue'?'#4c9cff':'#56ef93'}">!</button>`).join('')}</div>
-                <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="turntimer hidden"></div><div class="objstat hidden"></div><div class="ai-posture hidden"></div><button data-act="endTurn" class="endturn" title="End turn (Enter)">END TURN</button></div>
-                <div class="tools"><button class="tool-btn" data-act="tutManual" title="Field Manual: recon, destruction, ballistics, and squad skills" aria-label="Field Manual"><span>Guide</span></button><button class="tool-btn" data-act="inventory" title="Open soldier inventory & body status (I)" aria-label="Inventory">${ICONS.backpack}<span>Inventory</span><kbd>I</kbd></button><button class="tool-btn speed-toggle" data-act="cycleSpeed" title="Turn & animation speed (Space during enemy turn)">1×</button><button class="tool-btn" data-act="options" title="Settings & controls" aria-label="Settings">${ICONS.gear}<span>Settings</span></button><button class="tool-btn" data-act="menu" title="Return to main menu" aria-label="Main Menu"><span>Menu</span></button></div>
+                <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="turntimer hidden"></div></div>
+                <div class="tools"><button class="tool-btn" data-act="tutManual" title="Field Manual: recon, destruction, ballistics, and squad skills" aria-label="Field Manual"><span>Guide</span></button><button class="tool-btn" data-act="inventory" title="Open soldier inventory & body status (I)" aria-label="Inventory">${ICONS.backpack}<span>Inventory</span><kbd>I</kbd></button><button class="tool-btn speed-toggle" data-act="cycleSpeed" title="Turn & animation speed (Space during enemy turn)">1×</button><button class="tool-btn" data-act="options" title="Settings & controls" aria-label="Settings">${ICONS.gear}<span>Settings</span></button><button class="tool-btn" data-act="menu" title="Return to main menu" aria-label="Main Menu"><span>Menu</span></button><button data-act="endTurn" class="endturn" title="Finish Turn (Enter)">Finish Turn</button></div>
             </div>
             <div class="camera-nav" aria-label="Camera controls">
                 <button data-act="lvlUp" class="nav-up" title="Upper floor · Z / Page Up" aria-label="Upper floor">${ICONS.up}</button>
@@ -250,6 +250,7 @@ export class Hud {
             case 'logCorner': this.chatlog?.cycleCorner(); return;
             case 'logToggle': this.chatlog?.toggleCollapse(); return;
             case 'logFilter': this.chatlog?.toggleFilter(); return;
+            case 'logMission': this.chatlog?.setView(this.chatlog.view === 'mission' ? 'log' : 'mission'); return;
             case 'logBuildings': this.chatlog?.toggleBuildings(); if (this.chatlog?.showBuildings) this.tutorial?.onUiAction('openSites'); return;
             case 'tutPrev': this.tutorial?.prev?.(); return;
             case 'tutNext': this.tutorial?.next?.(); return;
@@ -407,7 +408,7 @@ export class Hud {
             s.push({ key: 'extract:', group: 'tactical', act: 'extract', icon: ICONS.ability, name: 'Extract', cost: '1', disabled: !canExtract || ap < 1, tip: '<b>Extract</b> · 1 AP · leave the map from the extraction zone' });
         }
 
-        s.push({ key: 'wait:', group: 'end', act: 'wait', icon: ICONS.overwatch, name: 'Finish soldier', cost: 'all', disabled: ap + u.moveOnlyAp <= 0, tip: 'Spend remaining AP and select the next ready soldier. End Turn starts the enemy phase.' });
+        s.push({ key: 'wait:', group: 'end', act: 'wait', icon: ICONS.skip, name: 'Skip Action', cost: 'Space', disabled: ap + u.moveOnlyAp <= 0, tip: '<b>Skip Action</b> (Space) · spend remaining AP and select the next ready soldier. Finish Turn ends the squad phase.' });
         const groups = ['weapon', 'equipment', 'tactical', 'augmentation', 'commander', 'end'];
         return s.sort((a, b) => groups.indexOf(a.group || 'equipment') - groups.indexOf(b.group || 'equipment'));
     }
@@ -511,12 +512,10 @@ export class Hud {
         this.root.classList.toggle('enemy-phase', b.activeSide !== 'player');
         this.root.classList.toggle('intel-mode',b.intelMode);
         const objText = objectiveStatus(b.objective, id => b.unit(id)?.name || id);
-        const objEl = this.el('.turnbox .objstat');
-        if (objEl) { objEl.textContent = objText; objEl.classList.toggle('hidden', !objText); }
-        this.renderAiPosture(b);
+        this.chatlog?.setMission?.({ title: b.mission?.name || '', briefing: b.mission?.meta?.briefing || b.objective?.text || '', objective: objText });
         const seatTag = !g.session.local && g.session.playerId ? `${playerLabel(g.session.playerId).toUpperCase()} · ` : '';
         this.el('.round').textContent = b.asyncCoop ? `${seatTag}BEAT ${b.round} · TURN ${(b.personalTurns[g.session.local?'player':g.session.playerId]||0)+1}` : `${seatTag}ROUND ${b.round}`;
-        this.el('.endturn').textContent=b.asyncCoop?'END MY TURN':'END TURN';
+        this.el('.endturn').textContent=b.asyncCoop?'Finish My Turn':'Finish Turn';
         const phase = this.el('.phase');
         phase.textContent = b.outcome ? 'MISSION OVER' : b.activeSide === 'player' ? (b.asyncCoop ? 'INDEPENDENT TURNS' : 'SQUAD PHASE') : 'ENEMY ACTIVITY';
         phase.className = `phase ${b.activeSide}`;
@@ -555,9 +554,14 @@ export class Hud {
         }
         this.renderSlots(this.el('.slots'), this.slots);
         const active = this.slots.find(s => s.on);
-        this.activeSlotName = active ? active.tip : (u && canAct ? `<b>${esc(u.name)}</b> · ${modeText(g.mode)}` : (b.activeSide !== 'player' ? '' : 'Select a soldier'));
+        this.activeSlotName = active ? active.tip : '';
         const hoveredSlot = this._hoveredSlotIdx != null ? this.slots[+this._hoveredSlotIdx] : null;
-        setHtml(this.el('.slotname'), hoveredSlot ? (hoveredSlot.tip || '') : this.activeSlotName);
+        const slotNameText = hoveredSlot ? (hoveredSlot.tip || '') : this.activeSlotName;
+        const slotNameEl = this.el('.slotname');
+        if (slotNameEl) {
+            slotNameEl.classList?.toggle?.('hidden', !slotNameText);
+            setHtml(slotNameEl, slotNameText);
+        }
         this.el('.actionbar').classList.toggle('hidden', !(b.activeSide === 'player' || g.debug.manualEnemy) || !!b.outcome);
         this.renderTargets();
         this.renderTarget();
@@ -610,29 +614,9 @@ export class Hud {
         const span = this.el('.enemyturn span');
         if (span) span.textContent = text || 'ENEMY ACTIVITY';
     }
-    renderAiPosture(b) {
-        const el = this.el('.turnbox .ai-posture'); if (!el) return;
-        const ad = b.aiAdaptation || {};
-        const tuning = b.aiTuning || {};
-        const top = Object.entries(tuning).filter(([, v]) => v >= 1.08).sort((a, c) => c[1] - a[1]).slice(0, 3);
-        const label = s => s.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim().toUpperCase();
-        const biomeTag = ad.biome ? ad.biome.replace(/_/g, ' ').toUpperCase() : '';
-        if (!biomeTag && !ad.liveWeight && !top.length) { el.classList.add('hidden'); return; }
-        el.classList.remove('hidden');
-        el.classList.toggle('adapted', (ad.liveWeight || 0) > 0 || (ad.shifts?.length || 0) > 0);
-        if (ad.shifts?.length) {
-            el.textContent = `AI ADAPTED · ${label(ad.shifts[0].key)}`;
-        } else if (biomeTag) {
-            el.textContent = top.length ? `AI: ${biomeTag} · ${label(top[0][0])}` : `AI: ${biomeTag}`;
-        } else {
-            el.textContent = `AI COUNTER · ${label(top[0][0])}`;
-        }
-        const tipParts = [];
-        if (ad.biome) tipParts.push(`Biome posture: ${ad.biome.replace(/_/g, ' ')}`);
-        if (ad.detected?.length) tipParts.push(`Detected habits: ${ad.detected.join(', ')}`);
-        if (ad.liveWeight > 0) tipParts.push(`Live adaptation weight: ${Math.round(ad.liveWeight * 100)}%`);
-        if (top.length) tipParts.push(`Active focus: ${top.map(([k, v]) => `${k} ×${v}`).join(', ')}`);
-        el.title = tipParts.join(' · ');
+    renderAiPosture() {
+        const el = this.el('.turnbox .ai-posture');
+        if (el) el.classList.add('hidden');
     }
 
     renderTargets() {

@@ -210,3 +210,55 @@ test('Pillar 5: Skyscraper Rooftop, Highrise Connector Bridge, and Black-Site Pr
         assert.ok(ladderCount >= 4, `${id} has climbable ladder shafts`);
     }
 });
+
+test('Overhaul regressions: canal sky light & samplePoint, dual-track metro station, interior sewer, wide overpass, and Floor 2 prison/rooftop/bridge', async () => {
+    const { LightField } = await import('../lighting/LightField.js');
+    const ls = new VoxelStore(20, 20, 12);
+    ls.datum = 5;
+    ls.fill(0, 0, 0, 19, 19, 5, 'concrete');
+    for (let y = 8; y <= 11; y++) for (let x = 2; x <= 17; x++) for (let z = 3; z <= 5; z++) ls.set(x, y, z, MAT.air);
+    ls.set(10, 10, 3, MAT.lantern);
+    const lf = new LightField(ls, { timeOfDay: 'night' });
+    assert.ok(lf.ambient(5, 9, 2) >= 2, 'open-air canal floor below datum retains sky ambient');
+    const near = lf.samplePoint(10.5, 10.5, 4.1);
+    const mid = lf.samplePoint(11.8, 10.5, 4.1);
+    const far = lf.samplePoint(14.5, 10.5, 4.1);
+    assert.ok(near[0] > mid[0] && mid[0] > far[0], 'samplePoint produces continuous monotonic Euclidean light falloff');
+
+    const { mission: metro } = generateOperation({ plot: 'metro_line', seed: 1 });
+    const mt = metro.meta.terrain?.metro;
+    assert.ok(mt.trackZ === mt.platZ - 1, 'metro tracks sit exactly 1 voxel below boarding platforms');
+    assert.ok(mt.y1 - mt.y0 === 7 && Number.isInteger(mt.carNorthX) && Number.isInteger(mt.carSouthX), 'metro builds dual tracks bracketing central platform');
+    assert.ok(metro.store.get(mt.platX0, mt.y0 + 3, mt.platZ) === MAT.steel_stair && metro.store.get(mt.platX1, mt.y0 + 3, mt.platZ) === MAT.steel_stair, 'metro station includes boarding stairs on both ends');
+    assert.ok(!metro.visual.decor.some(d => (d.kind === 'no_entry_sign' || d.kind === 'cordon') && d.y >= mt.y0 && d.y <= mt.y1), 'no invalid signs block tracks');
+    const metroCars = Object.values(metro.visual?.hints || {}).filter(h => h.piece === 'metro_car');
+    assert.ok(metroCars.length >= 2, 'dual-track metro stations place cars on both directions');
+
+    const { mission: sewer } = generateOperation({ plot: 'sewer_works', seed: 1 });
+    assert.equal(sewer.buildings.length, 0, 'sewer_works is purely subterranean with 0 surface buildings');
+    assert.equal(sewer.metrics.pass, true, `sewer_works#1 passes gates: ${JSON.stringify(sewer.metrics.gates)}`);
+
+    const { mission: ov } = generateOperation({ plot: 'highway_overpass', seed: 1 });
+    const deck = ov.meta.terrain?.overpass;
+    let midDeckJersey = 0;
+    for (let x = deck.x0; x <= deck.x1; x++) {
+        for (let y = deck.y0 + 1; y <= deck.y1 - 1; y++) {
+            if (ov.store.get(x, y, deck.deckZ + 1) === MAT.jersey) midDeckJersey++;
+        }
+    }
+    assert.equal(midDeckJersey, 0, 'widened 8-tile highway overpass keeps zero mid-deck jersey walls');
+
+    const prison = mapById('prison-block').build({ seed: 1 });
+    let floor2Solid = 0;
+    for (let y = 4; y < prison.store.depth - 4; y++) for (let x = 4; x < prison.store.width - 4; x++) {
+        if (prison.store.isSolid(x, y, 4)) floor2Solid++;
+    }
+    assert.ok(floor2Solid >= 400, `prison-block has full 2nd floor slab (${floor2Solid})`);
+
+    const roof = mapById('skyscraper-rooftop').build({ seed: 1 });
+    assert.ok(roof.store.mat.includes(MAT.steel_stair), 'skyscraper-rooftop provides clear access');
+
+    const bridge = mapById('highrise-bridge').build({ seed: 1 });
+    const bridgeDoubleDoors = Object.values(bridge.visual?.hints || {}).filter(h => h.doubleDoor);
+    assert.ok(bridgeDoubleDoors.length >= 4, 'highrise-bridge configures paired double doors on connector entries');
+});

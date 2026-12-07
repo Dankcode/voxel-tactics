@@ -239,7 +239,7 @@ export class Overlays {
 
     static flag(o) { o.traverse?.(c => { c.userData.noAO = true; }); return o; }
 
-    showZones(nodes, zones) {
+    showZones(nodes, zones, portals = null) {
         this.clearRange();
         const fills = { blue: [], yellow: [] };
         for (const [k, zone] of zones) {
@@ -264,6 +264,18 @@ export class Overlays {
         if (fills.blue.length) {
             const bb = zoneBorderMesh(nodes, zones, 'blue', this.mats.blueLine);
             if (bb) { bb.renderOrder = 6; this.rangeGroup.add(bb); }
+        }
+        if (portals?.length) {
+            for (const p of portals) {
+                const ring = new THREE.Mesh(
+                    new THREE.RingGeometry(0.24, 0.36, 20).rotateX(-Math.PI / 2),
+                    glowMaterial(p.dir > 0 ? ZONE.teal : ZONE.yellow, 0.92, this.scene.clipping)
+                );
+                ring.position.set(p.x + 0.5, overlayHeightAt(p.x + 0.5, p.y + 0.5, p.z) + 0.07, p.y + 0.5);
+                ring.renderOrder = 7;
+                ring.userData.ownedMaterial = true;
+                this.rangeGroup.add(ring);
+            }
         }
         Overlays.flag(this.rangeGroup);
     }
@@ -406,8 +418,9 @@ export class Overlays {
         }
         for (const hit of pv.units || []) {
             const p = unitPos(hit.id); if (!p) continue;
-            const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag(hit.kill ? 'KILL' : `~${hit.dmg}`, hit.side === 'player' ? '#ffcf5a' : '#ff5a4a'), depthTest: false, transparent: true, toneMapped: false }));
-            spr.scale.set(0.9, 0.45, 1); spr.position.copy(p).add(new THREE.Vector3(0, 2.75, 0)); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
+            const label = hit.hp != null ? `${hit.hp} HP (-${hit.dmg})` : `-${hit.dmg}`;
+            const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag(label, hit.side === 'player' ? '#ffcf5a' : '#ff5a4a'), depthTest: false, transparent: true, toneMapped: false }));
+            spr.scale.set(1.25, 0.45, 1); spr.position.copy(p).add(new THREE.Vector3(0, 2.75, 0)); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
         }
     }
 

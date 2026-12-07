@@ -35,7 +35,7 @@ test('a peek shot leaves from the peek tile, is validated, and the soldier steps
     const u = b.unit('p0'), e = b.unit('e0');
     b.visible = b.visibleTo('player');
     const aim = { point: { x: e.x + 0.5, y: e.y + 0.5, h: e.z + 2 } };
-    assert.equal(b.validate({ type: 'shoot', unitId: u.id, weaponId: u.weapon, aim, from: { x: 13, y: 20, z: 1 } }), 'bad_intent', 'three tiles is not a peek');
+    assert.equal(b.validate({ type: 'shoot', unitId: u.id, weaponId: u.weapon, aim, from: { x: 13, y: 20, z: 1 } }), 'invalid_peek', 'three tiles is not a peek');
     const r = b.apply({ type: 'shoot', unitId: u.id, weaponId: u.weapon, aim, from: { x: 10, y: 19, z: 1 } });
     assert.ok(r.ok, r.reason);
     const peek = r.events.find(ev => ev.t === 'peek'), back = r.events.find(ev => ev.t === 'peekBack'), cut = r.events.find(ev => ev.t === 'cutin');

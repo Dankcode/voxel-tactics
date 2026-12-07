@@ -8,8 +8,9 @@ export function planHighwayOverpass(plot) {
     const wide = plot.overpass === 'urban';
     const legNorth = mainRow * 8;
     const legSouth = mainRow * 8 + 7;
-    const y0 = wide ? legNorth : legNorth + 1;
-    const y1 = wide ? legSouth : legSouth - 1;
+    const D = plot.D || 40;
+    const y0 = wide && legNorth >= 1 ? legNorth - 1 : legNorth;
+    const y1 = wide && legSouth <= D - 2 ? legSouth + 1 : legSouth;
     const x0 = 0;
     const x1 = W - 1;
     const deckZ = datum + 6;
@@ -44,13 +45,13 @@ export function planHighwayOverpass(plot) {
     }
 
     const protectedCoords = [];
-    const midA = wide ? y0 + 3 : y0 + 2;
-    const midB = wide ? y0 + 4 : y0 + 3;
+    const midA = Math.floor((y0 + y1) / 2);
+    const midB = midA + 1;
     for (const px of piers) {
         for (let dx = -1; dx <= 1; dx++) {
             for (const py of [legNorth, legSouth]) {
                 const x = px + dx;
-                if (x >= 0 && x < W && py >= 0 && py < (plot.D || 40)) protectedCoords.push([x, py]);
+                if (x >= 0 && x < W && py >= 0 && py < D) protectedCoords.push([x, py]);
             }
         }
     }
@@ -72,11 +73,13 @@ export function compileHighwayOverpass(m, overpass, layout) {
     if (!overpass) return null;
     const s = m.store;
     const G = m.G;
-    const { x0, x1, y0, y1, deckZ, piers = [], wide = false } = overpass;
-    const legNorth = overpass.legNorth ?? (wide ? y0 : y0 - 1);
-    const legSouth = overpass.legSouth ?? (wide ? y1 : y1 + 1);
-    const midA = overpass.midA ?? (wide ? y0 + 3 : y0 + 2);
-    const midB = overpass.midB ?? (wide ? y0 + 4 : y0 + 3);
+    const { x0, x1, deckZ, piers = [], wide = false } = overpass;
+    const legNorth = overpass.legNorth ?? overpass.y0;
+    const legSouth = overpass.legSouth ?? overpass.y1;
+    const y0 = legNorth;
+    const y1 = legSouth;
+    const midA = Math.floor((y0 + y1) / 2);
+    const midB = midA + 1;
     const W = layout.width, D = layout.depth;
     const inCrossCarriageway = x => (overpass.inCrossStreetCols || []).some(c => x >= c * 8 && x <= c * 8 + 7);
     const isBuildingAt = (x, y) => (layout.buildings || []).some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d);
@@ -129,24 +132,14 @@ export function compileHighwayOverpass(m, overpass, layout) {
         for (const ey of [y0, y1]) {
             s.set(x, ey, deckZ + 1, MAT.jersey);
         }
-
-        if (wide && x > x0 + 3 && x < x1 - 3 && x % 10 < 7) {
-            s.set(x, midA, deckZ + 1, MAT.jersey);
-        }
     }
 
-    const carSlots = wide
-        ? [
-            [Math.floor(W * 0.14), y0 + 1, 1],
-            [Math.floor(W * 0.40), y0 + 5, -1],
-            [Math.floor(W * 0.66), y0 + 1, 1],
-            [Math.floor(W * 0.84), y0 + 5, -1]
-        ]
-        : [
-            [Math.floor(W * 0.16), y0 + 1, 1],
-            [Math.floor(W * 0.44), y0 + 3, -1],
-            [Math.floor(W * 0.74), y0 + 1, 1]
-        ];
+    const carSlots = [
+        [Math.floor(W * 0.14), y0 + 1, 1],
+        [Math.floor(W * 0.40), y1 - 2, -1],
+        [Math.floor(W * 0.66), y0 + 1, 1],
+        [Math.floor(W * 0.84), y1 - 2, -1]
+    ];
     for (let i = 0; i < carSlots.length; i++) {
         const [cx, cy, dir] = carSlots[i];
         if (cx < 4 || cx + 4 >= W - 3) continue;
@@ -170,13 +163,11 @@ export function compileHighwayOverpass(m, overpass, layout) {
         for (let z = surfZ + 1; z < deckZ; z++) {
             if (!s.isSolid(px, py, z)) s.set(px, py, z, MAT.concrete);
         }
-        s.set(px, py, deckZ, wide ? MAT.asphalt : MAT.concrete);
+        s.set(px, py, deckZ, MAT.asphalt);
         s.set(px, py, deckZ + 1, AIR);
         s.set(px, py, deckZ + 2, AIR);
-        if (!wide) {
-            const edgeY = py === legNorth ? y0 : y1;
-            if (s.get(px, edgeY, deckZ + 1) === MAT.jersey) s.set(px, edgeY, deckZ + 1, AIR);
-        }
+        const edgeY = py === legNorth ? y0 : y1;
+        if (s.get(px, edgeY, deckZ + 1) === MAT.jersey) s.set(px, edgeY, deckZ + 1, AIR);
         for (let z = surfZ + 1; z <= deckZ + 2 && z < s.height; z++) s.set(lx, py, z, AIR);
         for (let z = surfZ + 1; z <= deckZ; z++) {
             s.set(lx, py, z, MAT.ladder);

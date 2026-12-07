@@ -9,8 +9,8 @@ const PLAYER_WEAPONS = new Set(Object.values(CLASSES).flatMap(c => c.weapons || 
 const catalogItems = () => Object.values(INVENTORY_ITEMS).filter(t => !t.weaponId || PLAYER_WEAPONS.has(t.weaponId));
 
 export class InventoryPrep{
-    constructor(root,squad){
-        this.root=root;this.reset(squad);root.addEventListener('click',e=>this.click(e));
+    constructor(root,squad,{onChange=null}={}){
+        this.root=root;this.onChange=onChange;this.reset(squad);root.addEventListener('click',e=>this.click(e));
         this.drag=new InventoryDrag(root,{
             begin:(el,e)=>{this.select(el,false);const f=footprint(this.selected),r=el.getBoundingClientRect();return {offset:el.dataset.packId?{x:Math.min(f.w-1,Math.floor((e.clientX-r.left)/r.width*f.w)),y:Math.min(f.h-1,Math.floor((e.clientY-r.top)/r.height*f.h))}:{x:0,y:0}};},
             target:(grid,x,y)=>{const f=footprint(this.selected);return {...f,valid:!validateInventory(this.placement(x,y))};},
@@ -38,7 +38,7 @@ export class InventoryPrep{
         }
         this.render();
     }
-    click(e){const b=e.target.closest('button');if(!b)return;if(b.dataset.member!==undefined){this.unit=+b.dataset.member;this.selected=null;this.render();}else if(b.dataset.item)this.select(b);else if(b.dataset.cell!==undefined)this.place(+b.dataset.cell);else if(b.dataset.prep==='rotate'&&this.selected){this.rotate();}else if(b.dataset.prep==='remove'&&this.selected){this.packs[this.unit]=this.packs[this.unit].filter(s=>s.id!==this.selected.id);this.selected=null;this.render();}}
-    place(i){if(!this.selected)return;const slot={...this.selected,x:i%6,y:Math.floor(i/6)},next=[...this.packs[this.unit].filter(s=>s.id!==slot.id),slot],why=validateInventory(next);if(why){this.root.querySelector('.pack-message').textContent=why;return;}this.packs[this.unit]=next;this.selected=null;this.render();}
+    click(e){const b=e.target.closest('button');if(!b)return;if(b.dataset.member!==undefined){this.unit=+b.dataset.member;this.selected=null;this.render();}else if(b.dataset.item)this.select(b);else if(b.dataset.cell!==undefined)this.place(+b.dataset.cell);else if(b.dataset.prep==='rotate'&&this.selected){this.rotate();}else if(b.dataset.prep==='remove'&&this.selected){this.packs[this.unit]=this.packs[this.unit].filter(s=>s.id!==this.selected.id);this.selected=null;this.render();this.onChange?.();}}
+    place(i){if(!this.selected)return;const slot={...this.selected,x:i%6,y:Math.floor(i/6)},next=[...this.packs[this.unit].filter(s=>s.id!==slot.id),slot],why=validateInventory(next);if(why){this.root.querySelector('.pack-message').textContent=why;return;}this.packs[this.unit]=next;this.selected=null;this.render();this.onChange?.();}
     render(){const card=this.root.closest?.('.menu-card'),scroll=card?.scrollTop||0;this.root.innerHTML=`<h3>Prepare equipment <small>6 × 5 pack per soldier</small></h3><div class="prep-members">${this.types.map((t,i)=>`<button data-member="${i}" class="${this.unit===i?'on':''}">${i+1} · ${CLASSES[t].name}</button>`).join('')}</div><div class="prep-layout">${packMarkup(this.packs[this.unit])}<div class="pack-catalog">${catalogItems().map(t=>`<button draggable="true" data-item="${t.id}" class="${this.selected?.itemId===t.id?'on':''}">${t.name}<small>${t.category} · ${t.width}×${t.height}</small></button>`).join('')}</div></div><div class="prep-tools"><button data-prep="rotate" ${this.selected?'':'disabled'}>Rotate R ↻</button><button data-prep="remove" ${this.selected?'':'disabled'}>Remove item</button><span class="pack-message">${this.selected?`Place ${INVENTORY_ITEMS[this.selected.itemId].name} (${footprint(this.selected).w}×${footprint(this.selected).h}) in an empty cell.`:'Click or drag an item, then choose a cell. Select packed items to move or rotate.'}</span></div>`;if(card)card.scrollTop=scroll;}
 }

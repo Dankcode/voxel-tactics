@@ -1172,20 +1172,45 @@ export function compileTerrainFeatures(m, terrain, layout) {
             }
 
             if (sewer) {
-                for (let x = x0 + 4; x <= x1 - 4; x += 10) {
-                    if (bridgeSet.has(x) || ladderTops.has(`${x},${y0 - 1}`) || ladderTops.has(`${x},${y0 + width}`)) continue;
-                    if (!isFootprintFree(x, y0 - 1) || !isFootprintFree(x, y0 + width)) continue;
-                    const archZ = G + 3;
-                    if (!s.inBounds(x, y0 + width, archZ)) continue;
+                const wallX = [x0 + 8, Math.floor((x0 + x1) / 2), x1 - 8].filter((wx, idx, arr) => arr.indexOf(wx) === idx && wx >= x0 + 4 && wx <= x1 - 4);
+                for (let x = x0; x <= x1; x++) {
+                    if (bridgeSet.has(x) || bridgeSet.has(x - 1) || bridgeSet.has(x + 1)) continue;
+                    const isRib = (x - x0) % 6 === 0;
+                    if (!isRib) continue;
+                    let bothAnchored = true;
                     for (const ey of [y0 - 1, y0 + width]) {
-                        for (let z = G + 1; z <= archZ; z++) s.set(x, ey, z, MAT.concrete_wall);
+                        if (!s.inBounds(x, ey, G + 3) || !isFootprintFree(x, ey) || stairCellSet.has(`${x},${ey}`) || ladderTops.has(`${x},${ey}`)) {
+                            bothAnchored = false;
+                            continue;
+                        }
+                        for (let z = G + 1; z <= G + 3; z++) s.set(x, ey, z, MAT.brick);
                     }
-                    for (let dy = 0; dy < width; dy++) {
-                        s.set(x, y0 + dy, archZ, MAT.concrete);
+                    if (bothAnchored) {
+                        for (let dy = 0; dy < width; dy++) if (s.inBounds(x, y0 + dy, G + 3)) s.set(x, y0 + dy, G + 3, MAT.concrete);
                     }
-                    if (s.inBounds(x, y0, ditchZ + 2)) s.set(x, y0 - 1, ditchZ + 2, MAT.lantern);
-                    if (s.inBounds(x, y0 + width, ditchZ + 2)) s.set(x, y0 + width, ditchZ + 2, MAT.lantern);
                 }
+                for (const px of wallX) {
+                    if (bridgeSet.has(px)) continue;
+                    for (let y = 2; y < D - 2; y++) {
+                        if (!isFootprintFree(px, y) || (y >= y0 - 2 && y <= y0 + width + 1)) continue;
+                        const doorway = y <= 7 || y >= D - 8 || Math.abs(y - (y0 - 4)) <= 1 || Math.abs(y - (y0 + width + 3)) <= 1;
+                        if (doorway) continue;
+                        for (let z = G + 1; z <= G + 3; z++) {
+                            if (!s.isSolid(px, y, z)) s.set(px, y, z, MAT.brick);
+                        }
+                    }
+                }
+                for (let x = x0 + 3; x <= x1 - 3; x += 6) {
+                    if (s.inBounds(x, y0 - 1, ditchZ + 2) && s.isSolid(x, y0 - 1, ditchZ + 1)) s.set(x, y0 - 1, ditchZ + 2, MAT.lantern);
+                    if (s.inBounds(x, y0 + width, ditchZ + 2) && s.isSolid(x, y0 + width, ditchZ + 1)) s.set(x, y0 + width, ditchZ + 2, MAT.lantern);
+                    if (s.inBounds(x, y0 - 2, G + 2) && !s.isSolid(x, y0 - 2, G + 1)) m.decorAt('wall_sconce', x, y0 - 2, { z: G + 2, yaw: 0, free: true });
+                    if (s.inBounds(x, y0 + width + 1, G + 2) && !s.isSolid(x, y0 + width + 1, G + 1)) m.decorAt('wall_sconce', x, y0 + width + 1, { z: G + 2, yaw: Math.PI, free: true });
+                }
+                for (const px of wallX) {
+                    const py = y0 - 3;
+                    if (s.inBounds(px + 2, py, G + 1) && s.isSolid(px + 2, py, G) && !s.isSolid(px + 2, py, G + 1)) s.set(px + 2, py, G + 1, MAT.pump);
+                }
+                tunnels.push({ x0: 1, y0: 1, w: W - 2, d: D - 2, floorZ: G, roofZ: G + 3 });
             }
 
             for (let x = x0; x <= x1; x++) {

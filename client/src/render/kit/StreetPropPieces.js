@@ -84,9 +84,9 @@ export const STREET_PROP_PIECES = {
         { slot: 'sign_blue', geometry: disc(0.17, 0.09, 16, 0.58, 2.48, 0) }
     ]),
     metro_track_tie: P({ group: 'decor', overhang: true, text: 'Twin elevated metro steel running rails on concrete sleepers + insulated third rail (+X); visual only' }, () => [
-        { slot: 'plinth', geometry: merge([-0.75, -0.25, 0.25, 0.75].map(x => box(0.2, 0.06, 1.32, x, 0, 0))) },
-        { slot: 'chrome', geometry: merge([box(2.0, 0.09, 0.07, 0, 0.06, -0.38), box(2.0, 0.09, 0.07, 0, 0.06, 0.38)]) },
-        { slot: 'steel_yellow', geometry: box(2.0, 0.11, 0.06, 0, 0.05, 0.54) }
+        { slot: 'plinth', geometry: merge([-0.75, -0.25, 0.25, 0.75].map(x => box(0.22, 0.09, 1.44, x, 0.04, 0))) },
+        { slot: 'chrome', geometry: merge([box(2.0, 0.12, 0.08, 0, 0.13, -0.38), box(2.0, 0.12, 0.08, 0, 0.13, 0.38)]) },
+        { slot: 'steel_yellow', geometry: box(2.0, 0.11, 0.07, 0, 0.12, 0.54) }
     ]),
     metro_catenary: P({ group: 'decor', overhang: true, text: 'Elevated metro overhead power portal arch spanning twin tracks; visual only' }, () => [
         { slot: 'iron', geometry: merge([cyl(0.06, 0.075, 3.15, 8, 0, 0, -1.75), cyl(0.06, 0.075, 3.15, 8, 0, 0, 1.75), box(0.1, 0.12, 3.65, 0, 3.05, 0)]) },
