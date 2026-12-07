@@ -18,6 +18,9 @@ import { hashString } from '../util/Rng.js';
 import { solveWaveFunctionCollapse } from '../generation/WaveFunctionCollapse.js';
 import { buildWithRepair } from './Repair.js';
 import { planLotTerraces, planTerrainFeatures, OPERATION_FLOWS } from './TerrainFeatures.js';
+import { planPrisonComplex } from './PrisonComplex.js';
+import { planSkyscraperRooftop } from './RooftopComplex.js';
+import { planSewerComplex } from './SewerComplex.js';
 
 export { OPERATION_FLOWS };
 
@@ -38,7 +41,9 @@ function groundFromPlot(plot, lotKind) {
         sewer_works: c => (c.mat === 'asphalt' ? 'concrete' : 'stone_floor'),
         highway_overpass: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
         highway_viaduct: c => (c.mat === 'asphalt' ? 'asphalt' : 'cobble'),
-        metro_line: c => (c.mat === 'asphalt' ? 'tile_dark' : 'stone_floor')
+        metro_line: c => (c.mat === 'asphalt' ? 'tile_dark' : 'stone_floor'),
+        prison_complex: () => 'concrete',
+        skyscraper_rooftop: () => 'paving'
     }[family];
     const lotGround = g => {
         if (family === 'winter_outpost') return (g === 'concrete' || g === 'asphalt') ? g : 'snow';
@@ -46,7 +51,9 @@ function groundFromPlot(plot, lotKind) {
         return g;
     };
     for (const lot of plot.lots) {
-        if (lot.road) {
+        if (lot.void) {
+            for (let y = lot.y0; y < lot.y0 + LOT; y++) for (let x = lot.x0; x < lot.x0 + LOT; x++) { mat[x + y * W] = 'air'; cls[x + y * W] = 'air'; }
+        } else if (lot.road) {
             for (const c of roadLotCells(lot.road)) {
                 const i = lot.x0 + c.cx + (lot.y0 + c.cy) * W;
                 mat[i] = roadMat ? roadMat(c) : c.mat;
@@ -66,35 +73,48 @@ function carveDriveways(plot, ground, lotKind, protect) {
     const { W, family } = plot;
     const apronMat = family === 'old_quarter' || family === 'canal_district' ? 'cobble' : 'asphalt';
     const order = ['s', 'n', 'w', 'e'];
+    const parkingLots = [];
     for (const lot of plot.lots) {
-        if (lot.road) continue;
-        if (!DRIVEWAY_LOTS.has(lotKind(lot))) continue;
+        if (lot.road || lot.void) continue;
+        const kind = lotKind(lot);
+        if (!DRIVEWAY_LOTS.has(kind)) continue;
         const side = order.find(s => {
             const [dx, dy] = SIDE_VEC[s];
-            return plotLot(plot, lot.lx + dx, lot.ly + dy)?.road;
-        });
-        if (!side) continue;
-        const [dx, dy] = SIDE_VEC[side];
-        const r = plotLot(plot, lot.lx + dx, lot.ly + dy);
-        const lotSurf = ground.mat[lot.x0 + 4 + (lot.y0 + 4) * W] || 'asphalt';
-        for (let t = 2; t <= 5; t++) {
-            for (let k = 0; k < 2; k++) {
-                const rx = side === 's' || side === 'n' ? lot.x0 + t : side === 'e' ? r.x0 + k : r.x0 + 6 + k;
-                const ry = side === 'w' || side === 'e' ? lot.y0 + t : side === 's' ? r.y0 + k : r.y0 + 6 + k;
-                const ri = rx + ry * W;
-                ground.mat[ri] = apronMat;
-                ground.cls[ri] = 'driveway';
-                protect(rx, ry, 0);
+            const nb = plotLot(plot, lot.lx + dx, lot.ly + dy);
+            return nb?.road && !nb?.void;
+        }) || null;
+        let apron = null;
+        if (side) {
+            const [dx, dy] = SIDE_VEC[side];
+            const r = plotLot(plot, lot.lx + dx, lot.ly + dy);
+            const lotSurf = ground.mat[lot.x0 + 4 + (lot.y0 + 4) * W] || 'asphalt';
+            let ax0 = W, ay0 = plot.D, ax1 = -1, ay1 = -1;
+            for (let t = 2; t <= 5; t++) {
+                for (let k = 0; k < 2; k++) {
+                    const rx = side === 's' || side === 'n' ? lot.x0 + t : side === 'e' ? r.x0 + k : r.x0 + 6 + k;
+                    const ry = side === 'w' || side === 'e' ? lot.y0 + t : side === 's' ? r.y0 + k : r.y0 + 6 + k;
+                    const ri = rx + ry * W;
+                    ground.mat[ri] = apronMat;
+                    ground.cls[ri] = 'driveway';
+                    protect(rx, ry, 0);
+                    ax0 = Math.min(ax0, rx); ay0 = Math.min(ay0, ry);
+                    ax1 = Math.max(ax1, rx); ay1 = Math.max(ay1, ry);
 
-                const lx = side === 's' || side === 'n' ? lot.x0 + t : side === 'e' ? lot.x0 + 6 + k : lot.x0 + k;
-                const ly = side === 'w' || side === 'e' ? lot.y0 + t : side === 's' ? lot.y0 + 6 + k : lot.y0 + k;
-                const li = lx + ly * W;
-                ground.mat[li] = lotSurf;
-                ground.cls[li] = 'driveway';
-                protect(lx, ly, 0);
+                    const lx = side === 's' || side === 'n' ? lot.x0 + t : side === 'e' ? lot.x0 + 6 + k : lot.x0 + k;
+                    const ly = side === 'w' || side === 'e' ? lot.y0 + t : side === 's' ? lot.y0 + 6 + k : lot.y0 + k;
+                    const li = lx + ly * W;
+                    ground.mat[li] = lotSurf;
+                    ground.cls[li] = 'driveway';
+                    protect(lx, ly, 0);
+                    ax0 = Math.min(ax0, lx); ay0 = Math.min(ay0, ly);
+                    ax1 = Math.max(ax1, lx); ay1 = Math.max(ay1, ly);
+                }
             }
+            if (ax1 >= ax0 && ay1 >= ay0) apron = { x0: ax0, y0: ay0, x1: ax1, y1: ay1 };
         }
+        parkingLots.push({ x0: lot.x0, y0: lot.y0, w: LOT, d: LOT, side, kind, apron });
     }
+    return parkingLots;
 }
 
 function markParking(plot, ground, lotKind) {
@@ -202,23 +222,28 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     if (!plot.picture) {
 
         const density = {
-            downtown: 0.78, industrial: 0.64, suburb: 0.6, harbor: 0.65, winter_outpost: 0.58,
-            old_quarter: 0.74, metro_line: 0.76,
-            canal_district: 0.58, hillside_avenue: 0.66,
-            tunnel_pass: 0.54, sewer_works: 0.48
-        }[plot.family] ?? 0.64;
+            downtown: 0.80, industrial: 0.80, suburb: 0.76, harbor: 0.80, winter_outpost: 0.74,
+            old_quarter: 0.84, metro_line: 0.76,
+            canal_district: 0.76, hillside_avenue: 0.80,
+            tunnel_pass: 0.68, sewer_works: 0.48,
+            prison_complex: 0.72, skyscraper_rooftop: 0.52
+        }[plot.family] ?? 0.76;
         const dn = noiseField(`${plot.family}:${seed}:density`, W, D, 'lot');
-        for (const lot of plot.lots) for (let y = lot.y0; y < lot.y0 + LOT; y++) for (let x = lot.x0; x < lot.x0 + LOT; x++) {
-            if (lot.road) { prior.road.set(x, y, 1); continue; }
-            prior.building.set(x, y, Math.min(1, density * (0.55 + 0.9 * dn.get(x, y))));
-            prior.green.set(x, y, ['suburb', 'winter_outpost'].includes(plot.family) ? 0.68 : ['hillside_avenue', 'tunnel_pass'].includes(plot.family) ? 0.38 : 0.25 * dn.get(y, x));
-            prior.paved.set(x, y, ['suburb', 'winter_outpost'].includes(plot.family) ? 0.28 : 0.65);
-            prior.height.set(x, y, Math.min(1, 0.25 + 0.6 * dn.get(y, x)));
+        for (const lot of plot.lots) {
+            if (lot.void) continue;
+            for (let y = lot.y0; y < lot.y0 + LOT; y++) for (let x = lot.x0; x < lot.x0 + LOT; x++) {
+                if (lot.road) { prior.road.set(x, y, 1); continue; }
+                prior.building.set(x, y, Math.min(1, density * (0.55 + 0.9 * dn.get(x, y))));
+                prior.green.set(x, y, ['suburb', 'winter_outpost'].includes(plot.family) ? 0.68 : ['hillside_avenue', 'tunnel_pass'].includes(plot.family) ? 0.38 : 0.25 * dn.get(y, x));
+                prior.paved.set(x, y, ['suburb', 'winter_outpost'].includes(plot.family) ? 0.28 : 0.65);
+                prior.height.set(x, y, Math.min(1, 0.25 + 0.6 * dn.get(y, x)));
+            }
         }
     }
+    const isVoidCell = (x, y) => !!plotLot(plot, Math.floor(x / LOT), Math.floor(y / LOT))?.void;
     const heightNoise = noiseField(`${plot.family}:${seed}`, W, D, 'district');
     let objectiveCell = plot.picture ? null : { x: (plot.objective.lx + 1) * LOT, y: (plot.objective.ly + 1) * LOT };
-    const passPlot = (x, y) => x > 0 && y > 0 && x < W - 1 && y < D - 1;
+    const passPlot = (x, y) => x > 0 && y > 0 && x < W - 1 && y < D - 1 && !isVoidCell(x, y);
     const prelim = objectiveCell ? lineOfPlay(W, D, passPlot, plot.insertion, objectiveCell) : null;
     const fields = { prior, height: heightIntent(prior, heightNoise, objectiveCell), play: prelim || { dist: new Field(W, D, 20), flank: new Field(W, D, 20), along: new Field(W, D) } };
 
@@ -228,7 +253,19 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         const lots = solveLots(plot, districts, fields, seed);
         parcels = lots.parcels;
         lotKindAt = lot => lots.byLot.get(`${lot.lx},${lot.ly}`)?.kind || null;
-        buildings = (plot.sewer || plot.metro === 'station') ? [] : placeBuildings(plot, parcels, fields, seed);
+        buildings = (plot.sewer || plot.metro === 'station' || plot.prison || plot.rooftop) ? [] : placeBuildings(plot, parcels, fields, seed);
+        if (plot.prison) {
+            plot.prisonPlan = planPrisonComplex(plot, seed);
+            plot.insertion = plot.prisonPlan.insertion;
+        }
+        if (plot.rooftop) {
+            plot.rooftopPlan = planSkyscraperRooftop(plot, seed);
+            plot.insertion = plot.rooftopPlan.insertion;
+        }
+        if (plot.sewer) {
+            plot.sewerPlan = planSewerComplex(plot, seed);
+            plot.insertion = plot.sewerPlan.insertion;
+        }
         plot.lotKinds = Object.fromEntries([...lots.byLot].map(([k, p]) => [k, p.kind]));
     } else {
         ({ parcels, lotKindAt, buildings, districts } = pictureLots(plot, fields, seed, siteRead));
@@ -272,13 +309,22 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
             if (!target.access && target.storeys >= 3) { target.storeys = 2; target.access = planAccess(target, [target.exits[0]], W, D, seed, false); }
         }
     }
-    const inside = (x, y) => buildings.some(b => x >= b.x0 && y >= b.y0 && x < b.x0 + b.w && y < b.y0 + b.d);
+    const blockRects = buildings.length ? buildings : (plot.prisonPlan?.wings || plot.rooftopPlan?.buildings || []);
+    const inside = (x, y) => blockRects.some(b => x >= b.x0 && y >= b.y0 && x < b.x0 + b.w && y < b.y0 + b.d);
     const door = target?.exits?.[0], ox = door ? SIDE_VEC[door.side][0] : 0, oy = door ? SIDE_VEC[door.side][1] : 0;
     const goal = target
         ? { x: target.x0 + door.x + ox * 3, y: target.y0 + door.y + oy * 3 }
-        : { x: plot.insertion.x < W / 2 ? W - 6 : 5, y: Math.max(4, Math.min(D - 5, (plot.mainRow ?? 2) * 8 + 3)) };
+        : plot.prisonPlan?.goal
+            ? plot.prisonPlan.goal
+            : plot.rooftopPlan?.goal
+                ? plot.rooftopPlan.goal
+                : plot.sewerPlan?.goal
+                    ? plot.sewerPlan.goal
+                    : { x: plot.insertion.x < W / 2 ? W - 6 : 5, y: Math.max(4, Math.min(D - 5, (plot.mainRow ?? 2) * 8 + 3)) };
     const accessObstacles=new Set(buildings.filter(b=>b.access?.module==='fire_escape').flatMap(b=>fireEscapeTemplate({side:b.access.side,origin:facadeOrigin(b,b.access.side,b.access.offset),datum:0,storeys:b.storeys}).cells.filter(c=>c.role==='post'&&c.z===1).map(c=>k2(c.x,c.y))));
-    const passable = (x, y) => inRegion(x,y)&&!accessObstacles.has(k2(x,y)) && x > 0 && y > 0 && x < W - 1 && y < D - 1 && !inside(x, y);
+    const rooftopBounds = plot.rooftop ? (x, y) => x >= 2 && y >= 2 && x <= W - 3 && y <= D - 3 : () => true;
+    const sewerBounds = plot.sewerPlan ? (x, y) => plot.sewerPlan.passable(x, y) : () => true;
+    const passable = (x, y) => inRegion(x,y)&&!isVoidCell(x, y)&&sewerBounds(x, y)&&!accessObstacles.has(k2(x,y)) && x > 0 && y > 0 && x < W - 1 && y < D - 1 && rooftopBounds(x, y) && !inside(x, y);
 
     const waypoints = plot.picture ? plot.site.flow.slice(1).map(([x, y]) => ({ x, y })) : [];
     for (const w of waypoints) if (!passable(w.x, w.y)) throw Error(`Gameplay waypoint ${w.x},${w.y} is blocked; revise image analysis flow`);
@@ -358,9 +404,9 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     }
     reconcileDesign(design, buildings);
 
-    const blocked = (x, y) => !inRegion(x,y)||buildings.some(b => x >= b.x0 - 1 && y >= b.y0 - 1 && x <= b.x0 + b.w && y <= b.y0 + b.d);
+    const blocked = (x, y) => !inRegion(x,y)||isVoidCell(x, y)||blockRects.some(b => x >= b.x0 - 1 && y >= b.y0 - 1 && x <= b.x0 + b.w && y <= b.y0 + b.d);
     const ground = plot.picture ? pictureGround(plot, siteRead, W, D) : groundFromPlot(plot, lotKindAt);
-    if (!plot.picture) { markParking(plot, ground, lotKindAt); carveDriveways(plot, ground, lotKindAt, protect); }
+    if (!plot.picture) { markParking(plot, ground, lotKindAt); plot.parkingLots = carveDriveways(plot, ground, lotKindAt, protect); }
     const terrain = plot.picture ? null : planTerrainFeatures({ plot, ground, buildings, layers, play, flow: verticalFlow, seed, lotDz });
     for (const [px, py] of terrain?.protectedCoords || []) protect(px, py, 0);
     let bayGrid = classifyBays(W, D, ground, blocked, protectedCells);
@@ -429,13 +475,14 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const layout = {
         roads:plot.site?.roads||[],parking:plot.site?.parking||[],parcelAssignments:plot.parcelAssignments||[],
         version: 3, generatorVersion: GENERATOR_VERSION, datum: plot.datum, id: id || `${plot.family}-${seed}`, width: W, depth: D, height: plot.height,
-        plot: { family: plot.family, theme: plot.theme, seed: plot.seed, openEdges: !!plot.openEdges, sewer: !!plot.sewer, tunnel: !!plot.tunnel, lots: plot.lots.map(l => ({ lx: l.lx, ly: l.ly, road: l.road, kind: lotKindAt(l), district: districts?.at?.(l.lx, l.ly) ?? null })), roadExits: plot.roadExits, picture: !!plot.picture },
+        plot: { family: plot.family, theme: plot.theme, seed: plot.seed, shape: plot.shape || 'rect', openEdges: !!plot.openEdges, sewer: !!plot.sewer, tunnel: !!plot.tunnel, prison: !!plot.prison, rooftop: !!plot.rooftop, lots: plot.lots.map(l => ({ lx: l.lx, ly: l.ly, road: l.road, void: !!l.void, kind: lotKindAt(l), district: districts?.at?.(l.lx, l.ly) ?? null })), roadExits: plot.roadExits, parkingLots: plot.parkingLots || [], picture: !!plot.picture },
         ground: { mat: encodeGround(ground.mat) },
         buildings: buildings.map(b => ({ ...b, bounds: undefined })), pieces, edges, pockets, dressing,
         lineOfPlay: { main: play.main.path.map(p => [p.x, p.y]), cost: play.main.cost, flanks: play.flanks.map(f => ({ side: f.side, cost: f.cost, path: f.path.map(p => [p.x, p.y]) })) },
         insertion: plot.insertion, objective: { building: target?.id || null, cell: objectiveCell },
         flow: plot.picture ? plot.site.flow.map(([x, y]) => [x, y]) : flowWaypoints(play.main.path), layers, terrain, parcels: parcels4, repairs,
-        reference: buildings.map(b => ({ id: b.id, x0: b.x0, y0: b.y0, w: b.w, d: b.d, storeys: b.storeys })), congruence: buildings.map(b => ({ id: b.id, iou: 1, storeys: b.storeys })),
+        reference: (buildings.length ? buildings : (plot.prisonPlan?.wings || plot.rooftopPlan?.buildings || [])).map(b => ({ id: b.id, x0: b.x0, y0: b.y0, w: b.w, d: b.d, storeys: b.storeys })),
+        congruence: (buildings.length ? buildings : (plot.prisonPlan?.wings || plot.rooftopPlan?.buildings || [])).map(b => ({ id: b.id, iou: 1, storeys: b.storeys })),
         transform: plot.picture ? plot.site.transform : { scale: 1, margin: 0, frame: { width: W, height: D } }, surfaces: []
     };
     if (plot.picture) {
@@ -475,7 +522,7 @@ function nearestFree(W, D, p, ok) {
 }
 
 function pickEntrance(plot, buildings, protectedCells, flank, W, D, passable) {
-    const near = (x, y) => buildings.some(b => x >= b.x0 - 1 && x <= b.x0 + b.w && y >= b.y0 - 1 && y <= b.y0 + b.d);
+    const near = (x, y) => (buildings.length ? buildings : (plot.prisonPlan?.wings || plot.rooftopPlan?.buildings || [])).some(b => x >= b.x0 - 1 && x <= b.x0 + b.w && y >= b.y0 - 1 && y <= b.y0 + b.d);
     const start = flank?.path?.[Math.min(flank.path.length - 1, 6)] || { x: plot.insertion.x, y: plot.insertion.y - 4 };
     let best = null;
     for (let y = 2; y < D - 2; y++) for (let x = 2; x < W - 2; x++) {
@@ -583,7 +630,7 @@ function pictureGround(plot, siteRead, W, D) {
 }
 
 export function planEdges(plot, ground, buildings, districts, seed, protectedCells) {
-    if (plot.openEdges && !plot.picture) return [];
+    if ((plot.openEdges && !plot.picture) || plot.prison || plot.rooftop) return [];
     const { W, D } = plot, out = [];
     const isAsphalt = (x, y) => (['asphalt', 'road_mark', 'cobble', 'road'].includes(ground.mat[x + y * W]) && (plot.picture || !!plotLot(plot, Math.floor(x / LOT), Math.floor(y / LOT))?.road));
     const occupied = (x, y) => buildings.some(b => x >= b.x0 && y >= b.y0 && x < b.x0 + b.w && y < b.y0 + b.d);
@@ -639,7 +686,11 @@ export function operationOptions(o = {}) {
         sunken_basin: 'canal_district',
         highrise_corridors: 'downtown',
         highrise_plaza: 'downtown',
-        arid_compound: 'industrial'
+        arid_compound: 'industrial',
+        'prison-block': 'prison_complex',
+        prison: 'prison_complex',
+        rooftop: 'skyscraper_rooftop',
+        'skyscraper-rooftop': 'skyscraper_rooftop'
     };
     const req = ALIAS[o.plot] || o.plot;
     const opt = { plot: PLOT_FAMILIES[req] ? req : 'downtown', objective: OPERATION_OBJECTIVES.includes(o.objective) ? o.objective : null, timeOfDay: OPERATION_TIMES.includes(o.timeOfDay) ? o.timeOfDay : null };
@@ -674,9 +725,10 @@ export function siteFromLayout(layout, { family, time, seed }) {
     const W = layout.width, D = layout.depth;
     const n = (x, y) => [Math.min(0.999, Math.max(0.001, x / W)), Math.min(0.999, Math.max(0.001, y / D))];
     const PROGRAM = { apartment: 'house', motel: 'house', bar: 'diner', duplex: 'house', walkup: 'house', trailer: 'house', corner_store: 'shop', laundromat: 'shop', lockup: 'garage', clinic: 'office', library: 'office', fire_station: 'garage', police_precinct: 'office', pharmacy: 'shop' };
+    const srcBuildings = layout.buildings.length ? layout.buildings : (layout.terrain?.prison?.wings || layout.terrain?.rooftop?.buildings || []);
     return {
         version: 2, id: layout.id, name: `${PLOT_FAMILIES[family].name} · ${seed}`, theme: PLOT_FAMILIES[family].theme, timeOfDay: time, frame: { width: W, height: D }, plot: family,
-        buildings: layout.buildings.map(b => ({ id: b.id, bounds: [...n(b.x0, b.y0), ...n(b.x0 + b.w, b.y0 + b.d)], program: PROGRAM[b.program] || b.program, front: b.front, storeys: b.storeys })),
+        buildings: srcBuildings.map(b => ({ id: b.id, bounds: [...n(b.x0, b.y0), ...n(b.x0 + b.w, b.y0 + b.d)], program: PROGRAM[b.program] || b.program, front: b.front, storeys: b.storeys })),
         surfaces: [], insertion: n(layout.insertion.x, layout.insertion.y).map(v => Math.min(0.94, Math.max(0.06, v))),
         flow: layout.flow.slice(1).map(([x, y]) => n(x, y)), underground: layout.layers ? { kind: layout.layers.kind } : null, generated: true
     };

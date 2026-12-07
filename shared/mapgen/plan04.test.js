@@ -47,12 +47,12 @@ test('P2 plots and lots: a picture picks its family; 20 seeds tile every plot wi
         const plot = createPlot(family, seed), fields = emptyFields(plot.W, plot.D);
         const districts = solveDistricts(plot, fields, seed), lots = solveLots(plot, districts, fields, seed), compat = lotCompatible(lots.tiles);
         for (const lot of plot.lots) {
-            if (lot.road) continue;
+            if (lot.road || lot.void) continue;
             const id = lots.assignment[`${lot.lx},${lot.ly}`];
             assert.ok(id, `${family}/${seed}: lot ${lot.lx},${lot.ly} assigned`);
             for (const side of ['n', 'e', 's', 'w']) {
                 const [dx, dy] = SIDE_VEC[side], n = plotLot(plot, lot.lx + dx, lot.ly + dy);
-                if (!n || n.road) continue;
+                if (!n || n.road || n.void) continue;
                 assert.ok(compat(id, lots.assignment[`${n.lx},${n.ly}`], side), `${family}/${seed}: sockets ${id} ${side} ${lots.assignment[`${n.lx},${n.ly}`]}`);
             }
         }

@@ -24,14 +24,17 @@ const FAMILY_TO_ASSET = Object.freeze({
     old_quarter: 'historic',
     sewer_works: 'underground',
     metro_line: 'underground',
-    prison: 'industrial'
+    prison: 'industrial',
+    prison_complex: 'industrial',
+    skyscraper_rooftop: 'urban'
 });
 
 const THEME_TO_FAMILY = Object.freeze({
     Downtown: 'downtown',
     Industrial: 'industrial',
-    Prison: 'prison',
+    Prison: 'prison_complex',
     Waterfront: 'harbor',
+    Highrise: 'skyscraper_rooftop',
     Alpine: 'winter_outpost',
     Historic: 'old_quarter',
     Overpass: 'highway_overpass',

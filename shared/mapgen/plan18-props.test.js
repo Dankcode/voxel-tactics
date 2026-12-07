@@ -112,16 +112,20 @@ test('street_sign and traffic_signal use orthogonal directions and plaza fountai
         }
     }
 
-    const downtown = buildMission({ scenario: OPERATION_ID, seed: 1, operation: { plot: 'downtown' } });
-    const fountainHints = Object.entries(downtown.visual.hints).filter(([, h]) => h.piece === 'fountain');
-    assert.ok(fountainHints.length > 0, 'downtown seed 1 should generate plaza fountains');
-    for (const [key, h] of fountainHints) {
-        const [x, y, z] = key.split(',').map(Number);
-        assert.ok(Array.isArray(h.cells) && h.cells.length === 4, `fountain at ${key} should cover 2x2 cells`);
-        for (const [cx, cy, cz] of h.cells) {
-            assert.notEqual(downtown.store.get(cx, cy, cz), MAT.water, `fountain cell ${cx},${cy},${cz} must not be floating MAT.water`);
+    let fountainCount = 0;
+    for (const seed of [1, 2, 3, 4]) {
+        const downtown = buildMission({ scenario: OPERATION_ID, seed, operation: { plot: 'downtown' } });
+        const fountainHints = Object.entries(downtown.visual.hints).filter(([, h]) => h.piece === 'fountain');
+        fountainCount += fountainHints.length;
+        for (const [key, h] of fountainHints) {
+            const [x, y, z] = key.split(',').map(Number);
+            assert.ok(Array.isArray(h.cells) && h.cells.length === 4, `fountain at ${key} should cover 2x2 cells`);
+            for (const [cx, cy, cz] of h.cells) {
+                assert.notEqual(downtown.store.get(cx, cy, cz), MAT.water, `fountain cell ${cx},${cy},${cz} must not be floating MAT.water`);
+            }
+            const badFlower = downtown.visual.decor.find(d => d.kind === 'flowers' && Math.hypot(d.x - (x + 0.5), d.y - (y + 0.5)) < 1.2 && Math.abs(d.z - (z + 1)) <= 1);
+            assert.equal(badFlower, undefined, `fountain at ${key} should not spawn top flowers decor`);
         }
-        const badFlower = downtown.visual.decor.find(d => d.kind === 'flowers' && Math.hypot(d.x - (x + 0.5), d.y - (y + 0.5)) < 1.2 && Math.abs(d.z - (z + 1)) <= 1);
-        assert.equal(badFlower, undefined, `fountain at ${key} should not spawn top flowers decor`);
     }
+    assert.ok(fountainCount > 0, 'downtown seeds 1-4 should generate plaza fountains');
 });

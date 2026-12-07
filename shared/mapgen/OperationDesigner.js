@@ -102,7 +102,9 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         tunnel_pass: 'scaffolded valley highway cutting into a mountain tunnel pass',
         highway_overpass: 'elevated highway overpass over city blocks',
         highway_viaduct: 'industrial highway viaduct above a steep drainage channel',
-        metro_line: 'grand subterranean metro central station with ticket concourse, twin tracks, and mezzanine bridges'
+        metro_line: 'grand subterranean metro central station with ticket concourse, twin tracks, and mezzanine bridges',
+        prison_complex: 'multi-wing Panopticon penitentiary with enclosed skybridges, cellblocks, central tower, and Warden wing',
+        skyscraper_rooftop: 'high-rise skyscraper rooftop deck with 2-storey glass penthouse, helipad, and sunken maintenance ledge'
     }[plot.family] || 'city block';
     const flowNote = {
         high_to_low: 'Insert on the high ridge, push downhill, and finish at the lower field.',
@@ -111,10 +113,12 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         top_to_bottom: 'Hold the elevated crest and sweep down into the lower compound.'
     }[verticalFlow] || null;
     const isMetro = plot.family === 'metro_line';
-    const roomDesc = topRooms[0] ? `${ORDINAL[targetFloor]}-floor ${topRooms[0].kind.replace('_', ' ')}` : (isMetro ? 'central island platform' : 'main junction chamber');
-    const goal = { recover: `recover the intelligence from the ${roomDesc}`, extract: target ? `get three soldiers to the ${ORDINAL[targetFloor]}-floor rendezvous` : (isMetro ? 'fight through the metro station to extraction' : 'fight through the sewer complex to extraction'), hold: `take and hold the ${roomDesc}`, eliminate: 'clear every Syndicate cell in the sector' }[kind];
+    const isPrison = plot.family === 'prison_complex';
+    const isRooftop = plot.family === 'skyscraper_rooftop';
+    const roomDesc = topRooms[0] ? `${ORDINAL[targetFloor]}-floor ${topRooms[0].kind.replace('_', ' ')}` : (isMetro ? 'central island platform' : isPrison ? 'Warden Command office' : isRooftop ? 'executive helipad' : 'main junction chamber');
+    const goal = { recover: `recover the intelligence from the ${roomDesc}`, extract: target ? `get three soldiers to the ${ORDINAL[targetFloor]}-floor rendezvous` : (isMetro ? 'fight through the metro station to extraction' : isPrison ? 'breach the Warden Command wing to extraction' : isRooftop ? 'fight across the skyscraper deck to the helipad' : 'fight through the sewer complex to extraction'), hold: `take and hold the ${roomDesc}`, eliminate: 'clear every Syndicate cell in the sector' }[kind];
     const under = { subway: 'the subway tunnel', 'storm-drain': 'the storm drain' }[plot.underground];
-    const flank = under ? `use ${under} or a fire escape` : (target ? 'use a fire escape' : isMetro ? 'use the mezzanine footbridges and recessed tracks' : 'use grated catwalks and sluice ledges');
+    const flank = under ? `use ${under} or a fire escape` : (target ? 'use a fire escape' : isMetro ? 'use the mezzanine footbridges and recessed tracks' : isPrison ? 'storm the cellblock wings and enclosed skybridges' : isRooftop ? 'flank via the sunken maintenance ledge and penthouse roof' : 'use grated catwalks and sluice ledges');
     const design = {
         version: 1, generated: true,
         mission: { kind, title: name || code, timeOfDay, target: target ? { building: target.id, floor: targetFloor, room: topRooms[0].id } : { building: null, floor: 0, room: 'junction' },
@@ -127,6 +131,12 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         ] : isMetro ? [
             { id: 'approach', text: 'Advance past the ticket hall and fare gates.', building: null, floor: 0, room: 'junction' },
             { id: 'climax', text: 'Seize the island platform and mezzanine overpasses.', building: null, floor: 0, room: 'junction' }
+        ] : isPrison ? [
+            { id: 'approach', text: 'Breach West Sally Port and contest the open Exercise Yard.', building: null, floor: 0, room: 'junction' },
+            { id: 'climax', text: 'Sweep the enclosed skybridges, Panopticon tiers, and Warden wing.', building: null, floor: 0, room: 'junction' }
+        ] : isRooftop ? [
+            { id: 'approach', text: 'Push out from rooftop elevator insertion toward penthouse cover.', building: null, floor: 0, room: 'junction' },
+            { id: 'climax', text: 'Clear the 2-storey glass penthouse, lower ledge, and helipad.', building: null, floor: 0, room: 'junction' }
         ] : [
             { id: 'approach', text: 'Breach the outer sluice channel.', building: null, floor: 0, room: 'junction' },
             { id: 'climax', text: 'Clear the subterranean pump galleries and central culvert.', building: null, floor: 0, room: 'junction' }

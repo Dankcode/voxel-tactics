@@ -135,7 +135,7 @@ export const THEATER_OPERATIONS = Object.freeze([
     }
 ]);
 
-const CONTRACT_BIOMES = ['metro_line', 'tunnel_pass', 'highway_overpass', 'highway_viaduct', 'canal_district', 'hillside_avenue', 'old_quarter', 'sewer_works', 'downtown', 'harbor', 'suburb'];
+const CONTRACT_BIOMES = ['metro_line', 'tunnel_pass', 'highway_overpass', 'highway_viaduct', 'canal_district', 'hillside_avenue', 'old_quarter', 'sewer_works', 'prison_complex', 'skyscraper_rooftop', 'downtown', 'harbor', 'suburb'];
 const CONTRACT_OBJECTIVES = ['recover', 'extract', 'hold', 'eliminate'];
 const CONTRACT_FLOWS = ['high_to_low', 'low_to_high_to_low', 'bottom_to_top', 'top_to_bottom'];
 const CONTRACT_TIMES = ['day', 'dawn', 'dusk', 'overcast'];

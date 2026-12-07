@@ -8,13 +8,13 @@ import { SCENARIOS, buildMission, sanitizeDesc } from '../session/Scenarios.js';
 import { TEST_PRESETS } from '../session/TestGround.js';
 import { MAT } from '../voxel/Materials.js';
 
-const NEW_BIOMES = ['harbor', 'winter_outpost', 'old_quarter', 'highway_overpass', 'highway_viaduct', 'metro_line', 'canal_district', 'hillside_avenue', 'sewer_works', 'tunnel_pass'];
+const NEW_BIOMES = ['harbor', 'winter_outpost', 'old_quarter', 'highway_overpass', 'highway_viaduct', 'metro_line', 'canal_district', 'hillside_avenue', 'sewer_works', 'tunnel_pass', 'prison_complex', 'skyscraper_rooftop'];
 
-test('PLOT_IDS registers all 13 active operation biomes without retired arid or skybridge plots', () => {
+test('PLOT_IDS registers all 15 active operation biomes without retired arid or legacy skybridge plots', () => {
     for (const id of ['downtown', 'industrial', 'suburb', ...NEW_BIOMES]) {
         assert.ok(PLOT_IDS.includes(id), `missing biome ${id} in PLOT_IDS`);
     }
-    assert.equal(PLOT_IDS.length, 13);
+    assert.equal(PLOT_IDS.length, 15);
     assert.equal(PLOT_IDS.includes('metro_hub'), false);
     assert.equal(PLOT_IDS.includes('sunken_basin'), false);
     assert.equal(PLOT_IDS.includes('arid_compound'), false);
@@ -22,7 +22,7 @@ test('PLOT_IDS registers all 13 active operation biomes without retired arid or 
     assert.equal(PLOT_IDS.includes('highrise_plaza'), false);
 });
 
-test('all 10 expanded biomes build at 56x48 and pass operation generation gates without clutter', () => {
+test('all 12 expanded biomes build at 56x48 and pass operation generation gates without clutter', () => {
     for (const plot of NEW_BIOMES) {
         const { mission: m } = generateOperation({ plot, seed: 1 });
         assert.equal(m.store.width, 56, `${plot} enlarged width`);
@@ -58,10 +58,13 @@ test('dynamic elevation biomes produce real height variation, flat roads, tunnel
             for (const b of m.buildings) for (let fl = 0; fl < b.storeys; fl++) {
                 assert.ok(m.rooms.filter(r => r.buildingId === b.id && r.storey === fl && r.kind !== 'hall').length <= 3, `${plot}:${seed} caps rooms per floor`);
             }
-            if (plot === 'canal_district' || plot === 'highway_viaduct' || plot === 'sewer_works') {
+            if (plot === 'canal_district' || plot === 'highway_viaduct') {
                 assert.ok(dz.some(v => v < 0), `${plot}:${seed} has sheer recessed drainage canal`);
                 const canals = (layout.terrain?.features || []).filter(f => f.kind === 'canal');
                 assert.ok(canals.length >= 1 && canals.every(c => c.width >= 4), `${plot}:${seed} drainage waterway is wide (>= 4 cells)`);
+            } else if (plot === 'sewer_works') {
+                assert.ok(dz.some(v => v < 0), `${plot}:${seed} has sheer recessed drainage canal inside chambers`);
+                assert.ok((layout.terrain?.sewer?.chambers || []).length >= 6, `${plot}:${seed} has connected close-quarters chambers`);
             } else if (plot === 'hillside_avenue' || plot === 'tunnel_pass') {
                 assert.ok(dz.some(v => v >= 2), `${plot}:${seed} has elevated terrace tiers`);
                 const feats = layout.terrain?.features || [];
@@ -84,31 +87,85 @@ test('dynamic elevation biomes produce real height variation, flat roads, tunnel
             }
             if (plot === 'sewer_works') {
                 const G = m.meta.streetDatum;
-                assert.ok((m.meta.terrain?.tunnels || []).length >= 1, `${plot}:${seed} registers subterranean vaulted ceiling for cutaway`);
-                for (let x = 0; x < m.store.width; x++) {
-                    assert.ok(m.store.isSolid(x, 0, G + 1), `${plot}:${seed} north perimeter walled at (${x},0)`);
-                    assert.ok(m.store.isSolid(x, m.store.depth - 1, G + 1), `${plot}:${seed} south perimeter walled at (${x},D-1)`);
+                assert.ok((m.meta.terrain?.tunnels || []).length >= 10, `${plot}:${seed} registers connected chambers and culvert cutaways`);
+                assert.ok((m.meta.corridorBridges || []).length >= 6, `${plot}:${seed} links chambers with enclosed culvert connectors`);
+                for (let y = 1; y < m.store.depth - 1; y++) {
+                    for (let x = 1; x < m.store.width - 1; x++) {
+                        if (!m.store.isSolid(x, y, G) || m.store.isSolid(x, y, G + 1)) continue;
+                        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                            const nx = x + dx, ny = y + dy;
+                            const adjFloor = m.store.isSolid(nx, ny, G) || m.store.get(nx, ny, Math.max(1, G - 3)) === MAT.water || m.store.get(nx, ny, Math.max(1, G - 3)) === MAT.stone_floor;
+                            const adjWall = m.store.isSolid(nx, ny, G + 1);
+                            assert.ok(adjFloor || adjWall, `${plot}:${seed} chamber walkable cell (${x},${y}) must remain enclosed at (${nx},${ny})`);
+                        }
+                    }
                 }
-                for (let y = 0; y < m.store.depth; y++) {
-                    assert.ok(m.store.isSolid(0, y, G + 1), `${plot}:${seed} west perimeter walled at (0,${y})`);
-                    assert.ok(m.store.isSolid(m.store.width - 1, y, G + 1), `${plot}:${seed} east perimeter walled at (W-1,${y})`);
+            } else {
+                for (const br of m.meta.terrain?.bridges || []) {
+                    if (br.deckZ == null) continue;
+                    const rz = br.deckZ + 3;
+                    for (let y = br.y0; y < br.y0 + br.d; y++) for (let x = br.x0; x < br.x0 + br.w; x++) {
+                        assert.notEqual(m.store.get(x, y, rz), MAT.roof, `${plot}:${seed} skybridge omits pitched terracotta roof tiles`);
+                        assert.notEqual(m.store.get(x, y, br.deckZ), MAT.grate, `${plot}:${seed} skybridge omits open grate deck`);
+                    }
                 }
             }
-            assert.equal((m.meta.corridorBridges || []).length, 0, `${plot}:${seed} omits skybridges`);
         }
     }
+});
+
+test('automated connected-sectors skybridges, enlarged building parcels, and non-square map shapes span multiple biomes and seeds', () => {
+    const biomesWithBridges = new Set();
+    const shapesSeen = new Set();
+    let totalBldgArea = 0, totalPlayable = 0;
+    for (const plot of ['downtown', 'industrial', 'harbor', 'old_quarter', 'canal_district', 'hillside_avenue']) {
+        for (const seed of [1, 2, 3, 4]) {
+            const { mission: m, layout } = generateOperation({ plot, seed });
+            assert.equal(m.metrics.pass, true, `${plot}:${seed} failed gates`);
+            shapesSeen.add(layout.plot.shape);
+            if ((m.meta.corridorBridges || []).length >= 1) {
+                biomesWithBridges.add(plot);
+                assert.ok((m.meta.terrain?.bridges || []).length >= 1, `${plot}:${seed} registers automated skybridges for F1 cutaway`);
+            }
+            for (const b of m.buildings) totalBldgArea += b.w * b.d;
+            totalPlayable += layout.plot.lots.filter(l => !l.void).length * 64;
+        }
+    }
+    assert.ok(biomesWithBridges.size >= 4, `automated sector connectors active across >= 4 biomes (got ${[...biomesWithBridges].join(', ')})`);
+    assert.ok(shapesSeen.size >= 3 && !shapesSeen.has('rect'), `non-square map silhouettes generated across seeds (${[...shapesSeen].join(', ')})`);
+    assert.ok(totalBldgArea / totalPlayable >= 0.30, `enlarged building parcel coverage >= 30% (got ${(totalBldgArea / totalPlayable).toFixed(3)})`);
+
+    const sewerTopos = new Set();
+    for (const seed of [1, 2, 4, 7]) {
+        const { mission: s, layout: sl } = generateOperation({ plot: 'sewer_works', seed });
+        assert.equal(s.metrics.pass, true, `sewer_works:${seed} gates failed: ${JSON.stringify(s.metrics.gates)}`);
+        sewerTopos.add(`${sl.terrain.sewer.topology}:${sl.terrain.sewer.mirrorX}:${sl.terrain.sewer.mirrorY}`);
+    }
+    assert.ok(sewerTopos.size >= 3, `sewer_works produces varied non-square chamber topologies across seeds (${sewerTopos.size})`);
 });
 
 test('all operation plots omit outer perimeter walls so borders never merge into buildings', () => {
     for (const plot of PLOT_IDS) {
         const { layout } = generateOperation({ plot, seed: 1 });
-        if (plot === 'sewer_works' || plot === 'metro_line') {
-            assert.equal(layout.buildings.length, 0, `${plot} has no surface buildings for outer walls to merge into`);
+        if (plot === 'sewer_works' || plot === 'metro_line' || plot === 'prison_complex') {
+            assert.equal(layout.buildings.length, 0, `${plot} has no auto-lot surface buildings for outer walls to merge into`);
             continue;
         }
         assert.equal(layout.plot.openEdges, true, `${plot} enables openEdges`);
         assert.equal(layout.edges.length, 0, `${plot} openEdges plot should not emit outside perimeter walls`);
     }
+    const prisonSignatures = new Set();
+    const rooftopSignatures = new Set();
+    for (const seed of [1, 2, 7, 19]) {
+        const { mission: p, layout: pl } = generateOperation({ plot: 'prison_complex', seed });
+        assert.equal(p.metrics.pass, true, `prison_complex:${seed} gates failed: ${JSON.stringify(p.metrics.gates)}`);
+        prisonSignatures.add(`${pl.terrain.prison.mirrorX}:${pl.terrain.prison.mirrorY}:${pl.terrain.prison.panShiftX}:${pl.terrain.prison.panShiftY}`);
+        const { mission: r, layout: rl } = generateOperation({ plot: 'skyscraper_rooftop', seed });
+        assert.equal(r.metrics.pass, true, `skyscraper_rooftop:${seed} gates failed: ${JSON.stringify(r.metrics.gates)}`);
+        rooftopSignatures.add(`${rl.terrain.rooftop.mirrorX}:${rl.terrain.rooftop.mirrorY}:${rl.terrain.rooftop.pentShiftX}:${rl.terrain.rooftop.pentW}`);
+    }
+    assert.ok(prisonSignatures.size >= 3, `prison_complex produces algorithmic variation across seeds (${prisonSignatures.size})`);
+    assert.ok(rooftopSignatures.size >= 3, `skyscraper_rooftop produces algorithmic variation across seeds (${rooftopSignatures.size})`);
 });
 
 test('road scaffolds and cutouts carry continuous jersey barriers, pure asphalt decks, and open road exits', () => {

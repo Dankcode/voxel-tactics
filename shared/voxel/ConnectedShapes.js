@@ -174,8 +174,14 @@ export function bandFootprint(mask, thickness, radius = 0.12) {
 export function openingAxis(store, x, y, z) {
     for (const dz of [0, -1, 1]) {
         const mask = wallMask(store, x, y, z + dz);
-        if (mask & 5) return 'x';
-        if (mask & 10) return 'y';
+        if (!mask) continue;
+        const xCount = ((mask & 1) ? 1 : 0) + ((mask & 4) ? 1 : 0);
+        const yCount = ((mask & 2) ? 1 : 0) + ((mask & 8) ? 1 : 0);
+        if (xCount !== yCount) return xCount > yCount ? 'x' : 'y';
+        const xOpen = (OPENINGS.has(keyAt(store, x + 1, y, z + dz)) ? 1 : 0) + (OPENINGS.has(keyAt(store, x - 1, y, z + dz)) ? 1 : 0);
+        const yOpen = (OPENINGS.has(keyAt(store, x, y + 1, z + dz)) ? 1 : 0) + (OPENINGS.has(keyAt(store, x, y - 1, z + dz)) ? 1 : 0);
+        if (xOpen !== yOpen) return xOpen > yOpen ? 'x' : 'y';
+        return 'x';
     }
     return 'x';
 }

@@ -2,6 +2,9 @@ import { MAT, AIR } from '../voxel/Materials.js';
 import { hashString } from '../util/Rng.js';
 import { planHighwayOverpass } from './HighwayOverpass.js';
 import { planMetroTrack } from './MetroTrack.js';
+import { planPrisonComplex } from './PrisonComplex.js';
+import { planSkyscraperRooftop } from './RooftopComplex.js';
+import { planSewerComplex } from './SewerComplex.js';
 
 export const OPERATION_FLOWS = Object.freeze(['auto', 'high_to_low', 'low_to_high_to_low', 'bottom_to_top', 'top_to_bottom']);
 export const FLOW_LABELS = Object.freeze({
@@ -40,6 +43,8 @@ export function resolveVerticalFlow(flow, family, seed = 1) {
         highway_overpass: ['auto'],
         highway_viaduct: ['auto'],
         metro_line: ['auto'],
+        prison_complex: ['auto'],
+        skyscraper_rooftop: ['auto'],
         winter_outpost: ['high_to_low', 'auto'],
         harbor: ['low_to_high_to_low', 'auto']
     }[family];
@@ -59,7 +64,7 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
     const { LW, LD, W, D, family, insertion, objective, lots, underground } = plot;
     const lotDz = new Int8Array(LW * LD);
     const effectiveFlow = resolveVerticalFlow(flow, family, seed);
-    if (['canal_district', 'sewer_works', 'highway_overpass', 'highway_viaduct', 'metro_line'].includes(family) || plot.picture) return lotDz;
+    if (['canal_district', 'sewer_works', 'highway_overpass', 'highway_viaduct', 'metro_line', 'prison_complex', 'skyscraper_rooftop'].includes(family) || plot.picture) return lotDz;
 
     const wantElevation = family === 'hillside_avenue'
         || family === 'tunnel_pass'
@@ -198,6 +203,37 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
         }
         return -best;
     };
+    const prison = plot.prison ? (plot.prisonPlan || planPrisonComplex(plot, seed)) : null;
+    const rooftop = plot.rooftop ? (plot.rooftopPlan || planSkyscraperRooftop(plot, seed)) : null;
+    const sewer = plot.sewer ? (plot.sewerPlan || planSewerComplex(plot, seed)) : null;
+    if (prison || rooftop || sewer) {
+        const dz0 = new Int8Array(W * D);
+        return {
+            version: 2,
+            family,
+            flow: effectiveFlow,
+            requestedFlow: flow || 'auto',
+            roadDz: 0,
+            lotDz: terraces,
+            baseDz: dz0,
+            slopeMask: new Uint8Array(W * D),
+            features: [],
+            overpass: null,
+            metro: null,
+            prison,
+            rooftop,
+            sewer,
+            highPad: null,
+            lowerPad: null,
+            flankSet: new Set(),
+            stairSolid: new Set(),
+            stairApproach: new Set(),
+            climbTops: new Set(),
+            climbFeet: new Set(),
+            protectedCoords: []
+        };
+    }
+
     const overpass = planHighwayOverpass(plot);
     if (overpass) {
         for (const [ox, oy] of overpass.protectedCoords || []) { markSlope(ox, oy); markProtect(ox, oy); }
@@ -353,11 +389,11 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
 
     const seenSeam = new Set();
     for (let ly = 0; ly < LD; ly++) for (let lx = 0; lx < LW; lx++) {
-        const a = lotAt(lx, ly); if (!a) continue;
+        const a = lotAt(lx, ly); if (!a || a.void) continue;
         const za = lotEffectiveDz(a);
         for (const [dx, dy, axis] of [[1, 0, 'x'], [0, 1, 'y']]) {
             const bx = lx + dx, by = ly + dy;
-            const b = lotAt(bx, by); if (!b) continue;
+            const b = lotAt(bx, by); if (!b || b.void) continue;
             if ((a.road && b.road) || isTunnelLot(a) || isTunnelLot(b)
                 || (a.road && terraces[a.lx + a.ly * LW] !== roadDz)
                 || (b.road && terraces[b.lx + b.ly * LW] !== roadDz)) continue;
@@ -547,41 +583,53 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
             for (let off = 0; off <= Math.floor(D / 2); off++) {
                 for (const cand of [midY - off, midY + off]) {
                     if (cand < 4 || cand + wCand > D - 5 || hitsProtectedRow(cand, wCand)) continue;
-                    let clear = true;
-                    for (let x = 2; x <= W - 3 && clear; x++) {
-                        for (let dy = -1; dy <= wCand && clear; dy++) {
-                            if (nearBuilding(x, cand + dy, 1) || layerBlocked(x, cand + dy, 1) || slopeMask[x + (cand + dy) * W] || ground?.mat?.[x + (cand + dy) * W] === 'air') clear = false;
+                    let sx0 = W, sx1 = -1;
+                    let cur0 = -1;
+                    for (let x = 2; x <= W - 2; x++) {
+                        let colOk = x <= W - 3;
+                        for (let dy = -1; dy <= wCand && colOk; dy++) {
+                            if (nearBuilding(x, cand + dy, 1) || layerBlocked(x, cand + dy, 1) || slopeMask[x + (cand + dy) * W] || ground?.mat?.[x + (cand + dy) * W] === 'air') colOk = false;
+                        }
+                        if (colOk) {
+                            if (cur0 < 0) cur0 = x;
+                        } else if (cur0 >= 0) {
+                            if ((x - 1) - cur0 > sx1 - sx0) { sx0 = cur0; sx1 = x - 1; }
+                            cur0 = -1;
                         }
                     }
-                    if (clear) { bestRow = cand; ditchW = wCand; break; }
+                    if (sx1 - sx0 >= (isSewer ? 32 : 20)) { bestRow = { row: cand, x0: sx0, x1: sx1 }; ditchW = wCand; break; }
                 }
                 if (bestRow != null) break;
             }
             if (bestRow != null) break;
         }
         if (bestRow != null) {
+            const spanRow = bestRow.row, spanX0 = bestRow.x0, spanX1 = bestRow.x1;
             const bridges = [];
-            let x = 3;
-            while (x < W - 4) {
-                if (roadMask[x + bestRow * W]) {
+            let x = Math.max(3, spanX0 + 1);
+            while (x < Math.min(W - 4, spanX1 - 1)) {
+                if (roadMask[x + spanRow * W]) {
                     let end = x;
-                    while (end + 1 < W - 3 && roadMask[(end + 1) + bestRow * W]) end++;
+                    while (end + 1 < Math.min(W - 3, spanX1) && roadMask[(end + 1) + spanRow * W]) end++;
                     const mid = Math.floor((x + end) / 2);
                     const bw = Math.min(4, Math.max(3, end - x + 1));
-                    bridges.push({ x0: Math.max(3, Math.min(W - 3 - bw, mid - Math.floor(bw / 2))), w: bw });
+                    bridges.push({ x0: Math.max(spanX0 + 2, Math.min(spanX1 - 1 - bw, mid - Math.floor(bw / 2))), w: bw });
                     x = end + 1;
                 } else x++;
             }
             if (!bridges.length) {
-                bridges.push({ x0: Math.max(6, Math.floor(W * 0.28)), w: 3 }, { x0: Math.min(W - 10, Math.floor(W * 0.65)), w: 3 });
+                bridges.push(
+                    { x0: Math.max(spanX0 + 2, Math.floor(spanX0 + (spanX1 - spanX0) * 0.28)), w: 3 },
+                    { x0: Math.min(spanX1 - 5, Math.floor(spanX0 + (spanX1 - spanX0) * 0.68)), w: 3 }
+                );
             }
-            const sewerSpanX0 = isSewer ? 1 : 2, sewerSpanX1 = isSewer ? W - 2 : W - 3;
+            const finalX0 = isSewer ? 1 : spanX0, finalX1 = isSewer ? W - 2 : spanX1;
             features.push({
-                kind: 'canal', axis: 'x', y0: bestRow, width: ditchW, x0: sewerSpanX0, x1: sewerSpanX1,
+                kind: 'canal', axis: 'x', y0: spanRow, width: ditchW, x0: finalX0, x1: finalX1,
                 bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null, sewer: isSewer
             });
-            for (let cx = sewerSpanX0; cx <= sewerSpanX1; cx++) {
-                for (let dy = -1; dy <= ditchW; dy++) { markSlope(cx, bestRow + dy); markProtect(cx, bestRow + dy); }
+            for (let cx = finalX0; cx <= finalX1; cx++) {
+                for (let dy = -1; dy <= ditchW; dy++) { markSlope(cx, spanRow + dy); markProtect(cx, spanRow + dy); }
             }
         } else if (!plot.overpass && plot.mainRow != null && (family === 'canal_district' || isSewer)) {
             const y0 = plot.mainRow * 8 + 1;
@@ -640,7 +688,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
     const findPad = targetDz => {
         let best = null;
         for (const lot of lots || []) {
-            if (lot.road) continue;
+            if (lot.road || lot.void) continue;
             if (terraces[lot.lx + lot.ly * LW] !== targetDz) continue;
             const x0 = lot.x0 + 2, y0 = lot.y0 + 2, x1 = lot.x0 + 5, y1 = lot.y0 + 5;
             let ok = x1 < W - 1 && y1 < D - 1;
@@ -689,7 +737,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
 }
 
 export function compileTerrainBase(m, terrain, layout, mats) {
-    if (!terrain?.baseDz) return;
+    if (!terrain?.baseDz || terrain.prison || terrain.rooftop || terrain.sewer) return;
     const s = m.store, G = m.G, W = layout.width, D = layout.depth;
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
         const dz = terrain.baseDz[x + y * W] || 0;
@@ -722,6 +770,13 @@ const isShoulderCell = (road, cx, cy) => {
 export function compileTerrainFeatures(m, terrain, layout) {
     if (!terrain) return null;
     const s = m.store, G = m.G, W = layout.width, D = layout.depth;
+    if (terrain.prison || terrain.rooftop || terrain.sewer) {
+        terrain.dz = new Array(W * D).fill(0);
+        terrain.kindMap = new Array(W * D).fill('flat');
+        terrain.ladders = [];
+        terrain.tunnels = [];
+        return terrain;
+    }
     const family = layout.plot?.family || 'downtown';
     const roadMatId = (family === 'old_quarter' || family === 'canal_district') ? MAT.cobble : MAT.asphalt;
     const curbMatId = family === 'sewer_works' ? MAT.stone_floor : MAT.concrete;

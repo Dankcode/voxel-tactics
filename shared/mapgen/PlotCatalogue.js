@@ -162,6 +162,28 @@ export const PLOT_FAMILIES = Object.freeze({
             for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row, fromWest };
         }
+    },
+    prison_complex: {
+        name: 'Black-Site Prison', theme: 'Prison', size: [56, 48], prison: true, openEdges: false, times: ['noir', 'night-ops', 'overcast', 'dusk', 'night'],
+        districts: { industrial: 3.4, yard: 1.6 },
+        text: 'Multi-wing Panopticon penitentiary with enclosed two-storey skybridges, cellblocks, central tower, and Warden wing.',
+        roads(rng, LW, LD) {
+            const row = Math.floor(LD / 2), col = rng.pick([1, LW - 2]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
+        }
+    },
+    skyscraper_rooftop: {
+        name: 'Skyscraper Rooftop', theme: 'Highrise', size: [56, 48], rooftop: true, openEdges: true, times: ['dusk', 'noir', 'night-ops', 'overcast', 'dawn'],
+        districts: { commercial: 3.4, plaza: 1.6 },
+        text: 'High-rise skyscraper roof deck with modern 2-storey glass penthouse, compact helipad, HVAC cover, and sunken service ledge.',
+        roads(rng, LW, LD) {
+            const row = rng.pick([LD - 2, 1]), col = rng.pick([1, LW - 2]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
+        }
     }
 });
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
@@ -173,16 +195,18 @@ export function familyForSite(site) {
         sunken_basin: 'canal_district',
         highrise_corridors: 'downtown',
         highrise_plaza: 'downtown',
-        arid_compound: 'industrial'
+        arid_compound: 'industrial',
+        'prison-block': 'prison_complex',
+        'skyscraper-rooftop': 'skyscraper_rooftop'
     };
     if (site?.plot && LEGACY[site.plot]) return LEGACY[site.plot];
     if (site?.plot && PLOT_FAMILIES[site.plot]) return site.plot;
     return {
         Downtown: 'downtown', Industrial: 'industrial', Suburbs: 'suburb', Roadside: 'suburb',
         Waterfront: 'harbor', Alpine: 'winter_outpost', Historic: 'old_quarter', Transit: 'metro_line',
-        Metro: 'metro_line', Highrise: 'downtown', Overpass: 'highway_overpass',
+        Metro: 'metro_line', Highrise: 'skyscraper_rooftop', Overpass: 'highway_overpass',
         Desert: 'industrial', Canal: 'canal_district', Hillside: 'hillside_avenue', Highland: 'hillside_avenue', Basin: 'canal_district',
-        Sewer: 'sewer_works', Tunnel: 'tunnel_pass'
+        Sewer: 'sewer_works', Tunnel: 'tunnel_pass', Prison: 'prison_complex'
     }[site?.theme] || 'downtown';
 }
 
@@ -207,23 +231,13 @@ export function createPlot(family, seed = 1, { size = null } = {}) {
     const lots = [];
     for (let ly = 0; ly < LD; ly++) for (let lx = 0; lx < LW; lx++) {
         const r = isRoad(lx, ly);
-        lots.push({ lx, ly, x0: lx * LOT, y0: ly * LOT, road: r ? connections(isRoad, exits, lx, ly, LW, LD) : null, block: -1 });
+        lots.push({ lx, ly, x0: lx * LOT, y0: ly * LOT, road: r ? connections(isRoad, exits, lx, ly, LW, LD) : null, void: false, block: -1 });
     }
     const lotAt = (lx, ly) => (lx >= 0 && ly >= 0 && lx < LW && ly < LD ? lots[lx + ly * LW] : null);
 
-    const blocks = [];
-    for (const lot of lots) {
-        if (lot.road || lot.block >= 0) continue;
-        const id = blocks.length, members = [lot], q = [lot]; lot.block = id;
-        for (let i = 0; i < q.length; i++) for (const side of SIDES) {
-            const [dx, dy] = SIDE_VEC[side], n = lotAt(q[i].lx + dx, q[i].ly + dy);
-            if (n && !n.road && n.block < 0) { n.block = id; q.push(n); members.push(n); }
-        }
-        blocks.push({ id, lots: members.map(l => [l.lx, l.ly]) });
-    }
-
     const fromWest = typeof forcedWest === 'boolean' ? forcedWest : rng.next() < 0.5, iy = main * LOT + 3;
     const insertion = { x: fromWest ? 3 : W - 4, y: iy, side: fromWest ? 'w' : 'e' };
+    const insLx = fromWest ? 0 : LW - 1, insLy = main;
 
     let objective = null;
     for (let ly = 0; ly < LD - 1; ly++) for (let lx = 0; lx < LW - 1; lx++) {
@@ -239,13 +253,106 @@ export function createPlot(family, seed = 1, { size = null } = {}) {
         if (!objective || d > objective.d) objective = { lx, ly, fronts, d };
     }
     if (!objective) throw Error(`plot.objective: ${family} seed ${seed} has no 2×2 block fronting a road`);
+
+    const objSet = new Set([
+        `${objective.lx},${objective.ly}`,
+        `${objective.lx + 1},${objective.ly}`,
+        `${objective.lx},${objective.ly + 1}`,
+        `${objective.lx + 1},${objective.ly + 1}`
+    ]);
+    let shape = 'rect';
+    if (!F.prison && !F.rooftop && !F.sewer && F.metro !== 'station') {
+        const shapePool = F.tunnel ? ['L', 'notch'] : ['L', 'T', 'stepped', 'notch'];
+        shape = rng.pick(shapePool);
+        const canCut = coords => {
+            if (!coords.length) return false;
+            const testVoid = new Set(coords.map(([lx, ly]) => `${lx},${ly}`));
+            for (const [lx, ly] of coords) {
+                const l = lotAt(lx, ly);
+                if (!l || l.road || l.void) return false;
+                if (objSet.has(`${lx},${ly}`)) return false;
+                if (Math.abs(lx - insLx) + Math.abs(ly - insLy) <= 1) return false;
+            }
+            const active = lots.filter(l => !l.road && !l.void && !testVoid.has(`${l.lx},${l.ly}`));
+            if (active.length < 14) return false;
+            if (lots.filter(l => !l.void && !testVoid.has(`${l.lx},${l.ly}`)).length < Math.ceil(LW * LD * 0.62)) return false;
+            const visited = new Set();
+            for (const start of active) {
+                const sk = `${start.lx},${start.ly}`;
+                if (visited.has(sk)) continue;
+                const q = [start];
+                visited.add(sk);
+                let touchesRoad = false;
+                for (let i = 0; i < q.length; i++) {
+                    for (const side of SIDES) {
+                        const [dx, dy] = SIDE_VEC[side], nb = lotAt(q[i].lx + dx, q[i].ly + dy);
+                        if (!nb || nb.void || testVoid.has(`${nb.lx},${nb.ly}`)) continue;
+                        if (nb.road) touchesRoad = true;
+                        else if (!visited.has(`${nb.lx},${nb.ly}`)) {
+                            visited.add(`${nb.lx},${nb.ly}`);
+                            q.push(nb);
+                        }
+                    }
+                }
+                if (!touchesRoad) return false;
+            }
+            return true;
+        };
+        const applyCut = rectOpts => {
+            for (const [x0, y0, cw, ch] of rectOpts) {
+                const coords = [];
+                for (let dy = 0; dy < ch; dy++) for (let dx = 0; dx < cw; dx++) coords.push([x0 + dx, y0 + dy]);
+                if (canCut(coords)) {
+                    for (const [lx, ly] of coords) lotAt(lx, ly).void = true;
+                    return true;
+                }
+            }
+            return false;
+        };
+        const corners = {
+            nw: [[0, 0, 2, 2], [0, 0, 2, 1], [0, 0, 1, 2], [0, 0, 1, 1]],
+            ne: [[LW - 2, 0, 2, 2], [LW - 2, 0, 2, 1], [LW - 1, 0, 1, 2], [LW - 1, 0, 1, 1]],
+            sw: [[0, LD - 2, 2, 2], [0, LD - 1, 2, 1], [0, LD - 2, 1, 2], [0, LD - 1, 1, 1]],
+            se: [[LW - 2, LD - 2, 2, 2], [LW - 2, LD - 1, 2, 1], [LW - 1, LD - 2, 1, 2], [LW - 1, LD - 1, 1, 1]]
+        };
+        let cutCount = 0;
+        if (shape === 'L') {
+            const order = rng.shuffle(['nw', 'ne', 'sw', 'se']);
+            for (const c of order) if (applyCut(corners[c])) { cutCount++; break; }
+        } else if (shape === 'T') {
+            const pair = rng.next() < 0.5 ? ['nw', 'ne'] : ['sw', 'se'];
+            for (const c of pair) if (applyCut(corners[c])) cutCount++;
+        } else if (shape === 'stepped') {
+            const pair = rng.next() < 0.5 ? ['nw', 'se'] : ['ne', 'sw'];
+            for (const c of pair) if (applyCut(corners[c])) cutCount++;
+        } else {
+            const order = rng.shuffle(['nw', 'ne', 'sw', 'se']);
+            for (const c of order) if (applyCut(corners[c])) { cutCount++; break; }
+            for (const c of rng.shuffle(['nw', 'ne', 'sw', 'se'])) {
+                if (applyCut(corners[c].slice(-2))) { cutCount++; break; }
+            }
+        }
+        if (cutCount === 0) shape = 'rect';
+    }
+
+    const blocks = [];
+    for (const lot of lots) {
+        if (lot.road || lot.void || lot.block >= 0) continue;
+        const id = blocks.length, members = [lot], q = [lot]; lot.block = id;
+        for (let i = 0; i < q.length; i++) for (const side of SIDES) {
+            const [dx, dy] = SIDE_VEC[side], n = lotAt(q[i].lx + dx, q[i].ly + dy);
+            if (n && !n.road && !n.void && n.block < 0) { n.block = id; q.push(n); members.push(n); }
+        }
+        blocks.push({ id, lots: members.map(l => [l.lx, l.ly]) });
+    }
+
     const front = objective.fronts.includes(OPPOSITE[insertion.side]) ? OPPOSITE[insertion.side] : objective.fronts.includes('s') ? 's' : objective.fronts[0];
     return {
-        version: 1, family, theme: F.theme, seed, W, D, LW, LD, datum: 4, height: F.height ?? 18, lots, blocks,
+        version: 1, family, theme: F.theme, seed, shape, W, D, LW, LD, datum: 4, height: F.height ?? 18, lots, blocks,
         roadExits: exits.map(([side, at]) => ({ side, at })), insertion,
         objective: { lx: objective.lx, ly: objective.ly, size: [2, 2], front },
         underground: null, corridors: F.corridors || null, overpass: F.overpass || null, metro: F.metro || null,
-        openEdges: !!F.openEdges, sewer: !!F.sewer, tunnel: !!F.tunnel,
+        openEdges: !!F.openEdges, sewer: !!F.sewer, tunnel: !!F.tunnel, prison: !!F.prison, rooftop: !!F.rooftop,
         mainRow: main, crossCols: exits.filter(([s]) => s === 'n' || s === 's').map(([, at]) => at),
         times: F.times, districts: F.districts
     };

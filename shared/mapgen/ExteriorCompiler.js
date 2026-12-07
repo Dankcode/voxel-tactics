@@ -11,8 +11,12 @@ import { hashString } from '../util/Rng.js';
 import { critiqueMission } from './Critic.js';
 import { compileTerrainBase, compileTerrainFeatures, surfaceZAt } from './TerrainFeatures.js';
 import { compileCorridorBridges } from './CorridorBridges.js';
+import { compileTacticalWalls } from './SectorConnectors.js';
 import { compileHighwayOverpass } from './HighwayOverpass.js';
 import { compileMetroTrack } from './MetroTrack.js';
+import { compilePrisonComplex } from './PrisonComplex.js';
+import { compileSkyscraperRooftop } from './RooftopComplex.js';
+import { compileSewerComplex } from './SewerComplex.js';
 import { runPlacementPass } from './placement/PlacementPass.js';
 import { auditPieceRules } from './placement/PropRules.js';
 import { themeProfile } from '../content/ThemeProfiles.js';
@@ -34,7 +38,9 @@ const TREE_BIOME = {
     canal_district: ['cypress', 'birch', 'ornamental', 'oak'],
     hillside_avenue: ['cypress', 'ornamental', 'maple', 'oak'],
     tunnel_pass: ['cypress', 'conifer', 'oak', 'birch'],
-    sewer_works: []
+    sewer_works: [],
+    prison_complex: [],
+    skyscraper_rooftop: []
 };
 
 const VEH_LEN = { car: 4, abandoned_car: 4, truck: 6, bus: 8, container: 6 };
@@ -225,7 +231,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const pieceOrder = p => (EDGE_BACK_KEYS.has(p.base) ? 0 : 1);
     const orderedPieces = layout.pieces.slice().sort((a, b) => pieceOrder(a) - pieceOrder(b));
     const compiledPieces = [];
-    if (family !== 'metro_line' && family !== 'sewer_works') {
+    if (family !== 'metro_line' && family !== 'sewer_works' && family !== 'prison_complex' && family !== 'skyscraper_rooftop') {
         for (const p of orderedPieces) if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) compiledPieces.push(p);
     }
     if (!isPicture) layout.pieces = compiledPieces;
@@ -236,7 +242,17 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     if (terrainMeta && overpassMeta) terrainMeta.overpassBuilt = overpassMeta;
     const metroMeta = compileMetroTrack(m, layout.terrain?.metro, layout);
     if (terrainMeta && metroMeta) terrainMeta.metroBuilt = metroMeta;
-    if (family !== 'sewer_works' && family !== 'metro_line') {
+    const prisonMeta = compilePrisonComplex(m, layout.terrain?.prison, layout, design);
+    const rooftopMeta = compileSkyscraperRooftop(m, layout.terrain?.rooftop, layout, design);
+    const sewerMeta = compileSewerComplex(m, layout.terrain?.sewer, layout, design);
+    if (terrainMeta && sewerMeta) {
+        terrainMeta.dz = sewerMeta.dz;
+        terrainMeta.tunnels = sewerMeta.tunnels || [];
+        terrainMeta.ladders = sewerMeta.ladders || [];
+        m.corridorBridges = sewerMeta.culvertBridges || [];
+    }
+    const customMeta = prisonMeta || rooftopMeta || sewerMeta || null;
+    if (family !== 'sewer_works' && family !== 'metro_line' && !customMeta) {
         roundRoadCorners(m.store, {
             z: G,
             allLevels: false,
@@ -250,7 +266,17 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
                 || !!terrainMeta?.climbFeet?.has(`${x},${y}`)
         });
     }
-    dressBiomeFeatures(m, layout, mats, family, aprons);
+    if (!customMeta) {
+        dressBiomeFeatures(m, layout, mats, family, aprons);
+        compileTacticalWalls(m, layout, mats, aprons);
+    }
+    for (const lot of layout.plot?.lots || []) {
+        if (!lot.void) continue;
+        const lx0 = lot.lx * 8, ly0 = lot.ly * 8;
+        for (let y = ly0; y < Math.min(depth, ly0 + 8); y++) for (let x = lx0; x < Math.min(width, lx0 + 8); x++) {
+            for (let z = 0; z < m.store.height; z++) m.store.set(x, y, z, 0);
+        }
+    }
 
     const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
     if (placementRules.length) runPlacementPass(m, { layout, mats, ruleIds: placementRules, seed });
@@ -267,12 +293,16 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         return { x: tx, y: ty, z: surfaceZAt(m.store, tx, ty, G) };
     };
 
-    const enemies = [];
-    for (const e of design.encounters) for (const type of e.types) {
-        if (e.at) {
-            const spot = (family === 'metro_line' || family === 'sewer_works') ? openWalkSpot(e.at.x, e.at.y) : { x: e.at.x, y: e.at.y, z: surfaceZAt(m.store, e.at.x, e.at.y, G) };
-            enemies.push({ type, group: e.group, at: spot });
-        } else enemies.push({ type, group: e.group, room: { building: e.building, storey: e.floor, kind: e.room } });
+    let enemies = [];
+    if (customMeta?.spawns?.enemy) {
+        enemies = customMeta.spawns.enemy.map(e => ({ ...e }));
+    } else {
+        for (const e of design.encounters) for (const type of e.types) {
+            if (e.at) {
+                const spot = (family === 'metro_line' || family === 'sewer_works') ? openWalkSpot(e.at.x, e.at.y) : { x: e.at.x, y: e.at.y, z: surfaceZAt(m.store, e.at.x, e.at.y, G) };
+                enemies.push({ type, group: e.group, at: spot });
+            } else enemies.push({ type, group: e.group, room: { building: e.building, storey: e.floor, kind: e.room } });
+        }
     }
     if (underground) enemies.push({ type: 'cultist', group: 99, pos: underground.guard });
 
@@ -305,8 +335,8 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         for (let r = 2; r <= 5 && out.length < 6; r++) for (let dy = -r; dy <= r && out.length < 6; dy++) for (let dx = -r; dx <= r && out.length < 6; dx++) tryCell(cx + dx, cy + dy);
         return out;
     };
-    let playerSpawns = null;
-    if ((flowKind === 'high_to_low' || flowKind === 'top_to_bottom') && padSafe(terrainMeta?.highPad)) {
+    let playerSpawns = customMeta?.spawns?.player ? customMeta.spawns.player.map(p => ({ ...p })) : null;
+    if (!playerSpawns && (flowKind === 'high_to_low' || flowKind === 'top_to_bottom') && padSafe(terrainMeta?.highPad)) {
         const pad = terrainMeta.highPad;
         const pts = pickPadSpawns(Math.floor((pad.x0 + pad.x1) / 2), Math.floor((pad.y0 + pad.y1) / 2), pad.z, pad);
         if (pts.length >= 6) playerSpawns = pts;
@@ -334,13 +364,15 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const farFromSpawn = z => z && Math.hypot((z.x0 + z.x1) / 2 - spawnAnchor.x, (z.y0 + z.y1) / 2 - spawnAnchor.y) >= 12;
     const lowerZone = padToZone(terrainMeta?.lowerPad);
     const highZone = padToZone(terrainMeta?.highPad);
-    let zone = roomZone;
-    const kind = (design.mission.kind === 'recover' && !targetRoom) ? 'eliminate' : design.mission.kind;
-    if ((kind === 'extract' || kind === 'hold')) {
+    let zone = customMeta?.objectiveZone || roomZone;
+    const kind = (design.mission.kind === 'recover' && !targetRoom && !customMeta?.objectiveRoom) ? 'eliminate' : design.mission.kind;
+    if (!customMeta?.objectiveZone && (kind === 'extract' || kind === 'hold')) {
         if ((flowKind === 'high_to_low' || flowKind === 'top_to_bottom') && farFromSpawn(lowerZone)) zone = lowerZone;
         else if (flowKind === 'bottom_to_top' && farFromSpawn(highZone)) zone = highZone;
     }
-    const item = targetRoom ? { room: { building: target.building, storey: target.floor, kind: targetRoom.kind, index: m.ctx.rooms.filter(r => r.buildingId === target.building && r.storey === target.floor && r.kind === targetRoom.kind).indexOf(targetRoom) }, label: 'Syndicate intelligence' } : null;
+    const item = targetRoom
+        ? { room: { building: target.building, storey: target.floor, kind: targetRoom.kind, index: m.ctx.rooms.filter(r => r.buildingId === target.building && r.storey === target.floor && r.kind === targetRoom.kind).indexOf(targetRoom) }, label: 'Syndicate intelligence' }
+        : (customMeta?.objectiveRoom || null);
     const recoverZone = (kind === 'recover' && ['high_to_low', 'low_to_high_to_low', 'top_to_bottom'].includes(flowKind))
         ? (farFromSpawn(lowerZone) ? lowerZone : 'spawn') : null;
     const objective = kind === 'recover'
@@ -348,40 +380,44 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             ? { kind, item, zone: recoverZone, text: 'Recover the intelligence from the post, then extract at the lower extraction zone.' }
             : { kind, item, text: design.mission.briefing ? 'Recover the intelligence from the command room.' : 'Recover the intelligence.' })
         : kind === 'hold'
-            ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : layout.plot?.metro === 'station' ? 'Capture and hold the central island platform.' : 'Capture and hold the central sewer junction.' }
+            ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : layout.plot?.metro === 'station' ? 'Capture and hold the central island platform.' : layout.plot?.rooftop ? 'Hold the executive east helipad for extraction.' : layout.plot?.prison ? 'Seize and hold the central prison sector.' : 'Capture and hold the central sewer junction.' }
             : kind === 'extract'
                 ? { kind, zone, needed: 3, text: zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the upper rendezvous with three soldiers.' }
-                : { kind, text: layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : layout.plot?.metro === 'station' ? 'Clear the Syndicate garrison from Metro Central Station.' : 'Clear the Syndicate from the block.' };
+                : { kind, text: layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : layout.plot?.metro === 'station' ? 'Clear the Syndicate garrison from Metro Central Station.' : layout.plot?.prison ? 'Clear Black-Site Prison and seize the Panopticon compound.' : layout.plot?.rooftop ? 'Clear the Syndicate assault team on the skyscraper rooftop.' : 'Clear the Syndicate from the block.' };
     const flow = layout.flow;
     const storeysMax = Math.max(1, ...layout.buildings.map(b => b.storeys));
     const topCutMax = Math.max(G + (layout.plot?.sewer ? 6 : 0), layout.plot?.metro === 'station' ? G + 6 : 0, overpassMeta ? overpassMeta.deckZ + 3 : 0, metroMeta ? (metroMeta.mezzZ ?? metroMeta.platZ ?? metroMeta.trackZ) + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
     const edgeRoadExits = (layout.edges || []).filter(e => e.kind === 'barricade').map(e => ({ side: e.side, from: e.cells[0], to: e.cells.at(-1) }));
-    const openRoadExits = (family === 'sewer_works' || family === 'metro_line') ? [] : (edgeRoadExits.length ? edgeRoadExits : (layout.plot?.roadExits || []).map(e => {
+    const openRoadExits = (family === 'sewer_works' || family === 'metro_line' || family === 'prison_complex' || family === 'skyscraper_rooftop') ? [] : (edgeRoadExits.length ? edgeRoadExits : (layout.plot?.roadExits || []).map(e => {
         const a = e.at * 8 + 1, b = e.at * 8 + 6;
         if (e.side === 'w') return { side: 'w', from: [0, a], to: [0, b] };
         if (e.side === 'e') return { side: 'e', from: [width - 1, a], to: [width - 1, b] };
         if (e.side === 'n') return { side: 'n', from: [a, 0], to: [b, 0] };
         return { side: 's', from: [a, depth - 1], to: [b, depth - 1] };
     }));
-    const cutLevels = [G];
-    for (let z = G + 3; z <= topCutMax; z += 3) cutLevels.push(z);
-    cutLevels.push(Infinity);
+    const cutLevels = customMeta?.cutLevels || (() => {
+        const out = [G];
+        for (let z = G + 3; z <= topCutMax; z += 3) out.push(z);
+        out.push(Infinity);
+        return out;
+    })();
     const mission = m.finish({
         name: design.mission.title,
         spawns: { player: playerSpawns, enemy: enemies },
         objective,
         meta: {
-            theme: site.theme || 'Downtown', lighting: design.mission.timeOfDay || site.timeOfDay, timeOfDay: design.mission.timeOfDay || site.timeOfDay, defaultCut: G + 3, streetDatum: G,
-            cutLevels, imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
+            theme: site.theme || 'Downtown', lighting: design.mission.timeOfDay || site.timeOfDay, timeOfDay: design.mission.timeOfDay || site.timeOfDay, defaultCut: customMeta?.defaultCut ?? G + 3, streetDatum: G,
+            cutLevels, ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
             flow, briefing: design.mission.briefing, storyBeats: design.beats, congruence: layout.congruence, repairs: layout.repairs, packageId: manifest?.id, concepts: manifest?.concepts || [],
             objectiveBuilding: layout.objective?.building, plot: layout.plot ? { family: layout.plot.family, seed: layout.plot.seed, picture: layout.plot.picture } : null,
-            terrain: terrainMeta ? { flow: terrainMeta.flow, requestedFlow: terrainMeta.requestedFlow, roadDz: terrainMeta.roadDz ?? 0, tunnels: terrainMeta.tunnels || [], highPad: terrainMeta.highPad, lowerPad: terrainMeta.lowerPad, featureCount: terrainMeta.features.length, overpass: overpassMeta, metro: metroMeta } : null,
-            terrainLadders: terrainMeta?.ladders || [],
+            terrain: terrainMeta ? { flow: terrainMeta.flow, requestedFlow: terrainMeta.requestedFlow, roadDz: terrainMeta.roadDz ?? 0, tunnels: [...(terrainMeta.tunnels || []), ...(m.sectorTunnels || [])], bridges: [...(customMeta?.bridges || []), ...(m.sectorBridges || [])], sewer: layout.terrain?.sewer ? { topology: layout.terrain.sewer.topology, mirrorX: layout.terrain.sewer.mirrorX, mirrorY: layout.terrain.sewer.mirrorY } : null, highPad: terrainMeta.highPad, lowerPad: terrainMeta.lowerPad, featureCount: terrainMeta.features.length, overpass: overpassMeta, metro: metroMeta } : null,
+            terrainLadders: [...(terrainMeta?.ladders || []), ...(customMeta?.ladders || [])],
             corridorBridges: m.corridorBridges || [],
             parcelAssignments:layout.parcelAssignments||[],roads:layout.roads||[],pockets: layout.pockets || [], lineOfPlay: layout.lineOfPlay, dressing: layout.dressing,
             backdrop: {
                 family: layout.plot?.family,
                 roadExits: openRoadExits,
+                parkingLots: layout.plot?.parkingLots || [],
                 overpass: overpassMeta ? { y0: overpassMeta.y0, y1: overpassMeta.y1, deckZ: overpassMeta.deckZ, wide: !!overpassMeta.wide } : null,
                 metro: metroMeta && metroMeta.kind !== 'station' ? { y0: metroMeta.y0, y1: metroMeta.y1, trackZ: metroMeta.trackZ } : null
             }

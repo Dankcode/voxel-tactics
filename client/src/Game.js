@@ -194,7 +194,7 @@ export class Game {
         this.voxelView.cutZ = rc; this.scene.setCut(rc);
         this.refreshBuildingView({ rebuild: false });
         this.lanterns.scan(store, this.battle.mission?.visual?.decor);
-        const roadMarkOpts = { streetDatum: this.battle.mission.meta?.streetDatum ?? 1, overpass: this.battle.mission.meta?.terrain?.overpassBuilt || this.battle.mission.meta?.terrain?.overpass || this.battle.mission.meta?.backdrop?.overpass || null };
+        const roadMarkOpts = { streetDatum: this.battle.mission.meta?.streetDatum ?? 1, overpass: this.battle.mission.meta?.terrain?.overpassBuilt || this.battle.mission.meta?.terrain?.overpass || this.battle.mission.meta?.backdrop?.overpass || null, parkingLots: this.battle.mission.meta?.backdrop?.parkingLots || null };
         this.roadMarks.setCut(rc); this.roadMarks.build(store, this.battle.mission?.visual?.roadPaint, roadMarkOpts);
         this.cameraDirector.store = store;
 

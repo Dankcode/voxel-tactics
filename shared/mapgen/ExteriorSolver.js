@@ -38,7 +38,7 @@ const FORBIDDEN = new Set(FORBIDDEN_PAIRS.flatMap(([a, b]) => [`${a}|${b}`, `${b
 export function solveDistricts(plot, fields, seed) {
     const QW = Math.ceil(plot.LW / 2), QD = Math.ceil(plot.LD / 2), nodes = [], ids = new Set();
     for (let qy = 0; qy < QD; qy++) for (let qx = 0; qx < QW; qx++) {
-        const lots = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => plotLot(plot, qx * 2 + a, qy * 2 + b)).filter(l => l && !l.road);
+        const lots = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => plotLot(plot, qx * 2 + a, qy * 2 + b)).filter(l => l && !l.road && !l.void);
         if (lots.length) ids.add(`${qx},${qy}`);
     }
     for (const id of ids) {
@@ -103,7 +103,8 @@ export function lotCompatible(tiles) {
 export function solveLots(plot, districts, fields, seed) {
     const tiles = lotTileCatalog(plot.family), compatible = lotCompatible(tiles);
     const isRoad = (lx, ly) => !!plotLot(plot, lx, ly)?.road;
-    const inside = (lx, ly) => lx >= 0 && ly >= 0 && lx < plot.LW && ly < plot.LD;
+    const isVoid = (lx, ly) => !!plotLot(plot, lx, ly)?.void;
+    const inside = (lx, ly) => lx >= 0 && ly >= 0 && lx < plot.LW && ly < plot.LD && !isVoid(lx, ly);
     const okind = objectiveKindFor(plot.family), O = plot.objective;
     const objective = new Map();
     {
@@ -112,7 +113,7 @@ export function solveLots(plot, districts, fields, seed) {
     }
     const nodes = [], domains = new Map(), fixed = new Map();
     for (const lot of plot.lots) {
-        if (lot.road) continue;
+        if (lot.road || lot.void) continue;
         const id = `${lot.lx},${lot.ly}`;
         nodes.push({ id, neighbors: SIDES.map(s => [s, lot.lx + SIDE_VEC[s][0], lot.ly + SIDE_VEC[s][1]]).filter(([, x, y]) => inside(x, y) && !isRoad(x, y)).map(([s, x, y]) => ({ id: `${x},${y}`, direction: s })) });
         if (objective.has(id)) { fixed.set(id, objective.get(id)); domains.set(id, [objective.get(id)]); continue; }
@@ -145,14 +146,17 @@ export function solveLots(plot, districts, fields, seed) {
     const weightOf = (nodeId, tileId) => {
         const t = tiles.get(tileId), k = LOT_KINDS[t.kind], [lx, ly] = nodeId.split(',').map(Number), x0 = lx * LOT, y0 = ly * LOT;
         const P = fields.prior, built = Math.max(0.15, Math.min(0.9, P.building.mean(x0, y0, x0 + 7, y0 + 7))), green = P.green.mean(x0, y0, x0 + 7, y0 + 7), paved = P.paved.mean(x0, y0, x0 + 7, y0 + 7);
-        let prior = (k.building ? built / share.get(nodeId).b * 4 : (1 - built) / share.get(nodeId).o * 4);
+        let prior = (k.building ? built / share.get(nodeId).b * 4.6 : (1 - built) / share.get(nodeId).o * 4.0);
+        if (k.building && t.gw * t.gd >= 6) prior *= 1.4;
+        else if (k.building && t.gw * t.gd >= 4) prior *= 1.18;
+        else if (k.building && t.gw * t.gd >= 3) prior *= 1.1;
         if (['pocket_park', 'backyard', 'community_garden', 'civic_green', 'house', 'frozen_pond'].includes(t.kind)) prior *= 0.6 + green;
         if (['plaza', 'parking_lot', 'subway_plaza', 'market_square', 'civic_plaza', 'transit_bay', 'canal_dock'].includes(t.kind)) prior *= 0.6 + paved;
         const n = noisePref(`lot:${t.kind}`, noiseAt(seed, 'lot', x0 + 4, y0 + 4));
         const dl = fields.play.dist.get(x0 + 4, y0 + 4), H = fields.height.get(x0 + 4, y0 + 4);
         let g = 1;
-        if (dl <= 6) g *= k.building ? 0.8 : ['parking_lot', 'plaza', 'depot_yard', 'construction_site', 'container_yard', 'market_square', 'civic_plaza', 'transit_bay', 'container_depot', 'fuel_forecourt', 'checkpoint_yard', 'canal_dock'].includes(t.kind) ? 1.8 : 1.2;
-        else if (dl <= 14) g *= k.building ? 1.25 : 0.9;
+        if (dl <= 6) g *= k.building ? 1.0 : ['plaza', 'parking_lot', 'civic_plaza', 'transit_bay'].includes(t.kind) ? 1.35 : 1.05;
+        else if (dl <= 14) g *= k.building ? 1.35 : 0.85;
         if (k.building) g *= 0.6 + H * (k.building.storeys[1] >= 3 ? 1.2 : 0.6);
         return (k.w ?? 1) * Math.max(0.02, prior) * n * g;
     };
@@ -182,9 +186,14 @@ export function placeBuildings(plot, parcels, fields, seed) {
         const variants = (!p.objective && t.variants) || [[t.along, t.deep]];
 
         const profile = plot.operation ? PLACE_PROFILES[plot.family] || null : null;
-        const dims = pickVariant(profile, variants, `${seed}:${p.id}:variant`) || variants[Math.floor(unit(`${seed}:${p.id}:variant`) * variants.length)];
-        const slack = (p.front === 'n' || p.front === 's' ? p.w : p.d) - dims[0];
-        const wantWing = !p.objective && unit(`${seed}:${p.id}:wing`) < 0.75;
+        const wantWing = !p.objective && unit(`${seed}:${p.id}:wing`) < 0.55;
+        const alongCap = p.front === 'n' || p.front === 's' ? p.w : p.d;
+        const deepCap = p.front === 'n' || p.front === 's' ? p.d : p.w;
+        const wingVariants = wantWing ? variants.filter(([va, vd]) => (alongCap - va >= 5) || (deepCap - t.front - vd >= 5)) : [];
+        const dims = (wingVariants.length ? wingVariants[Math.floor(unit(`${seed}:${p.id}:wvar`) * wingVariants.length)] : null)
+            || pickVariant(profile, variants, `${seed}:${p.id}:variant`)
+            || variants[Math.floor(unit(`${seed}:${p.id}:variant`) * variants.length)];
+        const slack = alongCap - dims[0];
 
         let shift = wantWing && slack >= 5 ? (unit(`${seed}:${p.id}:shift`) < 0.5 ? -slack : slack) : slack > 1 ? Math.round((unit(`${seed}:${p.id}:shift`) - 0.5) * 2) : 0;
 

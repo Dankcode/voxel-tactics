@@ -29,8 +29,22 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
         top[x + y * W] = picked;
     }
 
-    const road = (x, y) => x >= 0 && y >= 0 && x < W && y < D ? top[x + y * W] : -1;
-    const dashes = [], bars = [];
+    const parkingLots = opts?.parkingLots || [];
+    const parkingMask = new Set();
+    for (const lot of parkingLots) {
+        const x1 = lot.x0 + (lot.w ?? 8) - 1, y1 = lot.y0 + (lot.d ?? 8) - 1;
+        for (let y = Math.max(0, lot.y0); y <= Math.min(D - 1, y1); y++) {
+            for (let x = Math.max(0, lot.x0); x <= Math.min(W - 1, x1); x++) parkingMask.add(x + y * W);
+        }
+        if (lot.apron) {
+            for (let y = Math.max(0, lot.apron.y0); y <= Math.min(D - 1, lot.apron.y1); y++) {
+                for (let x = Math.max(0, lot.apron.x0); x <= Math.min(W - 1, lot.apron.x1); x++) parkingMask.add(x + y * W);
+            }
+        }
+    }
+
+    const road = (x, y) => x >= 0 && y >= 0 && x < W && y < D && !parkingMask.has(x + y * W) ? top[x + y * W] : -1;
+    const dashes = [], bars = [], stalls = [];
     const bands = { x: new Map(), y: new Map() };
     for (const axis of ['x', 'y']) {
         const outer = axis === 'x' ? W : D, inner = axis === 'x' ? D : W;
@@ -56,6 +70,61 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
             if (road(nx, ny) !== s.z || band.has(nx + ny * W)) continue;
             for (let o = s.lo + 0.25; o + BAR <= s.lo + s.len - 0.2; o += BAR + BAR_GAP)
                 bars.push(axis === 'x' ? { x0: x + 0.1, x1: x + 0.9, y0: o, y1: o + BAR, z: s.z } : { x0: o, x1: o + BAR, y0: y + 0.1, y1: y + 0.9, z: s.z });
+        }
+    }
+
+    const stallLots = parkingLots.filter(l => ['parking_lot', 'transit_bay', 'motor_pool'].includes(l.kind));
+    const lotTopZ = lot => {
+        const counts = new Map();
+        const w = lot.w ?? 8, d = lot.d ?? 8;
+        for (let y = lot.y0; y < lot.y0 + d; y++) for (let x = lot.x0; x < lot.x0 + w; x++) {
+            if (x < 0 || y < 0 || x >= W || y >= D) continue;
+            const z = top[x + y * W];
+            if (z >= 0) counts.set(z, (counts.get(z) || 0) + 1);
+        }
+        let best = -1, bestCount = 0;
+        for (const [z, c] of counts) if (c > bestCount) { best = z; bestCount = c; }
+        return best;
+    };
+    const intactAsphalt = (x, y, z) => {
+        const ix = Math.floor(x), iy = Math.floor(y);
+        return ix >= 0 && iy >= 0 && ix < W && iy < D && top[ix + iy * W] === z && !store.isSolid(ix, iy, z + 1);
+    };
+    for (const lot of stallLots) {
+        const lz = lotTopZ(lot);
+        if (lz < 0) continue;
+        const x0 = lot.x0, y0 = lot.y0, w = lot.w ?? 8, d = lot.d ?? 8;
+        const ewAisle = lot.side === 'e' || lot.side === 'w';
+        if (!ewAisle) {
+            for (const o of [1, 3, 5, 7]) {
+                const cy = y0 + o;
+                if (cy <= y0 + 0.2 || cy >= y0 + d - 0.2) continue;
+                if (intactAsphalt(x0 + 0.5, cy, lz) && intactAsphalt(x0 + 1.8, cy, lz)) {
+                    stalls.push({ x0: x0 + 0.15, x1: x0 + 2.35, y0: cy - 0.045, y1: cy + 0.045, z: lz });
+                }
+                if (intactAsphalt(x0 + w - 0.5, cy, lz) && intactAsphalt(x0 + w - 1.8, cy, lz)) {
+                    stalls.push({ x0: x0 + w - 2.35, x1: x0 + w - 0.15, y0: cy - 0.045, y1: cy + 0.045, z: lz });
+                }
+            }
+            for (let by = y0 + 1; by < y0 + d - 1; by++) {
+                if (intactAsphalt(x0 + 0.2, by + 0.5, lz)) stalls.push({ x0: x0 + 0.15, x1: x0 + 0.23, y0: by, y1: by + 1, z: lz });
+                if (intactAsphalt(x0 + w - 0.2, by + 0.5, lz)) stalls.push({ x0: x0 + w - 0.23, x1: x0 + w - 0.15, y0: by, y1: by + 1, z: lz });
+            }
+        } else {
+            for (const o of [1, 3, 5, 7]) {
+                const cx = x0 + o;
+                if (cx <= x0 + 0.2 || cx >= x0 + w - 0.2) continue;
+                if (intactAsphalt(cx, y0 + 0.5, lz) && intactAsphalt(cx, y0 + 1.8, lz)) {
+                    stalls.push({ x0: cx - 0.045, x1: cx + 0.045, y0: y0 + 0.15, y1: y0 + 2.35, z: lz });
+                }
+                if (intactAsphalt(cx, y0 + d - 0.5, lz) && intactAsphalt(cx, y0 + d - 1.8, lz)) {
+                    stalls.push({ x0: cx - 0.045, x1: cx + 0.045, y0: y0 + d - 2.35, y1: y0 + d - 0.15, z: lz });
+                }
+            }
+            for (let bx = x0 + 1; bx < x0 + w - 1; bx++) {
+                if (intactAsphalt(bx + 0.5, y0 + 0.2, lz)) stalls.push({ x0: bx, x1: bx + 1, y0: y0 + 0.15, y1: y0 + 0.23, z: lz });
+                if (intactAsphalt(bx + 0.5, y0 + d - 0.2, lz)) stalls.push({ x0: bx, x1: bx + 1, y0: y0 + d - 0.23, y1: y0 + d - 0.15, z: lz });
+            }
         }
     }
 
@@ -86,7 +155,7 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
         }
     }
 
-    return { dashes, bars, overpassQuads };
+    return { dashes, bars, stalls, overpassQuads };
 }
 
 const rectQuad = r => ({ c: [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]], z: r.z, color: 'white' });
@@ -122,8 +191,8 @@ export class RoadMarkings {
             });
             streetQuads.push(...valid);
         } else {
-            const { dashes, bars, overpassQuads: ovQ } = planRoadPaint(store, isRoadId, opts);
-            streetQuads.push(...[...dashes, ...bars].map(rectQuad));
+            const { dashes, bars, stalls, overpassQuads: ovQ } = planRoadPaint(store, isRoadId, opts);
+            streetQuads.push(...[...dashes, ...bars, ...(stalls || [])].map(rectQuad));
             overpassQuads.push(...ovQ);
         }
 

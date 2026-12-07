@@ -25,3 +25,21 @@ test('generated maps have no painted road_mark voxels and do get road paint', ()
     const { dashes } = planRoadPaint(m.store);
     assert.ok(dashes.length > 10, `${dashes.length} dashes`);
 });
+
+test('parking lots omit crosswalk bars and street dashes across aprons and paint stall lines instead', () => {
+    const s = new VoxelStore(16, 16, 4);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) s.set(x, y, 1, MAT.concrete);
+    for (let x = 0; x < 16; x++) for (let y = 10; y < 14; y++) s.set(x, y, 1, MAT.asphalt);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) s.set(x, y, 1, MAT.asphalt);
+    for (let y = 6; y < 10; y++) for (let x = 2; x < 6; x++) s.set(x, y, 1, MAT.asphalt);
+    const parkingLots = [{ x0: 0, y0: 0, w: 8, d: 8, side: 's', kind: 'parking_lot', apron: { x0: 2, y0: 6, x1: 5, y1: 9 } }];
+    const { dashes, bars, stalls } = planRoadPaint(s, undefined, { parkingLots });
+    assert.ok(stalls.length >= 6, `expected stall lines, got ${stalls.length}`);
+    for (const d of dashes) {
+        assert.ok(d.y0 >= 10, `no street dash inside parking lot/apron: y0=${d.y0}`);
+    }
+    for (const b of bars) {
+        const inLotOrApron = b.x0 < 8 && b.y0 < 10;
+        assert.equal(inLotOrApron, false, `no crosswalk bar inside parking lot/apron at (${b.x0},${b.y0})`);
+    }
+});
