@@ -24,12 +24,9 @@ const unit = s => (hashString(s) >>> 0) / 4294967296;
 const TREE_BIOME = {
     winter_outpost: ['conifer', 'conifer', 'birch', 'oak'],
     old_quarter: ['cypress', 'ornamental', 'oak', 'birch'],
-    arid_compound: ['cypress', 'oak', 'ornamental'],
     harbor: ['conifer', 'cypress', 'oak'],
     suburb: ['oak', 'maple', 'birch', 'ornamental', 'conifer'],
     downtown: ['ornamental', 'maple', 'birch'],
-    highrise_corridors: ['ornamental', 'birch', 'maple'],
-    highrise_plaza: ['ornamental', 'birch', 'maple'],
     highway_overpass: ['oak', 'maple', 'ornamental'],
     highway_viaduct: ['oak', 'birch', 'maple'],
     metro_line: ['ornamental', 'maple', 'birch'],
@@ -228,7 +225,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const pieceOrder = p => (EDGE_BACK_KEYS.has(p.base) ? 0 : 1);
     const orderedPieces = layout.pieces.slice().sort((a, b) => pieceOrder(a) - pieceOrder(b));
     const compiledPieces = [];
-    if (family !== 'metro_line') {
+    if (family !== 'metro_line' && family !== 'sewer_works') {
         for (const p of orderedPieces) if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) compiledPieces.push(p);
     }
     if (!isPicture) layout.pieces = compiledPieces;
@@ -357,15 +354,15 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
                 : { kind, text: layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : layout.plot?.metro === 'station' ? 'Clear the Syndicate garrison from Metro Central Station.' : 'Clear the Syndicate from the block.' };
     const flow = layout.flow;
     const storeysMax = Math.max(1, ...layout.buildings.map(b => b.storeys));
-    const topCutMax = Math.max(G + (layout.plot?.sewer ? 3 : 0), layout.plot?.metro === 'station' ? G + 6 : 0, overpassMeta ? overpassMeta.deckZ + 3 : 0, metroMeta ? (metroMeta.mezzZ ?? metroMeta.platZ ?? metroMeta.trackZ) + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
+    const topCutMax = Math.max(G + (layout.plot?.sewer ? 6 : 0), layout.plot?.metro === 'station' ? G + 6 : 0, overpassMeta ? overpassMeta.deckZ + 3 : 0, metroMeta ? (metroMeta.mezzZ ?? metroMeta.platZ ?? metroMeta.trackZ) + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
     const edgeRoadExits = (layout.edges || []).filter(e => e.kind === 'barricade').map(e => ({ side: e.side, from: e.cells[0], to: e.cells.at(-1) }));
-    const openRoadExits = edgeRoadExits.length ? edgeRoadExits : (layout.plot?.roadExits || []).map(e => {
+    const openRoadExits = (family === 'sewer_works' || family === 'metro_line') ? [] : (edgeRoadExits.length ? edgeRoadExits : (layout.plot?.roadExits || []).map(e => {
         const a = e.at * 8 + 1, b = e.at * 8 + 6;
         if (e.side === 'w') return { side: 'w', from: [0, a], to: [0, b] };
         if (e.side === 'e') return { side: 'e', from: [width - 1, a], to: [width - 1, b] };
         if (e.side === 'n') return { side: 'n', from: [a, 0], to: [b, 0] };
         return { side: 's', from: [a, depth - 1], to: [b, depth - 1] };
-    });
+    }));
     const cutLevels = [G];
     for (let z = G + 3; z <= topCutMax; z += 3) cutLevels.push(z);
     cutLevels.push(Infinity);
@@ -467,7 +464,7 @@ function dressBiomeFeatures(m, layout, mats, family, aprons = null) {
             if (!lot.road) continue;
         const r = lot.road, lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
         if ((r.n || r.s) && (r.e || r.w)) {
-            const urbanSig = ['downtown', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'metro_line'].includes(family);
+            const urbanSig = ['downtown', 'highway_overpass', 'metro_line'].includes(family);
             const nw = pickCorner([[lx0 + 1, ly0 + 1], [lx0, ly0 + 1], [lx0 + 1, ly0], [lx0, ly0]], 0);
             const se = pickCorner([[lx0 + 6, ly0 + 6], [lx0 + 7, ly0 + 6], [lx0 + 6, ly0 + 7], [lx0 + 7, ly0 + 7]], Math.PI);
             const ne = pickCorner([[lx0 + 6, ly0 + 1], [lx0 + 7, ly0 + 1], [lx0 + 6, ly0], [lx0 + 7, ly0]], -Math.PI / 2);
@@ -486,7 +483,7 @@ function dressBiomeFeatures(m, layout, mats, family, aprons = null) {
             const candidates = ew
                 ? [[lx0 + 2, ly0 + 1, -Math.PI / 2], [lx0 + 5, ly0 + 1, -Math.PI / 2], [lx0 + 3, ly0 + 6, Math.PI / 2]]
                 : [[lx0 + 1, ly0 + 2, Math.PI], [lx0 + 1, ly0 + 5, Math.PI], [lx0 + 6, ly0 + 3, 0]];
-            const industrial = ['industrial', 'harbor', 'arid_compound'].includes(family);
+            const industrial = ['industrial', 'harbor'].includes(family);
             const kind = industrial ? 'utility_pole'
                 : family === 'winter_outpost' ? 'floodlight'
                 : family === 'highway_viaduct' ? 'work_light'
@@ -507,7 +504,7 @@ function dressBiomeFeatures(m, layout, mats, family, aprons = null) {
     for (const lot of layout.plot?.lots || []) {
         if (lot.road) continue;
         const lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
-        if (['industrial', 'harbor', 'winter_outpost', 'arid_compound', 'highway_viaduct'].includes(family)
+        if (['industrial', 'harbor', 'winter_outpost', 'highway_viaduct'].includes(family)
             && ['depot_yard', 'loading_yard', 'motor_pool', 'checkpoint_yard', 'container_yard', 'alpine_outpost'].includes(lot.kind)) {
             const wx = lx0 + 2, wy = ly0 + 2;
             const cz = clearGroundZ(wx, wy);

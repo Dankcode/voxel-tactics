@@ -53,9 +53,15 @@ function pinCoverNear(op, cell, { full = false, destructible = false } = {}) {
     const bx0 = Math.floor(cell.x / BAY), by0 = Math.floor(cell.y / BAY);
     const isHardPin = k => ctx.pins.has(k) && ctx.pins.get(k) !== 'open' && !ctx.solveArgs?.soft?.has(k);
     const nearHardPin = (bx, by) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([px, py]) => isHardPin(`${bx + px},${by + py}`));
-    const mats = ctx.ground?.mat, W = op.layout.width, D = op.layout.depth, terrain = op.layout.terrain;
+    const mats = ctx.ground?.mat, clss = ctx.ground?.cls, W = op.layout.width, D = op.layout.depth, terrain = op.layout.terrain;
     const ROAD_MATS = new Set(['asphalt', 'cobble', 'road', 'road_mark']);
     const ROAD_EDGE_MATS = new Set(['asphalt', 'road_mark', 'road']);
+    const isRoadCell = (wx, wy) => {
+        const idx = wx + wy * W;
+        const c = clss?.[idx];
+        if (c) return c === 'carriageway' || c === 'driveway' || c.startsWith('lane_') || c.startsWith('parking_');
+        return Boolean(mats && ROAD_MATS.has(mats[idx]));
+    };
     const FACE_DIR = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
     const aprons = new Set();
     for (const b of op.layout.buildings) for (const d of b.exits || []) {
@@ -82,7 +88,7 @@ function pinCoverNear(op, cell, { full = false, destructible = false } = {}) {
             const baseDz0 = terrain?.baseDz?.[wCells[0][0] + wCells[0][1] * W] ?? 0;
             if (wCells.some(([wx, wy]) => {
                 if (wx < 0 || wy < 0 || wx >= W || wy >= D) return true;
-                if (mats && ROAD_MATS.has(mats[wx + wy * W])) return true;
+                if (isRoadCell(wx, wy)) return true;
                 if ((terrain?.baseDz?.[wx + wy * W] ?? 0) !== baseDz0 || terrain?.slopeMask?.[wx + wy * W]) return true;
                 const k = `${wx},${wy}`;
                 return terrain?.stairSolid?.has(k) || terrain?.stairApproach?.has(k) || terrain?.climbTops?.has(k) || terrain?.climbFeet?.has(k) || aprons.has(k);
@@ -91,7 +97,12 @@ function pinCoverNear(op, cell, { full = false, destructible = false } = {}) {
                 const ownSet = new Set(wCells.map(([wx, wy]) => `${wx},${wy}`));
                 const adj = wCells.flatMap(([wx, wy]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([ax, ay]) => [wx + ax, wy + ay]))
                     .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < W && ny < D && !ownSet.has(`${nx},${ny}`));
-                const isRoadEdge = (nx, ny) => mats && ROAD_EDGE_MATS.has(mats[nx + ny * W]) && (terrain?.baseDz?.[nx + ny * W] ?? 0) === baseDz0;
+                const isRoadEdge = (nx, ny) => {
+                    const idx = nx + ny * W;
+                    const c = clss?.[idx];
+                    const onRoad = c ? (c === 'carriageway' || c.startsWith('lane_')) : Boolean(mats && ROAD_EDGE_MATS.has(mats[idx]));
+                    return onRoad && (terrain?.baseDz?.[idx] ?? 0) === baseDz0;
+                };
                 const isBldg = (nx, ny) => op.layout.buildings.some(b => nx >= b.x0 && nx < b.x0 + b.w && ny >= b.y0 && ny < b.y0 + b.d);
                 if (base === 'bollard' && !adj.some(([nx, ny]) => isRoadEdge(nx, ny))) continue;
                 if (['planter', 'tall_planter', 'bench'].includes(base) && !adj.some(([nx, ny]) => isRoadEdge(nx, ny) || isBldg(nx, ny))) continue;

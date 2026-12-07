@@ -43,18 +43,15 @@ const PLOT_TAGS = {
     harbor: 'Waterfront · Docks & Yards',
     winter_outpost: 'Alpine · Frozen Ponds',
     old_quarter: 'Historic · Cobblestone',
-    highrise_corridors: 'Highrise · Connecting Corridors',
-    highrise_plaza: 'Highrise · Skyline Skywalks',
     highway_overpass: 'Bridge · Divided Overpass',
     highway_viaduct: 'Bridge · Viaduct & Drainage',
     metro_line: 'Transit · Grand Metro Station',
-    arid_compound: 'Desert · Compound',
     canal_district: 'Drainage · Steep Railed Drops',
     hillside_avenue: 'Hillside · Viaduct & Cutouts',
     sewer_works: 'Sewer · Arched Channel',
     tunnel_pass: 'Tunnel · Viaduct & Mountain Pass'
 };
-const NORMAL_ARENA_IDS = ['prison-block', 'highrise-bridge', 'skyscraper-rooftop'];
+const NORMAL_ARENA_IDS = ['prison-block', 'skyscraper-rooftop'];
 const NORMAL_ARENAS = NORMAL_ARENA_IDS.map(id => SCENARIOS.find(s => s.id === id)).filter(Boolean);
 const SAVED_SQUAD_KEY = 'fireteam.savedSquad';
 
@@ -245,7 +242,7 @@ async function showMenu(opts = {}) {
 
         <div data-tab-panel="play" role="tabpanel" hidden>
           <section class="operation on" id="m-op" data-map="${OPERATION_ID}">
-            <div class="op-head"><b>Operational Arena Pool</b><span>${PLOT_IDS.length} generated biomes with skybridge highrises, highway overpasses, sheer railed drainage drops &amp; ${NORMAL_ARENAS.length} setpiece arenas.</span></div>
+            <div class="op-head"><b>Operational Arena Pool</b><span>${PLOT_IDS.length} generated biomes with metro central stations, highway overpasses, sheer railed drainage drops &amp; ${NORMAL_ARENAS.length} setpiece arenas.</span></div>
             <div class="plots">${PLOT_IDS.map(id => `<button class="plot ${id === op.plot ? 'on' : ''}" data-plot="${id}" title="${esc(PLOT_FAMILIES[id].text)}"><em class="ptag">${esc(PLOT_TAGS[id] || PLOT_FAMILIES[id].theme)}</em><b>${esc(PLOT_FAMILIES[id].name)}</b><span>${esc(PLOT_FAMILIES[id].text)}</span></button>`).join('')}${NORMAL_ARENAS.map(m => `<button class="plot" data-arena="${esc(m.id)}" title="${esc(m.text)}"><em class="ptag">Arena · ${esc(m.theme)}</em><b>${esc(m.name)}</b><span>${esc(m.text)}</span></button>`).join('')}</div>
             <div class="row">
               <label>Seed <input id="m-seed" type="number" value="${seedInit}" min="0" max="4294967295"></label>

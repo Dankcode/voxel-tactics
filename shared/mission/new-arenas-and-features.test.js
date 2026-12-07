@@ -143,10 +143,11 @@ test('Pillar 3 & 4: Procedural maps mix closed roofs, 3+ block elevation deltas,
     for (let i = 0; i < canal.store.mat.length; i++) if (canal.store.mat[i] === MAT.railing) canalRailings++;
     assert.ok(canalRailings >= 8, `canal_district steep drops have cover railings (${canalRailings})`);
 
-    for (const plot of ['highrise_corridors', 'highrise_plaza']) {
+    for (const plot of ['downtown', 'industrial']) {
         const { mission: m } = generateOperation({ plot, seed: 1 });
         assert.equal(m.metrics.pass, true, `${plot}#1 gates: ${JSON.stringify(m.metrics.gates)}`);
-        assert.ok((m.meta.corridorBridges || []).length >= 1, `${plot} builds connecting corridors between highrises`);
+        assert.equal((m.meta.corridorBridges || []).length, 0, `${plot} omits skybridges`);
+        assert.ok(m.buildings.some(b => b.w >= 15 || b.d >= 15), `${plot} generates larger building footprints (${m.buildings.map(b => `${b.w}x${b.d}`).join(',')})`);
     }
     for (const plot of ['highway_overpass', 'highway_viaduct']) {
         const { mission: m } = generateOperation({ plot, seed: 1 });
@@ -181,8 +182,8 @@ test('Pillar 3 & 4: Procedural maps mix closed roofs, 3+ block elevation deltas,
     assert.ok((metro.visual?.decor || []).some(d => d.kind === 'metro_roundel'), 'metro_line places circular metro_roundel signs');
 });
 
-test('Pillar 5: Skyscraper Rooftop, Highrise Connector Bridge, and Black-Site Prison build deterministically with zero crystal/glass artifacts', () => {
-    for (const id of ['skyscraper-rooftop', 'highrise-bridge', 'prison-block']) {
+test('Pillar 5: Skyscraper Rooftop and Black-Site Prison build deterministically with zero crystal/glass artifacts', () => {
+    for (const id of ['skyscraper-rooftop', 'prison-block']) {
         const def = mapById(id);
         assert.ok(def, `registered map ${id}`);
         const m = def.build({ seed: 1 });
@@ -244,6 +245,8 @@ test('Overhaul regressions: canal sky light & samplePoint, dual-track metro stat
     const { mission: sewer } = generateOperation({ plot: 'sewer_works', seed: 1 });
     assert.equal(sewer.buildings.length, 0, 'sewer_works is purely subterranean with 0 surface buildings');
     assert.equal(sewer.metrics.pass, true, `sewer_works#1 passes gates: ${JSON.stringify(sewer.metrics.gates)}`);
+    assert.ok((sewer.meta.terrain?.tunnels || []).length >= 1, 'sewer_works registers vaulted ceiling cutaway');
+    assert.ok(sewer.store.isSolid(0, 10, sewer.meta.streetDatum + 2) && sewer.store.isSolid(sewer.store.width - 1, 10, sewer.meta.streetDatum + 2), 'sewer_works has solid perimeter walls');
 
     const { mission: ov } = generateOperation({ plot: 'highway_overpass', seed: 1 });
     const deck = ov.meta.terrain?.overpass;
@@ -256,16 +259,23 @@ test('Overhaul regressions: canal sky light & samplePoint, dual-track metro stat
     assert.equal(midDeckJersey, 0, 'widened 8-tile highway overpass keeps zero mid-deck jersey walls');
 
     const prison = mapById('prison-block').build({ seed: 1 });
+    assert.equal(prison.store.mat.includes(MAT.roof), false, 'prison-block uses flat concrete/metal decks with zero pitched terracotta roof');
+    assert.deepEqual(prison.meta.cutLevels, [4, 7, 10, Infinity], 'prison-block exposes Floor 1, Floor 2, Floor 3, and Roof cleanly');
+    assert.ok(prison.buildings.length >= 6, `prison-block has multi-wing buildings (${prison.buildings.length})`);
+    assert.ok(prison.rooms.filter(r => r.floorZ === 1).length >= 6, 'prison-block has furnished Floor 1 rooms');
+    assert.ok(prison.rooms.filter(r => r.floorZ === 4).length >= 6, 'prison-block has full furnished Floor 2 rooms');
+    assert.ok(prison.rooms.filter(r => r.floorZ === 7).length >= 1, 'prison-block has Floor 3 Panopticon overwatch deck');
     let floor2Solid = 0;
     for (let y = 4; y < prison.store.depth - 4; y++) for (let x = 4; x < prison.store.width - 4; x++) {
         if (prison.store.isSolid(x, y, 4)) floor2Solid++;
     }
     assert.ok(floor2Solid >= 400, `prison-block has full 2nd floor slab (${floor2Solid})`);
+    for (const s of [2, 3, 4]) {
+        const ms = mapById('prison-block').build({ seed: s });
+        assert.ok(validateLadders(ms.store), `prison-block seed ${s} ladders valid`);
+        assert.equal(ms.metrics.pass, true, `prison-block seed ${s} passes all gates: ${JSON.stringify(ms.metrics.gates)}`);
+    }
 
     const roof = mapById('skyscraper-rooftop').build({ seed: 1 });
     assert.ok(roof.store.mat.includes(MAT.steel_stair), 'skyscraper-rooftop provides clear access');
-
-    const bridge = mapById('highrise-bridge').build({ seed: 1 });
-    const bridgeDoubleDoors = Object.values(bridge.visual?.hints || {}).filter(h => h.doubleDoor);
-    assert.ok(bridgeDoubleDoors.length >= 4, 'highrise-bridge configures paired double doors on connector entries');
 });

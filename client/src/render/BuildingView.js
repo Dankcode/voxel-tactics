@@ -44,6 +44,15 @@ export class BuildingView {
                 deckZ: tn.roofZ, floorZ: tn.floorZ ?? tn.roofZ - 3, hideFromZ: tn.roofZ
             });
         });
+        const bridges = mission.meta?.terrain?.bridges || [];
+        bridges.forEach((br, i) => {
+            if (!br || !Number.isFinite(br.deckZ)) return;
+            this.spans.push({
+                id: `__bridge_${i}__`, kind: 'bridge',
+                x0: br.x0, y0: br.y0, w: br.w, d: br.d,
+                deckZ: br.deckZ, hideFromZ: br.deckZ
+            });
+        });
         this.hiddenSpans = new Set();
     }
 
@@ -73,6 +82,7 @@ export class BuildingView {
                 const z = Number.isFinite(cutZ) ? cutZ - 1 : observer?.z ?? base;
                 const maxFloor = mode === 'interiors' ? Math.max(0, storeys - 1) : storeys;
                 const desiredFloor = zoomFloor === null ? Math.floor((z - base) / 3) : zoomFloor - 1;
+                if (mode === 'auto' && zoomFloor !== null && desiredFloor >= storeys) continue;
                 const floor = Math.max(0, Math.min(storeys - 1, mode === 'auto' && zoomFloor === null ? Math.min(maxFloor, desiredFloor) : desiredFloor));
                 next.set(b, base + floor * 3);
             }

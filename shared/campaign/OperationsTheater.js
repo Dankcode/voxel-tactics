@@ -59,18 +59,18 @@ export const THEATER_OPERATIONS = Object.freeze([
         reward: { materials: 8, intel: 3, supplies: 55 }
     },
     {
-        id: 'op-skybridge',
+        id: 'op-metro-central',
         code: 'OP-04',
-        name: 'Operation Glass Span',
-        region: 'Central Core',
-        plot: 'highrise_corridors',
-        objective: 'recover',
+        name: 'Operation Central Line',
+        region: 'Central Transit',
+        plot: 'metro_line',
+        objective: 'hold',
         verticalFlow: 'auto',
         seed: 412,
-        timeOfDay: 'dusk',
+        timeOfDay: 'noir',
         threat: 'Severe',
         forceLevel: 3,
-        briefing: 'Push across connecting multi-level glass corridors and skywalks linking tall Syndicate highrise towers to recover ledger drives.',
+        briefing: 'Breach Metro Central Station through the north concourse, cross twin sunken tracks, and hold the central island platform under mezzanine fire.',
         reward: { materials: 9, intel: 4, supplies: 65 }
     },
     {
@@ -104,18 +104,18 @@ export const THEATER_OPERATIONS = Object.freeze([
         reward: { materials: 14, intel: 6, supplies: 100 }
     },
     {
-        id: 'op-sf-avenue',
+        id: 'op-tunnel-pass',
         code: 'OP-07',
-        name: 'Operation Skywalk',
-        region: 'Skyline Plaza',
-        plot: 'highrise_plaza',
+        name: 'Operation Borehole',
+        region: 'Alpine Pass',
+        plot: 'tunnel_pass',
         objective: 'recover',
         verticalFlow: 'auto',
         seed: 718,
-        timeOfDay: 'day',
+        timeOfDay: 'dusk',
         threat: 'High',
         forceLevel: 2,
-        briefing: 'Cross upper skywalks and plaza towers overlooking central blocks to seize the Syndicate corporate cipher core.',
+        briefing: 'Push along the scaffolded valley viaduct through the rock cut-out into the mountain tunnel command post to recover Syndicate telemetry.',
         reward: { materials: 11, intel: 4, supplies: 80 }
     },
     {
@@ -135,7 +135,7 @@ export const THEATER_OPERATIONS = Object.freeze([
     }
 ]);
 
-const CONTRACT_BIOMES = ['highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'canal_district', 'hillside_avenue', 'old_quarter', 'arid_compound', 'harbor', 'suburb'];
+const CONTRACT_BIOMES = ['metro_line', 'tunnel_pass', 'highway_overpass', 'highway_viaduct', 'canal_district', 'hillside_avenue', 'old_quarter', 'sewer_works', 'downtown', 'harbor', 'suburb'];
 const CONTRACT_OBJECTIVES = ['recover', 'extract', 'hold', 'eliminate'];
 const CONTRACT_FLOWS = ['high_to_low', 'low_to_high_to_low', 'bottom_to_top', 'top_to_bottom'];
 const CONTRACT_TIMES = ['day', 'dawn', 'dusk', 'overcast'];

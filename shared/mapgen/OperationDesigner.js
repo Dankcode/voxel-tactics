@@ -34,7 +34,8 @@ const ORDINAL = ['ground', 'first', 'second', 'third'];
 export function roomsFor(b) {
     const { nbx, nby } = bayGridOf(b.w, b.d), core = b.storeys >= 2 ? 6 : 0, rest = nbx * nby - core;
     const corridor = rest > 12 ? Math.max(nbx, nby) - 1 : 0;
-    return Math.max(1, Math.min(2, Math.ceil((rest - corridor) / 9)));
+    const maxRooms = nbx * nby >= 36 ? 3 : 2;
+    return Math.max(1, Math.min(maxRooms, Math.ceil((rest - corridor) / 9)));
 }
 
 const FORCE_PODS = Object.freeze({
@@ -99,8 +100,6 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         hillside_avenue: 'terraced hillside avenue and valley viaduct',
         sewer_works: 'subterranean sewer channel, culvert arches, and pump station',
         tunnel_pass: 'scaffolded valley highway cutting into a mountain tunnel pass',
-        highrise_corridors: 'highrise complex linked by skybridge corridors',
-        highrise_plaza: 'skyline plaza towers and crossing skywalks',
         highway_overpass: 'elevated highway overpass over city blocks',
         highway_viaduct: 'industrial highway viaduct above a steep drainage channel',
         metro_line: 'grand subterranean metro central station with ticket concourse, twin tracks, and mezzanine bridges'

@@ -9,19 +9,16 @@ const PROFILES = {
     harbor: { ambience: 'waterfront' },
     winter_outpost: { ambience: 'alpine', weather: 'snow' },
     old_quarter: { ambience: 'historic' },
-    highrise_corridors: { ambience: 'highrise' },
-    highrise_plaza: { ambience: 'highrise' },
     highway_overpass: { ambience: 'highway' },
     highway_viaduct: { ambience: 'highway' },
     metro_line: { ambience: 'metro' },
-    arid_compound: { ambience: 'desert' },
     canal_district: { ambience: 'canal' },
     hillside_avenue: { ambience: 'suburban' },
     sewer_works: { ambience: 'canal' },
     tunnel_pass: { ambience: 'highway' }
 };
 
-const THEME_ALIASES = { Suburbs: 'suburb', 'Strip centre': 'suburb', Roadside: 'suburb', Landmark: 'old_quarter', Waterfront: 'harbor', Desert: 'arid_compound' };
+const THEME_ALIASES = { Suburbs: 'suburb', 'Strip centre': 'suburb', Roadside: 'suburb', Landmark: 'old_quarter', Waterfront: 'harbor', Desert: 'industrial', Highrise: 'downtown' };
 
 export function themeProfile(family, themeName = null) {
     let id = family && PROFILES[family] ? family : null;

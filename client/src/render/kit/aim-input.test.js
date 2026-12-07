@@ -307,7 +307,7 @@ test('all district building wall materials render as connected kit walls and slo
         }
     }
     assert.equal(kitHandler(empty, 1, 1, 1, MAT.city_wall), 'wall');
-    for (const plot of ['old_quarter', 'canal_district', 'arid_compound', 'hillside_avenue']) {
+    for (const plot of ['old_quarter', 'canal_district', 'harbor', 'hillside_avenue']) {
         const { mission: m } = generateOperation({ plot, seed: 1 });
         for (const b of m.buildings) {
             assert.equal(kitHandler(m.store, 0, 0, 0, MAT[b.wall]), 'wall', `${plot} building wall "${b.wall}" uses kit walls`);

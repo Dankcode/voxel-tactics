@@ -58,10 +58,18 @@ test('decals sit on the real footprint of thin walls, not on the cell face', () 
     assert.ok(Math.abs(p.y - 1.5) < 1e-6);
 });
 
-test('the edge-chip texture is opaque along all four edges and clear in the middle', () => {
+test('the edge-chip texture is opaque along all four edges and clear in the middle with 256px bump relief', () => {
     const t = edgeTexture(), n = t.image.width, a = (x, y) => t.image.data[(y * n + x) * 4 + 3];
+    assert.equal(n, 256);
+    assert.ok(t.bump && t.bump.image.width === 256, 'edge texture provides 256px bump map');
     for (const [x, y] of [[n >> 1, 1], [n >> 1, n - 2], [1, n >> 1], [n - 2, n >> 1]]) assert.ok(a(x, y) > 150, `edge ${x},${y}`);
     assert.equal(a(n >> 1, n >> 1), 0);
+    const d = new DamageDecals();
+    for (const k of ['rubble', 'fray', 'breach', 'edge']) {
+        assert.equal(d.tex[k].image.width, 256, `${k} upgraded to 256px`);
+        assert.ok(d.tex[k].bump, `${k} attaches bump relief map`);
+        assert.ok(d.material(k).bumpMap === d.tex[k].bump, `${k} material wires bumpMap`);
+    }
 });
 
 test('PLAN-12: a hole shot above the storey cut leaves no marks on the floor in view, and cut caps carry none', () => {

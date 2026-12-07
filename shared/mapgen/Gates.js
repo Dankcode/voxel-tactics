@@ -92,7 +92,9 @@ export function checkV3Gates(mission,layout,{checkClutter=true}={}) {
     const railPassable=(x,y)=>{
         const top=store.topSolid(x,y);
         const tm=top>=0?store.get(x,y,top):0;
-        if(top<0||(tm!==MAT.railing&&tm!==MAT.jersey))return false;
+        const rim=store.get(x,y,G+1);
+        const barrier=m=>m===MAT.railing||m===MAT.jersey;
+        if(!barrier(tm)&&!(layout?.plot?.sewer&&barrier(rim)))return false;
         return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>cellReach(x+dx,y+dy));
     };
     const walkable=f=>f.path.filter(([x,y])=>cellReach(x,y)||railPassable(x,y)).length/f.path.length;

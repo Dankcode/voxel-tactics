@@ -179,3 +179,28 @@ test('BuildingView cuts away road_tunnel roofs when unit enters tunnel or cutZ i
     bv.update({mode:'interiors',cutZ:4,unit:{x:0,y:0,z:4}});
     assert.equal(bv.hiddenAt(7,7,7),true,'tunnel roof cuts away when cutZ drops to road level');
 });
+
+test('BuildingView shows walkable flat roofs of 2-storey buildings when zoomFloor selects Floor 3',()=>{
+    const store=new VoxelStore(24,16,14);
+    const wing2={id:'wing2',x0:2,y0:2,w:6,d:6,baseZ:1,storeys:2};
+    const tower3={id:'tower3',x0:12,y0:2,w:6,d:6,baseZ:1,storeys:3};
+    for(const b of [wing2,tower3]){
+        for(let y=b.y0;y<b.y0+b.d;y++)for(let x=b.x0;x<b.x0+b.w;x++){
+            store.setKey(x,y,1,'concrete');
+            store.setKey(x,y,4,'concrete');
+            store.setKey(x,y,7,'concrete');
+            if(b===tower3)store.setKey(x,y,10,'roof_metal');
+        }
+    }
+    const bv=new BuildingView({store,buildings:[wing2,tower3]});
+    bv.update({mode:'auto',zoomFloor:3,cutZ:10,units:[{x:4,y:4,z:1}]});
+    assert.equal(bv.hiddenAt(4,4,7),false,'2-storey walkable roof deck remains visible at Floor 3 view');
+    assert.equal(bv.hiddenAt(14,4,7),false,'3-storey Floor 3 interior deck remains visible');
+    assert.equal(bv.hiddenAt(14,4,10),true,'3-storey top cap is cut away at Floor 3 view');
+
+    const bvBridge=new BuildingView({store,buildings:[wing2,tower3],meta:{terrain:{bridges:[{x0:9,y0:4,w:3,d:2,deckZ:4}]}}});
+    bvBridge.update({mode:'auto',zoomFloor:1,cutZ:4,units:[{x:4,y:4,z:1}]});
+    assert.equal(bvBridge.hiddenAt(10,4,4),true,'F2 bridge hides at Floor 1 view');
+    bvBridge.update({mode:'auto',zoomFloor:2,cutZ:7,units:[{x:4,y:4,z:1}]});
+    assert.equal(bvBridge.hiddenAt(10,4,4),false,'F2 bridge renders cleanly at Floor 2 view');
+});

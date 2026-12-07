@@ -31,21 +31,17 @@ function groundFromPlot(plot, lotKind) {
     const roadMat = {
         old_quarter: c => (c.mat === 'asphalt' ? 'cobble' : 'stone_floor'),
         winter_outpost: c => (c.mat === 'asphalt' ? 'asphalt' : 'snow'),
-        arid_compound: c => (c.mat === 'asphalt' ? 'road' : 'sand'),
         harbor: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
         canal_district: c => (c.mat === 'asphalt' ? 'cobble' : 'stone_floor'),
         hillside_avenue: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
         tunnel_pass: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
         sewer_works: c => (c.mat === 'asphalt' ? 'concrete' : 'stone_floor'),
-        highrise_corridors: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving'),
-        highrise_plaza: c => (c.mat === 'asphalt' ? 'asphalt' : 'paving'),
         highway_overpass: c => (c.mat === 'asphalt' ? 'asphalt' : 'concrete'),
         highway_viaduct: c => (c.mat === 'asphalt' ? 'asphalt' : 'cobble'),
         metro_line: c => (c.mat === 'asphalt' ? 'tile_dark' : 'stone_floor')
     }[family];
     const lotGround = g => {
         if (family === 'winter_outpost') return (g === 'concrete' || g === 'asphalt') ? g : 'snow';
-        if (family === 'arid_compound') return (g === 'lawn' || g === 'paving') ? 'sand' : g;
         if (family === 'old_quarter') return (g === 'asphalt' || g === 'concrete') ? 'cobble' : g;
         return g;
     };
@@ -206,17 +202,17 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     if (!plot.picture) {
 
         const density = {
-            downtown: 0.75, industrial: 0.6, suburb: 0.55, harbor: 0.62, winter_outpost: 0.55,
-            old_quarter: 0.72, metro_hub: 0.76, arid_compound: 0.56,
-            canal_district: 0.56, hillside_avenue: 0.64, hillside_ridge: 0.48, sunken_basin: 0.52,
-            tunnel_pass: 0.52, sewer_works: 0.48
-        }[plot.family] ?? 0.6;
+            downtown: 0.78, industrial: 0.64, suburb: 0.6, harbor: 0.65, winter_outpost: 0.58,
+            old_quarter: 0.74, metro_line: 0.76,
+            canal_district: 0.58, hillside_avenue: 0.66,
+            tunnel_pass: 0.54, sewer_works: 0.48
+        }[plot.family] ?? 0.64;
         const dn = noiseField(`${plot.family}:${seed}:density`, W, D, 'lot');
         for (const lot of plot.lots) for (let y = lot.y0; y < lot.y0 + LOT; y++) for (let x = lot.x0; x < lot.x0 + LOT; x++) {
             if (lot.road) { prior.road.set(x, y, 1); continue; }
             prior.building.set(x, y, Math.min(1, density * (0.55 + 0.9 * dn.get(x, y))));
-            prior.green.set(x, y, ['suburb', 'winter_outpost', 'hillside_ridge'].includes(plot.family) ? 0.68 : ['hillside_avenue', 'tunnel_pass'].includes(plot.family) ? 0.38 : 0.25 * dn.get(y, x));
-            prior.paved.set(x, y, ['suburb', 'winter_outpost', 'arid_compound', 'hillside_ridge'].includes(plot.family) ? 0.28 : 0.65);
+            prior.green.set(x, y, ['suburb', 'winter_outpost'].includes(plot.family) ? 0.68 : ['hillside_avenue', 'tunnel_pass'].includes(plot.family) ? 0.38 : 0.25 * dn.get(y, x));
+            prior.paved.set(x, y, ['suburb', 'winter_outpost'].includes(plot.family) ? 0.28 : 0.65);
             prior.height.set(x, y, Math.min(1, 0.25 + 0.6 * dn.get(y, x)));
         }
     }
@@ -609,12 +605,12 @@ export function planEdges(plot, ground, buildings, districts, seed, protectedCel
             out.push({ kind: 'wall', side: run.side, cells: run.cells, height: 6 });
             continue;
         }
-        if (run.kind === 'road') {
-            if (plot.picture) out.push({ kind: 'barricade', side: run.side, cells: run.cells });
+        if (plot.family === 'sewer_works') {
+            out.push({ kind: 'wall', side: run.side, cells: run.cells, height: 5 });
             continue;
         }
-        if (plot.family === 'sewer_works') {
-            out.push({ kind: 'wall', side: run.side, cells: run.cells, height: 4 });
+        if (run.kind === 'road') {
+            if (plot.picture) out.push({ kind: 'barricade', side: run.side, cells: run.cells });
             continue;
         }
         const style = ['commercial', 'plaza', 'historic', 'transit'].includes(district) ? (unit(`${seed}:${mx},${my}:edge`) < 0.7 ? 'facade' : 'wall')
@@ -637,7 +633,14 @@ export const OPERATION_OBJECTIVES = Object.freeze(['recover', 'extract', 'hold',
 export const OPERATION_TIMES = Object.freeze(['day', 'dawn', 'dusk', 'overcast', 'night', 'night-ops', 'noir']);
 
 export function operationOptions(o = {}) {
-    const ALIAS = { metro_hub: 'metro_line', hillside_ridge: 'hillside_avenue', sunken_basin: 'canal_district' };
+    const ALIAS = {
+        metro_hub: 'metro_line',
+        hillside_ridge: 'hillside_avenue',
+        sunken_basin: 'canal_district',
+        highrise_corridors: 'downtown',
+        highrise_plaza: 'downtown',
+        arid_compound: 'industrial'
+    };
     const req = ALIAS[o.plot] || o.plot;
     const opt = { plot: PLOT_FAMILIES[req] ? req : 'downtown', objective: OPERATION_OBJECTIVES.includes(o.objective) ? o.objective : null, timeOfDay: OPERATION_TIMES.includes(o.timeOfDay) ? o.timeOfDay : null };
     if (OPERATION_FLOWS.includes(o.verticalFlow) && o.verticalFlow !== 'auto') opt.verticalFlow = o.verticalFlow;

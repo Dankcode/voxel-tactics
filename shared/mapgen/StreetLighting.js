@@ -6,9 +6,9 @@ const STREET_LIGHT_KINDS = ['streetlight', 'streetlight_double', 'park_lamp', 's
 
 export function streetLightKindFor(family) {
     if (!family) return 'streetlight';
-    if (['industrial', 'harbor', 'canal_district', 'arid_compound'].includes(family)) return 'sodium_mast';
+    if (['industrial', 'harbor', 'canal_district'].includes(family)) return 'sodium_mast';
     if (['old_quarter', 'suburb', 'hillside_avenue'].includes(family)) return 'park_lamp';
-    if (['highrise_corridors', 'highrise_plaza', 'metro_line'].includes(family)) return 'streetlight_double';
+    if (['downtown', 'metro_line'].includes(family)) return 'streetlight_double';
     return 'streetlight';
 }
 

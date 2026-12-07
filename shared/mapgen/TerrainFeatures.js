@@ -37,12 +37,9 @@ export function resolveVerticalFlow(flow, family, seed = 1) {
         hillside_avenue: ['bottom_to_top', 'top_to_bottom', 'high_to_low'],
         tunnel_pass: ['auto'],
         sewer_works: ['auto'],
-        highrise_corridors: ['auto'],
-        highrise_plaza: ['auto'],
         highway_overpass: ['auto'],
         highway_viaduct: ['auto'],
         metro_line: ['auto'],
-        arid_compound: ['bottom_to_top', 'auto'],
         winter_outpost: ['high_to_low', 'auto'],
         harbor: ['low_to_high_to_low', 'auto']
     }[family];
@@ -62,7 +59,7 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
     const { LW, LD, W, D, family, insertion, objective, lots, underground } = plot;
     const lotDz = new Int8Array(LW * LD);
     const effectiveFlow = resolveVerticalFlow(flow, family, seed);
-    if (['canal_district', 'sewer_works', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'metro_line'].includes(family) || plot.picture) return lotDz;
+    if (['canal_district', 'sewer_works', 'highway_overpass', 'highway_viaduct', 'metro_line'].includes(family) || plot.picture) return lotDz;
 
     const wantElevation = family === 'hillside_avenue'
         || family === 'tunnel_pass'
@@ -92,7 +89,7 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
             for (let lx = 0; lx < LW; lx++) {
                 const pos = leftToRight ? lx : (LW - 1 - lx);
                 const band = family === 'hillside_avenue'
-                    ? (pos === 0 ? -1 : pos <= 2 ? 1 : 3)
+                    ? (LW >= 7 ? (pos <= 1 ? -1 : pos <= 4 ? 1 : 3) : (pos === 0 ? -1 : pos <= 2 ? 1 : 3))
                     : (effectiveFlow === 'low_to_high_to_low' && minDz <= -2
                         ? (pos === 0 ? -2 : pos < LW - 1 ? 0 : -2)
                         : (pos < 2 ? 0 : Math.min(maxStep, 2)));
@@ -103,7 +100,7 @@ export function planLotTerraces({ plot, buildings = [], flow = 'auto', seed = 1 
             for (let ly = 0; ly < LD; ly++) {
                 const pos = topToBottom ? ly : (LD - 1 - ly);
                 const band = family === 'hillside_avenue'
-                    ? (pos === 0 ? -1 : pos <= 2 ? 1 : 3)
+                    ? (LD >= 6 ? (pos <= 1 ? -1 : pos <= 3 ? 1 : 3) : (pos === 0 ? -1 : pos <= 2 ? 1 : 3))
                     : (effectiveFlow === 'low_to_high_to_low' && minDz <= -2
                         ? (pos === 0 ? -2 : pos < LD - 1 ? 0 : -2)
                         : (pos < 2 ? 0 : Math.min(maxStep, 2)));
@@ -578,11 +575,12 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
             if (!bridges.length) {
                 bridges.push({ x0: Math.max(6, Math.floor(W * 0.28)), w: 3 }, { x0: Math.min(W - 10, Math.floor(W * 0.65)), w: 3 });
             }
+            const sewerSpanX0 = isSewer ? 1 : 2, sewerSpanX1 = isSewer ? W - 2 : W - 3;
             features.push({
-                kind: 'canal', axis: 'x', y0: bestRow, width: ditchW, x0: 2, x1: W - 3,
+                kind: 'canal', axis: 'x', y0: bestRow, width: ditchW, x0: sewerSpanX0, x1: sewerSpanX1,
                 bridges: bridges.slice(0, 3), depth, mainRow: plot.mainRow ?? null, sewer: isSewer
             });
-            for (let cx = 2; cx <= W - 3; cx++) {
+            for (let cx = sewerSpanX0; cx <= sewerSpanX1; cx++) {
                 for (let dy = -1; dy <= ditchW; dy++) { markSlope(cx, bestRow + dy); markProtect(cx, bestRow + dy); }
             }
         } else if (!plot.overpass && plot.mainRow != null && (family === 'canal_district' || isSewer)) {
@@ -736,9 +734,8 @@ export function compileTerrainFeatures(m, terrain, layout) {
             if (s.inBounds(x, y, z)) s.set(x, y, z, AIR);
         }
     };
-    const isFootprintFree = (x, y) => !layout.buildings.some(b =>
-        x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d
-    ) && !m.keep?.has(`${x},${y}`);
+    const inBuilding = (x, y) => layout.buildings.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d);
+    const isFootprintFree = (x, y) => !inBuilding(x, y) && !m.keep?.has(`${x},${y}`);
 
     const placeRamp = (x, y, z, matId, yaw, kindLabel) => {
         if (!s.inBounds(x, y, z + 3) || !isFootprintFree(x, y)) return;
@@ -1087,7 +1084,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 if (bridgeSet.has(y)) continue;
                 for (const ex of [x0 - 1, x0 + width]) {
                     if (ladderTops.has(`${ex},${y}`)) continue;
-                    if (s.inBounds(ex, y, G + 2) && isFootprintFree(ex, y) && s.isSolid(ex, y, G) && s.get(ex, y, G + 1) === AIR) {
+                    if (s.inBounds(ex, y, G + 2) && !inBuilding(ex, y) && s.isSolid(ex, y, G) && s.get(ex, y, G + 1) === AIR) {
                         s.set(ex, y, G + 1, MAT.railing);
                     }
                 }
@@ -1097,7 +1094,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 for (let dx = -1; dx <= width; dx++) {
                     const x = x0 + dx;
                     if (ladderTops.has(`${x},${ey}`)) continue;
-                    if (s.inBounds(x, ey, G + 2) && isFootprintFree(x, ey) && s.isSolid(x, ey, G) && s.get(x, ey, G + 1) === AIR) {
+                    if (s.inBounds(x, ey, G + 2) && !inBuilding(x, ey) && s.isSolid(x, ey, G) && s.get(x, ey, G + 1) === AIR) {
                         s.set(x, ey, G + 1, MAT.railing);
                     }
                 }
@@ -1181,33 +1178,124 @@ export function compileTerrainFeatures(m, terrain, layout) {
             }
 
             if (sewer) {
-                const wallX = [x0 + 8, Math.floor((x0 + x1) / 2), x1 - 8].filter((wx, idx, arr) => arr.indexOf(wx) === idx && wx >= x0 + 4 && wx <= x1 - 4);
+                const roofZ = G + 4;
+                for (let y = 0; y < D; y++) {
+                    for (let x = 0; x < W; x++) {
+                        const onBorder = x === 0 || x === W - 1 || y === 0 || y === D - 1;
+                        if (!onBorder) continue;
+                        const inCulvert = (x === 0 || x === W - 1) && y >= y0 && y < y0 + width;
+                        s.set(x, y, 0, MAT.bedrock);
+                        if (inCulvert) {
+                            const isQuayMouth = y === y0 || (width >= 4 && y === y0 + width - 1);
+                            for (let z = 1; z <= ditchZ; z++) s.set(x, y, z, MAT.concrete);
+                            for (let z = ditchZ + 1; z < G; z++) {
+                                s.set(x, y, z, isQuayMouth ? MAT.brick : MAT.chainlink);
+                            }
+                            for (let z = G; z <= roofZ + 1 && z < s.height; z++) s.set(x, y, z, MAT.brick);
+                        } else {
+                            for (let z = 1; z < G; z++) s.set(x, y, z, MAT.concrete);
+                            s.set(x, y, G, MAT.stone_floor);
+                            const pilaster = (x === 0 || x === W - 1) ? (y % 6 === 0) : (x % 8 === 0);
+                            for (let z = G + 1; z <= roofZ + 1 && z < s.height; z++) {
+                                s.set(x, y, z, pilaster ? MAT.concrete_wall : MAT.brick);
+                            }
+                        }
+                    }
+                }
+
+                const flankSet = new Set((layout.lineOfPlay?.flanks || []).flatMap(f => f.path || []).map(([x, y]) => `${x},${y}`));
+                const mainSet = new Set((layout.lineOfPlay?.main || []).map(([x, y]) => `${x},${y}`));
+                const wallX = [x0 + 9, Math.floor((x0 + x1) / 2), x1 - 9].filter((wx, idx, arr) => arr.indexOf(wx) === idx && wx >= x0 + 6 && wx <= x1 - 6);
                 for (let x = x0; x <= x1; x++) {
                     if (bridgeSet.has(x) || bridgeSet.has(x - 1) || bridgeSet.has(x + 1)) continue;
                     const isRib = (x - x0) % 6 === 0;
                     if (!isRib) continue;
                     let bothAnchored = true;
                     for (const ey of [y0 - 1, y0 + width]) {
-                        if (!s.inBounds(x, ey, G + 3) || !isFootprintFree(x, ey) || stairCellSet.has(`${x},${ey}`) || ladderTops.has(`${x},${ey}`)) {
+                        if (!s.inBounds(x, ey, roofZ) || !isFootprintFree(x, ey) || stairCellSet.has(`${x},${ey}`) || ladderTops.has(`${x},${ey}`) || flankSet.has(`${x},${ey}`) || mainSet.has(`${x},${ey}`)) {
                             bothAnchored = false;
                             continue;
                         }
-                        for (let z = G + 1; z <= G + 3; z++) s.set(x, ey, z, MAT.brick);
+                        for (let z = G + 1; z < roofZ; z++) s.set(x, ey, z, MAT.brick);
                     }
                     if (bothAnchored) {
-                        for (let dy = 0; dy < width; dy++) if (s.inBounds(x, y0 + dy, G + 3)) s.set(x, y0 + dy, G + 3, MAT.concrete);
+                        for (let dy = 0; dy < width; dy++) if (s.inBounds(x, y0 + dy, roofZ - 1)) s.set(x, y0 + dy, roofZ - 1, MAT.concrete);
                     }
                 }
                 for (const px of wallX) {
                     if (bridgeSet.has(px)) continue;
                     for (let y = 2; y < D - 2; y++) {
                         if (!isFootprintFree(px, y) || (y >= y0 - 2 && y <= y0 + width + 1)) continue;
-                        const doorway = y <= 7 || y >= D - 8 || Math.abs(y - (y0 - 4)) <= 1 || Math.abs(y - (y0 + width + 3)) <= 1;
+                        const pathGap = [-1, 0, 1].some(dy => flankSet.has(`${px},${y + dy}`) || mainSet.has(`${px},${y + dy}`));
+                        const doorway = pathGap || y <= 7 || y >= D - 8 || Math.abs(y - (y0 - 4)) <= 1 || Math.abs(y - (y0 + width + 3)) <= 1;
                         if (doorway) continue;
-                        for (let z = G + 1; z <= G + 3; z++) {
+                        for (let z = G + 1; z < roofZ; z++) {
                             if (!s.isSolid(px, y, z)) s.set(px, y, z, MAT.brick);
                         }
                     }
+                }
+                const insPos = layout.insertion || { x: 3, y: Math.floor(D / 2) };
+                const coverSafe = (cx, cy) => {
+                    if (cx <= 3 || cy <= 3 || cx >= W - 4 || cy >= D - 4) return false;
+                    if (cy >= y0 - 2 && cy <= y0 + width + 1) return false;
+                    if (Math.hypot(cx - insPos.x, cy - insPos.y) < 4.5) return false;
+                    if (wallX.some(wx => Math.abs(cx - wx) <= 1)) return false;
+                    if (ladderTops.has(`${cx},${cy}`) || stairCellSet.has(`${cx},${cy}`) || bridgeSet.has(cx)) return false;
+                    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                        if (flankSet.has(`${cx + dx},${cy + dy}`) || mainSet.has(`${cx + dx},${cy + dy}`)) return false;
+                    }
+                    return s.inBounds(cx, cy, G + 2) && s.isSolid(cx, cy, G) && !s.isSolid(cx, cy, G + 1);
+                };
+                const northRows = [];
+                for (let ry = 5; ry <= y0 - 3; ry += 5) northRows.push(ry);
+                if (y0 - 3 >= 5 && northRows.at(-1) !== y0 - 3) northRows.push(y0 - 3);
+                const southRows = [];
+                for (let ry = y0 + width + 2; ry <= D - 5; ry += 5) southRows.push(ry);
+                if (D - 5 >= y0 + width + 2 && southRows.at(-1) !== D - 5) southRows.push(D - 5);
+                const coverCols = [];
+                for (let cx = 5; cx <= W - 6; cx += 6) coverCols.push(cx);
+                let bankIdx = 0;
+                for (const ry0 of northRows.concat(southRows)) {
+                    for (const cx0 of coverCols) {
+                        let placed = false;
+                        for (const oy of [0, -1, 1, -2, 2]) {
+                            for (const ox of [0, -2, 2]) {
+                                const cx = cx0 + ox, ry = ry0 + oy;
+                                if (!coverSafe(cx, ry)) continue;
+                                const mode = bankIdx++ % 4;
+                                if (mode === 0) {
+                                    for (const dx of [0, 1]) if (coverSafe(cx + dx, ry)) s.set(cx + dx, ry, G + 1, MAT.brick);
+                                } else if (mode === 1) {
+                                    for (const dx of [0, 1]) if (coverSafe(cx + dx, ry)) {
+                                        s.set(cx + dx, ry, G + 1, MAT.crate);
+                                        if (dx === 0 && s.inBounds(cx + dx, ry, G + 2)) s.set(cx + dx, ry, G + 2, MAT.crate);
+                                    }
+                                } else if (mode === 2) {
+                                    s.set(cx, ry, G + 1, MAT.pump);
+                                    if (coverSafe(cx + 1, ry)) s.set(cx + 1, ry, G + 1, MAT.brick);
+                                } else {
+                                    for (const dx of [0, 1]) if (coverSafe(cx + dx, ry)) s.set(cx + dx, ry, G + 1, MAT.concrete_wall);
+                                }
+                                placed = true;
+                                break;
+                            }
+                            if (placed) break;
+                        }
+                    }
+                }
+                for (let y = 1; y <= D - 2; y++) {
+                    for (let x = 1; x <= W - 2; x++) {
+                        if (s.inBounds(x, y, roofZ)) s.set(x, y, roofZ, MAT.concrete);
+                    }
+                }
+                for (let x = 4; x <= W - 5; x += 8) {
+                    if (s.inBounds(x, 1, G + 2) && !s.isSolid(x, 1, G + 1)) m.decorAt('wall_sconce', x, 0.55, { z: G + 2, yaw: 0, free: true });
+                    if (s.inBounds(x, D - 2, G + 2) && !s.isSolid(x, D - 2, G + 1)) m.decorAt('wall_sconce', x, D - 1.55, { z: G + 2, yaw: Math.PI, free: true });
+                }
+                for (let y = 4; y <= D - 5; y += 8) {
+                    if (y >= y0 - 1 && y <= y0 + width) continue;
+                    if (s.inBounds(1, y, G + 2) && !s.isSolid(1, y, G + 1)) m.decorAt('wall_sconce', 0.55, y, { z: G + 2, yaw: Math.PI / 2, free: true });
+                    if (s.inBounds(W - 2, y, G + 2) && !s.isSolid(W - 2, y, G + 1)) m.decorAt('wall_sconce', W - 1.55, y, { z: G + 2, yaw: -Math.PI / 2, free: true });
                 }
                 for (let x = x0 + 3; x <= x1 - 3; x += 6) {
                     if (s.inBounds(x, y0 - 1, ditchZ + 2) && s.isSolid(x, y0 - 1, ditchZ + 1)) s.set(x, y0 - 1, ditchZ + 2, MAT.lantern);
@@ -1219,7 +1307,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     const py = y0 - 3;
                     if (s.inBounds(px + 2, py, G + 1) && s.isSolid(px + 2, py, G) && !s.isSolid(px + 2, py, G + 1)) s.set(px + 2, py, G + 1, MAT.pump);
                 }
-                tunnels.push({ x0: 1, y0: 1, w: W - 2, d: D - 2, floorZ: G, roofZ: G + 3 });
+                tunnels.push({ x0: 1, y0: 1, w: W - 2, d: D - 2, floorZ: G, roofZ });
             }
 
             for (let x = x0 + 2; x <= x1 - 2; x += 7) {
@@ -1236,20 +1324,21 @@ export function compileTerrainFeatures(m, terrain, layout) {
                 if (bridgeSet.has(x)) continue;
                 for (const ey of [y0 - 1, y0 + width]) {
                     if (ladderTops.has(`${x},${ey}`)) continue;
-                    if (s.inBounds(x, ey, G + 2) && isFootprintFree(x, ey) && s.isSolid(x, ey, G) && s.get(x, ey, G + 1) === AIR) {
+                    if (s.inBounds(x, ey, G + 2) && !inBuilding(x, ey) && s.isSolid(x, ey, G) && s.get(x, ey, G + 1) === AIR) {
                         s.set(x, ey, G + 1, MAT.railing);
                         if (sewer) m.ctx.hints[`${x},${ey},${G + 1}`] = { railType: 'industrial' };
                     }
                 }
             }
 
-            for (const ex of [x0 - 1, x1 + 1]) {
-                for (let dy = -1; dy <= width; dy++) {
-                    const y = y0 + dy;
-                    if (ladderTops.has(`${ex},${y}`)) continue;
-                    if (s.inBounds(ex, y, G + 2) && isFootprintFree(ex, y) && s.isSolid(ex, y, G) && s.get(ex, y, G + 1) === AIR) {
-                        s.set(ex, y, G + 1, MAT.railing);
-                        if (sewer) m.ctx.hints[`${ex},${y},${G + 1}`] = { railType: 'industrial' };
+            if (!sewer) {
+                for (const ex of [x0 - 1, x1 + 1]) {
+                    for (let dy = -1; dy <= width; dy++) {
+                        const y = y0 + dy;
+                        if (ladderTops.has(`${ex},${y}`)) continue;
+                        if (s.inBounds(ex, y, G + 2) && !inBuilding(ex, y) && s.isSolid(ex, y, G) && s.get(ex, y, G + 1) === AIR) {
+                            s.set(ex, y, G + 1, MAT.railing);
+                        }
                     }
                 }
             }

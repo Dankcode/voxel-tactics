@@ -152,73 +152,7 @@ function tryCorridorBridge(m, a, b, { axis, lo, hi, span, storeyIdx, enclosed })
 }
 
 export function compileCorridorBridges(m, layout) {
-    const family = layout.plot?.family || 'downtown';
-    const isHighrise = family === 'highrise_corridors' || family === 'highrise_plaza';
-    if (!isHighrise && family !== 'downtown') return [];
-
-    const maxBridges = isHighrise ? 5 : 2;
-    const minGap = 2;
-    const maxGap = isHighrise ? 18 : 12;
-    const towers = (layout.buildings || []).filter(b => b.storeys >= 2 && !b.wingOf);
-    const pairs = [];
-
-    for (let i = 0; i < towers.length; i++) {
-        for (let j = i + 1; j < towers.length; j++) {
-            const a = towers[i], b = towers[j];
-            if ((a.baseZ ?? m.G) !== (b.baseZ ?? m.G)) continue;
-
-            const ox0 = Math.max(a.x0, b.x0) + 1;
-            const ox1 = Math.min(a.x0 + a.w, b.x0 + b.w) - 2;
-            const topB = a.y0 < b.y0 ? a : b;
-            const botB = a.y0 < b.y0 ? b : a;
-            const gapY = botB.y0 - (topB.y0 + topB.d);
-            if (ox1 - ox0 >= 2 && gapY >= minGap && gapY <= maxGap) {
-                pairs.push({
-                    a: topB, b: botB, axis: 'y', lo: ox0, hi: ox1,
-                    span: [topB.y0 + topB.d, botB.y0 - 1],
-                    overlap: ox1 - ox0 + 1, gap: gapY
-                });
-            }
-
-            const oy0 = Math.max(a.y0, b.y0) + 1;
-            const oy1 = Math.min(a.y0 + a.d, b.y0 + b.d) - 2;
-            const leftB = a.x0 < b.x0 ? a : b;
-            const rightB = a.x0 < b.x0 ? b : a;
-            const gapX = rightB.x0 - (leftB.x0 + leftB.w);
-            if (oy1 - oy0 >= 2 && gapX >= minGap && gapX <= maxGap) {
-                pairs.push({
-                    a: leftB, b: rightB, axis: 'x', lo: oy0, hi: oy1,
-                    span: [leftB.x0 + leftB.w, rightB.x0 - 1],
-                    overlap: oy1 - oy0 + 1, gap: gapX
-                });
-            }
-        }
-    }
-
-    pairs.sort((p, q) => (q.overlap >= 5) - (p.overlap >= 5) || p.gap - q.gap || q.overlap - p.overlap);
-
-    const built = [];
-    const connectedPairs = new Set();
-
-    for (const p of pairs) {
-        if (built.length >= maxBridges) break;
-        const pairKey = [p.a.id, p.b.id].sort().join(':');
-        if (connectedPairs.has(pairKey)) continue;
-        const br = tryCorridorBridge(m, p.a, p.b, { ...p, storeyIdx: 1, enclosed: isHighrise });
-        if (br) {
-            built.push(br);
-            connectedPairs.add(pairKey);
-        }
-    }
-
-    if (isHighrise && built.length < maxBridges) {
-        for (const p of pairs) {
-            if (built.length >= maxBridges) break;
-            if (p.a.storeys < 3 || p.b.storeys < 3) continue;
-            const br = tryCorridorBridge(m, p.a, p.b, { ...p, storeyIdx: 2, enclosed: false });
-            if (br) built.push(br);
-        }
-    }
-
-    return built;
+    void m;
+    void layout;
+    return [];
 }

@@ -8,20 +8,25 @@ import { SCENARIOS, buildMission, sanitizeDesc } from '../session/Scenarios.js';
 import { TEST_PRESETS } from '../session/TestGround.js';
 import { MAT } from '../voxel/Materials.js';
 
-const NEW_BIOMES = ['harbor', 'winter_outpost', 'old_quarter', 'highrise_corridors', 'highrise_plaza', 'highway_overpass', 'highway_viaduct', 'metro_line', 'arid_compound', 'canal_district', 'hillside_avenue', 'sewer_works', 'tunnel_pass'];
+const NEW_BIOMES = ['harbor', 'winter_outpost', 'old_quarter', 'highway_overpass', 'highway_viaduct', 'metro_line', 'canal_district', 'hillside_avenue', 'sewer_works', 'tunnel_pass'];
 
-test('PLOT_IDS registers all 16 operation biomes without legacy underground mazes', () => {
+test('PLOT_IDS registers all 13 active operation biomes without retired arid or skybridge plots', () => {
     for (const id of ['downtown', 'industrial', 'suburb', ...NEW_BIOMES]) {
         assert.ok(PLOT_IDS.includes(id), `missing biome ${id} in PLOT_IDS`);
     }
-    assert.equal(PLOT_IDS.length, 16);
+    assert.equal(PLOT_IDS.length, 13);
     assert.equal(PLOT_IDS.includes('metro_hub'), false);
     assert.equal(PLOT_IDS.includes('sunken_basin'), false);
+    assert.equal(PLOT_IDS.includes('arid_compound'), false);
+    assert.equal(PLOT_IDS.includes('highrise_corridors'), false);
+    assert.equal(PLOT_IDS.includes('highrise_plaza'), false);
 });
 
-test('all 13 expanded biomes pass operation generation gates without clutter', () => {
+test('all 10 expanded biomes build at 56x48 and pass operation generation gates without clutter', () => {
     for (const plot of NEW_BIOMES) {
         const { mission: m } = generateOperation({ plot, seed: 1 });
+        assert.equal(m.store.width, 56, `${plot} enlarged width`);
+        assert.equal(m.store.depth, 48, `${plot} enlarged depth`);
         assert.equal(m.metrics.pass, true, `${plot} failed gates: ${JSON.stringify(m.metrics.gates)}`);
         assert.equal(m.metrics.gates.noClutter, true, `${plot}: noClutter`);
         assert.equal(m.metrics.gates.roomsReachable, true, `${plot}: roomsReachable`);
@@ -30,8 +35,8 @@ test('all 13 expanded biomes pass operation generation gates without clutter', (
     }
 });
 
-test('dynamic elevation biomes produce real height variation, flat roads, tunnels, sewers and pass multi-seed gates', () => {
-    for (const plot of ['canal_district', 'sewer_works', 'hillside_avenue', 'tunnel_pass', 'highrise_corridors', 'highway_overpass', 'highway_viaduct', 'metro_line']) {
+test('dynamic elevation biomes produce real height variation, flat roads, tunnels, enclosed sewers and pass multi-seed gates', () => {
+    for (const plot of ['canal_district', 'sewer_works', 'hillside_avenue', 'tunnel_pass', 'highway_overpass', 'highway_viaduct', 'metro_line']) {
         for (const seed of [1, 7, 19]) {
             const { mission: m, layout } = generateOperation({ plot, seed });
             assert.equal(m.metrics.pass, true, `${plot}:${seed} failed: ${JSON.stringify(m.metrics.gates)}`);
@@ -77,9 +82,19 @@ test('dynamic elevation biomes produce real height variation, flat roads, tunnel
                 assert.ok(m.meta.terrain?.metro?.kind === 'station', `${plot}:${seed} includes station metro metadata`);
                 assert.ok(!m.meta.underground, `${plot}:${seed} uses station cutaways without legacy maze tunnels`);
             }
-            if (plot === 'highrise_corridors') {
-                assert.ok((m.meta.corridorBridges || []).length >= 1, `${plot}:${seed} has highrise connecting corridors`);
+            if (plot === 'sewer_works') {
+                const G = m.meta.streetDatum;
+                assert.ok((m.meta.terrain?.tunnels || []).length >= 1, `${plot}:${seed} registers subterranean vaulted ceiling for cutaway`);
+                for (let x = 0; x < m.store.width; x++) {
+                    assert.ok(m.store.isSolid(x, 0, G + 1), `${plot}:${seed} north perimeter walled at (${x},0)`);
+                    assert.ok(m.store.isSolid(x, m.store.depth - 1, G + 1), `${plot}:${seed} south perimeter walled at (${x},D-1)`);
+                }
+                for (let y = 0; y < m.store.depth; y++) {
+                    assert.ok(m.store.isSolid(0, y, G + 1), `${plot}:${seed} west perimeter walled at (0,${y})`);
+                    assert.ok(m.store.isSolid(m.store.width - 1, y, G + 1), `${plot}:${seed} east perimeter walled at (W-1,${y})`);
+                }
             }
+            assert.equal((m.meta.corridorBridges || []).length, 0, `${plot}:${seed} omits skybridges`);
         }
     }
 });

@@ -9,7 +9,6 @@ import { buildMainStreet, MAIN_STREET_ID } from './MainStreet.js';
 import { buildHarbor, HARBOR_ID } from './Harbor.js';
 import { buildRoute9, ROUTE9_ID } from './Route9.js';
 import { buildSkyscraperRooftop, SKYSCRAPER_ROOFTOP_ID } from './SkyscraperRooftop.js';
-import { buildHighriseBridge, HIGHRISE_BRIDGE_ID } from './HighriseBridge.js';
 import { buildPrisonBlock, PRISON_BLOCK_ID } from './PrisonBlock.js';
 
 import { buildPackagedMap } from '../mapgen/PackageBuilder.js';
@@ -37,8 +36,7 @@ export const MAPS = Object.freeze([
     { id: HARBOR_ID, name: 'Harbor Yard', theme: 'Industrial', text: 'A container yard on the quay at night: stacked containers, a warehouse with roller doors, fuel drums.', build: buildHarbor },
     { id: ROUTE9_ID, name: 'Route 9 Stop', theme: 'Roadside', text: 'A gas station, a motel and its parking lot beside the highway. The pumps explode.', build: buildRoute9 },
     { id: SKYSCRAPER_ROOFTOP_ID, name: 'Skyscraper Rooftop', theme: 'Highrise', text: 'High-rise roof combat: 2-storey glass penthouse, east helipad, HVAC cover, and a 3-block-lower maintenance ledge.', build: buildSkyscraperRooftop },
-    { id: HIGHRISE_BRIDGE_ID, name: 'Highrise Connector Bridge', theme: 'Highrise', text: 'Twin towers linked across an urban chasm by three stacked skybridges, catwalks, and vertical shafts.', build: buildHighriseBridge },
-    { id: PRISON_BLOCK_ID, name: 'Black-Site Prison', theme: 'Prison', text: 'Maximum-security detention cellblock: booking vestibule, two-tier railed cellblock galleries, and Warden Tower.', build: buildPrisonBlock },
+    { id: PRISON_BLOCK_ID, name: 'Black-Site Prison', theme: 'Prison', text: 'Multi-wing Panopticon Penitentiary: West Sally Port, open Exercise Yard, two-tier Cellblock, Mess & Infirmary wing, central 3-storey Control Tower, and Warden Command.', build: buildPrisonBlock },
     { id: PROVING_GROUNDS_ID, name: 'Training Facility', theme: 'Training', text: 'Every system in one map: firing range, bunker, fuel store, watchtower, pond, hill.', build: buildProvingGrounds },
     { id: TUTORIAL_GROUNDS_ID, name: 'Field Training Compound', theme: 'Training', text: 'Interactive field training: recon, enemy deduction, movement, cover, destruction, breaching, and squad tactics.', build: buildTutorialGrounds }
 ]);
@@ -49,6 +47,6 @@ export const FIXTURE_IDS = Object.freeze([PROVING_GROUNDS_ID, ARCHITECTURE_YARD_
 
 const LEGACY_PLOTS = { 'suburb-district': 'suburb', 'cedar-close': 'suburb', 'cedar-image': 'suburb', 'highway-district': 'highway_overpass', 'route-9': 'suburb',
     'dockside-district': 'harbor', 'harbor-yard': 'harbor', 'freight-terraces': 'industrial', 'drainage-district': 'canal_district', 'proving-grounds': 'industrial', 'tutorial-grounds': 'downtown', 'metro-hub': 'metro_line', 'sunken-boulevard': 'highway_overpass', 'sunken-junction': 'highway_viaduct' };
-const THEME_PLOTS = { Suburbs: 'suburb', Industrial: 'industrial', Downtown: 'downtown', Roadside: 'suburb', Waterfront: 'harbor', Alpine: 'winter_outpost', Historic: 'old_quarter', Transit: 'metro_line', Metro: 'metro_line', Desert: 'arid_compound', Highrise: 'highrise_corridors', Overpass: 'highway_overpass', Prison: 'industrial', Canal: 'canal_district', Hillside: 'hillside_avenue', Sewer: 'sewer_works', Tunnel: 'tunnel_pass' };
+const THEME_PLOTS = { Suburbs: 'suburb', Industrial: 'industrial', Downtown: 'downtown', Roadside: 'suburb', Waterfront: 'harbor', Alpine: 'winter_outpost', Historic: 'old_quarter', Transit: 'metro_line', Metro: 'metro_line', Desert: 'industrial', Highrise: 'downtown', Overpass: 'highway_overpass', Prison: 'industrial', Canal: 'canal_district', Hillside: 'hillside_avenue', Sewer: 'sewer_works', Tunnel: 'tunnel_pass' };
 export function plotForMap(id) { const m = mapById(id); return LEGACY_PLOTS[id] || (m && THEME_PLOTS[m.theme]) || 'downtown'; }
 export const mapById = id => MAPS.find(m => m.id === (id === 'spaceship-deck' ? PRISON_BLOCK_ID : id)) || null;

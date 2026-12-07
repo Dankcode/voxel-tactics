@@ -8,22 +8,25 @@ export function planMetroTrack(plot) {
     const platZ = G;
     const mezzZ = G + 3;
 
-    const trackNorthY0 = 14;
-    const islandY0 = 16;
-    const islandY1 = 22;
-    const trackSouthY0 = 23;
+    const midY = Math.floor(D / 2);
+    const islandY0 = midY - 4;
+    const islandY1 = midY + 3;
+    const trackNorthY0 = islandY0 - 2;
+    const trackSouthY0 = islandY1 + 1;
+    const platY0 = Math.max(8, trackNorthY0 - 3);
+    const platY1 = Math.min(D - 9, trackSouthY0 + 4);
     const crossWestX1 = 5;
     const crossEastX0 = W - 6;
 
     const bridgeW = 3;
-    const spanWestX0 = 13;
+    const spanWestX0 = Math.floor(W * 0.27);
     const spanWestX1 = spanWestX0 + bridgeW - 1;
-    const spanEastX0 = W - 16;
+    const spanEastX0 = W - Math.floor(W * 0.27) - bridgeW;
     const spanEastX1 = spanEastX0 + bridgeW - 1;
-    const northGalleryY0 = 8;
-    const northGalleryY1 = 10;
-    const southGalleryY0 = D - 11;
-    const southGalleryY1 = D - 9;
+    const northGalleryY0 = Math.max(6, platY0 - 3);
+    const northGalleryY1 = northGalleryY0 + 2;
+    const southGalleryY0 = Math.min(D - 9, platY1 + 1);
+    const southGalleryY1 = southGalleryY0 + 2;
 
     const protectedCoords = [];
     for (let x = 14; x <= W - 15; x += 6) {
@@ -39,8 +42,8 @@ export function planMetroTrack(plot) {
         y1: trackSouthY0 + 1,
         platX0: 1,
         platX1: W - 2,
-        platY0: 11,
-        platY1: 27,
+        platY0,
+        platY1,
         islandY0,
         islandY1,
         trackNorthY0,
@@ -70,11 +73,16 @@ export function compileMetroTrack(m, metro, layout) {
     const {
         seed = 1,
         trackNorthY0, trackSouthY0, islandY0, islandY1,
+        platY0, platY1,
         crossWestX1, crossEastX0,
         spanWestX0, spanWestX1, spanEastX0, spanEastX1,
         northGalleryY0, northGalleryY1, southGalleryY0, southGalleryY1,
         trackZ, platZ, mezzZ
     } = metro;
+    const cx = Math.floor(W / 2);
+    const midY = Math.floor((islandY0 + islandY1) / 2);
+    const flankSet = new Set((layout.lineOfPlay?.flanks || []).flatMap(f => f.path || []).map(([x, y]) => `${x},${y}`));
+    const isFlankClear = (x, y) => !flankSet.has(`${x},${y}`);
 
     const clearCol = (x, y, z0, z1) => {
         for (let z = z0; z <= z1 && z < s.height; z++) if (s.inBounds(x, y, z)) s.set(x, y, z, AIR);
@@ -97,8 +105,8 @@ export function compileMetroTrack(m, metro, layout) {
             if (inTrackPit) {
                 setFloor(x, y, trackZ, MAT.gravel);
             } else {
-                const isPlatform = (y >= 11 && y <= 13) || (y >= islandY0 && y <= islandY1) || (y >= 25 && y <= 27);
-                const isTile = isPlatform || (y >= 2 && y <= 10) || inEndCrossing;
+                const isPlatform = (y >= platY0 && y < trackNorthY0) || (y >= islandY0 && y <= islandY1) || (y > trackSouthY0 + 1 && y <= platY1);
+                const isTile = isPlatform || y < platY0 || inEndCrossing;
                 setFloor(x, y, platZ, isTile ? MAT.tile_dark : MAT.stone_floor);
             }
         }
@@ -124,57 +132,68 @@ export function compileMetroTrack(m, metro, layout) {
         for (let z = 1; z <= hTop; z++) s.set(x, y, z, MAT.concrete_wall);
     };
 
-    const bx0 = 19, bx1 = 28, by0 = 2, by1 = 5;
+    const bx0 = cx - 5, bx1 = cx + 4, by0 = 2, by1 = Math.min(6, northGalleryY0 - 4);
     for (let y = by0; y <= by1; y++) {
         for (let x = bx0; x <= bx1; x++) {
             setFloor(x, y, platZ, MAT.ceramic);
             const edge = x === bx0 || x === bx1 || y === by0 || y === by1;
             if (!edge) continue;
-            const door = ((x === bx0 || x === bx1) && (y === 3 || y === 4)) || (y === by1 && (x === 23 || x === 24));
+            const door = ((x === bx0 || x === bx1) && (y === by0 + 1 || y === by0 + 2)) || (y === by1 && (x === cx - 1 || x === cx)) || !isFlankClear(x, y);
             if (door) continue;
             s.set(x, y, platZ + 1, MAT.concrete_wall);
             s.set(x, y, platZ + 2, MAT.glass);
         }
     }
-    m.line(21, 3, 2, 'x', 'desk', 1, platZ);
-    m.line(25, 3, 2, 'x', 'desk', 1, platZ);
-    m.decorAt('pendant_lamp', 23.5, 3.5, { z: platZ + 3, free: true });
+    const placeLineIfClear = (lx, ly, count, axis, matKey, h = 1, baseZ = platZ) => {
+        for (let i = 0; i < count; i++) {
+            const x = lx + (axis === 'x' ? i : 0);
+            const y = ly + (axis === 'y' ? i : 0);
+            if (!isFlankClear(x, y) || !s.inBounds(x, y, baseZ + h)) continue;
+            for (let z = 1; z <= h; z++) s.set(x, y, baseZ + z, MAT[matKey]);
+        }
+    };
+    placeLineIfClear(cx - 3, by0 + 1, 2, 'x', 'desk', 1, platZ);
+    placeLineIfClear(cx + 1, by0 + 1, 2, 'x', 'desk', 1, platZ);
+    m.decorAt('pendant_lamp', cx - 0.5, by0 + 1.5, { z: platZ + 3, free: true });
 
-    const gateY = 9;
-    for (const [gx0, gx1] of [[7, 9], [16, 18], [22, 25], [29, 31], [38, 40]]) {
+    const gateY = Math.max(by1 + 3, northGalleryY0 - 1);
+    for (const [gx0, gx1] of [[7, 10], [17, 20], [cx - 2, cx + 1], [W - 21, W - 18], [W - 11, W - 8]]) {
         for (let x = gx0; x <= gx1; x++) {
-            s.set(x, gateY, platZ + 1, MAT.jersey);
+            if (!isFlankClear(x, gateY)) continue;
+            s.set(x, gateY, platZ + 1, MAT.railing);
             m.ctx.hints[`${x},${gateY},${platZ + 1}`] = { railType: 'transit' };
         }
     }
-    m.line(4, 5, 3, 'y', 'bench', 1, platZ);
-    m.line(43, 5, 3, 'y', 'bench', 1, platZ);
-    m.line(7, 3, 2, 'x', 'planter', 1, platZ);
-    m.line(39, 3, 2, 'x', 'planter', 1, platZ);
-    m.line(12, 4, 2, 'x', 'cabinet', 1, platZ);
-    m.line(34, 4, 2, 'x', 'cabinet', 1, platZ);
+    placeLineIfClear(4, 5, 3, 'y', 'bench', 1, platZ);
+    placeLineIfClear(W - 5, 5, 3, 'y', 'bench', 1, platZ);
+    placeLineIfClear(7, 3, 2, 'x', 'planter', 1, platZ);
+    placeLineIfClear(W - 9, 3, 2, 'x', 'planter', 1, platZ);
+    placeLineIfClear(12, 4, 2, 'x', 'cabinet', 1, platZ);
+    placeLineIfClear(W - 14, 4, 2, 'x', 'cabinet', 1, platZ);
 
-    for (const lx of [7, 22, 39]) m.line(lx, 11, 2, 'x', 'bench', 1, platZ);
-    for (const lx of [7, 22, 39]) m.line(lx, 27, 2, 'x', 'bench', 1, platZ);
+    const benchXs = [7, cx - 2, W - 9];
+    for (const lx of benchXs) placeLineIfClear(lx, platY0, 2, 'x', 'bench', 1, platZ);
+    for (const lx of benchXs) placeLineIfClear(lx, platY1, 2, 'x', 'bench', 1, platZ);
 
-    for (const px of [9, 22, 37]) {
-        buildPillar(px, islandY0 + 1, platZ + 3);
-        buildPillar(px, islandY1 - 1, platZ + 3);
+    for (const px of [9, cx - 2, W - 11]) {
+        if (isFlankClear(px, islandY0 + 1)) buildPillar(px, islandY0 + 1, platZ + 3);
+        if (isFlankClear(px, islandY1 - 1)) buildPillar(px, islandY1 - 1, platZ + 3);
     }
-    m.line(18, 19, 3, 'x', 'crate', 2, platZ);
-    m.line(27, 19, 3, 'x', 'crate', 2, platZ);
-    m.line(8, 19, 2, 'x', 'bench', 1, platZ);
-    m.line(38, 19, 2, 'x', 'bench', 1, platZ);
-    s.set(16, 19, platZ + 1, MAT.planter);
-    s.set(31, 19, platZ + 1, MAT.planter);
+    placeLineIfClear(cx - 6, midY, 3, 'x', 'crate', 2, platZ);
+    placeLineIfClear(cx + 3, midY, 3, 'x', 'crate', 2, platZ);
+    placeLineIfClear(8, midY, 2, 'x', 'bench', 1, platZ);
+    placeLineIfClear(W - 10, midY, 2, 'x', 'bench', 1, platZ);
+    if (isFlankClear(cx - 8, midY)) s.set(cx - 8, midY, platZ + 1, MAT.planter);
+    if (isFlankClear(cx + 7, midY)) s.set(cx + 7, midY, platZ + 1, MAT.planter);
 
-    m.line(8, 33, 3, 'x', 'crate', 2, platZ);
-    m.line(21, 33, 5, 'x', 'desk', 1, platZ);
-    m.line(36, 33, 3, 'x', 'crate', 2, platZ);
-    m.line(17, 36, 2, 'x', 'cabinet', 1, platZ);
-    m.line(29, 36, 2, 'x', 'cabinet', 1, platZ);
-    s.set(23, 37, platZ + 1, MAT.pump);
-    s.set(25, 37, platZ + 1, MAT.barrel_powder);
+    const wingY = Math.min(D - 7, southGalleryY1 + 3);
+    placeLineIfClear(8, wingY, 3, 'x', 'crate', 2, platZ);
+    placeLineIfClear(cx - 2, wingY, 3, 'x', 'desk', 1, platZ);
+    placeLineIfClear(W - 11, wingY, 3, 'x', 'crate', 2, platZ);
+    placeLineIfClear(cx - 7, Math.min(D - 4, wingY + 3), 2, 'x', 'cabinet', 1, platZ);
+    placeLineIfClear(cx + 5, Math.min(D - 4, wingY + 3), 2, 'x', 'cabinet', 1, platZ);
+    if (isFlankClear(cx - 1, D - 3)) s.set(cx - 1, D - 3, platZ + 1, MAT.pump);
+    if (isFlankClear(cx + 1, D - 3)) s.set(cx + 1, D - 3, platZ + 1, MAT.barrel_powder);
 
     const buildMezzCell = (x, y) => {
         if (!s.inBounds(x, y, mezzZ + 2)) return;
@@ -187,7 +206,7 @@ export function compileMetroTrack(m, metro, layout) {
         for (let y = northGalleryY0; y <= southGalleryY1; y++) {
             for (let x = spanX0; x <= spanX1; x++) buildMezzCell(x, y);
         }
-        for (const py of [northGalleryY0, 12, islandY0 + 1, islandY1 - 1, 26, southGalleryY1]) {
+        for (const py of [northGalleryY0, platY0 + 1, islandY0 + 1, islandY1 - 1, platY1 - 1, southGalleryY1]) {
             for (const px of [spanX0, spanX1]) {
                 for (let z = 1; z < mezzZ; z++) s.set(px, py, z, MAT.concrete_wall);
             }
@@ -198,14 +217,14 @@ export function compileMetroTrack(m, metro, layout) {
         for (let y = northGalleryY0; y <= northGalleryY1; y++) buildMezzCell(x, y);
         for (let y = southGalleryY0; y <= southGalleryY1; y++) buildMezzCell(x, y);
     }
-    for (const gx of [20, 27]) {
+    for (const gx of [cx - 4, cx + 3]) {
         for (let z = 1; z < mezzZ; z++) {
             s.set(gx, northGalleryY0, z, MAT.concrete_wall);
             s.set(gx, southGalleryY1, z, MAT.concrete_wall);
         }
     }
 
-    for (const coverX of [19, 24, 28]) {
+    for (const coverX of [cx - 5, cx, cx + 4]) {
         s.set(coverX, northGalleryY0 + 1, mezzZ + 1, MAT.crate);
         s.set(coverX, southGalleryY1 - 1, mezzZ + 1, MAT.crate);
     }
@@ -258,7 +277,7 @@ export function compileMetroTrack(m, metro, layout) {
         }
     }
 
-    const shift = Math.abs(seed | 0) % 3;
+    const shift = Math.abs(seed | 0) % 4;
     const carNorthX = spanWestX1 + 2 + shift;
     const carSouthX = spanEastX0 - 10 - shift;
     m.vehicle('metro_car', carNorthX, trackNorthY0, 'x', 1, null, trackZ);
@@ -279,20 +298,20 @@ export function compileMetroTrack(m, metro, layout) {
         m.decorAt('metro_catenary', x, trackSouthY0 + 0.5, { z: trackZ + 1, yaw: Math.PI, free: true });
     }
 
-    for (const rx of [7, 22, 39]) {
-        m.decorAt('metro_roundel', rx, 12, { z: platZ + 1, yaw: 0, free: true });
-        m.decorAt('metro_roundel', rx, 26, { z: platZ + 1, yaw: Math.PI, free: true });
-        m.decorAt('bollard_light', rx + 2, 13, { z: platZ + 1, free: true });
-        m.decorAt('bollard_light', rx + 2, 25, { z: platZ + 1, free: true });
+    for (const rx of [7, cx - 2, W - 9]) {
+        m.decorAt('metro_roundel', rx, platY0 + 1, { z: platZ + 1, yaw: 0, free: true });
+        m.decorAt('metro_roundel', rx, platY1 - 1, { z: platZ + 1, yaw: Math.PI, free: true });
+        m.decorAt('bollard_light', rx + 2, platY0 + 2, { z: platZ + 1, free: true });
+        m.decorAt('bollard_light', rx + 2, platY1 - 2, { z: platZ + 1, free: true });
     }
-    for (const lx of [8, 18, 29, 39]) {
+    for (const lx of [8, cx - 6, cx + 5, W - 9]) {
         m.decorAt('pendant_lamp', lx, 6, { z: platZ + 2, free: true });
-        m.decorAt('pendant_lamp', lx, 33, { z: platZ + 2, free: true });
-        m.decorAt('pendant_lamp', lx, 19, { z: platZ + 2, free: true });
+        m.decorAt('pendant_lamp', lx, wingY, { z: platZ + 2, free: true });
+        m.decorAt('pendant_lamp', lx, midY, { z: platZ + 2, free: true });
     }
     for (const bx of [spanWestX0 + 1, spanEastX0 + 1]) {
-        m.decorAt('bollard_light', bx, 15, { z: mezzZ + 1, free: true });
-        m.decorAt('bollard_light', bx, 24, { z: mezzZ + 1, free: true });
+        m.decorAt('bollard_light', bx, trackNorthY0 + 1, { z: mezzZ + 1, free: true });
+        m.decorAt('bollard_light', bx, trackSouthY0 + 1, { z: mezzZ + 1, free: true });
     }
     for (const sx of [2, 3, W - 4, W - 3]) {
         if (s.inBounds(sx, trackNorthY0, trackZ + 2)) {
@@ -330,8 +349,8 @@ export function compileMetroTrack(m, metro, layout) {
         y1: trackSouthY0 + 1,
         platX0: 1,
         platX1: W - 2,
-        platY0: 11,
-        platY1: 27,
+        platY0,
+        platY1,
         trackNorthY0,
         trackSouthY0,
         trackZ,

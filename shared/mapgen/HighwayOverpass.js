@@ -20,7 +20,8 @@ export function planHighwayOverpass(plot) {
     const nearInsertion = x => Math.abs(x - insX) <= 3;
 
     const piers = [];
-    for (let x = 9; x <= W - 10; x += 16) {
+    const pierTargets = [Math.round(W * 0.16), Math.round(W * 0.5), Math.round(W * 0.84)];
+    for (const x of pierTargets) {
         let px = x;
         if (inCrossStreet(px) || nearInsertion(px)) {
             let found = null;

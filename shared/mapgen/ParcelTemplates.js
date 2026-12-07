@@ -26,8 +26,7 @@ export const PARCEL_LAYOUTS = Object.freeze({
 
     alley: [],
 
-    plaza: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'tree', null], [2, 1, 'tree', null],
-        [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
+    plaza: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'fountain', null], [0, 2, 'bench', 'left'], [3, 2, 'bench', 'right'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
     subway_plaza: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [0, 3, 'bench', 'back'], [3, 3, 'bench', 'back']],
     overlook_plaza: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'bench', 'front'], [2, 1, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
     courtyard_park: [[0, 1, 'tree', null], [3, 1, 'tree', null], [1, 1, 'fountain', null], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'hedge', 'back'], [3, 3, 'hedge', 'back']],
@@ -70,7 +69,7 @@ export const PARCEL_VARIANTS = Object.freeze({
     ],
     plaza: [
         PARCEL_LAYOUTS.plaza,
-        [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'fountain', null], [0, 2, 'bench', 'left'], [3, 2, 'bench', 'right'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
+        [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'tree', null], [2, 1, 'tree', null], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
         [[0, 0, 'tree', null], [3, 0, 'tree', null], [1, 1, 'cafe_patio', 'front'], [2, 1, 'cafe_patio', 'front'], [0, 3, 'planter', 'back'], [3, 3, 'planter', 'back']]
     ],
     subway_plaza: [

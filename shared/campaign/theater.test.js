@@ -17,7 +17,8 @@ test('theater catalog unlocks all operations in the test environment and support
     assert.equal(THEATER_OPERATIONS.length, 8);
     const plots = new Set(THEATER_OPERATIONS.map(o => o.plot));
     assert.ok(plots.has('canal_district'));
-    assert.ok(plots.has('highrise_corridors'));
+    assert.ok(plots.has('metro_line'));
+    assert.ok(plots.has('tunnel_pass'));
     assert.ok(plots.has('highway_overpass'));
     assert.ok(plots.has('industrial'));
     assert.ok(plots.has('winter_outpost'));

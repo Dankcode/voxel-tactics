@@ -10,7 +10,7 @@ const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1
 const EPS = 0.012;
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9 >>> 0) / 4294967296); }
-function canvas(n = 128) { return { n, d: new Uint8Array(n * n * 4) }; }
+function canvas(n = 256) { return { n, d: new Uint8Array(n * n * 4) }; }
 function plot(c, x, y, rgb, a) {
     x = Math.round(x); y = Math.round(y);
     if (x < 0 || y < 0 || x >= c.n || y >= c.n) return;
@@ -18,12 +18,26 @@ function plot(c, x, y, rgb, a) {
     if (a <= c.d[i + 3]) return;
     c.d[i] = rgb[0]; c.d[i + 1] = rgb[1]; c.d[i + 2] = rgb[2]; c.d[i + 3] = a;
 }
-function crackLine(c, r, x, y, len, ang, w, rgb, a) {
+function plotForce(c, x, y, rgb, a) {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || y < 0 || x >= c.n || y >= c.n) return;
+    const i = (y * c.n + x) * 4;
+    c.d[i] = rgb[0]; c.d[i + 1] = rgb[1]; c.d[i + 2] = rgb[2]; c.d[i + 3] = a;
+}
+function crackLine(c, r, x, y, len, ang, w, rgb, a, bump = null) {
     for (let k = 0; k < len; k++) {
-        ang += (r() - 0.5) * 0.7;
-        x += Math.cos(ang) * 1.2; y += Math.sin(ang) * 1.2;
-        for (let dx = -w; dx <= w; dx++) for (let dy = -w; dy <= w; dy++) plot(c, x + dx, y + dy, rgb, a);
-        if (r() < 0.04 && len > 12) crackLine(c, r, x, y, len * 0.4, ang + (r() < 0.5 ? 0.9 : -0.9), 0, rgb, a * 0.8);
+        ang += (r() - 0.5) * 0.58;
+        x += Math.cos(ang) * 1.15; y += Math.sin(ang) * 1.15;
+        const nx = -Math.sin(ang), ny = Math.cos(ang);
+        for (let dx = -w; dx <= w; dx++) for (let dy = -w; dy <= w; dy++) {
+            plotForce(c, x + dx, y + dy, rgb, a);
+            if (bump) plotForce(bump, x + dx, y + dy, [18, 18, 18], 255);
+        }
+        plot(c, x + nx * (w + 1.2), y + ny * (w + 1.2), [212, 208, 200], Math.round(a * 0.78));
+        if (bump) plot(bump, x + nx * (w + 1.2), y + ny * (w + 1.2), [235, 235, 235], 255);
+        if (r() < 0.045 && len > 18) {
+            crackLine(c, r, x, y, len * 0.48, ang + (r() < 0.5 ? 0.85 : -0.85), Math.max(0, w - 1), rgb, Math.round(a * 0.88), bump);
+        }
     }
 }
 function texture(c) {
@@ -32,108 +46,197 @@ function texture(c) {
     t.needsUpdate = true;
     return t;
 }
-
-export function rubbleTexture() {
-    const c = canvas(), r = rng(9);
-    for (let y = 0; y < c.n; y++) for (let x = 0; x < c.n; x++) {
-        const v = 150 + (r() - 0.5) * 90, i = (y * c.n + x) * 4;
-        c.d[i] = v; c.d[i + 1] = v; c.d[i + 2] = v; c.d[i + 3] = 235;
-    }
-    for (let k = 0; k < 260; k++) { const x = r() * c.n, y = r() * c.n, s = 1 + r() * 3, v = r() < 0.5 ? 60 : 220; for (let a = -s; a <= s; a++) for (let b = -s; b <= s; b++) if (a * a + b * b <= s * s) { const i = ((Math.round(y + b) & 127) * c.n + (Math.round(x + a) & 127)) * 4; c.d[i] = v; c.d[i + 1] = v; c.d[i + 2] = v; } }
-
-    for (let k = 0; k < 3; k++) crackLine(c, r, r() * 128, 0, 110, Math.PI / 2 + (r() - 0.5) * 0.3, 1, [35, 30, 28], 255);
-    return texture(c);
+function bumpTexture(c) {
+    const t = new THREE.DataTexture(c.d, c.n, c.n, THREE.RGBAFormat);
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
 }
 
-export function frayTexture() {
-    const c = canvas(), r = rng(23), n = c.n;
+export function rubbleTexture(bumpOut = null) {
+    const c = canvas(256), b = bumpOut || canvas(256), r = rng(9), n = c.n, mask = n - 1;
+    const seeds = Array.from({ length: 28 }, () => [r() * n, r() * n, 118 + r() * 74]);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        let d1 = 1e9, d2 = 1e9, shade = 150;
+        for (const [sx, sy, sv] of seeds) {
+            const dx = x - sx, dy = y - sy, d = dx * dx + dy * dy;
+            if (d < d1) { d2 = d1; d1 = d; shade = sv; }
+            else if (d < d2) { d2 = d; }
+        }
+        const edgeGap = Math.sqrt(d2) - Math.sqrt(d1);
+        const grit = (r() - 0.5) * 34;
+        const seam = edgeGap < 2.2 ? 32 : edgeGap < 4.5 ? Math.min(228, shade + 44) : shade;
+        const v = Math.max(20, Math.min(242, seam + grit)), i = (y * n + x) * 4;
+        c.d[i] = v; c.d[i + 1] = v * 0.97; c.d[i + 2] = v * 0.93; c.d[i + 3] = 242;
+        const bv = edgeGap < 2.2 ? 22 : edgeGap < 4.5 ? 236 : 128 + grit * 1.4;
+        b.d[i] = bv; b.d[i + 1] = bv; b.d[i + 2] = bv; b.d[i + 3] = 255;
+    }
+    for (let k = 0; k < 520; k++) {
+        const x = r() * n, y = r() * n, rad = 1.2 + r() * 4.2, v = r() < 0.45 ? 58 : 216, bv = v > 150 ? 220 : 60;
+        for (let dy = -rad; dy <= rad; dy++) for (let dx = -rad; dx <= rad; dx++) if (dx * dx + dy * dy <= rad * rad) {
+            const px = Math.round(x + dx) & mask, py = Math.round(y + dy) & mask, i = (py * n + px) * 4;
+            c.d[i] = v; c.d[i + 1] = v * 0.96; c.d[i + 2] = v * 0.92;
+            b.d[i] = bv; b.d[i + 1] = bv; b.d[i + 2] = bv;
+        }
+    }
+    for (let k = 0; k < 3; k++) {
+        const rx = 28 + r() * (n - 56), ry = 20 + r() * (n - 40), len = 24 + r() * 34, ang = (r() - 0.5) * 0.6;
+        for (let t = 0; t < len; t++) {
+            const px = rx + Math.cos(ang) * t, py = ry + Math.sin(ang) * t;
+            plotForce(c, px, py, [82, 54, 42], 240);
+            plotForce(c, px, py + 1, [48, 34, 28], 240);
+            plotForce(b, px, py, [215, 215, 215], 255);
+        }
+    }
+    for (let k = 0; k < 6; k++) crackLine(c, r, r() * n, 0, 210, Math.PI / 2 + (r() - 0.5) * 0.45, 1, [24, 21, 19], 255, b);
+    const tex = texture(c);
+    tex.bump = bumpTexture(b);
+    return tex;
+}
+
+export function frayTexture(bumpOut = null) {
+    const c = canvas(256), b = bumpOut || canvas(256), r = rng(23), n = c.n;
     const bites = [];
-    for (let cy = -0.1; cy < 1.1;) { const rad = 0.1 + r() * 0.16; bites.push([cy + rad * 0.6, rad, 1.02 + r() * 0.05]); cy += rad * (0.9 + r() * 0.5); }
+    for (let cy = -0.1; cy < 1.1;) { const rad = 0.08 + r() * 0.14; bites.push([cy + rad * 0.6, rad, 1.015 + r() * 0.045]); cy += rad * (0.85 + r() * 0.5); }
     const edgeAt = v => {
-        let d = 0.07;
+        let d = 0.06;
         for (const [cy, rad, cu] of bites) { const dy = v - cy; if (Math.abs(dy) < rad) d = Math.max(d, rad - (cu - 1) - (rad - Math.sqrt(rad * rad - dy * dy))); }
-        return 1 - Math.min(0.36, d);
+        return 1 - Math.min(0.38, d);
     };
     for (let y = 0; y < n; y++) {
         const j = edgeAt(y / n);
         for (let x = 0; x < n; x++) {
             const u = x / n;
-            if (u < j - 0.07) continue;
-            const edge = u > j ? 1 : (u - (j - 0.07)) / 0.07, v = u > j ? 70 + r() * 60 : 40;
-            plot(c, x, y, [v, v * 0.95, v * 0.9], Math.round(edge * 230));
+            if (u < j - 0.085) continue;
+            const dFromLip = u - j;
+            if (dFromLip < -0.025) {
+                const a = Math.round(((dFromLip + 0.085) / 0.06) * 140);
+                plot(c, x, y, [38, 35, 32], a);
+                plot(b, x, y, [88, 88, 88], a);
+            } else if (dFromLip < 0) {
+                const v = 186 + r() * 38;
+                plot(c, x, y, [v, v * 0.97, v * 0.93], 228);
+                plot(b, x, y, [226, 226, 226], 255);
+            } else if (dFromLip < 0.03) {
+                const v = 112 + r() * 48;
+                plot(c, x, y, [v, v * 0.95, v * 0.9], 240);
+                plot(b, x, y, [140, 140, 140], 255);
+            } else {
+                const v = 54 + r() * 48;
+                plot(c, x, y, [v, v * 0.94, v * 0.89], 242);
+                plot(b, x, y, [42, 42, 42], 255);
+            }
         }
     }
-    for (let k = 0; k < 6; k++) crackLine(c, r, n * 0.72, r() * n, 30 + r() * 30, Math.PI + (r() - 0.5), 0, [30, 27, 24], 200);
-    return texture(c);
+    for (let k = 0; k < 12; k++) crackLine(c, r, n * 0.72, (k + 0.5) * (n / 12), 55 + r() * 65, Math.PI + (r() - 0.5) * 0.9, k % 3 === 0 ? 1 : 0, [24, 21, 18], 225, b);
+    const tex = texture(c);
+    tex.bump = bumpTexture(b);
+    return tex;
 }
 
-export function breachTexture() {
-    const c = canvas(), r = rng(41), n = c.n;
-    const wob = Array.from({ length: 5 }, () => [r() * 6.28, 0.02 + r() * 0.035, 2 + Math.floor(r() * 5)]);
+export function breachTexture(bumpOut = null) {
+    const c = canvas(256), b = bumpOut || canvas(256), r = rng(41), n = c.n;
+    const wob = Array.from({ length: 7 }, () => [r() * 6.28, 0.018 + r() * 0.032, 2 + Math.floor(r() * 6)]);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
         const u = (x + 0.5) / n, v = (y + 0.5) / n, du = 1 - u, dv = 1 - v, d = Math.hypot(du, dv), a = Math.atan2(dv, du);
-        let rad = 0.97; for (const [ph, amp, f] of wob) rad += amp * Math.sin(a * f * 4 + ph);
+        let rad = 0.96; for (const [ph, amp, f] of wob) rad += amp * Math.sin(a * f * 4 + ph);
         const k = d - rad;
-        if (k < -0.05) continue;
-        if (k < 0) { plot(c, x, y, [22, 19, 17], Math.round(170 * (1 + k / 0.05))); continue; }
-        const g = 104 + r() * 70 - Math.min(36, k * 120);
-        plot(c, x, y, [g, g * 0.96, g * 0.9], 238);
+        if (k < -0.065) continue;
+        if (k < -0.02) {
+            const al = Math.round(180 * (1 + (k + 0.02) / 0.045));
+            plot(c, x, y, [22, 19, 17], al);
+            plot(b, x, y, [70, 70, 70], al);
+            continue;
+        }
+        if (k < 0.025) {
+            const vCol = 178 + r() * 44;
+            plot(c, x, y, [vCol, vCol * 0.96, vCol * 0.91], 242);
+            plot(b, x, y, [238, 238, 238], 255);
+            continue;
+        }
+        const g = 108 + r() * 66 - Math.min(38, k * 115);
+        plot(c, x, y, [g, g * 0.95, g * 0.89], 242);
+        plot(b, x, y, [130 + r() * 35, 130 + r() * 35, 130 + r() * 35], 255);
     }
-    for (let k = 0; k < 4; k++) crackLine(c, r, n * (0.2 + r() * 0.4), n * (0.2 + r() * 0.4), 12 + r() * 16, Math.PI * 1.25 + (r() - 0.5), 0, [30, 26, 23], 190);
-    return texture(c);
+    for (let k = 0; k < 10; k++) {
+        const ang = (k / 10) * Math.PI * 0.5 + Math.PI * 1.0 + (r() - 0.5) * 0.2;
+        const dist = 0.25 + r() * 0.25;
+        crackLine(c, r, n * (0.25 + k * 0.05), n * (0.15 + r() * 0.4), 34 + r() * 52 * dist * 2, ang, k % 2 === 0 ? 1 : 0, [24, 21, 18], 225, b);
+    }
+    const tex = texture(c);
+    tex.bump = bumpTexture(b);
+    return tex;
 }
 
 export function scorchTexture() {
-    const c = canvas(), r = rng(5), n = c.n;
-    const lobes = Array.from({ length: 9 }, () => [r() * Math.PI * 2, 0.25 + r() * 0.2]);
+    const c = canvas(256), r = rng(5), n = c.n;
+    const lobes = Array.from({ length: 11 }, () => [r() * Math.PI * 2, 0.22 + r() * 0.24]);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
         const dx = x / n - 0.5, dy = y / n - 0.5, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-        let edge = 0.36; for (const [la, lr] of lobes) edge = Math.max(edge, lr * Math.max(0, Math.cos(a - la)) ** 6 + 0.3);
+        let edge = 0.34; for (const [la, lr] of lobes) edge = Math.max(edge, lr * Math.max(0, Math.cos(a - la)) ** 6 + 0.29);
         if (d > edge) continue;
-        const k = 1 - d / edge, noise = 0.75 + r() * 0.25;
-        plot(c, x, y, [14, 12, 11], Math.round(Math.min(1, k * 1.6) * 230 * noise));
+        const k = 1 - d / edge, ring = d < 0.14 ? 0.92 : 1, noise = 0.72 + r() * 0.28;
+        plot(c, x, y, [16 * ring, 13 * ring, 11 * ring], Math.round(Math.min(1, k * 1.65) * 234 * noise));
+    }
+    for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2 + (r() - 0.5) * 0.35;
+        crackLine(c, r, n * 0.5, n * 0.5, 22 + r() * 26, ang, 0, [22, 18, 16], 190);
     }
     return texture(c);
 }
 
 export function sootTexture() {
-    const c = canvas(), r = rng(13), n = c.n;
-    const streak = Array.from({ length: n }, () => 0.7 + r() * 0.3);
+    const c = canvas(256), r = rng(13), n = c.n;
+    const streak = Array.from({ length: n }, () => 0.65 + r() * 0.35);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
         const up = y / n;
-        const k = Math.max(0, 1 - up * 1.15) * streak[x];
+        const k = Math.max(0, 1 - up * 1.12) * streak[x];
         if (k <= 0.02) continue;
-        plot(c, x, y, [16, 14, 12], Math.round(k * 210 * (0.85 + r() * 0.15)));
+        plot(c, x, y, [16, 14, 12], Math.round(k * 212 * (0.82 + r() * 0.18)));
     }
     return texture(c);
 }
 
-export function edgeTexture() {
-    const c = canvas(), r = rng(31), n = c.n;
+export function edgeTexture(bumpOut = null) {
+    const c = canvas(256), b = bumpOut || canvas(256), r = rng(31), n = c.n;
 
-    const walk = () => { const a = []; let d = 5; for (let i = 0; i < n; i++) { d = Math.max(2, Math.min(13, d + (r() - 0.5) * 3.2 + (r() < 0.03 ? 6 : 0) - (d > 9 ? 0.8 : 0))); a.push(d); } return a; };
+    const walk = () => { const a = []; let d = 10; for (let i = 0; i < n; i++) { d = Math.max(4, Math.min(26, d + (r() - 0.5) * 5.2 + (r() < 0.03 ? 11 : 0) - (d > 18 ? 1.4 : 0))); a.push(d); } return a; };
     const sides = [walk(), walk(), walk(), walk()];
 
-    const R = 30, corner = (x, y) => {
+    const R = 58, corner = (x, y) => {
         const cx = x < R ? R : x > n - 1 - R ? n - 1 - R : null, cy = y < R ? R : y > n - 1 - R ? n - 1 - R : null;
-        return cx === null || cy === null ? -Infinity : Math.hypot(x - cx, y - cy) - (R - 6);
+        return cx === null || cy === null ? -Infinity : Math.hypot(x - cx, y - cy) - (R - 12);
     };
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
         const depths = [[y, sides[0][x]], [n - 1 - y, sides[1][x]], [x, sides[2][y]], [n - 1 - x, sides[3][y]]];
         let k = -Infinity;
         for (const [dist, depth] of depths) k = Math.max(k, depth - dist);
         k = Math.max(k, corner(x, y));
-        if (k <= -1.5) continue;
-        if (k < 0) { plot(c, x, y, [22, 19, 17], Math.round(150 * (1 + k / 1.5))); continue; }
-        const v = 118 + r() * 70 - Math.min(40, k * 3);
-        plot(c, x, y, [v, v * 0.96, v * 0.9], 225);
+        if (k <= -3.5) continue;
+        if (k < -0.5) {
+            const al = Math.round(160 * (1 + (k + 0.5) / 3.0));
+            plot(c, x, y, [22, 19, 17], al);
+            plot(b, x, y, [65, 65, 65], al);
+            continue;
+        }
+        if (k < 2.2) {
+            const v = 186 + r() * 38;
+            plot(c, x, y, [v, v * 0.96, v * 0.92], 235);
+            plot(b, x, y, [238, 238, 238], 255);
+            continue;
+        }
+        const v = 114 + r() * 68 - Math.min(44, k * 2.1);
+        plot(c, x, y, [v, v * 0.95, v * 0.89], 232);
+        plot(b, x, y, [145, 145, 145], 255);
     }
-    for (let k = 0; k < 10; k++) {
-        const side = Math.floor(r() * 4), t = 8 + r() * (n - 16);
-        const [x, y, a] = side === 0 ? [t, 4, Math.PI / 2] : side === 1 ? [t, n - 5, -Math.PI / 2] : side === 2 ? [4, t, 0] : [n - 5, t, Math.PI];
-        crackLine(c, r, x, y, 10 + r() * 22, a + (r() - 0.5) * 0.8, 0, [28, 25, 22], 190);
+    for (let k = 0; k < 20; k++) {
+        const side = Math.floor(r() * 4), t = 14 + r() * (n - 28);
+        const [x, y, a] = side === 0 ? [t, 6, Math.PI / 2] : side === 1 ? [t, n - 7, -Math.PI / 2] : side === 2 ? [6, t, 0] : [n - 7, t, Math.PI];
+        crackLine(c, r, x, y, 20 + r() * 46, a + (r() - 0.5) * 0.85, k % 3 === 0 ? 1 : 0, [24, 21, 18], 218, b);
     }
-    return texture(c);
+    const tex = texture(c);
+    tex.bump = bumpTexture(b);
+    return tex;
 }
 
 function footBox(store, x, y, z) {
@@ -157,7 +260,8 @@ export class DamageDecals {
         const k = `${kind}:${tint}:${opacity}`;
         let m = this.materials.get(k);
         if (!m) {
-            m = new THREE.MeshStandardMaterial({ map: this.tex[kind], color: tint, transparent: true, opacity, depthWrite: false, roughness: 1, metalness: 0,
+            const tex = this.tex[kind];
+            m = new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex?.bump || null, bumpScale: tex?.bump ? 0.22 : 0, color: tint, transparent: true, opacity, depthWrite: false, roughness: 0.9, metalness: 0,
                 polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, clippingPlanes: this.clipping, side: kind === 'breach' ? THREE.DoubleSide : THREE.FrontSide });
             this.materials.set(k, m);
         }
@@ -261,7 +365,7 @@ export class DamageDecals {
         this.stats.decals = decals.length;
         return meshes;
     }
-    dispose() { this.geometry.dispose(); for (const m of this.materials.values()) m.dispose(); for (const t of Object.values(this.tex)) t.dispose(); }
+    dispose() { this.geometry.dispose(); for (const m of this.materials.values()) m.dispose(); for (const t of Object.values(this.tex)) { t.bump?.dispose(); t.dispose(); } }
 }
 
 export function breachMatrix(x, y, z, N, U, V, su, sv, side, plane) {

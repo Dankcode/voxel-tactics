@@ -5,17 +5,17 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { missionBackdrop } from './MissionBackdrop.js';
+import { missionBackdrop, backdropAssetFor } from './MissionBackdrop.js';
 import { CameraRig } from './CameraRig.js';
 
 export const LIGHTING = {
-    dawn: { sun: 0xffd4ad, sunI: 1.9, sky: 0x98b7ce, ground: 0x454b4f, hemiI: 0.4, env: 0.3, exposure: 1.05, bgTop: '#455a70', bgBottom: '#b6afb0', fog: 0x7a8c9a, sunDir: [0.85, 0.35, -0.4] },
-    overcast: { sun: 0xd0deea, sunI: 1.25, sky: 0x92a4b4, ground: 0x39434d, hemiI: 0.48, env: 0.24, exposure: 1.02, bgTop: '#364452', bgBottom: '#788894', fog: 0x5c6d7a, sunDir: [-0.45, 0.95, -0.35], fogNear: 40, fogFar: 132 },
-    day: { sun: 0xfff5e4, sunI: 2.35, sky: 0xd0e6fb, ground: 0x72787e, hemiI: 0.85, env: 0.5, exposure: 1.04, bgTop: '#4a78a8', bgBottom: '#c9dde8', fog: 0x9eb8cc, sunDir: [-0.55, 1, -0.35] },
-    dusk: { sun: 0xffa670, sunI: 2.0, sky: 0x627099, ground: 0x262024, hemiI: 0.3, env: 0.18, exposure: 1.08, bgTop: '#1a2033', bgBottom: '#9a6852', fog: 0x4a495c, sunDir: [-0.9, 0.42, -0.22], backI: 0.52, fogNear: 40, fogFar: 130 },
-    night: { sun: 0xa0b6f0, sunI: 0.52, sky: 0x2a385c, ground: 0x101218, hemiI: 0.22, env: 0.09, exposure: 1.18, bgTop: '#050810', bgBottom: '#151d2e', fog: 0x0c111d, sunDir: [-0.55, 0.85, 0.45], backI: 0.5, fogNear: 38, fogFar: 124 },
-    'night-ops': { sun: 0x9ab4eb, sunI: 0.42, sky: 0x2a3759, ground: 0x101319, hemiI: 0.21, env: 0.09, exposure: 1.14, bgTop: '#050811', bgBottom: '#161f33', fog: 0x0d1322, sunDir: [-0.55, 0.85, 0.45], backI: 0.46, fogNear: 38, fogFar: 124 },
-    noir: { sun: 0xb6c8e0, sunI: 0.48, sky: 0x263246, ground: 0x0b0e14, hemiI: 0.21, env: 0.08, exposure: 1.16, bgTop: '#04060a', bgBottom: '#141c28', fog: 0x0a0f18, sunDir: [-0.72, 0.62, 0.35], backI: 0.58, fogNear: 36, fogFar: 118 }
+    dawn: { sun: 0xffd4ad, sunI: 1.9, sky: 0x98b7ce, ground: 0x454b4f, hemiI: 0.4, env: 0.3, exposure: 1.05, bgTop: '#455a70', bgBottom: '#b6afb0', bgIntensity: 0.92, fog: 0x7a8c9a, sunDir: [0.85, 0.35, -0.4] },
+    overcast: { sun: 0xd0deea, sunI: 1.25, sky: 0x92a4b4, ground: 0x39434d, hemiI: 0.48, env: 0.24, exposure: 1.02, bgTop: '#364452', bgBottom: '#788894', bgIntensity: 0.86, fog: 0x5c6d7a, sunDir: [-0.45, 0.95, -0.35], fogNear: 40, fogFar: 132 },
+    day: { sun: 0xfff5e4, sunI: 2.35, sky: 0xd0e6fb, ground: 0x72787e, hemiI: 0.85, env: 0.5, exposure: 1.04, bgTop: '#4a78a8', bgBottom: '#c9dde8', bgIntensity: 1.0, fog: 0x9eb8cc, sunDir: [-0.55, 1, -0.35] },
+    dusk: { sun: 0xffa670, sunI: 2.0, sky: 0x627099, ground: 0x262024, hemiI: 0.3, env: 0.18, exposure: 1.08, bgTop: '#1a2033', bgBottom: '#9a6852', bgIntensity: 0.82, fog: 0x4a495c, sunDir: [-0.9, 0.42, -0.22], backI: 0.52, fogNear: 40, fogFar: 130 },
+    night: { sun: 0xa0b6f0, sunI: 0.52, sky: 0x2a385c, ground: 0x101218, hemiI: 0.22, env: 0.09, exposure: 1.18, bgTop: '#050810', bgBottom: '#151d2e', bgIntensity: 0.64, fog: 0x0c111d, sunDir: [-0.55, 0.85, 0.45], backI: 0.5, fogNear: 38, fogFar: 124 },
+    'night-ops': { sun: 0x9ab4eb, sunI: 0.42, sky: 0x2a3759, ground: 0x101319, hemiI: 0.21, env: 0.09, exposure: 1.14, bgTop: '#050811', bgBottom: '#161f33', bgIntensity: 0.58, fog: 0x0d1322, sunDir: [-0.55, 0.85, 0.45], backI: 0.46, fogNear: 38, fogFar: 124 },
+    noir: { sun: 0xb6c8e0, sunI: 0.48, sky: 0x263246, ground: 0x0b0e14, hemiI: 0.21, env: 0.08, exposure: 1.16, bgTop: '#04060a', bgBottom: '#141c28', bgIntensity: 0.54, fog: 0x0a0f18, sunDir: [-0.72, 0.62, 0.35], backI: 0.58, fogNear: 36, fogFar: 118 }
 };
 
 export class Scene {
@@ -42,6 +42,9 @@ export class Scene {
         this.back = new THREE.DirectionalLight(0x9fb8ff, 0.55);
         this.scene.add(this.hemi, this.sun, this.sun.target, this.back, this.back.target);
         this.ao = QUALITY.ao;
+        this.backdropTexCache = new Map();
+        this.backdropTexture = null;
+        this.bgGradient = null;
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
         this.setBounds(60, 46, 16);
@@ -95,24 +98,76 @@ export class Scene {
         this.bgCache ||= new Map();
         const key = `${L.bgTop}|${L.bgBottom}`;
         if (!this.bgCache.has(key)) this.bgCache.set(key, gradientTexture(L.bgTop, L.bgBottom));
-        this.scene.background = this.bgCache.get(key);
+        this.bgGradient = this.bgCache.get(key);
+        this.scene.backgroundIntensity = L.bgIntensity ?? 0.85;
+        if (!this.backdropTexture) this.scene.background = this.bgGradient;
         this.scene.fog = new THREE.Fog(L.fog, this.fogRange.near, this.fogRange.far);
         this.sunDir = new THREE.Vector3(...L.sunDir).normalize();
         this.back.intensity = (L.backI ?? 0.55);
         this.placeSun();
+    }
+    updateBackgroundAspect() {
+        const tex = this.backdropTexture;
+        if (!tex || !tex.image || !tex.image.width || !tex.image.height) return;
+        const screenAspect = Math.max(0.25, this.aspect || (window.innerWidth / Math.max(1, window.innerHeight)));
+        const imgAspect = tex.image.width / tex.image.height;
+        if (screenAspect > imgAspect) {
+            const sy = imgAspect / screenAspect;
+            tex.repeat.set(1, sy);
+            tex.offset.set(0, (1 - sy) * 0.5);
+        } else {
+            const sx = screenAspect / imgAspect;
+            tex.repeat.set(sx, 1);
+            tex.offset.set((1 - sx) * 0.5, 0);
+        }
+    }
+    applyBackgroundAsset(asset, mission) {
+        if (!asset?.url || typeof document === 'undefined') {
+            this.backdropTexture = null;
+            if (this.bgGradient) this.scene.background = this.bgGradient;
+            return;
+        }
+        const applyTex = (tex) => {
+            if (this.mission !== mission) return;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = THREE.ClampToEdgeWrapping;
+            tex.wrapT = THREE.ClampToEdgeWrapping;
+            this.backdropTexture = tex;
+            this.scene.background = tex;
+            this.updateBackgroundAspect();
+        };
+        if (this.backdropTexCache.has(asset.url)) {
+            applyTex(this.backdropTexCache.get(asset.url));
+            return;
+        }
+        const loader = this.texLoader || (this.texLoader = new THREE.TextureLoader());
+        loader.load(asset.url, (tex) => {
+            this.backdropTexCache.set(asset.url, tex);
+            applyTex(tex);
+        }, undefined, () => {
+            if (this.mission === mission) {
+                this.backdropTexture = null;
+                if (this.bgGradient) this.scene.background = this.bgGradient;
+            }
+        });
     }
     setMission(mission) {
         this.backdrop?.userData.dispose?.();
         if (this.backdrop) this.scene.remove(this.backdrop);
         this.backdrop = null; this.mission = mission;
         if (mission?.store) {
-            this.backdrop = missionBackdrop(mission.store.width, mission.store.depth, mission.id || 'mission', {
+            const metaBackdrop = {
                 ...(mission.meta?.backdrop || {}),
                 family: mission.meta?.plot?.family || mission.meta?.backdrop?.family,
                 theme: mission.meta?.theme,
                 streetDatum: mission.meta?.streetDatum ?? 1
-            });
+            };
+            this.backdrop = missionBackdrop(mission.store.width, mission.store.depth, mission.id || 'mission', metaBackdrop);
             this.scene.add(this.backdrop);
+            this.applyBackgroundAsset(backdropAssetFor(metaBackdrop), mission);
+        } else {
+            this.backdropTexture = null;
+            if (this.bgGradient) this.scene.background = this.bgGradient;
         }
     }
 
@@ -166,6 +221,7 @@ export class Scene {
         this.composer?.setSize(w, h);
         this.aspect = w / h;
         this.rig.setAspect(this.aspect);
+        this.updateBackgroundAspect();
         this.updateCamera();
     }
 

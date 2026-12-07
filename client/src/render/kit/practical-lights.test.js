@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import * as THREE from 'three';
 import { LanternLights } from '../LanternLights.js';
 import { LIGHTING } from '../Scene.js';
-import { missionBackdrop } from '../MissionBackdrop.js';
+import { missionBackdrop, backdropAssetFor, BACKDROP_ASSETS } from '../MissionBackdrop.js';
 import { BuildingView } from '../BuildingView.js';
 import { planRoadPaint } from '../RoadMarkings.js';
 import { PIECES } from './KitPieces.js';
@@ -12,6 +14,7 @@ import { RAILING_STYLES } from './RailingPieces.js';
 import { SLOTS } from './KitLibrary.js';
 import { LightField } from '../../../../shared/lighting/LightField.js';
 import { OPERATION_TIMES, generateOperation } from '../../../../shared/mapgen/Generator.js';
+import { PLOT_IDS } from '../../../../shared/mapgen/PlotCatalogue.js';
 import { MAT } from '../../../../shared/voxel/Materials.js';
 import { VoxelStore } from '../../../../shared/voxel/VoxelStore.js';
 
@@ -120,30 +123,22 @@ test('LanternLights remain strictly static across camera and mouse focus moves i
     }
 });
 
-test('missionBackdrop uses lightweight 2D plane geometry with no 3D house clutter', () => {
-    const bg = missionBackdrop(48, 40, 'test-noir', {
-        family: 'downtown',
-        roadExits: [{ side: 'w', from: [0, 10], to: [0, 15] }, { side: 'e', from: [47, 10], to: [47, 15] }]
-    });
-    assert.ok(bg.children.length <= 12, `expected <= 12 lightweight 2D backdrop meshes, got ${bg.children.length}`);
-    const skylineCards = bg.children.filter(c => c.userData.isSkylineCard);
-    assert.equal(skylineCards.length, 4, 'four 2D horizon skyline cards frame N/S/E/W');
-    for (const card of skylineCards) {
-        assert.equal(card.geometry.type, 'PlaneGeometry', 'skyline card uses 2D PlaneGeometry');
-        assert.equal(card.material.side, THREE.FrontSide, 'skyline card faces inward with FrontSide culling');
-    }
-    assert.ok(bg.children.every(c => c.geometry?.type === 'PlaneGeometry'), 'flat backdrop uses only PlaneGeometry without 3D house boxes');
-    const horizonStrips = bg.children.filter(c => c.userData.isHorizonGround);
-    assert.equal(horizonStrips.length, 4, 'four exterior horizon ground strips leave map interior open for lower floors');
-    for (const h of horizonStrips) {
-        h.geometry.computeBoundingBox();
-        const bb = h.geometry.boundingBox;
-        const minX = h.position.x + bb.min.x, maxX = h.position.x + bb.max.x;
-        const minZ = h.position.z + bb.min.z, maxZ = h.position.z + bb.max.z;
-        const overlapsPlayfield = maxX > 0.01 && minX < 47.99 && maxZ > 0.01 && minZ < 39.99;
-        assert.equal(overlapsPlayfield, false, 'exterior horizon strips never cover [0..W, 0..D] lower terrain');
-    }
+test('missionBackdrop uses zero-mesh lightweight 2D themed WebP background assets across all 13 biomes', () => {
+    const bg = missionBackdrop(56, 48, 'test-noir', { family: 'downtown' });
+    assert.equal(bg.children.length, 0, 'zero-mesh 2D background emits no foreground/horizon 3D meshes');
+    assert.equal(bg.userData.backgroundAsset?.key, 'urban');
+    assert.equal(bg.userData.backgroundAsset?.url, BACKDROP_ASSETS.urban);
     bg.userData.dispose();
+
+    const publicRoot = path.resolve(new URL('../../../../client/public', import.meta.url).pathname);
+    for (const [key, url] of Object.entries(BACKDROP_ASSETS)) {
+        const diskPath = path.join(publicRoot, url.replace(/^\//, ''));
+        assert.ok(fs.existsSync(diskPath), `missing 2D background asset for ${key}: ${diskPath}`);
+    }
+    for (const family of PLOT_IDS) {
+        const asset = backdropAssetFor({ family });
+        assert.ok(BACKDROP_ASSETS[asset.key], `plot ${family} resolves to a valid background asset (${asset.key})`);
+    }
 });
 
 test('noir lighting preset and LightField wire cleanly across operations', () => {
