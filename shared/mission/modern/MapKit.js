@@ -1,5 +1,6 @@
 import { organizeStreetLights } from '../../mapgen/StreetLighting.js';
 import { enforcePropRules } from '../../mapgen/placement/PropRules.js';
+import { enforceVehicleAccess } from '../../mapgen/DesignFormula.js';
 
 import { ladderAttachment, validateLadders } from '../../world/LadderAttachment.js';
 import { stampDoubleCurve, roundRoadCorners } from '../../voxel/DoubleTileCurves.js';
@@ -167,10 +168,11 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
                 if (store.get(Math.floor(d.x + 0.5), Math.floor(d.y + 0.5), d.z) !== 0) ctx.decor.splice(i, 1);
             }
 
+            const vehicleAccess = meta?.plot?.family ? enforceVehicleAccess(store, ctx.hints) : [];
             const props = enforcePropRules(m);
             const lightCount = streetLights.filter(l => ctx.decor.includes(l)).length;
             return finalizeMission({ id, name, store, rooms: ctx.rooms, buildings: m.buildings, spawns, rng, objective,
-                meta: { seed, ...meta, streetLighting:{algorithm:"curb-arclength-v1",count:lightCount}, timeOfDay: meta.timeOfDay || meta.lighting || 'day' }, visual: { hints: ctx.hints, decor: ctx.decor, props } });
+                meta: { seed, ...meta, streetLighting:{algorithm:"curb-arclength-v1",count:lightCount}, timeOfDay: meta.timeOfDay || meta.lighting || 'day' }, visual: { hints: ctx.hints, decor: ctx.decor, props, vehicleAccess } });
         }
     };
     store.fill(0, 0, 0, width - 1, depth - 1, 0, 'bedrock');

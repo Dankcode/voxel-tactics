@@ -812,3 +812,4 @@ body.cutin-active #hud{visibility:hidden}
 .turnbox .turntimer.warn{color:#ffd859}
 .turnbox .turntimer.urgent{color:#ff6e6e;animation:phase-ready 1s ease-in-out infinite}
 .squad-head .owner-tag{position:absolute;top:2px;left:3px;padding:0 4px;border-radius:3px;background:rgba(10,18,26,.85);border:1px solid rgba(126,221,227,.5);color:#7edde3;font-size:8.5px;font-weight:700;line-height:1.3}
+.equipped-weapons .primary-weapon{display:flex;gap:12px;align-items:center;padding:9px;border:1px solid #d8d8e329}.equipped-weapons .primary-weapon span{display:flex;flex-direction:column}

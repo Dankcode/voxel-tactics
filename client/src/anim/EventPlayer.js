@@ -19,7 +19,7 @@ const PART_LABEL = { head: 'HEAD', torso: 'TORSO', armL: 'L ARM', armR: 'R ARM',
 
 export class EventPlayer {
     constructor(game) { this.game = game; this.queue = []; this.busy = false; this.speed = 1; this.deferSettle = false; this.idleWaiters = []; this.activeEnemyId = null; }
-    enqueue(events) { this.queue.push(...events); if (!this.busy) this.pump(); }
+    enqueue(events) { this.game.matchLog?.ingest?.(events, this.game.battle); this.queue.push(...events); if (!this.busy) this.pump(); }
 
     cue(name, opts) { return cueReady(name) ? this.game.audio?.play?.(name, opts) : null; }
 

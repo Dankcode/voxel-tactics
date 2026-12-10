@@ -7,7 +7,6 @@ const PROFILES = {
     industrial: { ambience: 'industrial' },
     suburb: { ambience: 'suburban' },
     harbor: { ambience: 'waterfront' },
-    winter_outpost: { ambience: 'alpine', weather: 'snow' },
     old_quarter: { ambience: 'historic' },
     highway_overpass: { ambience: 'highway' },
     highway_viaduct: { ambience: 'highway' },
@@ -15,6 +14,7 @@ const PROFILES = {
     canal_district: { ambience: 'canal' },
     hillside_avenue: { ambience: 'suburban' },
     sewer_works: { ambience: 'canal' },
+    lab_descent: { ambience: 'metro' },
     tunnel_pass: { ambience: 'highway' },
     prison_complex: { ambience: 'industrial' },
     skyscraper_rooftop: { ambience: 'urban' }

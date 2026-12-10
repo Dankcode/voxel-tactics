@@ -1,3 +1,5 @@
+import { guardDrops } from './DesignFormula.js';
+import { carveAtriums, addBalconies } from './Atriums.js';
 import { createMap } from '../mission/modern/MapKit.js';
 import { MAT } from '../voxel/Materials.js';
 import { compileBuilding } from './StoreyCompiler.js';
@@ -278,6 +280,11 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         }
     }
 
+    const designedComplex = !!(layout.plot?.rooftop || layout.plot?.prison || layout.plot?.sewer || layout.plot?.metro === 'station');
+    const atriums = designedComplex ? [] : carveAtriums(m.store, m.ctx.rooms, m.buildings, { hints: m.ctx.hints, decor: m.ctx.decor });
+    const balconies = designedComplex ? [] : addBalconies(m.store, layout.buildings, { hints: m.ctx.hints, G });
+    const railings = designedComplex && !customMeta?.lab ? { placed: 0, skipped: 0 } : guardDrops(m.store, { minZ: G + 1, hints: m.ctx.hints, keepOpen: customMeta?.lab ? [...customMeta.lab.hatch, ...customMeta.lab.roofStair, ...customMeta.lab.stairs.flat()] : [] });
+
     const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
     if (placementRules.length) runPlacementPass(m, { layout, mats, ruleIds: placementRules, seed });
 
@@ -380,10 +387,10 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             ? { kind, item, zone: recoverZone, text: 'Recover the intelligence from the post, then extract at the lower extraction zone.' }
             : { kind, item, text: design.mission.briefing ? 'Recover the intelligence from the command room.' : 'Recover the intelligence.' })
         : kind === 'hold'
-            ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : layout.plot?.metro === 'station' ? 'Capture and hold the central island platform.' : layout.plot?.rooftop ? 'Hold the executive east helipad for extraction.' : layout.plot?.prison ? 'Seize and hold the central prison sector.' : 'Capture and hold the central sewer junction.' }
+            ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : layout.plot?.metro === 'station' ? 'Capture and hold the central island platform.' : layout.plot?.rooftop ? 'Hold the executive east helipad for extraction.' : layout.plot?.prison ? 'Seize and hold the central prison sector.' : (layout.plot?.lab ? 'Reach the bottom of the shaft and hold the lab core.' : 'Capture and hold the central sewer junction.') }
             : kind === 'extract'
                 ? { kind, zone, needed: 3, text: zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the upper rendezvous with three soldiers.' }
-                : { kind, text: layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : layout.plot?.metro === 'station' ? 'Clear the Syndicate garrison from Metro Central Station.' : layout.plot?.prison ? 'Clear Black-Site Prison and seize the Panopticon compound.' : layout.plot?.rooftop ? 'Clear the Syndicate assault team on the skyscraper rooftop.' : 'Clear the Syndicate from the block.' };
+                : { kind, text: layout.plot?.lab ? 'Descend through the lab and clear the Syndicate garrison down to the core.' : layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : layout.plot?.metro === 'station' ? 'Clear the Syndicate garrison from Metro Central Station.' : layout.plot?.prison ? 'Clear Black-Site Prison and seize the Panopticon compound.' : layout.plot?.rooftop ? 'Clear the Syndicate assault team on the skyscraper rooftop.' : 'Clear the Syndicate from the block.' };
     const flow = layout.flow;
     const storeysMax = Math.max(1, ...layout.buildings.map(b => b.storeys));
     const topCutMax = Math.max(G + (layout.plot?.sewer ? 6 : 0), layout.plot?.metro === 'station' ? G + 6 : 0, overpassMeta ? overpassMeta.deckZ + 3 : 0, metroMeta ? (metroMeta.mezzZ ?? metroMeta.platZ ?? metroMeta.trackZ) + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
@@ -407,8 +414,9 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         objective,
         meta: {
             theme: site.theme || 'Downtown', lighting: design.mission.timeOfDay || site.timeOfDay, timeOfDay: design.mission.timeOfDay || site.timeOfDay, defaultCut: customMeta?.defaultCut ?? G + 3, streetDatum: G,
-            cutLevels, ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
+            cutLevels, ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), ...(customMeta?.lanesGoal ? { lanesGoal: customMeta.lanesGoal } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
             flow, briefing: design.mission.briefing, storyBeats: design.beats, congruence: layout.congruence, repairs: layout.repairs, packageId: manifest?.id, concepts: manifest?.concepts || [],
+            interiorOnly: !!((layout.plot?.sewer && !layout.plot?.lab) || layout.plot?.metro === 'station'),
             objectiveBuilding: layout.objective?.building, plot: layout.plot ? { family: layout.plot.family, seed: layout.plot.seed, picture: layout.plot.picture } : null,
             terrain: terrainMeta ? { flow: terrainMeta.flow, requestedFlow: terrainMeta.requestedFlow, roadDz: terrainMeta.roadDz ?? 0, tunnels: [...(terrainMeta.tunnels || []), ...(m.sectorTunnels || [])], bridges: [...(customMeta?.bridges || []), ...(m.sectorBridges || [])], sewer: layout.terrain?.sewer ? { topology: layout.terrain.sewer.topology, mirrorX: layout.terrain.sewer.mirrorX, mirrorY: layout.terrain.sewer.mirrorY } : null, highPad: terrainMeta.highPad, lowerPad: terrainMeta.lowerPad, featureCount: terrainMeta.features.length, overpass: overpassMeta, metro: metroMeta } : null,
             terrainLadders: [...(terrainMeta?.ladders || []), ...(customMeta?.ladders || [])],
@@ -418,6 +426,8 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
                 family: layout.plot?.family,
                 roadExits: openRoadExits,
                 parkingLots: layout.plot?.parkingLots || [],
+                world: worldRingMeta(layout, G),
+                atriums, balconies, railings,
                 overpass: overpassMeta ? { y0: overpassMeta.y0, y1: overpassMeta.y1, deckZ: overpassMeta.deckZ, wide: !!overpassMeta.wide } : null,
                 metro: metroMeta && metroMeta.kind !== 'station' ? { y0: metroMeta.y0, y1: metroMeta.y1, trackZ: metroMeta.trackZ } : null
             }
@@ -601,27 +611,6 @@ function dressBiomeFeatures(m, layout, mats, family, aprons = null) {
         }
     }
 
-    if (family === 'winter_outpost') {
-        let ponds = 0;
-        for (const lot of layout.plot?.lots || []) if (!lot.road && lot.kind === 'frozen_pond' && ponds < 2) {
-            const lx0 = lot.x0 ?? lot.lx * 8, ly0 = lot.y0 ?? lot.ly * 8;
-            const cells = [];
-            for (let dy = 3; dy <= 4; dy++) for (let dx = 2; dx <= 5; dx++) cells.push([lx0 + dx, ly0 + dy]);
-            if (!cells.every(([x, y]) => isClear(x, y, 0))) continue;
-
-            for (let dy = 2; dy <= 5; dy++) for (let dx = 1; dx <= 6; dx++) {
-                if (dy >= 3 && dy <= 4 && dx >= 2 && dx <= 5) continue;
-                const rx = lx0 + dx, ry = ly0 + dy;
-                if (s.inBounds(rx, ry, G)) for (let z = 0; z < G; z++) s.set(rx, ry, z, MAT.stone);
-            }
-            for (const [x, y] of cells) {
-                s.set(x, y, 0, MAT.bedrock);
-                for (let z = 1; z < G; z++) s.set(x, y, z, MAT.deep_water);
-                s.set(x, y, G, MAT.deep_ice);
-            }
-            ponds++;
-        }
-    }
 
     m.corridorBridges = compileCorridorBridges(m, layout);
 }
@@ -630,4 +619,17 @@ export function wearOf(layout) {
     const d = layout.dressing; if (!d) return null;
     return { buildings: d.buildings.map(w => { const b = layout.buildings.find(x => x.id === w.id); return { x0: b.x0, y0: b.y0, x1: b.x0 + b.w - 1, y1: b.y0 + b.d - 1, tint: w.tint, wear: w.wear, accent: w.accent }; }),
         lots: d.lots.map(l => ({ x0: l.lx * 8, y0: l.ly * 8, x1: l.lx * 8 + 7, y1: l.ly * 8 + 7, tint: l.tint, wear: l.wear })) };
+}
+
+export function worldRingMeta(layout, datum) {
+    const plot = layout?.plot;
+    if (!plot?.band) return null;
+    const LW = Math.round(layout.width / 8), LD = Math.round(layout.depth / 8);
+    return {
+        lot: 8, LW, LD, datum, family: plot.family,
+        ring: plot.lots.filter(l => l.ring).map(l => ({ lx: l.lx, ly: l.ly, road: l.road || null, district: l.district || null })),
+        roads: plot.lots.filter(l => l.road).map(l => ({ lx: l.lx, ly: l.ly, road: l.road })),
+        closures: plot.band.closures || [],
+        exits: plot.roadExits || []
+    };
 }

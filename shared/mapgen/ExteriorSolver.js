@@ -2,7 +2,7 @@ import { PLACE_PROFILES } from './geo/PlaceProfiles.generated.js';
 import { sampleStoreys, pickVariant } from './geo/PlaceProfile.js';
 import { solveWaveFunctionCollapse } from '../generation/WaveFunctionCollapse.js';
 import { LOT, BAY } from './KitMetric.js';
-import { LOT_KINDS, BAY_PIECES, PIECE_POOLS, lotKindsFor, objectiveKindFor, groupSize, buildingRect, DISTRICT_WALLS, DISTRICT_PALETTE, WING_PROGRAM } from './LotCatalogue.js';
+import { LOT_KINDS, BAY_PIECES, PIECE_POOLS, ENCLOSURE_BASES, lotKindsFor, objectiveKindFor, groupSize, buildingRect, DISTRICT_WALLS, DISTRICT_PALETTE, WING_PROGRAM } from './LotCatalogue.js';
 import { plotLot, SIDE_VEC, OPPOSITE } from './PlotCatalogue.js';
 import { fbm, NOISE_LAYERS } from './Fields.js';
 import { hashString } from '../util/Rng.js';
@@ -31,8 +31,8 @@ export function roadLotCells(c) {
 
 const FORBIDDEN_PAIRS = [
     ['industrial', 'residential'], ['industrial', 'park'], ['industrial', 'plaza'],
-    ['industrial', 'alpine'], ['industrial', 'historic'],
-    ['dock', 'residential'], ['dock', 'alpine'], ['desert', 'park']
+    ['industrial', 'historic'],
+    ['dock', 'residential'], ['desert', 'park']
 ];
 const FORBIDDEN = new Set(FORBIDDEN_PAIRS.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]));
 export function solveDistricts(plot, fields, seed) {
@@ -150,7 +150,7 @@ export function solveLots(plot, districts, fields, seed) {
         if (k.building && t.gw * t.gd >= 6) prior *= 1.4;
         else if (k.building && t.gw * t.gd >= 4) prior *= 1.18;
         else if (k.building && t.gw * t.gd >= 3) prior *= 1.1;
-        if (['pocket_park', 'backyard', 'community_garden', 'civic_green', 'house', 'frozen_pond'].includes(t.kind)) prior *= 0.6 + green;
+        if (['pocket_park', 'backyard', 'community_garden', 'civic_green', 'house'].includes(t.kind)) prior *= 0.6 + green;
         if (['plaza', 'parking_lot', 'subway_plaza', 'market_square', 'civic_plaza', 'transit_bay', 'canal_dock'].includes(t.kind)) prior *= 0.6 + paved;
         const n = noisePref(`lot:${t.kind}`, noiseAt(seed, 'lot', x0 + 4, y0 + 4));
         const dl = fields.play.dist.get(x0 + 4, y0 + 4), H = fields.height.get(x0 + 4, y0 + 4);
@@ -213,7 +213,7 @@ export function placeBuildings(plot, parcels, fields, seed) {
         const pitchedOk = ['house', 'duplex', 'townhouses', 'diner', 'bar', 'corner_store', 'shop', 'library', 'bungalow', 'pharmacy'].includes(t.program);
         const metalOk = ['warehouse', 'garage', 'lockup', 'trailer', 'fire_station'].includes(t.program);
         const roof = !p.objective && storeys <= 2
-            ? (['residential', 'park', 'alpine', 'historic', 'hillside'].includes(p.district) && pitchedOk && unit(`${seed}:${p.id}:roof`) < 0.72
+            ? (['residential', 'park', 'historic', 'hillside'].includes(p.district) && pitchedOk && unit(`${seed}:${p.id}:roof`) < 0.72
                 ? 'pitched'
                 : ['industrial', 'dock', 'yard', 'desert'].includes(p.district) && metalOk
                     ? 'metal'
@@ -304,6 +304,7 @@ export function bayCompatible(a, b, dir) {
     const ra = needsSibling(pa, dir), rb = needsSibling(pb, OPPOSITE[dir]);
     if (ra !== null || rb !== null) return ra !== null && rb !== null && pb.base === pa.base && pb.axis === pa.axis && pb.part === ra && pa.part === rb;
     if (!touches(pa, pb, dir)) return true;
+    if (pa.base === pb.base && (pa.corner || pb.corner)) return true;
 
     const along = (dir === 'e' || dir === 'w') ? 'x' : 'y';
     return pa.base === pb.base && pa.facing === pb.facing && pa.run === along;

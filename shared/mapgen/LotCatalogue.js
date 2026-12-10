@@ -3,7 +3,7 @@ export const LOT_KINDS = Object.freeze({
     grand_office: { size: [3, 2], districts: ['commercial', 'canal', 'hillside'], w: 3.8, building: { program: 'office', along: 21, deep: 13, front: 1, storeys: [3, 4], variants: [[23, 15], [23, 13], [21, 13], [17, 13]] }, ground: 'concrete', pool: 'yard_paved' },
     logistics_depot: { size: [3, 2], districts: ['industrial', 'dock', 'canal'], w: 3.8, building: { program: 'warehouse', along: 21, deep: 13, front: 1, storeys: [2, 3], variants: [[23, 15], [23, 13], [21, 13], [17, 13]] }, ground: 'concrete', pool: 'yard_industrial' },
     civic_hall_complex: { size: [3, 2], districts: ['historic', 'plaza', 'commercial'], w: 3.4, building: { program: 'library', along: 21, deep: 13, front: 1, storeys: [2, 3], variants: [[23, 13], [21, 15], [21, 13], [17, 11]] }, ground: 'paving', pool: 'yard_paved' },
-    estate_manor: { size: [3, 2], districts: ['residential', 'alpine', 'hillside'], w: 3.2, building: { program: 'house', along: 21, deep: 11, front: 1, storeys: [2, 2], variants: [[21, 13], [21, 11], [17, 11]] }, ground: 'lawn', pool: 'yard_garden' },
+    estate_manor: { size: [3, 2], districts: ['residential', 'hillside'], w: 3.2, building: { program: 'house', along: 21, deep: 11, front: 1, storeys: [2, 2], variants: [[21, 13], [21, 11], [17, 11]] }, ground: 'lawn', pool: 'yard_garden' },
     urban_block_row: { size: [3, 1], districts: ['commercial', 'highrise', 'historic', 'canal', 'hillside', 'transit'], w: 3.4, building: { program: 'office', along: 21, deep: 7, front: 1, storeys: [2, 3], variants: [[23, 7], [21, 7]] }, ground: 'paving', pool: 'yard_paved' },
     industrial_hall_row: { size: [3, 1], districts: ['industrial', 'dock', 'yard', 'canal', 'basin'], w: 3.4, building: { program: 'warehouse', along: 21, deep: 7, front: 1, storeys: [2, 2], variants: [[23, 7], [21, 7]] }, ground: 'concrete', pool: 'yard_industrial' },
 
@@ -13,22 +13,22 @@ export const LOT_KINDS = Object.freeze({
     tower_annex: { size: [2, 1], districts: ['highrise', 'commercial'], w: 1.9, building: { program: 'office', along: 15, deep: 7, front: 1, storeys: [2, 3], variants: [[15, 7], [13, 7]] }, ground: 'concrete', pool: 'yard_paved' },
     apartment: { size: [2, 2], districts: ['residential', 'commercial', 'highrise', 'historic', 'canal', 'hillside'], w: 2.6, building: { program: 'apartment', along: 15, deep: 13, front: 1, storeys: [2, 4], variants: [[15, 15], [15, 13], [15, 9]] }, ground: 'paving', pool: 'yard_paved' },
     warehouse: { size: [2, 2], districts: ['industrial', 'dock', 'desert', 'canal', 'basin'], w: 3.3, building: { program: 'warehouse', along: 15, deep: 13, front: 1, storeys: [2, 2], variants: [[15, 15], [15, 13], [15, 9]] }, ground: 'concrete', pool: 'yard_industrial' },
-    house: { size: [2, 2], districts: ['residential', 'alpine', 'historic', 'highland', 'canal', 'hillside'], w: 3.1, building: { program: 'house', along: 15, deep: 11, front: 1, storeys: [1, 2], variants: [[15, 13], [15, 11], [15, 9]] }, ground: 'lawn', pool: 'yard_garden' },
+    house: { size: [2, 2], districts: ['residential', 'historic', 'highland', 'canal', 'hillside'], w: 3.1, building: { program: 'house', along: 15, deep: 11, front: 1, storeys: [1, 2], variants: [[15, 13], [15, 11], [15, 9]] }, ground: 'lawn', pool: 'yard_garden' },
     shop_row: { size: [2, 1], districts: ['commercial', 'residential', 'historic', 'transit', 'dock', 'canal', 'basin', 'hillside'], w: 2.2, building: { program: 'shop', along: 15, deep: 7, front: 1, storeys: [1, 2], variants: [[15, 7], [13, 7]] }, ground: 'paving', pool: 'yard_paved' },
-    diner: { size: [2, 1], districts: ['commercial', 'residential', 'yard', 'historic', 'alpine', 'desert', 'highland', 'basin', 'hillside'], w: 0.9, building: { program: 'diner', along: 15, deep: 7, front: 1, storeys: [1, 1], variants: [[15, 7], [13, 7]] }, ground: 'paving', pool: 'yard_paved' },
+    diner: { size: [2, 1], districts: ['commercial', 'residential', 'yard', 'historic', 'desert', 'highland', 'basin', 'hillside'], w: 0.9, building: { program: 'diner', along: 15, deep: 7, front: 1, storeys: [1, 1], variants: [[15, 7], [13, 7]] }, ground: 'paving', pool: 'yard_paved' },
     garage_row: { size: [2, 1], districts: ['industrial', 'yard', 'dock', 'desert', 'highland', 'basin'], w: 1.8, building: { program: 'garage', along: 15, deep: 7, front: 1, storeys: [1, 1], variants: [[15, 7], [13, 7]] }, ground: 'concrete', pool: 'yard_industrial' },
-    bungalow: { size: [2, 1], districts: ['residential', 'alpine', 'highland', 'hillside'], w: 1.5, building: { program: 'house', along: 15, deep: 7, front: 1, storeys: [1, 1], variants: [[15, 7], [13, 7]] }, ground: 'lawn', pool: 'yard_garden' },
+    bungalow: { size: [2, 1], districts: ['residential', 'highland', 'hillside'], w: 1.5, building: { program: 'house', along: 15, deep: 7, front: 1, storeys: [1, 1], variants: [[15, 7], [13, 7]] }, ground: 'lawn', pool: 'yard_garden' },
     tenement: { size: [2, 2], districts: ['residential', 'commercial', 'historic', 'transit', 'canal', 'hillside'], w: 2.3, building: { program: 'apartment', along: 15, deep: 13, front: 1, storeys: [3, 4], variants: [[15, 15], [15, 13], [13, 11]] }, ground: 'paving', pool: 'yard_paved' },
     townhouses: { size: [2, 1], districts: ['residential', 'historic', 'canal', 'highland', 'hillside'], w: 1.3, building: { program: 'house', along: 15, deep: 7, front: 1, storeys: [2, 3], variants: [[15, 7], [13, 7]] }, ground: 'lawn', pool: 'yard_garden' },
     motel: { size: [2, 1], districts: ['commercial', 'yard', 'desert', 'transit'], w: 0.7, building: { program: 'motel', along: 15, deep: 7, front: 1, storeys: [1, 2], variants: [[15, 7], [13, 7]] }, ground: 'concrete', pool: 'yard_paved' },
     bar: { size: [2, 1], districts: ['commercial', 'residential', 'dock', 'historic', 'canal', 'hillside'], w: 0.7, building: { program: 'bar', along: 15, deep: 7, front: 1, storeys: [1, 2], variants: [[15, 7], [13, 7]] }, ground: 'paving', pool: 'yard_paved' },
-    duplex: { size: [2, 1], districts: ['residential', 'alpine', 'highland', 'hillside'], w: 1.1, building: { program: 'duplex', along: 15, deep: 7, front: 1, storeys: [1, 2], variants: [[15, 7], [13, 7]] }, ground: 'lawn', pool: 'yard_garden' },
+    duplex: { size: [2, 1], districts: ['residential', 'highland', 'hillside'], w: 1.1, building: { program: 'duplex', along: 15, deep: 7, front: 1, storeys: [1, 2], variants: [[15, 7], [13, 7]] }, ground: 'lawn', pool: 'yard_garden' },
     walkup: { size: [2, 2], districts: ['residential', 'historic', 'canal', 'highland', 'hillside'], w: 1.7, building: { program: 'walkup', along: 15, deep: 13, front: 1, storeys: [2, 3], variants: [[15, 13], [15, 11], [13, 11]] }, ground: 'lawn', pool: 'yard_garden' },
-    trailer: { size: [2, 1], districts: ['residential', 'yard', 'desert', 'alpine'], w: 0.45, building: { program: 'trailer', along: 13, deep: 5, front: 2, storeys: [1, 1], variants: [[13, 5], [11, 5]] }, ground: 'gravel', pool: 'yard_garden' },
+    trailer: { size: [2, 1], districts: ['residential', 'yard', 'desert'], w: 0.45, building: { program: 'trailer', along: 13, deep: 5, front: 2, storeys: [1, 1], variants: [[13, 5], [11, 5]] }, ground: 'gravel', pool: 'yard_garden' },
     corner_store: { size: [2, 1], districts: ['commercial', 'residential', 'historic', 'transit', 'canal', 'hillside'], w: 0.85, building: { program: 'corner_store', along: 15, deep: 7, front: 1, storeys: [1, 2], variants: [[15, 7], [13, 7]] }, ground: 'paving', pool: 'yard_paved' },
     laundromat: { size: [2, 1], districts: ['commercial', 'residential', 'transit', 'hillside'], w: 0.65, building: { program: 'laundromat', along: 15, deep: 7, front: 1, storeys: [1, 1], variants: [[15, 7], [13, 7]] }, ground: 'paving', pool: 'yard_paved' },
-    lockups: { size: [2, 1], districts: ['industrial', 'yard', 'residential', 'dock', 'desert', 'alpine', 'canal', 'highland', 'basin'], w: 0.7, building: { program: 'lockup', along: 15, deep: 7, front: 1, storeys: [1, 1], variants: [[15, 7], [13, 7]] }, ground: 'concrete', pool: 'yard_industrial' },
-    clinic: { size: [2, 2], districts: ['commercial', 'residential', 'alpine', 'transit', 'highland', 'hillside'], w: 2.3, building: { program: 'clinic', along: 15, deep: 13, front: 1, storeys: [1, 2], variants: [[15, 13], [15, 11], [13, 11]] }, ground: 'paving', pool: 'yard_paved' },
+    lockups: { size: [2, 1], districts: ['industrial', 'yard', 'residential', 'dock', 'desert', 'canal', 'highland', 'basin'], w: 0.7, building: { program: 'lockup', along: 15, deep: 7, front: 1, storeys: [1, 1], variants: [[15, 7], [13, 7]] }, ground: 'concrete', pool: 'yard_industrial' },
+    clinic: { size: [2, 2], districts: ['commercial', 'residential', 'transit', 'highland', 'hillside'], w: 2.3, building: { program: 'clinic', along: 15, deep: 13, front: 1, storeys: [1, 2], variants: [[15, 13], [15, 11], [13, 11]] }, ground: 'paving', pool: 'yard_paved' },
     library: { size: [2, 2], districts: ['commercial', 'plaza', 'historic', 'canal', 'hillside'], w: 1.9, building: { program: 'library', along: 15, deep: 13, front: 1, storeys: [1, 2], variants: [[15, 13], [15, 11], [13, 11]] }, ground: 'paving', pool: 'yard_paved' },
     fire_station: { size: [2, 2], districts: ['commercial', 'industrial', 'transit', 'hillside'], w: 0.8, building: { program: 'fire_station', along: 15, deep: 13, front: 1, storeys: [2, 2], variants: [[15, 13], [15, 11]] }, ground: 'concrete', pool: 'yard_paved' },
     police_precinct: { size: [2, 2], districts: ['commercial', 'transit', 'historic', 'hillside'], w: 0.85, building: { program: 'police_precinct', along: 15, deep: 13, front: 1, storeys: [2, 3], variants: [[15, 13], [15, 11]] }, ground: 'concrete', pool: 'yard_paved' },
@@ -38,25 +38,25 @@ export const LOT_KINDS = Object.freeze({
     objective_depot: { size: [2, 2], objective: true, families: ['industrial'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [3, 3] }, ground: 'concrete', pool: 'yard_industrial' },
     objective_safehouse: { size: [2, 2], objective: true, families: ['suburb'], building: { program: 'house', along: 15, deep: 13, front: 1, storeys: [2, 2] }, ground: 'lawn', pool: 'yard_garden' },
     objective_harbor_control: { size: [2, 2], objective: true, families: ['harbor'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [3, 3] }, ground: 'concrete', pool: 'yard_paved' },
-    objective_research_station: { size: [2, 2], objective: true, families: ['winter_outpost'], building: { program: 'clinic', along: 15, deep: 13, front: 1, storeys: [2, 2] }, ground: 'snow', pool: 'yard_paved' },
     objective_civic_hall: { size: [2, 2], objective: true, families: ['old_quarter'], building: { program: 'library', along: 15, deep: 13, front: 1, storeys: [3, 3] }, ground: 'cobble', pool: 'yard_paved' },
     objective_overpass_post: { size: [2, 2], objective: true, families: ['highway_overpass', 'highway_viaduct'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [3, 3] }, ground: 'concrete', pool: 'yard_paved' },
     objective_metro_station: { size: [2, 2], objective: true, families: ['metro_line'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [3, 3] }, ground: 'paving', pool: 'yard_paved' },
     objective_lockhouse: { size: [2, 2], objective: true, families: ['canal_district'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [3, 3] }, ground: 'cobble', pool: 'yard_paved' },
     objective_hilltop_tower: { size: [2, 2], objective: true, families: ['hillside_avenue'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [3, 3] }, ground: 'paving', pool: 'yard_paved' },
     objective_sewer_station: { size: [2, 2], objective: true, families: ['sewer_works'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [2, 2] }, ground: 'stone_floor', pool: 'yard_industrial' },
+    objective_lab_core: { size: [2, 2], objective: true, families: ['lab_descent'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [2, 2] }, ground: 'stone_floor', pool: 'yard_industrial' },
     objective_tunnel_overwatch: { size: [2, 2], objective: true, families: ['tunnel_pass'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [2, 2] }, ground: 'paving', pool: 'yard_paved' },
     objective_prison_tower: { size: [2, 2], objective: true, families: ['prison_complex'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [2, 2] }, ground: 'concrete', pool: 'yard_industrial' },
     objective_penthouse: { size: [2, 2], objective: true, families: ['skyscraper_rooftop'], building: { program: 'office', along: 15, deep: 13, front: 1, storeys: [2, 2] }, ground: 'paving', pool: 'yard_paved' },
 
     parking_lot: { size: [1, 1], roadFront: true, districts: ['commercial', 'industrial', 'yard', 'residential', 'highrise', 'dock', 'canal', 'basin', 'hillside'], w: 1.0, ground: 'asphalt', pool: 'parking', marks: true },
     plaza: { size: [1, 1], districts: ['commercial', 'plaza', 'historic', 'highrise', 'canal', 'highland', 'hillside'], w: 1.55, ground: 'paving', pool: 'plaza' },
-    pocket_park: { size: [1, 1], districts: ['residential', 'park', 'plaza', 'alpine', 'historic', 'highrise', 'canal', 'highland', 'hillside'], w: 0.6, ground: 'lawn', pool: 'park' },
-    vacant_lot: { size: [1, 1], districts: ['commercial', 'industrial', 'residential', 'yard', 'dock', 'alpine', 'historic', 'highrise', 'desert', 'canal', 'highland', 'basin', 'hillside'], w: 0.28, ground: 'gravel', pool: 'vacant' },
+    pocket_park: { size: [1, 1], districts: ['residential', 'park', 'plaza', 'historic', 'highrise', 'canal', 'highland', 'hillside'], w: 0.6, ground: 'lawn', pool: 'park' },
+    vacant_lot: { size: [1, 1], districts: ['commercial', 'industrial', 'residential', 'yard', 'dock', 'historic', 'highrise', 'desert', 'canal', 'highland', 'basin', 'hillside'], w: 0.28, ground: 'gravel', pool: 'vacant' },
     container_yard: { size: [1, 1], districts: ['industrial', 'yard', 'dock', 'canal', 'basin'], w: 0.85, ground: 'concrete', pool: 'containers' },
     depot_yard: { size: [1, 1], roadFront: true, districts: ['industrial', 'yard', 'dock', 'desert', 'basin', 'highland'], w: 0.78, ground: 'concrete', pool: 'depot' },
     construction_site: { size: [1, 1], roadFront: true, districts: ['commercial', 'industrial', 'highrise', 'desert', 'hillside'], w: 0.35, ground: 'gravel', pool: 'construction' },
-    backyard: { size: [1, 1], districts: ['residential', 'park', 'alpine', 'highland', 'hillside'], w: 0.6, ground: 'lawn', pool: 'garden' },
+    backyard: { size: [1, 1], districts: ['residential', 'park', 'highland', 'hillside'], w: 0.6, ground: 'lawn', pool: 'garden' },
     community_garden: { size: [1, 1], districts: ['residential', 'park', 'commercial', 'historic', 'hillside'], w: 0.35, ground: 'lawn', pool: 'garden' },
     civic_green: { size: [1, 1], districts: ['commercial', 'plaza', 'park', 'residential', 'historic', 'highrise', 'hillside'], w: 0.38, ground: 'lawn', pool: 'park' },
     alley: { size: [1, 1], districts: ['commercial', 'residential', 'industrial', 'historic', 'dock', 'highrise', 'desert', 'canal', 'highland', 'basin', 'hillside'], w: 0.35, ground: 'paving', pool: 'alley' },
@@ -64,9 +64,8 @@ export const LOT_KINDS = Object.freeze({
     transit_bay: { size: [2, 1], districts: ['transit', 'commercial', 'dock', 'hillside', 'highrise'], families: ['downtown', 'harbor', 'highway_overpass', 'metro_line', 'hillside_avenue'], w: 1.5, ground: 'asphalt', pool: 'parking' },
     container_depot: { size: [2, 1], districts: ['dock', 'industrial', 'yard'], families: ['harbor', 'industrial', 'highway_viaduct'], w: 1.6, ground: 'concrete', pool: 'containers' },
     fuel_forecourt: { size: [2, 1], districts: ['yard', 'industrial', 'desert', 'commercial'], families: ['industrial', 'downtown', 'highway_overpass'], w: 1.2, ground: 'concrete', pool: 'forecourt' },
-    checkpoint_yard: { size: [2, 1], districts: ['desert', 'alpine', 'yard', 'canal'], families: ['winter_outpost', 'industrial', 'highway_overpass', 'highway_viaduct'], w: 1.4, ground: 'gravel', pool: 'checkpoint' },
+    checkpoint_yard: { size: [2, 1], districts: ['desert', 'yard', 'canal'], families: ['industrial', 'highway_overpass', 'highway_viaduct'], w: 1.4, ground: 'gravel', pool: 'checkpoint' },
     canal_dock: { size: [2, 1], districts: ['dock', 'yard', 'canal'], families: ['harbor', 'canal_district', 'highway_viaduct', 'sewer_works'], w: 1.7, ground: 'deck', pool: 'dock_open' },
-    frozen_pond: { size: [2, 1], districts: ['alpine', 'park'], families: ['winter_outpost'], w: 1.5, ground: 'snow', pool: 'pond' },
     canal_quay: { size: [2, 1], districts: ['canal', 'dock'], families: ['canal_district', 'harbor', 'highway_viaduct', 'sewer_works'], w: 1.8, ground: 'cobble', pool: 'dock_open' },
     canal_promenade: { size: [1, 1], districts: ['canal', 'plaza'], families: ['canal_district', 'highway_viaduct', 'sewer_works'], w: 1.5, ground: 'paving', pool: 'plaza' },
     hill_terrace: { size: [1, 1], districts: ['park', 'hillside'], families: ['hillside_avenue', 'tunnel_pass'], w: 1.6, ground: 'lawn', pool: 'park' },
@@ -82,11 +81,11 @@ export const WING_PROGRAM = Object.freeze({ office: 'shop', apartment: 'shop', h
     duplex: 'lockup', walkup: 'laundromat', trailer: 'lockup', corner_store: 'lockup', laundromat: 'corner_store', lockup: 'lockup', clinic: 'office', library: 'office',
     fire_station: 'garage', police_precinct: 'office', pharmacy: 'corner_store' });
 
-export const DISTRICT_KINDS = Object.freeze(['commercial', 'residential', 'industrial', 'yard', 'plaza', 'park', 'dock', 'alpine', 'historic', 'transit', 'desert', 'canal', 'highland', 'basin', 'hillside', 'highrise']);
+export const DISTRICT_KINDS = Object.freeze(['commercial', 'residential', 'industrial', 'yard', 'plaza', 'park', 'dock', 'historic', 'transit', 'desert', 'canal', 'highland', 'basin', 'hillside', 'highrise']);
 export const DISTRICT_WALLS = Object.freeze({
     commercial: ['concrete_wall', 'brick'], residential: ['brick', 'stucco', 'siding'], industrial: ['siding', 'concrete_wall', 'brick'],
     yard: ['siding', 'concrete_wall'], plaza: ['concrete_wall', 'brick'], park: ['brick', 'stucco'],
-    dock: ['siding', 'concrete_wall', 'brick'], alpine: ['timber', 'stone', 'brick'], historic: ['stone', 'brick', 'city_wall'],
+    dock: ['siding', 'concrete_wall', 'brick'], historic: ['stone', 'brick', 'city_wall'],
     transit: ['concrete_wall', 'brick', 'siding'], desert: ['stucco', 'concrete_wall', 'stone'],
     canal: ['stone', 'brick', 'city_wall'], highland: ['stone', 'timber', 'brick'], basin: ['concrete_wall', 'siding', 'stone'],
     hillside: ['brick', 'siding', 'concrete_wall'],
@@ -98,7 +97,7 @@ export const DISTRICT_PALETTE = Object.freeze({
     industrial: [[0.86, 0.62, 0.16], [0.3, 0.42, 0.56], [0.6, 0.22, 0.16], [0.4, 0.44, 0.4]],
     yard: [[0.86, 0.62, 0.16], [0.6, 0.22, 0.16]], plaza: [[0.16, 0.36, 0.52], [0.2, 0.46, 0.38]], park: [[0.36, 0.42, 0.3], [0.2, 0.46, 0.38]],
     dock: [[0.16, 0.36, 0.52], [0.86, 0.52, 0.16], [0.22, 0.45, 0.45]],
-    alpine: [[0.58, 0.28, 0.2], [0.22, 0.42, 0.36], [0.25, 0.38, 0.54]],
+   
     historic: [[0.64, 0.26, 0.2], [0.26, 0.42, 0.36], [0.74, 0.58, 0.28]],
     transit: [[0.16, 0.42, 0.58], [0.86, 0.64, 0.18], [0.22, 0.48, 0.4]],
     desert: [[0.76, 0.42, 0.24], [0.56, 0.52, 0.32], [0.68, 0.3, 0.22]],
@@ -113,6 +112,19 @@ const FACING_CELLS = { n: [[0, 0], [1, 0]], s: [[0, 1], [1, 1]], w: [[0, 0], [0,
 const line = (id, stack, { cover = 'half', surfaces, w = 1, hazard = null, decor = null } = {}) => Object.fromEntries(Object.entries(FACING_CELLS).map(([f, cells]) =>
     [`${id}_${f}`, { id: `${id}_${f}`, base: id, facing: f, cells: cells.map(([x, y], i) => [x, y, typeof stack === 'function' ? stack(i) : stack]), cover, surfaces, w, run: f === 'n' || f === 's' ? 'x' : 'y', hazard, decor }]));
 
+const CORNER_CELLS = { nw: [[0, 0], [1, 0], [0, 1]], ne: [[0, 0], [1, 0], [1, 1]], sw: [[0, 0], [0, 1], [1, 1]], se: [[1, 0], [0, 1], [1, 1]] };
+export const ENCLOSURE_BASES = Object.freeze(['fence', 'chainlink', 'hedge', 'low_wall']);
+const corners = (id, stack, { cover = 'half', surfaces, w = 1 } = {}) => Object.fromEntries(Object.entries(CORNER_CELLS).map(([c, cells]) =>
+    [`${id}_corner_${c}`, { id: `${id}_corner_${c}`, base: id, facing: null, corner: c, cells: cells.map(([x, y]) => [x, y, stack]), cover, surfaces, w, run: null }]));
+export function enclosureCorner(a, b) {
+    const P = BAY_PIECES[a], N = BAY_PIECES[b];
+    if (!P || !N || P.base !== N.base || !ENCLOSURE_BASES.includes(P.base)) return null;
+    const f = new Set([P.facing || '', N.facing || '', ...(P.corner || '').split(''), ...(N.corner || '').split('')].filter(Boolean));
+    const ns = ['n', 's'].filter(k => f.has(k)), ew = ['w', 'e'].filter(k => f.has(k));
+    if (ns.length !== 1 || ew.length !== 1) return null;
+    const id = `${P.base}_corner_${ns[0]}${ew[0]}`;
+    return BAY_PIECES[id] ? id : null;
+}
 const WALK = ['sidewalk', 'paving', 'concrete', 'yard', 'cobble', 'deck'], GREEN = ['lawn', 'yard', 'snow'], LOTS = ['asphalt', 'concrete', 'gravel', 'yard', 'sand', 'snow', 'cobble', 'deck'];
 export const BAY_PIECES = Object.freeze({
     open: { id: 'open', base: 'open', cells: [], cover: null, surfaces: null, w: 1 },
@@ -123,6 +135,9 @@ export const BAY_PIECES = Object.freeze({
     ...line('low_wall', ['brick'], { surfaces: [...GREEN, ...WALK, 'gravel', 'sand'], w: 1 }),
     ...line('hedge', ['hedge'], { surfaces: GREEN, w: 1, cover: 'half' }),
     ...line('fence', ['privacy_fence', 'privacy_fence'], { surfaces: GREEN, w: 0.8, cover: 'full' }),
+    ...corners('fence', ['privacy_fence', 'privacy_fence'], { surfaces: GREEN, w: 0.8, cover: 'full' }),
+    ...corners('hedge', ['hedge'], { surfaces: GREEN, w: 1, cover: 'half' }),
+    ...corners('low_wall', ['brick'], { surfaces: [...GREEN, ...WALK, 'gravel', 'sand'], w: 1 }),
     ...line('sandbags', ['sandbag'], { surfaces: ['gravel', 'concrete', 'asphalt', 'sand', 'snow', 'cobble', 'deck'], w: 0.6 }),
     ...line('crates', ['crate', 'crate'], { surfaces: LOTS, w: 1, cover: 'full' }),
     ...line('pallets', ['pallet'], { surfaces: LOTS, w: 1 }),
@@ -131,6 +146,7 @@ export const BAY_PIECES = Object.freeze({
 
     ...line('tall_planter', ['planter', 'planter'], { surfaces: ['sidewalk', 'paving', 'concrete', 'yard', 'cobble', 'deck', 'sand', 'snow'], w: 0.5, cover: 'full' }),
     ...line('chainlink', ['chainlink', 'chainlink'], { surfaces: ['gravel', 'concrete'], w: 0.6, cover: null }),
+    ...corners('chainlink', ['chainlink', 'chainlink'], { surfaces: ['gravel', 'concrete'], w: 0.6, cover: null }),
     dumpster_x: { id: 'dumpster_x', base: 'dumpster', cells: [[0, 0, ['dumpster']], [1, 0, ['dumpster']]], make: 'dumpster', axis: 'x', cover: 'half', surfaces: [...LOTS, 'paving', 'sidewalk'], w: 0.9, run: null },
     dumpster_y: { id: 'dumpster_y', base: 'dumpster', cells: [[0, 0, ['dumpster']], [0, 1, ['dumpster']]], make: 'dumpster', axis: 'y', cover: 'half', surfaces: [...LOTS, 'paving', 'sidewalk'], w: 0.9, run: null },
     tree: { id: 'tree', base: 'tree', cells: [[0, 0, ['trunk']]], make: 'tree', cover: 'full', surfaces: [...GREEN, 'paving', 'sidewalk'], w: 1, run: null },

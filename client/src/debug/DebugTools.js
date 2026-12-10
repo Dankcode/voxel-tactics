@@ -8,6 +8,7 @@ import { reasonText } from '../ui/Reasons.js';
 import { LocalSession } from '../net/LocalSession.js';
 import { DEBUG_PROGRAMS, DEBUG_TIMES } from '../../../shared/mapgen/DebugGenerator.js';
 import { PLOT_IDS } from '../../../shared/mapgen/PlotCatalogue.js';
+import { mapPreviewSvg, PREVIEW_LAYERS } from './MapPreview.js';
 import { OPERATION_OBJECTIVES, OPERATION_TIMES } from '../../../shared/mapgen/Generator.js';
 import { THEMES, FIXTURES, OPERATION_ID } from '../../../shared/session/Scenarios.js';
 
@@ -127,6 +128,9 @@ export class DebugTools {
         switch (a) {
             case 'close': this.enable(false); break;
             case 'tab': this.tab = arg; break;
+            case 'previewLayer': { this.previewLayers ||= new Set(PREVIEW_LAYERS.map(l => l[0])); if (this.previewLayers.has(arg)) this.previewLayers.delete(arg); else this.previewLayers.add(arg); break; }
+            case 'previewFloor': this.previewFloor = arg === 'top' ? null : Number(arg); break;
+            case 'logCopy': { const text = JSON.stringify(g.matchLog?.summary() || {}, null, 1); navigator.clipboard?.writeText(text).then(() => g.hud.toast('Match log copied (kept in memory only)', 'info'), () => g.hud.toast('Clipboard unavailable', 'warn')); break; }
             case 'tool': this.setTool(this.tool === arg ? null : arg); break;
             case 'unit-select': { const u = g.battle.unit(arg); if (u) { if (u.side === 'enemy' && u.side === g.battle.activeSide) this.manualEnemy = true; g.select(arg); g.focusUnit(u); } break; }
             case 'unit-op': { const [op, id, x] = arg.split(':'); this.op(op, { unitId: id, ...(op === 'status' ? { status: x } : {}), ...(op === 'ap' ? { amount: 4 } : {}) }); break; }
@@ -220,7 +224,7 @@ export class DebugTools {
     render() {
         if (!this.enabled || !this.battle) return;
         const g = this.game, b = this.battle;
-        const tabs = ['world', 'units', 'turn', 'ai', 'view', 'mission'].map(t => `<button data-d="tab" data-arg="${t}" class="${this.tab === t ? 'on' : ''}">${t}</button>`).join('');
+        const tabs = ['world', 'units', 'turn', 'ai', 'view', 'mission', 'map', 'log'].map(t => `<button data-d="tab" data-arg="${t}" class="${this.tab === t ? 'on' : ''}">${t}</button>`).join('');
         let body = '';
         if (this.tab === 'world') {
             body = `<div class="grid">${TOOLS.map(([id, label, key]) => `<button data-d="tool" data-arg="${id}" class="${this.tool === id ? 'on' : ''}">${label}${key ? ` <kbd>${key}</kbd>` : ''}</button>`).join('')}</div>
@@ -253,6 +257,22 @@ export class DebugTools {
                 <h5>Overlays</h5><div class="row">${OVERLAYS.map(([id, l]) => `<button data-d="overlay" data-arg="${id}" class="${this.overlay === id ? 'on' : ''}">${l}</button>`).join('')}</div>
                 <h5>Lighting</h5><div class="row">${['day', 'dawn', 'overcast', 'dusk', 'night', 'night-ops', 'noir'].map(l => `<button data-d="lighting" data-arg="${l}" class="${g.scene.lightingName === l ? 'on' : ''}">${l}</button>`).join('')}</div>
                 <div class="stats"></div>`;
+        } else if (this.tab === 'map') {
+            this.previewLayers ||= new Set(PREVIEW_LAYERS.map(l => l[0]));
+            const G = b.mission.meta?.streetDatum ?? 4, floors = [null, ...[0, 1, 2, 3].map(i => G + i * 3)];
+            const { svg, audit } = mapPreviewSvg(b.mission, { layers: [...this.previewLayers], scale: 6, floor: this.previewFloor ?? null });
+            const band = b.mission.meta?.backdrop?.world;
+            body = `<div class="row">${PREVIEW_LAYERS.map(([id, l]) => `<button data-d="previewLayer" data-arg="${id}" class="${this.previewLayers.has(id) ? 'on' : ''}">${l}</button>`).join('')}</div>
+                <div class="row">${floors.map(f => `<button data-d="previewFloor" data-arg="${f ?? 'top'}" class="${(this.previewFloor ?? null) === f ? 'on' : ''}">${f == null ? 'Top' : `Floor ${Math.round((f - G) / 3) + 1}`}</button>`).join('')}</div>
+                <div class="map-preview-wrap" style="overflow:auto;max-height:60vh">${svg}</div>
+                <p class="hint">Formula audits — unguarded drops <b>${audit.railings}</b> · boxed-in vehicles <b>${audit.vehicles}</b> · stray fence runs <b>${audit.enclosures}</b> · storey-rule breaks <b>${audit.storeys}</b>${band ? ` · world ring ${band.ring.length} lots, ${band.closures.length} closures` : ''}</p>`;
+        } else if (this.tab === 'log') {
+            const sum = g.matchLog?.summary();
+            const rows = (sum?.units || []).map(u => `<tr class="${u.side}"><td>${esc(u.id)}</td><td>${u.moves}</td><td>${u.tiles}</td><td>${u.shots}</td><td>${u.hits}/${u.projectiles}</td><td>${u.accuracy}%</td><td>${u.damageDealt}</td><td>${u.damageTaken}</td><td>${u.kills}</td></tr>`).join('');
+            body = `<p class="hint">Match summary log (PLAN-19): kept in memory only for this version — nothing is saved. ${sum ? `${sum.turns.length} rounds logged.` : ''}</p>
+                <div class="row"><button data-d="logCopy">Copy as JSON</button></div>
+                <table class="units"><tr><th>unit</th><th>moves</th><th>tiles</th><th>shots</th><th>hits</th><th>acc</th><th>dmg</th><th>taken</th><th>kills</th></tr>${rows}</table>
+                <p class="hint">${Object.entries(sum?.totals || {}).map(([side, t]) => `${side}: ${t.shots} shots, ${t.accuracy}% hits, ${t.damage} dmg, ${t.kills} kills`).join(' · ')}</p>`;
         } else if (this.tab === 'mission') {
             const m = b.mission.metrics || {};
             const gates = Object.entries(m.gates || {}).map(([k, ok]) => `<span class="${ok ? 'ok' : 'bad'}">${k}</span>`).join(' ');

@@ -388,6 +388,7 @@ export function compileTacticalWalls(m, layout, mats, aprons = null) {
         if (!s.isSolid(x, y, baseZ) || s.material(x, y, baseZ).liquid) return false;
         if (surfaceZAt(s, x, y, baseZ) !== baseZ) return false;
         if (s.isSolid(x, y, baseZ + 1) || s.isSolid(x, y, baseZ + 2)) return false;
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => s.get(x + dx, y + dy, baseZ + 1) === MAT.trunk)) return false;
         return true;
     };
 

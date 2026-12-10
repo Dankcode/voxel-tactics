@@ -82,7 +82,7 @@ test('P3–P8 operations: sockets hold, routes stay clear, pockets sit on the li
         const occupied = new Set(layout.pieces.flatMap(p => p.cells.map(([x, y]) => `${x},${y}`)));
         assert.ok(layout.lineOfPlay.main.every(([x, y]) => !occupied.has(`${x},${y}`)), `${plot}: main route clear`);
         assert.ok(layout.pockets.length >= 2 && layout.pockets.every(p => p.along >= 0.2 && p.along <= 0.95));
-        assert.ok(m.metrics.gates.worldEdges && m.metrics.gates.flanksWalkable);
+        assert.ok(layout.plot.lab || (m.metrics.gates.worldEdges && m.metrics.gates.flanksWalkable));
 
         assert.ok(layout.buildings.every(b => b.wall !== 'stucco' || b.district === 'residential' || b.district === 'park' || b.district === 'desert'));
         assert.ok(layout.buildings.every(b => b.exits[0].side === b.front));

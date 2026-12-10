@@ -54,17 +54,6 @@ export const PLOT_FAMILIES = Object.freeze({
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
         }
     },
-    winter_outpost: {
-        name: 'Alpine outpost', theme: 'Alpine', size: [56, 48], openEdges: true, times: ['overcast', 'noir', 'night', 'dawn', 'day'],
-        districts: { alpine: 3.6, park: 1.4, yard: 1.0 },
-        text: 'A snowbound timber research station, frozen basin and plowed mountain pass.',
-        roads(rng, LW, LD) {
-            const row = rng.pick([LD - 2, LD - 3, 1]), col = rng.int(2, LW - 3), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = (row <= 1 ? row + 1 : 0); ly < (row <= 1 ? LD : row); ly++) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], [row <= 1 ? 's' : 'n', col]], main: row };
-        }
-    },
     old_quarter: {
         name: 'Old Quarter', theme: 'Historic', size: [56, 48], openEdges: true, times: ['dusk', 'noir', 'night', 'overcast', 'dawn'],
         districts: { historic: 3.8, plaza: 1.6, commercial: 1.0 },
@@ -139,7 +128,7 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     sewer_works: {
-        name: 'Sewer Network', theme: 'Sewer', size: [56, 48], sewer: true, interiorOnly: true, openEdges: false, times: ['noir', 'night', 'night-ops'],
+        name: 'Sewer Network', theme: 'Sewer', size: [48, 40], sewer: true, interiorOnly: true, openEdges: false, times: ['noir', 'night', 'night-ops'],
         districts: { canal: 4.0, industrial: 1.4 },
         text: 'Subterranean brick & concrete sewer complex enclosed by perimeter walls, barred culvert arches, grated catwalks, and vaulted pump chambers.',
         roads(rng, LW, LD) {
@@ -161,6 +150,17 @@ export const PLOT_FAMILIES = Object.freeze({
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
             for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row, fromWest };
+        }
+    },
+    lab_descent: {
+        name: 'Lab Descent', theme: 'Facility', size: [48, 40], sewer: true, lab: true, openEdges: false, times: ['noir', 'night-ops', 'night', 'dusk'],
+        districts: { commercial: 3, industrial: 1 },
+        text: 'Roof of a commercial block, down through its hall and a one-way freight hatch into a research lab spiralling down a central shaft.',
+        roads(rng, LW, LD) {
+            const row = Math.floor(LD / 2), col = 1, cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row]], main: row };
         }
     },
     prison_complex: {
@@ -188,6 +188,79 @@ export const PLOT_FAMILIES = Object.freeze({
 });
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
 
+export const BAND_FAMILIES = new Set(['downtown', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor']);
+const MIN_PLAYABLE_SHARE = 0.5, MAX_PLAYABLE_SHARE = 0.72;
+function lotPath(lots, lotAt, LW, LD, from, goals, extraCost = () => 0) {
+    const N = LW * LD, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+    const idx = (x, y) => x + y * LW, goal = new Set(goals.map(([x, y]) => idx(x, y)));
+    dist[idx(...from)] = 0;
+    for (;;) {
+        let u = -1, best = Infinity;
+        for (let i = 0; i < N; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+        if (u < 0) return null;
+        if (goal.has(u)) { const path = []; for (let v = u; v >= 0; v = prev[v]) path.unshift([v % LW, Math.floor(v / LW)]); return path; }
+        done[u] = 1;
+        const ux = u % LW, uy = Math.floor(u / LW);
+        for (const side of SIDES) {
+            const [dx, dy] = SIDE_VEC[side], n = lotAt(ux + dx, uy + dy);
+            if (!n || n.void) continue;
+            const v = idx(n.lx, n.ly), c = best + (n.road ? 1 : 1.6) + extraCost(n);
+            if (c < dist[v]) { dist[v] = c; prev[v] = u; }
+        }
+    }
+}
+export function planPlayBand({ lots, lotAt, LW, LD, ins, objective, exits, insertionSide }) {
+    const objLots = [[objective.lx, objective.ly], [objective.lx + 1, objective.ly], [objective.lx, objective.ly + 1], [objective.lx + 1, objective.ly + 1]];
+    const main = lotPath(lots, lotAt, LW, LD, ins, objLots);
+    if (!main) return null;
+    const onMain = new Set(main.slice(1, -1).map(([x, y]) => `${x},${y}`));
+    const flank = lotPath(lots, lotAt, LW, LD, ins, objLots, n => (onMain.has(`${n.lx},${n.ly}`) ? 6 : 0)) || [];
+    const core = [...main, ...flank, ...objLots];
+    const dist = l => Math.min(...core.map(([x, y]) => Math.max(Math.abs(l.lx - x), Math.abs(l.ly - y))));
+    const live = lots.filter(l => !l.void);
+    const playable = new Set(live.filter(l => dist(l) <= 1).map(l => `${l.lx},${l.ly}`));
+    const key = l => `${l.lx},${l.ly}`;
+    const byDist = live.filter(l => !playable.has(key(l))).sort((a, b) => dist(a) - dist(b) || a.ly - b.ly || a.lx - b.lx);
+    while (playable.size < live.length * MIN_PLAYABLE_SHARE && byDist.length) playable.add(key(byDist.shift()));
+    const coreSet = new Set(core.map(([x, y]) => `${x},${y}`));
+    const trimmable = live.filter(l => playable.has(key(l)) && !coreSet.has(key(l)) && !l.road).sort((a, b) => dist(b) - dist(a) || b.ly - a.ly || b.lx - a.lx);
+    while (playable.size > live.length * MAX_PLAYABLE_SHARE && trimmable.length) playable.delete(key(trimmable.shift()));
+    for (let pass = 0; pass < 4; pass++) {
+        let changed = false;
+        const seen = new Set();
+        for (const l of live) {
+            if (l.road || !playable.has(key(l)) || seen.has(key(l))) continue;
+            const q = [l], roadsNear = []; seen.add(key(l));
+            let ok = false;
+            for (let i = 0; i < q.length; i++) for (const side of SIDES) {
+                const [dx, dy] = SIDE_VEC[side], n = lotAt(q[i].lx + dx, q[i].ly + dy);
+                if (!n || n.void) continue;
+                if (n.road) { if (playable.has(key(n))) ok = true; else roadsNear.push(n); }
+                else if (playable.has(key(n)) && !seen.has(key(n))) { seen.add(key(n)); q.push(n); }
+            }
+            if (!ok && roadsNear.length) { playable.add(key(roadsNear[0])); changed = true; }
+        }
+        if (!changed) break;
+    }
+    const ring = [];
+    for (const l of live) if (!playable.has(key(l))) { l.void = true; l.ring = true; ring.push([l.lx, l.ly, l.road ? 'road' : 'lot']); }
+    const closures = [], closedExits = [];
+    for (const l of live) {
+        if (!l.road || l.ring) continue;
+        for (const side of SIDES) {
+            if (!l.road[side]) continue;
+            const [dx, dy] = SIDE_VEC[side], n = lotAt(l.lx + dx, l.ly + dy);
+            if (n?.ring) closures.push({ lx: l.lx, ly: l.ly, side, into: 'ring' });
+            else if (!n) {
+                const at = side === 'n' || side === 's' ? l.lx : l.ly;
+                const isInsertion = side === insertionSide && l.lx === ins[0] && l.ly === ins[1];
+                if (!isInsertion && exits.some(([s2, a2]) => s2 === side && a2 === at)) { closures.push({ lx: l.lx, ly: l.ly, side, into: 'edge' }); closedExits.push({ side, at }); }
+            }
+        }
+    }
+    return { lines: { main, flank }, ring, closures, closedExits, playableShare: (live.length - ring.length) / live.length };
+}
+
 export function familyForSite(site) {
     const LEGACY = {
         metro_hub: 'metro_line',
@@ -203,10 +276,10 @@ export function familyForSite(site) {
     if (site?.plot && PLOT_FAMILIES[site.plot]) return site.plot;
     return {
         Downtown: 'downtown', Industrial: 'industrial', Suburbs: 'suburb', Roadside: 'suburb',
-        Waterfront: 'harbor', Alpine: 'winter_outpost', Historic: 'old_quarter', Transit: 'metro_line',
+        Waterfront: 'harbor', Alpine: 'hillside_avenue', Historic: 'old_quarter', Transit: 'metro_line',
         Metro: 'metro_line', Highrise: 'skyscraper_rooftop', Overpass: 'highway_overpass',
         Desert: 'industrial', Canal: 'canal_district', Hillside: 'hillside_avenue', Highland: 'hillside_avenue', Basin: 'canal_district',
-        Sewer: 'sewer_works', Tunnel: 'tunnel_pass', Prison: 'prison_complex'
+        Sewer: 'sewer_works', Tunnel: 'tunnel_pass', Prison: 'prison_complex', Facility: 'lab_descent'
     }[site?.theme] || 'downtown';
 }
 
@@ -220,7 +293,7 @@ function connections(isRoad, exits, lx, ly, LW, LD) {
     return c;
 }
 
-export function createPlot(family, seed = 1, { size = null } = {}) {
+export function createPlot(family, seed = 1, { size = null, ...options } = {}) {
     const F = PLOT_FAMILIES[family];
     if (!F) throw Error(`plot.family: unknown family ${family}`);
     const rng = createRng(hashString(`plot:${family}:${seed}`));
@@ -335,6 +408,12 @@ export function createPlot(family, seed = 1, { size = null } = {}) {
         if (cutCount === 0) shape = 'rect';
     }
 
+    const band = BAND_FAMILIES.has(family) && options.band !== false
+        ? planPlayBand({ lots, lotAt, LW, LD, ins: [insLx, insLy], objective, exits, insertionSide: insertion.side, seed })
+        : null;
+
+    if (band?.ring?.length && shape === 'rect') shape = 'band';
+
     const blocks = [];
     for (const lot of lots) {
         if (lot.road || lot.void || lot.block >= 0) continue;
@@ -349,10 +428,11 @@ export function createPlot(family, seed = 1, { size = null } = {}) {
     const front = objective.fronts.includes(OPPOSITE[insertion.side]) ? OPPOSITE[insertion.side] : objective.fronts.includes('s') ? 's' : objective.fronts[0];
     return {
         version: 1, family, theme: F.theme, seed, shape, W, D, LW, LD, datum: 4, height: F.height ?? 18, lots, blocks,
-        roadExits: exits.map(([side, at]) => ({ side, at })), insertion,
+        roadExits: exits.filter(([side, at]) => !band || !band.closedExits.some(e => e.side === side && e.at === at)).map(([side, at]) => ({ side, at })), insertion,
+        band: band ? { lines: band.lines, closures: band.closures, ring: band.ring, playableShare: band.playableShare } : null,
         objective: { lx: objective.lx, ly: objective.ly, size: [2, 2], front },
         underground: null, corridors: F.corridors || null, overpass: F.overpass || null, metro: F.metro || null,
-        openEdges: !!F.openEdges, sewer: !!F.sewer, tunnel: !!F.tunnel, prison: !!F.prison, rooftop: !!F.rooftop,
+        openEdges: !!F.openEdges, sewer: !!F.sewer, lab: !!F.lab, tunnel: !!F.tunnel, prison: !!F.prison, rooftop: !!F.rooftop,
         mainRow: main, crossCols: exits.filter(([s]) => s === 'n' || s === 's').map(([, at]) => at),
         times: F.times, districts: F.districts
     };

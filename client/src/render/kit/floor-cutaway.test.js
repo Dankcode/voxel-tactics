@@ -76,7 +76,7 @@ test('manual floor lock survives wheel zoom, while auto zoom pulls toward cursor
     assert.equal(rig.target.x,zoomedOutBefore.x,'zoom-out keeps horizontal target stable');
 });
 
-test('left-drag pans camera and suppresses release click; shift+right-drag orbits camera',()=>{
+test('left-drag pans camera and suppresses release click; no drag ever changes the camera angle (PLAN-19)',()=>{
     const rig=new CameraRig(16/9);rig.setBounds(40,40);rig.target.set(20,2,20);rig.update(0);
     const yaw0=rig.yaw;
     let clicked=0;
@@ -97,8 +97,10 @@ test('left-drag pans camera and suppresses release click; shift+right-drag orbit
     g.onClick({clientX:160,clientY:140});
     assert.equal(clicked,0,'drag release click is suppressed');
 
+    const pitch0=rig.pitch();
     g.dragging={button:2,mode:'orbit',x:200,y:200,sx:200,sy:200,moved:false,grab:null};
     g.updateDrag({clientX:240,clientY:210});
     rig.update(0.1);
-    assert.notEqual(rig.yaw,yaw0,'shift+right-drag orbit changes yaw');
+    assert.equal(rig.yaw,yaw0,'a right-drag never rotates the camera');
+    assert.equal(rig.pitch(),pitch0,'a right-drag never tilts the camera');
 });

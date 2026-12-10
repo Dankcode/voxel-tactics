@@ -9,7 +9,6 @@ export const BIOME_DOCTRINE_NOTES = Object.freeze({
     industrial: 'Industrial yard: hostiles spread across shipping bays, manage recoil, and blast cover early.',
     suburb: 'Suburb close: hostiles hold house interiors, watch front doorways, and set street ambushes.',
     harbor: 'Harbor quay: hostiles tighten bursts along sightlines and guard wide dock flanks.',
-    winter_outpost: 'Alpine outpost: hostiles contest warm interiors and close gaps across frozen ponds.',
     old_quarter: 'Old Quarter: hostiles ambush cobblestone chokepoints and watch tight building doors.',
     highrise_corridors: 'Highrise Skybridges: hostiles contest upper glass connecting corridors and sweep intersecting streets below.',
     highrise_plaza: 'Skyline Concourse: hostiles cross high skywalks above plaza cover and guard tower entrances.',
@@ -20,6 +19,7 @@ export const BIOME_DOCTRINE_NOTES = Object.freeze({
     canal_district: 'Drainage Canal: hostiles hold bridge crossings and watch sheer railed drainage drops.',
     hillside_avenue: 'Hillside Terraces: hostiles seize elevated terraces and watch parallel street stairways.',
     sewer_works: 'Sewer Network: hostiles ambush grate crossings, guard concrete culvert arches, and hold tight stone quays.',
+    lab_descent: 'Lab Descent: hostiles hold the stairs at each turn of the spiral and fire across the shaft from the ring walkways.',
     tunnel_pass: 'Mountain Tunnel Pass: hostiles hold retaining cuts, tunnel portals, and elevated scaffold approaches.',
     prison_complex: 'Black-Site Prison: hostiles hold cellblock tiers, enclosed skybridges, central Panopticon overwatch, and Warden offices.',
     skyscraper_rooftop: 'Skyscraper Rooftop: hostiles defend penthouse glass rooms, rooftop helipad approaches, and the lower maintenance ledge.'
@@ -58,6 +58,7 @@ export const BIOME_PRIORS = Object.freeze({
     canal_district: Object.freeze({ flankGuard: 1.2, overwatchCaution: 1.15, recoilDiscipline: 1.15, ambush: 1.1 }),
     hillside_avenue: Object.freeze({ highGroundBias: 1.28, flankGuard: 1.18, recoilDiscipline: 1.15, overwatchCaution: 1.12, closeIn: 1.08 }),
     sewer_works: Object.freeze({ ambush: 1.2, flankGuard: 1.18, closeIn: 1.15, doorWatch: 1.15, overwatchCaution: 1.12 }),
+    lab_descent: Object.freeze({ ambush: 1.15, doorWatch: 1.2, overwatchCaution: 1.15, closeIn: 1.1, flankGuard: 1.1 }),
     tunnel_pass: Object.freeze({ highGroundBias: 1.25, overwatchCaution: 1.2, flankGuard: 1.18, ambush: 1.15, recoilDiscipline: 1.12 }),
     prison_complex: Object.freeze({ indoorBias: 1.2, highGroundBias: 1.22, doorWatch: 1.18, flankGuard: 1.15, overwatchCaution: 1.14 }),
     skyscraper_rooftop: Object.freeze({ highGroundBias: 1.28, coverBreakPriority: 1.18, overwatchCaution: 1.16, recoilDiscipline: 1.15, flankGuard: 1.12 })

@@ -10,6 +10,7 @@ import { roadLotCells, solveDistricts, solveLots, placeBuildings, classifyBays, 
 import { planParcelPins, planStreetTrees } from './ParcelTemplates.js';
 import { placeCore, solveInteriorPlan, bayGridOf } from './InteriorPlanSolver.js';
 import { solveFacadeV3 } from './FacadeSolver.js';
+import { storeyRange } from './DesignFormula.js';
 import { solveLayers } from './LayerSolver.js';
 import { solveSite } from './SiteSolver.js';
 import { designProgrammes, addPocketPods } from './OperationDesigner.js';
@@ -287,6 +288,14 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         if (b.storeys > maxStoreys) { repairs.push({ kind: 'terrace-clamp', id: b.id, from: b.storeys, to: maxStoreys }); b.storeys = maxStoreys; }
     }
 
+    if (!plot.picture) for (const b of buildings) {
+        const [lo, hi] = storeyRange(null, !!b.objective);
+        const special = plot.sewer || plot.rooftop || plot.prison || plot.tunnel || plot.metro || plot.lab;
+        const cap = Math.max(1, Math.floor((plot.height - 2 - (b.baseZ ?? plot.datum)) / STOREY));
+        const to = b.objective ? (special ? b.storeys : Math.min(cap, Math.max(lo, Math.min(hi, b.storeys)))) : Math.min(hi, b.storeys);
+        if (to !== b.storeys) { repairs.push({ kind: 'formula-storeys', id: b.id, from: b.storeys, to }); b.storeys = to; }
+    }
+
     for (const b of buildings) {
 
         const [street, alley] = planExits(b, seed);
@@ -470,12 +479,12 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const bays = solveBays({ ...solveArgs, pins });
     const pieces = piecesFromBays(bays, bayGrid);
 
-    const edges = planEdges(plot, ground, buildings, districts, seed, protectedCells);
+    const edges = [...planEdges(plot, ground, buildings, districts, seed, protectedCells), ...planClosures(plot, ground)];
     const dressing = planDressing(plot, buildings, parcels, seed);
     const layout = {
         roads:plot.site?.roads||[],parking:plot.site?.parking||[],parcelAssignments:plot.parcelAssignments||[],
         version: 3, generatorVersion: GENERATOR_VERSION, datum: plot.datum, id: id || `${plot.family}-${seed}`, width: W, depth: D, height: plot.height,
-        plot: { family: plot.family, theme: plot.theme, seed: plot.seed, shape: plot.shape || 'rect', openEdges: !!plot.openEdges, sewer: !!plot.sewer, tunnel: !!plot.tunnel, prison: !!plot.prison, rooftop: !!plot.rooftop, lots: plot.lots.map(l => ({ lx: l.lx, ly: l.ly, road: l.road, void: !!l.void, kind: lotKindAt(l), district: districts?.at?.(l.lx, l.ly) ?? null })), roadExits: plot.roadExits, parkingLots: plot.parkingLots || [], picture: !!plot.picture },
+        plot: { family: plot.family, theme: plot.theme, seed: plot.seed, shape: plot.shape || 'rect', band: plot.band || null, openEdges: !!plot.openEdges, sewer: !!plot.sewer, lab: !!plot.lab, tunnel: !!plot.tunnel, prison: !!plot.prison, rooftop: !!plot.rooftop, lots: plot.lots.map(l => ({ lx: l.lx, ly: l.ly, road: l.road, void: !!l.void, ring: !!l.ring, kind: lotKindAt(l), district: districts?.at?.(l.lx, l.ly) ?? null })), roadExits: plot.roadExits, parkingLots: plot.parkingLots || [], picture: !!plot.picture },
         ground: { mat: encodeGround(ground.mat) },
         buildings: buildings.map(b => ({ ...b, bounds: undefined })), pieces, edges, pockets, dressing,
         lineOfPlay: { main: play.main.path.map(p => [p.x, p.y]), cost: play.main.cost, flanks: play.flanks.map(f => ({ side: f.side, cost: f.cost, path: f.path.map(p => [p.x, p.y]) })) },
@@ -627,6 +636,19 @@ function pictureGround(plot, siteRead, W, D) {
     for(const c of rasterRoadNetwork(site.roads||[],W,D,{blocked:owned})) {mat[c.x+c.y*W]=c.material;cls[c.x+c.y*W]=c.road?(c.edge<1.5?`lane_${c.axis}`:'carriageway'):'sidewalk';}
     if(site.boundary)for(let y=0;y<D;y++)for(let x=0;x<W;x++)if(!pointInRegion(site.boundary,x,y)){mat[x+y*W]='air';cls[x+y*W]='outside';}
     return { mat, cls, axisAt: lot => { const c = cls[lot.x0 + 4 + (lot.y0 + 4) * W]; return c === 'lane_x' ? 'x' : c === 'lane_y' ? 'y' : null; } };
+}
+
+export function planClosures(plot, ground) {
+    const out = [];
+    for (const c of plot.band?.closures || []) {
+        const x0 = c.lx * LOT, y0 = c.ly * LOT, cells = [];
+        for (let t = 0; t < LOT; t++) {
+            const [x, y] = c.side === 'n' ? [x0 + t, y0] : c.side === 's' ? [x0 + t, y0 + LOT - 1] : c.side === 'w' ? [x0, y0 + t] : [x0 + LOT - 1, y0 + t];
+            if (ground.mat[x + y * plot.W] !== 'air') cells.push([x, y]);
+        }
+        if (cells.length) out.push({ kind: 'barricade', side: c.side, cells, closure: c.into });
+    }
+    return out;
 }
 
 export function planEdges(plot, ground, buildings, districts, seed, protectedCells) {

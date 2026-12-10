@@ -89,9 +89,24 @@ export function rubbleTexture(bumpOut = null) {
         }
     }
     for (let k = 0; k < 6; k++) crackLine(c, r, r() * n, 0, 210, Math.PI / 2 + (r() - 0.5) * 0.45, 1, [24, 21, 19], 255, b);
+    roundPileMask(c, r);
     const tex = texture(c);
     tex.bump = bumpTexture(b);
     return tex;
+}
+
+export function roundPileMask(c, r = rng(19)) {
+    const n = c.n, lobes = Array.from({ length: 5 }, () => [1 + Math.floor(r() * 5), r() * Math.PI * 2, 0.025 + r() * 0.04]);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const u = (x + 0.5) / n - 0.5, v = (y + 0.5) / n - 0.5, d = Math.hypot(u, v), a = Math.atan2(v, u);
+        let rad = 0.4;
+        for (const [k, ph, amp] of lobes) rad += Math.sin(a * k + ph) * amp;
+        const grit = (r() - 0.5) * 0.03, edge = rad + grit;
+        const alpha = d < edge - 0.06 ? 1 : d > edge ? 0 : (edge - d) / 0.06;
+        const i = (y * n + x) * 4;
+        c.d[i + 3] = Math.round(c.d[i + 3] * alpha);
+    }
+    return c;
 }
 
 export function frayTexture(bumpOut = null) {
@@ -295,7 +310,8 @@ export class DamageDecals {
                 if (nearScar) {
                     const toward = DIRS.find(([ax, ay, az]) => seenScar(x + ax, y + ay, z + az) && (ax !== dx || ay !== dy || az !== dz) && (ax !== -dx || ay !== -dy || az !== -dz));
 
-                    if (seenScar(x + dx, y + dy, z + dz)) out.push({ kind: 'rubble', tint, opacity: 1, matrix: faceMatrix(box, z, d, { inset: 0.04 }) });
+                    if (dz === 0 && m.structural === false) continue;
+                    if (seenScar(x + dx, y + dy, z + dz)) out.push({ kind: 'rubble', tint, opacity: 1, matrix: faceMatrix(box, z, d, dz > 0 ? { inset: 0.04, scale: 1.12, spin: hashSpin(x, y, z) } : { inset: 0.04 }) });
 
                     else if (toward) out.push({ kind: 'fray', tint, opacity: 1, matrix: faceMatrix(box, z, d, { toward }) });
                 }

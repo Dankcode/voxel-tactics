@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { buildWorldRing } from './WorldRing.js';
 
 export const BACKDROP_ASSETS = Object.freeze({
     urban: '/assets/backgrounds/urban.webp',
     industrial: '/assets/backgrounds/industrial.webp',
     suburb: '/assets/backgrounds/suburb.webp',
     waterfront: '/assets/backgrounds/waterfront.webp',
-    alpine: '/assets/backgrounds/alpine.webp',
+    mountain: '/assets/backgrounds/alpine.webp',
     historic: '/assets/backgrounds/historic.webp',
     underground: '/assets/backgrounds/underground.webp'
 });
@@ -19,10 +20,10 @@ const FAMILY_TO_ASSET = Object.freeze({
     hillside_avenue: 'suburb',
     harbor: 'waterfront',
     canal_district: 'waterfront',
-    winter_outpost: 'alpine',
-    tunnel_pass: 'alpine',
+    tunnel_pass: 'mountain',
     old_quarter: 'historic',
     sewer_works: 'underground',
+    lab_descent: 'urban',
     metro_line: 'underground',
     prison: 'industrial',
     prison_complex: 'industrial',
@@ -35,7 +36,7 @@ const THEME_TO_FAMILY = Object.freeze({
     Prison: 'prison_complex',
     Waterfront: 'harbor',
     Highrise: 'skyscraper_rooftop',
-    Alpine: 'winter_outpost',
+    Alpine: 'hillside_avenue',
     Historic: 'old_quarter',
     Overpass: 'highway_overpass',
     Metro: 'metro_line',
@@ -62,6 +63,8 @@ export function missionBackdrop(w, d, id, backdrop = null) {
     group.userData.noAO = true;
     group.userData.backgroundAsset = asset;
     group.userData.stats = { meshes: 0, textures: 0, family: asset.family, asset: asset.key };
-    group.userData.dispose = () => {};
+    const ring = backdrop?.world ? buildWorldRing(backdrop.world, { ground: backdrop.streetDatum ?? backdrop.world.datum }) : null;
+    if (ring) { group.add(ring); group.userData.stats.meshes = 1; group.userData.stats.ring = ring.userData.stats; }
+    group.userData.dispose = () => { if (ring) { ring.geometry.dispose(); ring.material.dispose(); } };
     return group;
 }

@@ -1,69 +1,27 @@
 import { MAT, AIR } from '../voxel/Materials.js';
 import { createRng, hashString } from '../util/Rng.js';
 import { buildEnclosedConnector } from './SectorConnectors.js';
+import { planLabDescent, compileLabDescent } from './LabDescent.js';
+import { settleUnsupported } from '../voxel/Destruction.js';
 
+const COL = [2, 18, 33], ROW = [2, 16, 29];
+const ch = (id, name, c, r, extra = {}) => ({ id, name, x0: COL[c], y0: ROW[r], w: c === 0 ? 14 : 13, d: r === 0 ? 12 : r === 1 ? 11 : 9, ...extra });
 const TOPOLOGIES = [
     {
-        id: 'Z_culvert',
+        id: 'O_ring_north',
         chambers: [
-            { id: 'c0', name: 'Entry Cistern', x0: 2, y0: 2, w: 14, d: 13, start: true },
-            { id: 'c1', name: 'North Sluice', x0: 20, y0: 2, w: 16, d: 13 },
-            { id: 'c2', name: 'West Valve Room', x0: 2, y0: 18, w: 14, d: 13 },
-            { id: 'c3', name: 'Central Sump Basin', x0: 20, y0: 18, w: 16, d: 13, canal: true },
-            { id: 'c4', name: 'East Filtration Bay', x0: 40, y0: 18, w: 14, d: 13 },
-            { id: 'c5', name: 'South Junction', x0: 20, y0: 34, w: 16, d: 12 },
-            { id: 'c6', name: 'Outflow Lock', x0: 40, y0: 34, w: 14, d: 12, goal: true }
+            ch('c0', 'Entry Cistern', 0, 0, { start: true }), ch('c1', 'North Sluice', 1, 0), ch('c2', 'Northeast Vault', 2, 0),
+            ch('c3', 'Pump Control', 2, 1, { goal: true }), ch('c4', 'Central Sump Basin', 1, 1, { canal: true }), ch('c5', 'West Settling Tank', 0, 1)
         ],
-        links: [
-            [0, 1], [0, 2], [1, 3], [2, 3], [3, 4], [3, 5], [4, 6], [5, 6]
-        ]
+        links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]]
     },
     {
-        id: 'P_annex',
+        id: 'O_ring_column',
         chambers: [
-            { id: 'c0', name: 'Entry Cistern', x0: 2, y0: 2, w: 14, d: 13, start: true },
-            { id: 'c1', name: 'North Conduit', x0: 20, y0: 2, w: 16, d: 13 },
-            { id: 'c2', name: 'Northeast Vault', x0: 40, y0: 2, w: 14, d: 13 },
-            { id: 'c3', name: 'West Settling Tank', x0: 2, y0: 18, w: 14, d: 13 },
-            { id: 'c4', name: 'Central Canal Vault', x0: 20, y0: 18, w: 16, d: 13, canal: true },
-            { id: 'c5', name: 'East Pump Bay', x0: 40, y0: 18, w: 14, d: 13 },
-            { id: 'c6', name: 'South Drain Lock', x0: 2, y0: 34, w: 14, d: 12 },
-            { id: 'c7', name: 'Outflow Control', x0: 20, y0: 34, w: 16, d: 12, goal: true }
+            ch('c0', 'Entry Cistern', 1, 0, { start: true }), ch('c1', 'Northeast Vault', 2, 0), ch('c2', 'East Pump Bay', 2, 1),
+            ch('c3', 'Outflow Control', 2, 2, { goal: true }), ch('c4', 'South Junction', 1, 2), ch('c5', 'Central Canal Vault', 1, 1, { canal: true })
         ],
-        links: [
-            [0, 1], [1, 2], [0, 3], [1, 4], [2, 5], [3, 4], [4, 5], [3, 6], [4, 7], [6, 7]
-        ]
-    },
-    {
-        id: 'T_manifold',
-        chambers: [
-            { id: 'c0', name: 'Entry Sump', x0: 2, y0: 34, w: 14, d: 12, start: true },
-            { id: 'c1', name: 'West Manifold', x0: 2, y0: 18, w: 14, d: 13 },
-            { id: 'c2', name: 'Central Sluice Hub', x0: 20, y0: 18, w: 16, d: 13, canal: true },
-            { id: 'c3', name: 'East Valve Chamber', x0: 40, y0: 18, w: 14, d: 13 },
-            { id: 'c4', name: 'South Vault', x0: 20, y0: 34, w: 16, d: 12 },
-            { id: 'c5', name: 'East Outfall', x0: 40, y0: 34, w: 14, d: 12 },
-            { id: 'c6', name: 'North Reservoir', x0: 20, y0: 2, w: 16, d: 13, goal: true }
-        ],
-        links: [
-            [0, 1], [0, 4], [1, 2], [2, 3], [2, 4, -4], [3, 5], [4, 5], [2, 6, -4], [2, 6, 4]
-        ]
-    },
-    {
-        id: 'H_ring',
-        chambers: [
-            { id: 'c0', name: 'Entry Cistern', x0: 2, y0: 2, w: 14, d: 13, start: true },
-            { id: 'c1', name: 'North Sluice', x0: 20, y0: 2, w: 16, d: 13, canal: true },
-            { id: 'c2', name: 'North Valve Vault', x0: 40, y0: 2, w: 14, d: 13 },
-            { id: 'c3', name: 'West Drain Shaft', x0: 2, y0: 18, w: 14, d: 13 },
-            { id: 'c4', name: 'East Pump Shaft', x0: 40, y0: 18, w: 14, d: 13 },
-            { id: 'c5', name: 'West Retention Bay', x0: 2, y0: 34, w: 14, d: 12 },
-            { id: 'c6', name: 'South Sluice', x0: 20, y0: 34, w: 16, d: 12, canal: true },
-            { id: 'c7', name: 'Outflow Lock', x0: 40, y0: 34, w: 14, d: 12, goal: true }
-        ],
-        links: [
-            [0, 1], [1, 2], [0, 3], [2, 4], [3, 5], [5, 6], [6, 7], [4, 7]
-        ]
+        links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]]
     }
 ];
 
@@ -107,9 +65,9 @@ function connectorGeometry(a, b, shift = 0) {
         lo = Math.max(a.x0 + 1, b.x0 + 1);
         hi = Math.min(a.x0 + a.w - 2, b.x0 + b.w - 2);
         span = [b.y0 + b.d, a.y0 - 1];
-        facades = [[b.y0 + b.d - 1, b.y0 + b.d - 2], [a.x0, a.x0 + 1]];
+        facades = [[b.y0 + b.d - 1, b.y0 + b.d - 2], [a.y0, a.y0 + 1]];
     }
-    if (!axis || hi - lo + 1 < 4) return null;
+    if (!axis || hi - lo + 1 < 5) return null;
     if (axis === 'y') {
         const blockCanal = [a, b].find(c => c.canalSpec);
         if (blockCanal && shift === 0) {
@@ -120,16 +78,17 @@ function connectorGeometry(a, b, shift = 0) {
         }
     }
     const mid = Math.floor((lo + hi - 1) / 2) + shift;
-    const center = Math.max(lo + 1, Math.min(hi - 2, mid));
-    return { axis, span, facades, center, offsets: [-1, 0, 1, 2], walkOffsets: [0, 1] };
+    const center = Math.max(lo + 2, Math.min(hi - 2, mid));
+    return { axis, span, facades, center, offsets: [-2, -1, 0, 1, 2], walkOffsets: [-1, 0, 1] };
 }
 
 export function planSewerComplex(plot, seed = 1) {
+    if (plot.lab || plot.family === 'lab_descent') return planLabDescent(plot, seed);
     const W = plot.W || 56, D = plot.D || 48, G = plot.datum ?? 4;
     const rng = createRng(hashString(`sewer_works:${seed}`));
-    const topo = TOPOLOGIES[(seed + rng.int(0, TOPOLOGIES.length - 1)) % TOPOLOGIES.length];
-    const mirrorX = rng.next() < 0.5;
-    const mirrorY = rng.next() < 0.5;
+    const topo = TOPOLOGIES[((seed >> 1) + rng.int(0, 1)) % TOPOLOGIES.length];
+    rng.next(); rng.next();
+    const mirrorX = true, mirrorY = true;
     const rectT = (x0, y0, w, d) => ({
         x0: mirrorX ? W - (x0 + w) : x0,
         y0: mirrorY ? D - (y0 + d) : y0,
@@ -206,6 +165,7 @@ export function planSewerComplex(plot, seed = 1) {
 
 export function compileSewerComplex(m, sewer, layout, design) {
     if (!sewer) return null;
+    if (sewer.kind === 'lab_descent') return compileLabDescent(m, sewer, layout, design);
     const s = m.store;
     const W = layout.width, D = layout.depth, G = m.G;
     const roofZ = Math.min(s.height - 2, G + 3);
@@ -242,7 +202,9 @@ export function compileSewerComplex(m, sewer, layout, design) {
                 const wMat = cornerOrRib ? MAT.concrete_wall : MAT.brick;
                 for (let z = G + 1; z < roofZ; z++) s.set(x, y, z, wMat);
             }
-            s.set(x, y, roofZ, MAT.concrete);
+            const ring = Math.min(x - c.x0, x1 - x, y - c.y0, y1 - y);
+            const vz = roofZ + Math.min(2, ring);
+            for (let z = roofZ; z <= vz; z++) s.set(x, y, z, MAT.vault);
             m.reserve(x, y, x, y);
         }
 
@@ -310,8 +272,8 @@ export function compileSewerComplex(m, sewer, layout, design) {
             z: G,
             wallMat: MAT.brick,
             floorMat: MAT.stone_floor,
-            roofMat: MAT.concrete,
-            sideWindowMat: MAT.chainlink,
+            roofMat: MAT.vault,
+            sideWindowMat: MAT.brick,
             doorwayKind: 'arch',
             facades: cn.facades,
             storey: 0,
@@ -427,6 +389,8 @@ export function compileSewerComplex(m, sewer, layout, design) {
         dz: dzMap,
         bridges: [],
         culvertBridges,
+        supportSettled: settleUnsupported(s).removed,
+        lanesGoal: { x: goalCh.x0 + Math.floor(goalCh.w / 2), y: goalCh.y0 + Math.floor(goalCh.d / 2), z: G },
         cutLevels: [G - 3, G, roofZ, Infinity],
         floorNames: { [G - 3]: 'Channel', [G]: 'Chambers', [roofZ]: 'Vault Roof' },
         defaultCut: roofZ,

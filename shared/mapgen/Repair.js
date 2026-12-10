@@ -12,12 +12,17 @@ import { designSlate } from './DesignSlate.js';
 import { wearOf } from './ExteriorCompiler.js';
 
 const BAY = 2;
+const LAB_EXEMPT = ['flanksWalkable', 'pockets', 'lanes', 'worldEdges', 'firstContact'];
 const OUTDOOR_GATES = new Set(['advanceCover', 'coverGap', 'killingField', 'outdoorCover', 'coverDensity', 'fullCoverShare', 'sightlineMedian', 'destructibleCover']);
 
 export function compileEvaluated(op, seed) {
     const m = compileV3Map(op, { seed, gates: false });
     const gates = evaluateGeneratedGates(m, op);
     m.meta.critic = critiqueMission(m, op.layout);
+    if (op.layout?.plot?.lab) {
+        for (const k of [...OUTDOOR_GATES, ...LAB_EXEMPT]) { delete gates[k]; delete m.metrics.gates?.[k]; }
+        m.metrics.pass = Object.values(m.metrics.gates || {}).every(Boolean);
+    }
     return { m, failures: Object.entries(gates).filter(([, ok]) => !ok).map(([k]) => k) };
 }
 

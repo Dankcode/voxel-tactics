@@ -1,4 +1,4 @@
-import { BAY_PIECES } from './LotCatalogue.js';
+import { BAY_PIECES, ENCLOSURE_BASES, enclosureCorner } from './LotCatalogue.js';
 import { plotLot } from './PlotCatalogue.js';
 import { hashString } from '../util/Rng.js';
 
@@ -13,14 +13,18 @@ const worldSide = (F, side) => VEC_SIDE(rotVec[F](LOCAL_VEC[side]));
 
 export const PARCEL_LAYOUTS = Object.freeze({
 
-    vacant_lot: [[0, 0, 'chainlink', 'front'], [2, 0, 'chainlink', 'front'], [3, 0, 'chainlink', 'front']],
+    vacant_lot: [[0, 0, 'chainlink', 'front'], [2, 0, 'chainlink', 'front'], [3, 0, 'chainlink', 'front'],
+        [0, 1, 'chainlink', 'left'], [0, 2, 'chainlink', 'left'], [0, 3, 'chainlink', 'left'], [0, 0, 'chainlink', 'left'],
+        [3, 0, 'chainlink', 'right'], [3, 1, 'chainlink', 'right'], [3, 2, 'chainlink', 'right'], [3, 3, 'chainlink', 'right'],
+        [1, 3, 'chainlink', 'back'], [2, 3, 'chainlink', 'back'], [0, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back']],
 
     construction_site: [[0, 0, 'chainlink', 'front'], [1, 0, 'chainlink', 'front'], [3, 0, 'chainlink', 'front'],
-        [0, 1, 'chainlink', 'left'], [0, 2, 'chainlink', 'left'], [0, 3, 'chainlink', 'left'],
-        [3, 1, 'chainlink', 'right'], [3, 2, 'chainlink', 'right'], [3, 3, 'chainlink', 'right'],
+        [0, 0, 'chainlink', 'left'], [0, 1, 'chainlink', 'left'], [0, 2, 'chainlink', 'left'], [0, 3, 'chainlink', 'left'],
+        [3, 0, 'chainlink', 'right'], [3, 1, 'chainlink', 'right'], [3, 2, 'chainlink', 'right'], [3, 3, 'chainlink', 'right'],
+        [0, 3, 'chainlink', 'back'], [1, 3, 'chainlink', 'back'], [2, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back'],
         [1, 2, 'jersey', 'front'], [2, 2, 'jersey', 'front']],
 
-    depot_yard: [[0, 1, 'bollard', 'left'], [0, 2, 'low_wall', 'left'], [0, 3, 'low_wall', 'left'], [1, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back']],
+    depot_yard: [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 1, 'chainlink', 'left'], [0, 2, 'chainlink', 'left'], [0, 3, 'chainlink', 'left'], [3, 1, 'chainlink', 'right'], [3, 2, 'chainlink', 'right'], [3, 3, 'chainlink', 'right'], [0, 3, 'chainlink', 'back'], [1, 3, 'chainlink', 'back'], [2, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back']],
 
     parking_lot: [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 3, 'low_wall', 'back'], [3, 3, 'low_wall', 'back']],
 
@@ -31,8 +35,8 @@ export const PARCEL_LAYOUTS = Object.freeze({
     overlook_plaza: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'bench', 'front'], [2, 1, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
     courtyard_park: [[0, 1, 'tree', null], [3, 1, 'tree', null], [1, 1, 'fountain', null], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'hedge', 'back'], [3, 3, 'hedge', 'back']],
     amphitheater_steps: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
-    loading_yard: [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 2, 'chainlink', 'left'], [3, 2, 'chainlink', 'right'], [0, 3, 'low_wall', 'back'], [3, 3, 'low_wall', 'back']],
-    motor_pool: [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back']],
+    loading_yard: [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 1, 'chainlink', 'left'], [0, 2, 'chainlink', 'left'], [0, 3, 'chainlink', 'left'], [3, 1, 'chainlink', 'right'], [3, 2, 'chainlink', 'right'], [3, 3, 'chainlink', 'right'], [0, 3, 'chainlink', 'back'], [1, 3, 'chainlink', 'back'], [2, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back']],
+    motor_pool: [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 1, 'chainlink', 'left'], [0, 2, 'chainlink', 'left'], [0, 3, 'chainlink', 'left'], [3, 1, 'chainlink', 'right'], [3, 2, 'chainlink', 'right'], [3, 3, 'chainlink', 'right'], [0, 3, 'chainlink', 'back'], [1, 3, 'chainlink', 'back'], [2, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back']],
 
     pocket_park: [[0, 0, 'hedge', 'left'], [0, 1, 'hedge', 'left'], [0, 2, 'hedge', 'left'], [0, 3, 'hedge', 'left'],
         [3, 0, 'hedge', 'right'], [3, 1, 'hedge', 'right'], [3, 2, 'hedge', 'right'], [3, 3, 'hedge', 'right'],
@@ -114,10 +118,6 @@ export const PARCEL_VARIANTS = Object.freeze({
         [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front']],
         [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], { vehicle: 'truck', u: 0, v: 2, dir: 'front' }]
     ],
-    frozen_pond: [
-        [[0, 0, 'drystone', 'front'], [3, 0, 'tree', null], [0, 3, 'tree', null], [3, 3, 'drystone', 'back']],
-        [[0, 1, 'drystone', 'left'], [3, 1, 'drystone', 'right'], [1, 3, 'drystone', 'back'], [2, 3, 'tree', null]]
-    ],
     courtyard_park: [
         PARCEL_LAYOUTS.courtyard_park,
         [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 2, 'tree', null], [2, 2, 'bench', 'front'], [0, 3, 'hedge', 'back'], [3, 3, 'hedge', 'back']]
@@ -189,7 +189,9 @@ export function planParcelPins(plot, bayGrid, lotKindAt, lotPoolOf, opts = {}) {
     const set = (bx, by, id) => {
         const bay = bayGrid.at(bx, by), p = BAY_PIECES[id];
         if (!id || !bay || !bayOk(bay, p)) return;
-        pins.set(`${bx},${by}`, id);
+        const prev = pins.get(`${bx},${by}`), corner = prev && enclosureCorner(prev, id);
+        if (corner && !bayOk(bay, BAY_PIECES[corner])) return;
+        pins.set(`${bx},${by}`, corner || id);
     };
     for (const lot of plot.lots) {
         if (lot.road) continue;
@@ -216,11 +218,23 @@ export function planParcelPins(plot, bayGrid, lotKindAt, lotPoolOf, opts = {}) {
             const base = n?.road ? yard.street : yard.boundary; if (!base) continue;
             for (let t = 0; t < LB; t++) {
                 if (yard.cornersOnly && t !== 0 && t !== LB - 1) continue;
-                if (yard.gateEvery && t % yard.gateEvery === 1) continue;
+                if (yard.gateEvery && t === 1) continue;
                 const [i, j] = s === 'n' ? [t, 0] : s === 's' ? [t, LB - 1] : s === 'w' ? [0, t] : [LB - 1, t];
                 set(bx0 + i, by0 + j, BAY_PIECES[`${base}_${s}`] ? `${base}_${s}` : null);
             }
         }
+    }
+    pruneLoneEnclosures(pins);
+    return pins;
+}
+
+export function pruneLoneEnclosures(pins) {
+    const base = id => BAY_PIECES[id]?.base;
+    for (const [key, id] of [...pins]) {
+        if (!ENCLOSURE_BASES.includes(base(id))) continue;
+        const [bx, by] = key.split(',').map(Number);
+        const linked = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => base(pins.get(`${bx + dx},${by + dy}`)) === base(id));
+        if (!linked) pins.delete(key);
     }
     return pins;
 }

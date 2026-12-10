@@ -52,7 +52,7 @@ export class MaterialLibrary {
             color: continuous ? materialByKey(key).color : r.tint ?? 0xffffff, roughness: r.rough ?? 0.9, metalness: r.metal ?? 0,
             normalScale: new THREE.Vector2((r.normal ?? 1) * QUALITY.normalScale, (r.normal ?? 1) * QUALITY.normalScale),
             emissive: r.emissive ?? 0x000000, emissiveIntensity: r.emissiveIntensity ?? 0,
-            clippingPlanes: this.clipping, clipShadows: true,
+            clippingPlanes: kind === 'ghost' ? [] : this.clipping, clipShadows: true,
             side: kind === 'opaque' ? THREE.FrontSide : THREE.DoubleSide,
             transparent: kind !== 'opaque' && (r.opacity ?? 1) < 1, opacity: r.opacity ?? 1,
             depthWrite: kind === 'opaque' || (r.opacity ?? 1) >= 1

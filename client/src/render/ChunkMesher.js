@@ -573,15 +573,26 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
             quad(buf, pts, [0, 0, -1], pts.map(uvTop), pts.map(() => var0 * 0.72), t);
         }
     }
-    for (let z = z0; z < Math.min(z0 + CHUNK, store.height, cut); z++)
+    const emitGhost = (x, y, z, m, base) => {
+        const buf = bufFor(m.key, base);
+        for (let f = 0; f < 6; f++) {
+            const face = FACES[f], nx = x + face.n[0], ny = y + face.n[1], nz = z + face.n[2];
+            const nid = store.inBounds(nx, ny, nz) ? store.get(nx, ny, nz) : AIR;
+            if (nid !== AIR && (nid === m.id || opaqueAt(store, nx, ny, nz))) continue;
+            const pts = face.c.map(([a, b, c]) => [x + a, y + b, z + c]);
+            quad(buf, pts, face.n, pts.map(([a, b]) => [a / 3, b / 3]), pts.map(() => 1));
+        }
+    };
+    for (let z = z0; z < Math.min(z0 + CHUNK, store.height); z++)
         for (let y = y0; y < Math.min(y0 + CHUNK, store.depth); y++)
             for (let x = x0; x < Math.min(x0 + CHUNK, store.width); x++) {
-                if (options.hidden?.(x,y,z)) continue;
                 const id = store.get(x, y, z);
                 if (id === AIR) continue;
                 const m = MATERIALS[id];
-                if (m.render === 'none' || kit(store, x, y, z, id)) continue;
                 const base = renderFor(m.key);
+                if (base.kind === 'ghost') { emitGhost(x, y, z, m, base); continue; }
+                if (z >= cut || options.hidden?.(x,y,z)) continue;
+                if (m.render === 'none' || kit(store, x, y, z, id)) continue;
                 const g = KIND_GROUP[base.kind || 'opaque'];
                 const jitter = 1;
                 const macro = 1;

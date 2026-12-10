@@ -139,6 +139,7 @@ def('emergency_light',{label:'Emergency light',color:0xff493e,hp:1,light:3,famil
 def('road_slope', { label: 'Sloped road', color: 0x485258, hp: 8, part: 4, family: 'stone' });
 def('sidewalk_stair', { label: 'Street stairway', color: 0xb9bcb8, hp: 9, part: 4, family: 'stone' });
 def('cobble_slope', { label: 'Sloped cobblestone', color: 0x9b958a, hp: 8, part: 4, family: 'stone' });
+def('vault', { label: 'Vaulted ceiling', color: 0x8e8a82, hp: 14, family: 'stone', walkable: false });
 
 export const MATERIALS = Object.freeze(M);
 export const MAT = Object.freeze(Object.fromEntries(M.map(m => [m.key, m.id])));

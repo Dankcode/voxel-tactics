@@ -54,6 +54,8 @@ import { WEAPONS, THROWABLES } from '../../shared/content/weapons.js';
 import { reserveAmmo } from '../../shared/inventory/Equipment.js';
 import { ABILITIES } from '../../shared/content/units.js';
 import { B } from '../../shared/content/balance.js';
+import { MatchLog } from '../../shared/session/MatchLog.js';
+import { CONTENT_CONTRACT } from '../../shared/session/ContentContract.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -149,6 +151,9 @@ export class Game {
         this.session = session;
         this.startedAt = performance.now();
         this.battle = session.battle;
+        const mm = this.battle?.mission?.meta || {};
+        this.matchLog = new MatchLog({ matchId: session.roomId || session.desc?.id || null, contract: CONTENT_CONTRACT, mapHash: session.mapHash || null, theme: mm.theme || null, plot: mm.plot?.family || null, seed: session.desc?.seed ?? mm.plot?.seed ?? null,
+            squad: (this.battle?.units || []).filter(u => u.side === 'player').map(u => ({ id: u.id, type: u.type, name: u.name })) });
         tagMissionBuildings(this.battle?.mission);
         this.voxelView?.dispose();this.tacticalMarks.clear();this.sightings.clear();this.roadMarks.clear();
         for (const v of this.views.values()) v.dispose();
@@ -1272,8 +1277,8 @@ export class Game {
             this._suppressClickUntil = 0;
             if (e.button === 0 && this.debug?.tool) return;
             if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
-            if (e.button === 1) e.preventDefault();
-            const mode = (e.button === 1 || (e.button === 2 && e.shiftKey)) ? 'orbit' : 'pan';
+            if (e.button === 1) { e.preventDefault(); return; }
+            const mode = 'pan';
             const grab = mode === 'pan' ? this.scene.rig.groundPoint(this.scene.rayAt(e.clientX, e.clientY)) : null;
             this.dragging = { button: e.button, mode, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, grab };
         });
@@ -1286,7 +1291,6 @@ export class Game {
                 return;
             }
             if (e.button === 2) { if (this.mode.kind === 'shoot') this.cancel(); else if (this.dragging && !this.dragging.moved) this.cancel(); this.dragging = null; }
-            if (e.button === 1) this.dragging = null;
         });
         canvas.addEventListener('click', e => this.onClick(e));
         canvas.addEventListener('wheel', e => {
@@ -1325,7 +1329,6 @@ export class Game {
         const dx = e.clientX - d.x, dy = e.clientY - d.y;
         d.x = e.clientX; d.y = e.clientY;
         const rig = this.scene.rig;
-        if (d.mode === 'orbit') { rig.orbit(dx, dy); return; }
         rig.glide = null;
         const p = d.grab && rig.groundPoint(this.scene.rayAt(e.clientX, e.clientY), d.grab.y);
         if (p) { rig.target.x += d.grab.x - p.x; rig.target.z += d.grab.z - p.z; rig.clamp(); rig.apply(); }

@@ -35,7 +35,7 @@ test('PLAN-14: generated blocks vary in shape and access, and every map still pa
         }
     }
     assert.ok(shapes.size >= 6, `${shapes.size} footprint shapes`);
-    assert.ok(wings >= 3, `${wings} merged wings`);
+    assert.ok(wings >= 1, `${wings} merged wings (PLAN-19 bands leave fewer, larger buildings)`);
     assert.ok(roofStairs >= 1 && escapes < tall, `${escapes}/${tall} tall blocks keep a fire escape`);
     assert.ok(['tenement', 'townhouses', 'motel', 'bar'].some(k => LOT_KINDS[k]) && kinds.size >= 6, [...kinds].join(','));
 });

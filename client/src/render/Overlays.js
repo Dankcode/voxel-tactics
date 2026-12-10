@@ -20,6 +20,20 @@ function borderMaterial(color, opacity = 0.9, clipping = null) {
     if (clipping) m.clippingPlanes = clipping;
     return m;
 }
+let _glowRamp = null;
+export function glowRampTexture() {
+    if (_glowRamp) return _glowRamp;
+    const n = 64, d = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) { const t = i / (n - 1), a = Math.pow(1 - t, 1.8); d[i * 4] = 255; d[i * 4 + 1] = 255; d[i * 4 + 2] = 255; d[i * 4 + 3] = Math.round(255 * a); }
+    const t = new THREE.DataTexture(d, 1, n, THREE.RGBAFormat);
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+    return (_glowRamp = t);
+}
+function innerGlowMaterial(color, opacity = 0.85, clipping = null) {
+    const m = new THREE.MeshBasicMaterial({ color, map: glowRampTexture(), transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    if (clipping) m.clippingPlanes = clipping;
+    return m;
+}
 function tileFillTexture() {
     if (typeof document === 'undefined') {
         const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 220]), 1, 1, THREE.RGBAFormat);
@@ -137,9 +151,10 @@ export class Overlays {
         const fillTex = tileFillTexture();
         const hoverTex = hoverTileTexture();
         this.mats = {
-            blueLine: borderMaterial(ZONE.blue, 0.92, clip), yellowLine: borderMaterial(ZONE.yellow, 0.9, clip),
-            blueFill: new THREE.MeshBasicMaterial({ map: fillTex, color: ZONE.blue, transparent: true, opacity: 0.22, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-            yellowFill: new THREE.MeshBasicMaterial({ map: fillTex, color: ZONE.yellow, transparent: true, opacity: 0.18, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+            blueLine: borderMaterial(ZONE.blue, 0.95, clip), yellowLine: borderMaterial(ZONE.yellow, 0.92, clip),
+            blueGlow: innerGlowMaterial(ZONE.blue, 0.9, clip), yellowGlow: innerGlowMaterial(ZONE.yellow, 0.8, clip),
+            blueFill: new THREE.MeshBasicMaterial({ map: fillTex, color: ZONE.blue, transparent: true, opacity: 0.15, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+            yellowFill: new THREE.MeshBasicMaterial({ map: fillTex, color: ZONE.yellow, transparent: true, opacity: 0.12, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
             path: glowMaterial(ZONE.blue, 0.9, clip), pathDash: glowMaterial(ZONE.yellow, 0.9, clip),
             hover: new THREE.MeshBasicMaterial({ map: hoverTex, color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
             objLine: borderMaterial(ZONE.teal, 0.88, clip),
@@ -258,10 +273,14 @@ export class Overlays {
         }
 
         if (fills.yellow.length) {
+            const yg = zoneGlowMesh(nodes, zones, 'yellow', this.mats.yellowGlow);
+            if (yg) { yg.renderOrder = 5; this.rangeGroup.add(yg); }
             const yb = zoneBorderMesh(nodes, zones, 'yellow', this.mats.yellowLine);
             if (yb) { yb.renderOrder = 5; this.rangeGroup.add(yb); }
         }
         if (fills.blue.length) {
+            const bg = zoneGlowMesh(nodes, zones, 'blue', this.mats.blueGlow);
+            if (bg) { bg.renderOrder = 6; this.rangeGroup.add(bg); }
             const bb = zoneBorderMesh(nodes, zones, 'blue', this.mats.blueLine);
             if (bb) { bb.renderOrder = 6; this.rangeGroup.add(bb); }
         }
@@ -404,6 +423,7 @@ export class Overlays {
             tiles.renderOrder = 18; this.aim.add(own(tiles));
         }
         const ringCol = pv.blocked ? ZONE.red : col;
+        if (pv.radius > 0) { const sphere = blastSphere(pv.radius, ringCol, !!pv.smoke); sphere.position.copy(at); this.aim.add(sphere); }
         const ring = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.1, pv.radius - 0.14), pv.radius, 56).rotateX(-Math.PI / 2), glowMaterial(ringCol, 0.95));
         ring.material.depthTest = false; ring.renderOrder = 20; ring.position.copy(at).setY(c.h - 0.1); ring.userData.pulse = true; this.aim.add(own(ring));
         if (pv.scatter > 0.2) {
@@ -523,25 +543,28 @@ export class Overlays {
         const palette = side === 'enemy'
             ? { high: 0xff4a3d, low: 0xff8c38, line: 0xff5a4a }
             : { high: WATCH_COLORS.high, low: WATCH_COLORS.low, line: 0x5ff2d6 };
-        for (const band of ['high', 'low']) {
-            const material = new THREE.MeshBasicMaterial({ color: palette[band], transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, clippingPlanes: this.scene.clipping, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-            const cells = data.tiles.filter(c => c.band === band), faces = data.faces.filter(f => f.band === band);
-            if (cells.length) meshes.push(tileMesh(cells, material));
-            if (faces.length) meshes.push(watchFaceMesh(faces, material));
-            if (!cells.length && !faces.length) material.dispose();
-        }
-
         if (data.tiles.length) {
             const byKey = new Set(data.tiles.map(c => `${c.x},${c.y},${c.z}`));
-            const edges = [];
-            for (const c of data.tiles) {
-                for (const [dx, dy] of DIRS) {
-                    if (!byKey.has(`${c.x + dx},${c.y + dy},${c.z}`)) edges.push([c, dx, dy]);
+            const levels = [...new Set(data.tiles.map(c => c.z))].sort((a, b) => a - b);
+            const datum = this.scene?.mission?.store?.datum ?? this.datum ?? null;
+            for (const z of levels) {
+                const edges = [];
+                for (const c of data.tiles) {
+                    if (c.z !== z) continue;
+                    for (const [dx, dy] of DIRS) if (!byKey.has(`${c.x + dx},${c.y + dy},${c.z}`)) edges.push([c, dx, dy]);
                 }
-            }
-            if (edges.length) {
-                const lineMat = glowMaterial(palette.line, Math.min(0.95, opacity * 2.1), this.scene.clipping);
-                meshes.push(edgeMesh(edges, lineMat));
+                if (!edges.length) continue;
+                const lineMat = glowMaterial(palette.line, Math.min(0.95, opacity * 2.4), this.scene.clipping);
+                const contour = edgeMesh(edges, lineMat, 0.12);
+                contour.userData.ownedMaterial = true; contour.userData.watchFloor = z;
+                meshes.push(contour);
+                const floor = datum != null ? Math.max(1, Math.round((z - datum) / 3) + 1) : levels.indexOf(z) + 1;
+                if (levels.length > 1 && typeof document !== 'undefined') {
+                    const at = data.tiles.filter(c => c.z === z).reduce((a, c) => (c.y < a.y || (c.y === a.y && c.x < a.x) ? c : a));
+                    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag(`F${floor}`, side === 'enemy' ? '#ff6a5a' : '#5ff2d6'), depthTest: false, transparent: true, toneMapped: false }));
+                    tag.scale.set(0.7, 0.32, 1); tag.position.set(at.x + 0.5, z + 1.6, at.y + 0.5); tag.renderOrder = 22; tag.userData.ownedMaterial = true; tag.userData.watchFloorTag = `F${floor}`;
+                    meshes.push(tag);
+                }
             }
         }
 
@@ -660,6 +683,48 @@ function tileMesh(cells, material, yOffset = 1.024) {
     return m;
 }
 
+export function blastSphere(radius, color = 0xff8a3d, smoke = false) {
+    const c = new THREE.Color(color);
+    const mat = new THREE.ShaderMaterial({
+        uniforms: { uColor: { value: c }, uFill: { value: smoke ? 0.1 : 0.07 }, uRim: { value: smoke ? 0.45 : 0.75 } },
+        vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform vec3 uColor; uniform float uFill; uniform float uRim; varying vec3 vN; varying vec3 vV; void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float a = uFill + uRim * pow(f, 2.6); gl_FragColor = vec4(uColor, a); }',
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false
+    });
+    const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 40, 24), mat);
+    m.renderOrder = 17; m.userData.ownedMaterial = true; m.userData.blastSphere = radius;
+    return m;
+}
+
+export function zoneGlowMesh(nodes, zones, zone, material, depth = 0.42) {
+    const pos = [], uv = [], idx = [], lift = (zone === 'blue' ? 1.046 : 1.042) - 1;
+    const key = (x, y, z) => `${x},${y},${z}`;
+    const inSetAt = (x, y, z) => [0, 1, -1].some(dz => { const zv = zones.get(key(x, y, z + dz)); return zone === 'blue' ? zv === 'blue' : !!zv; });
+    const band = (ax, az, bx, bz, ix, iz, nz) => {
+        const b = pos.length / 3;
+        const pts = [[ax, az, 0], [bx, bz, 0], [bx + ix * depth, bz + iz * depth, 1], [ax + ix * depth, az + iz * depth, 1]];
+        for (const [x, z, v] of pts) { pos.push(x, overlayHeightAt(x, z, nz) + lift, z); uv.push(0.5, v); }
+        idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    };
+    for (const [k, zVal] of zones) {
+        if (zone === 'blue' && zVal !== 'blue') continue;
+        const n = nodes.get(k); if (!n) continue;
+        const x0 = n.x, z0 = n.y, x1 = x0 + 1, z1 = z0 + 1;
+        if (!inSetAt(n.x, n.y - 1, n.z)) band(x0, z0, x1, z0, 0, 1, n.z);
+        if (!inSetAt(n.x, n.y + 1, n.z)) band(x0, z1, x1, z1, 0, -1, n.z);
+        if (!inSetAt(n.x - 1, n.y, n.z)) band(x0, z0, x0, z1, 1, 0, n.z);
+        if (!inSetAt(n.x + 1, n.y, n.z)) band(x1, z0, x1, z1, -1, 0, n.z);
+    }
+    if (!pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, material);
+    m.userData.zoneGlow = zone;
+    return m;
+}
+
 export function zoneBorderMesh(nodes, zones, zone, material) {
     const pos = [], idx = [], w = 0.075, yOff = zone === 'blue' ? 1.044 : 1.04, lift = yOff - 1;
     const key = (x, y, z) => `${x},${y},${z}`;
@@ -704,8 +769,8 @@ export function zoneBorderMesh(nodes, zones, zone, material) {
     return m;
 }
 
-export function edgeMesh(edges, material) {
-    const pos = [], idx = [], joins = new Map(), w = 0.09, y0 = 0.035;
+export function edgeMesh(edges, material, w = 0.09) {
+    const pos = [], idx = [], joins = new Map(), y0 = 0.035;
     const quad = (a,b,c,d,y) => {
         const base=pos.length/3;
         for(const p of [a,b,c,d])pos.push(p[0],y,p[1]);

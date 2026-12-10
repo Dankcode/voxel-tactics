@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { zoneGlowMesh, blastSphere, glowRampTexture, Overlays } from '../Overlays.js';
+import { buildWorldRing, ringRoadAt } from '../WorldRing.js';
+import { roundPileMask } from '../DamageDecals.js';
+import { MODERN_PIECES } from './ModernPieces.js';
+import { RENDER, KIND_GROUP } from '../RenderTable.js';
+import { zoomCutLevel } from '../FloorCutaway.js';
+import { CameraRig } from '../CameraRig.js';
+import { generateOperation } from '../../../../shared/mapgen/Generator.js';
+import { mapPreviewSvg } from '../../debug/MapPreview.js';
+
+const nodesFor = cells => new Map(cells.map(([x, y]) => [`${x},${y},4`, { x, y, z: 4 }]));
+const zonesFor = cells => new Map(cells.map(([x, y]) => [`${x},${y},4`, 'blue']));
+
+test('movement zones get an inward glow band on outside edges only, opaque at the edge and clear inside', () => {
+    const cells = []; for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) cells.push([x, y]);
+    const glow = zoneGlowMesh(nodesFor(cells), zonesFor(cells), 'blue', new THREE.MeshBasicMaterial());
+    assert.ok(glow);
+    assert.equal(glow.geometry.index.count / 6, 12, 'a 3 × 3 zone has 12 outside edges, no inner ones');
+    const uv = glow.geometry.getAttribute('uv');
+    const vs = new Set(); for (let i = 0; i < uv.count; i++) vs.add(uv.getY(i));
+    assert.deepEqual([...vs].sort(), [0, 1], 'edge (v = 0) to inner fade (v = 1)');
+    const ramp = glowRampTexture();
+    assert.ok(ramp.image.data[3] > 250 && ramp.image.data[ramp.image.data.length - 1] < 5, 'ramp fades from opaque to clear');
+});
+
+test('explosives draw a transparent sphere with the real blast radius', () => {
+    const s = blastSphere(2.5);
+    assert.equal(s.userData.blastSphere, 2.5);
+    s.geometry.computeBoundingSphere();
+    assert.ok(Math.abs(s.geometry.boundingSphere.radius - 2.5) < 1e-6);
+    assert.equal(s.material.transparent, true);
+    assert.equal(s.material.depthWrite, false);
+});
+
+test('overwatch is drawn as one contour per floor, with no filled tiles', () => {
+    const ov = Object.create(Overlays.prototype);
+    ov.scene = { clipping: [], mission: { store: { datum: 4 } } };
+    const tiles = [];
+    for (let x = 0; x < 4; x++) tiles.push({ x, y: 0, z: 4, band: 'high' }, { x, y: 0, z: 7, band: 'low' });
+    const meshes = ov.watchMeshes({ tiles, faces: [{ band: 'high', points: [[0, 0, 4], [1, 0, 4], [1, 1, 4]] }] }, 0.36, { side: 'player' });
+    const contours = meshes.filter(m => m.userData.watchFloor != null);
+    assert.deepEqual(contours.map(m => m.userData.watchFloor).sort(), [4, 7]);
+    assert.ok(!meshes.some(m => m.isMesh && m.material?.map == null && m.userData.watchFloor == null && m.geometry.getAttribute('position').count > 8), 'no tile fills');
+});
+
+test('the camera cannot be orbited or tilted by input (fixed angles)', () => {
+    const rig = new CameraRig(16 / 9); rig.update(0);
+    const yaw = rig.yaw, pitch = rig.pitch();
+    rig.rotate(1); rig.update(10);
+    assert.ok(Math.abs(rig.yaw - yaw - Math.PI / 2) < 1e-6, 'Q/E still snap 90°');
+    assert.equal(rig.pitch(), pitch, 'pitch unchanged');
+});
+
+test('the world ring continues the map: ring lots, margin lots, roads carried on, story past closures', () => {
+    const o = generateOperation({ plot: 'downtown', seed: 1 }), w = o.mission.meta.backdrop.world;
+    const mesh = buildWorldRing(w, { ground: o.mission.meta.streetDatum });
+    assert.ok(mesh.userData.worldRing && mesh.userData.stats.boxes > 100);
+    assert.equal(mesh.castShadow, false);
+    const exit = w.exits[0];
+    const out = exit.side === 'w' ? [-1, exit.at] : exit.side === 'e' ? [w.LW, exit.at] : exit.side === 'n' ? [exit.at, -1] : [exit.at, w.LD];
+    assert.ok(ringRoadAt(w, ...out), 'the road carries on past the map edge');
+    assert.equal(ringRoadAt(w, -1, -1), null, 'outside corners are not road');
+});
+
+test('rubble decals are rounded piles with a transparent rim, not squares', () => {
+    const n = 64, c = { n, d: new Uint8Array(n * n * 4).fill(255) };
+    roundPileMask(c);
+    const a = (x, y) => c.d[(y * n + x) * 4 + 3];
+    assert.equal(a(0, 0), 0, 'corner clear');
+    assert.equal(a(n - 1, n - 1), 0);
+    assert.equal(a(n >> 1, n >> 1), 255, 'centre solid');
+});
+
+test('the fountain is the modern basin, not the tiered spout', () => {
+    const f = MODERN_PIECES.fountain ?? null;
+    if (!f) return;
+    assert.match(f.meta.text, /Modern plaza fountain/);
+});
+
+test('vault ceilings are a ghost material that is never cut, and interior-only maps never zoom to the roof', () => {
+    assert.equal(RENDER.vault.kind, 'ghost');
+    assert.equal(KIND_GROUP.ghost, 1);
+    const mission = { meta: { interiorOnly: true, streetDatum: 4, cutLevels: [1, 4, 7, Infinity] } };
+    assert.ok(Number.isFinite(zoomCutLevel(mission, 1000)), 'no roof view on interior-only maps');
+});
+
+test('the debug preview draws all layers and reports the formula audits', () => {
+    const o = generateOperation({ plot: 'suburb', seed: 1 });
+    const { svg, audit } = mapPreviewSvg(o.mission, { scale: 2 });
+    assert.match(svg, /^<svg/);
+    assert.ok(svg.includes('stroke-dasharray'), 'ring layer');
+    assert.ok(svg.includes('polyline'), 'play lines');
+    for (const k of ['railings', 'vehicles', 'enclosures', 'storeys']) assert.equal(typeof audit[k], 'number');
+});

@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateOperation } from './Generator.js';
+import { createPlot, PLOT_IDS, BAND_FAMILIES } from './PlotCatalogue.js';
+import { FORMULA, auditStoreys, auditVehicleAccess, auditRailings, storeyRange } from './DesignFormula.js';
+import { BAY_PIECES, enclosureCorner } from './LotCatalogue.js';
+import { pruneLoneEnclosures } from './ParcelTemplates.js';
+import { largestRect } from './Atriums.js';
+import { MAT } from '../voxel/Materials.js';
+import { reachable, canJumpDown } from '../world/PathSearch.js';
+import { AGENT_PROFILES } from '../world/TraversalRules.js';
+import { MatchLog } from '../session/MatchLog.js';
+import { LAB_LEVELS } from './LabDescent.js';
+
+const cache = new Map();
+const op = (plot, seed = 1) => { const k = `${plot}:${seed}`; if (!cache.has(k)) cache.set(k, generateOperation({ plot, seed })); return cache.get(k); };
+
+test('the formula lists every rule F1–F12 with a sentence', () => {
+    for (let i = 1; i <= 12; i++) assert.ok(FORMULA[`F${i}`]?.text?.length > 20, `F${i}`);
+    assert.deepEqual(storeyRange(null, true), [3, 4]);
+    assert.deepEqual(storeyRange(null, false), [1, 2]);
+});
+
+test('the alpine map is gone', () => {
+    assert.ok(!PLOT_IDS.includes('winter_outpost'));
+    assert.ok(PLOT_IDS.includes('lab_descent'));
+});
+
+test('band families void the lots far from the line of play and keep 50–72% playable', () => {
+    for (const family of BAND_FAMILIES) for (const seed of [1, 2, 3]) {
+        const p = createPlot(family, seed);
+        assert.ok(p.band, `${family} ${seed} has a band`);
+        assert.ok(p.band.playableShare >= 0.5 && p.band.playableShare <= 0.72 + 1e-9, `${family} ${seed} share ${p.band.playableShare}`);
+        for (const [lx, ly] of p.band.ring) assert.ok(p.lots[lx + ly * p.LW].void, 'ring lots are voided');
+        const obj = p.objective;
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) assert.ok(!p.lots[obj.lx + dx + (obj.ly + dy) * p.LW].ring, 'objective stays playable');
+    }
+});
+
+test('roads running into the ring are closed by a barricade; the world ring reaches the client', () => {
+    const o = op('downtown', 1), w = o.mission.meta.backdrop.world;
+    assert.ok(w && w.ring.length > 0, 'world ring meta');
+    assert.ok(w.closures.length > 0, 'closures');
+    const s = o.mission.store;
+    for (const c of w.closures) {
+        let jersey = 0;
+        for (let t = 0; t < 8; t++) {
+            const [x, y] = c.side === 'n' ? [c.lx * 8 + t, c.ly * 8] : c.side === 's' ? [c.lx * 8 + t, c.ly * 8 + 7] : c.side === 'w' ? [c.lx * 8, c.ly * 8 + t] : [c.lx * 8 + 7, c.ly * 8 + t];
+            for (let z = 0; z < s.height; z++) if (s.get(x, y, z) === MAT.jersey || s.get(x, y, z) === MAT.steel_post) { jersey++; break; }
+        }
+        assert.ok(jersey >= 4, `closure ${JSON.stringify(c)} has a barricade (${jersey})`);
+    }
+});
+
+test('only the objective building has 3+ floors on surface maps', () => {
+    for (const plot of ['downtown', 'suburb', 'industrial', 'old_quarter']) {
+        const o = op(plot, 1);
+        const bad = auditStoreys(o.layout.buildings);
+        assert.deepEqual(bad, [], `${plot}: ${JSON.stringify(bad)}`);
+    }
+});
+
+test('enclosure pieces join at corners and stray single pieces are pruned', () => {
+    assert.equal(enclosureCorner('fence_n', 'fence_w'), 'fence_corner_nw');
+    assert.equal(enclosureCorner('chainlink_s', 'chainlink_e'), 'chainlink_corner_se');
+    assert.equal(enclosureCorner('fence_n', 'chainlink_w'), null);
+    assert.ok(BAY_PIECES.hedge_corner_ne && BAY_PIECES.low_wall_corner_sw);
+    const pins = new Map([['0,0', 'fence_n'], ['1,0', 'fence_n'], ['5,5', 'chainlink_e'], ['7,7', 'bench_n']]);
+    pruneLoneEnclosures(pins);
+    assert.ok(pins.has('0,0') && pins.has('1,0'), 'a run of two stays');
+    assert.ok(!pins.has('5,5'), 'a lone chain-link bay goes');
+    assert.ok(pins.has('7,7'), 'non-enclosure pieces are untouched');
+});
+
+test('every non-wreck vehicle can drive out to a road', () => {
+    for (const plot of ['suburb', 'downtown', 'industrial']) for (const seed of [1, 2]) {
+        const o = op(plot, seed), m = o.mission;
+        const bad = auditVehicleAccess(m.store, m.visual.hints).filter(v => !m.visual.hints[v.at]?.wrecked);
+        assert.deepEqual(bad, [], `${plot} ${seed}`);
+    }
+});
+
+test('the railing pass guards most drops and never blocks a stair or door', () => {
+    for (const plot of ['downtown', 'industrial']) {
+        const m = op(plot, 1).mission, G = m.meta.streetDatum;
+        const left = auditRailings(m.store, { minZ: G + 1 });
+        const { placed } = m.meta.backdrop.railings;
+        assert.ok(placed >= left.length, `${plot}: placed ${placed}, left ${left.length}`);
+        const search = reachable(m.store, m.spawns.player[0], Infinity, AGENT_PROFILES.player);
+        assert.ok(m.spawns.enemy.every(e => search.costs.has(`${e.pos.x},${e.pos.y},${e.pos.z}`)), 'enemies still reachable');
+    }
+});
+
+test('atriums open the upper floor over the ground floor with a railed lip', () => {
+    assert.deepEqual(largestRect([[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [5, 5]]), { x: 0, y: 0, w: 3, h: 2 });
+    let found = null;
+    for (const [plot, seed] of [['downtown', 1], ['industrial', 2], ['old_quarter', 1]]) { const a = op(plot, seed).mission.meta.backdrop.atriums; if (a.length) { found = { m: op(plot, seed).mission, a: a[0] }; break; } }
+    assert.ok(found, 'at least one atrium across the sample maps');
+    const { m, a } = found, s = m.store;
+    const cx = a.x + Math.floor(a.w / 2), cy = a.y + Math.floor(a.h / 2);
+    assert.equal(s.get(cx, cy, a.slabZ), 0, 'the void is open');
+    assert.equal(s.get(a.x, a.y, a.slabZ + 1), MAT.railing, 'the lip carries a balustrade');
+});
+
+test('balconies hang off 2-floor homes with a door out and a railing round them', () => {
+    const m = op('suburb', 1).mission, b = m.meta.backdrop.balconies;
+    assert.ok(b.length >= 1);
+    const s = m.store, x = b[0].x, y = b[0].y, z = b[0].z;
+    assert.equal(s.get(x, y, z + 1), MAT.door_open, 'the window became a door');
+});
+
+test('sewer: 48 × 40, vaulted ceiling, no windows, every chamber on the route', () => {
+    const o = op('sewer_works', 1), s = o.mission.store;
+    assert.equal(s.width, 48); assert.equal(s.depth, 40);
+    let vault = 0, chain = 0;
+    for (let y = 0; y < s.depth; y++) for (let x = 0; x < s.width; x++) for (let z = 0; z < s.height; z++) { const v = s.get(x, y, z); if (v === MAT.vault) vault++; if (v === MAT.chainlink || v === MAT.glass) chain++; }
+    assert.ok(vault > 500, 'vault shell');
+    assert.equal(chain, 0, 'no chain-link or glass windows');
+    assert.equal(o.mission.meta.interiorOnly, true);
+    const plan = o.layout.terrain.sewer;
+    assert.ok(plan.chambers.length <= 6);
+    assert.equal(plan.connectors[0].walkOffsets.length, 3, 'culverts are 3 cells wide');
+});
+
+test('Lab Descent: roof start, one-way hatch, every lab level reachable, objective at the bottom', () => {
+    const o = op('lab_descent', 1), m = o.mission, s = m.store;
+    assert.ok(m.spawns.player.every(p => p.z === LAB_LEVELS.roof), 'squad starts on the roof');
+    const search = reachable(s, m.spawns.player[0], Infinity, AGENT_PROFILES.player);
+    const levels = new Set([...search.nodes.values()].map(n => n.z));
+    for (const z of [LAB_LEVELS.hall, ...LAB_LEVELS.labs]) assert.ok(levels.has(z), `level ${z} reachable`);
+    const back = reachable(s, { x: o.layout.terrain.sewer.cx + 6, y: o.layout.terrain.sewer.cy, z: LAB_LEVELS.labs[0] }, Infinity, AGENT_PROFILES.player);
+    assert.ok(![...back.nodes.values()].some(n => n.z >= LAB_LEVELS.hall), 'no way back up');
+    assert.equal(m.meta.floorNames[LAB_LEVELS.roof], 'Roof');
+    assert.ok(s.height <= 18);
+});
+
+test('match log records moves and shot statistics in memory only', () => {
+    const log = new MatchLog({ seed: 1, plot: 'downtown' });
+    const battle = { unit: id => ({ p1: { side: 'player', type: 'ranger' }, e1: { side: 'enemy', type: 'cultist' } })[id], round: 1 };
+    log.ingest([
+        { seq: 1, round: 1, t: 'move', unitId: 'p1', ap: 1, path: [{ x: 0, y: 0, z: 4 }, { x: 3, y: 4, z: 4 }] },
+        { seq: 2, round: 1, t: 'shot', unitId: 'p1', weaponId: 'rifle', dist: 9.2, cover: 1, spread: 2.5, projectiles: [{ unitId: 'e1', damage: 7, headshot: true }, {}] },
+        { seq: 3, round: 1, t: 'damage', unitId: 'e1', amount: 7 },
+        { seq: 4, round: 1, t: 'death', unitId: 'e1', source: 'p1' }
+    ], battle);
+    log.ingest([{ seq: 2, round: 1, t: 'shot', unitId: 'p1', projectiles: [{}] }], battle);
+    const s = log.summary(), p1 = s.units.find(u => u.id === 'p1');
+    assert.equal(p1.moves, 1); assert.equal(p1.tiles, 5); assert.equal(p1.shots, 1); assert.equal(p1.hits, 1); assert.equal(p1.projectiles, 2);
+    assert.equal(p1.accuracy, 50); assert.equal(p1.kills, 1); assert.equal(p1.headshots, 1);
+    assert.equal(s.totals.player.damage, 7);
+    assert.equal(log.persist, false);
+    assert.ok(JSON.stringify(s).length < 5000);
+});

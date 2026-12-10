@@ -160,7 +160,8 @@ export class Scene {
                 ...(mission.meta?.backdrop || {}),
                 family: mission.meta?.plot?.family || mission.meta?.backdrop?.family,
                 theme: mission.meta?.theme,
-                streetDatum: mission.meta?.streetDatum ?? 1
+                streetDatum: mission.meta?.streetDatum ?? 1,
+                world: mission.meta?.backdrop?.world || null
             };
             this.backdrop = missionBackdrop(mission.store.width, mission.store.depth, mission.id || 'mission', metaBackdrop);
             this.scene.add(this.backdrop);

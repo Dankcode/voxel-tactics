@@ -99,6 +99,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         canal_district: 'sheer concrete drainage canal and bridges',
         hillside_avenue: 'terraced hillside avenue and valley viaduct',
         sewer_works: 'subterranean sewer channel, culvert arches, and pump station',
+        lab_descent: 'commercial rooftop, ground hall and a research lab spiralling down a central shaft',
         tunnel_pass: 'scaffolded valley highway cutting into a mountain tunnel pass',
         highway_overpass: 'elevated highway overpass over city blocks',
         highway_viaduct: 'industrial highway viaduct above a steep drainage channel',

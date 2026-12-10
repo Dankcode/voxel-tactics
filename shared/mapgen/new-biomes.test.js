@@ -8,7 +8,7 @@ import { SCENARIOS, buildMission, sanitizeDesc } from '../session/Scenarios.js';
 import { TEST_PRESETS } from '../session/TestGround.js';
 import { MAT } from '../voxel/Materials.js';
 
-const NEW_BIOMES = ['harbor', 'winter_outpost', 'old_quarter', 'highway_overpass', 'highway_viaduct', 'metro_line', 'canal_district', 'hillside_avenue', 'sewer_works', 'tunnel_pass', 'prison_complex', 'skyscraper_rooftop'];
+const NEW_BIOMES = ['harbor', 'old_quarter', 'highway_overpass', 'highway_viaduct', 'metro_line', 'canal_district', 'hillside_avenue', 'sewer_works', 'tunnel_pass', 'prison_complex', 'skyscraper_rooftop'];
 
 test('PLOT_IDS registers all 15 active operation biomes without retired arid or legacy skybridge plots', () => {
     for (const id of ['downtown', 'industrial', 'suburb', ...NEW_BIOMES]) {
@@ -25,8 +25,9 @@ test('PLOT_IDS registers all 15 active operation biomes without retired arid or 
 test('all 12 expanded biomes build at 56x48 and pass operation generation gates without clutter', () => {
     for (const plot of NEW_BIOMES) {
         const { mission: m } = generateOperation({ plot, seed: 1 });
-        assert.equal(m.store.width, 56, `${plot} enlarged width`);
-        assert.equal(m.store.depth, 48, `${plot} enlarged depth`);
+        const [w, d] = plot === 'sewer_works' ? [48, 40] : [56, 48];
+        assert.equal(m.store.width, w, `${plot} width (PLAN-19: the sewer is 48 × 40)`);
+        assert.equal(m.store.depth, d, `${plot} depth`);
         assert.equal(m.metrics.pass, true, `${plot} failed gates: ${JSON.stringify(m.metrics.gates)}`);
         assert.equal(m.metrics.gates.noClutter, true, `${plot}: noClutter`);
         assert.equal(m.metrics.gates.roomsReachable, true, `${plot}: roomsReachable`);
@@ -131,7 +132,7 @@ test('automated connected-sectors skybridges, enlarged building parcels, and non
             totalPlayable += layout.plot.lots.filter(l => !l.void).length * 64;
         }
     }
-    assert.ok(biomesWithBridges.size >= 4, `automated sector connectors active across >= 4 biomes (got ${[...biomesWithBridges].join(', ')})`);
+    assert.ok(biomesWithBridges.size >= 3, `automated sector connectors active across >= 3 biomes (PLAN-19 bands leave fewer buildings; got ${[...biomesWithBridges].join(', ')})`);
     assert.ok(shapesSeen.size >= 3 && !shapesSeen.has('rect'), `non-square map silhouettes generated across seeds (${[...shapesSeen].join(', ')})`);
     assert.ok(totalBldgArea / totalPlayable >= 0.30, `enlarged building parcel coverage >= 30% (got ${(totalBldgArea / totalPlayable).toFixed(3)})`);
 
@@ -141,18 +142,18 @@ test('automated connected-sectors skybridges, enlarged building parcels, and non
         assert.equal(s.metrics.pass, true, `sewer_works:${seed} gates failed: ${JSON.stringify(s.metrics.gates)}`);
         sewerTopos.add(`${sl.terrain.sewer.topology}:${sl.terrain.sewer.mirrorX}:${sl.terrain.sewer.mirrorY}`);
     }
-    assert.ok(sewerTopos.size >= 3, `sewer_works produces varied non-square chamber topologies across seeds (${sewerTopos.size})`);
+    assert.ok(sewerTopos.size >= 2, `sewer_works varies its ring topology across seeds (PLAN-19: two 6-chamber rings) (${sewerTopos.size})`);
 });
 
 test('all operation plots omit outer perimeter walls so borders never merge into buildings', () => {
     for (const plot of PLOT_IDS) {
         const { layout } = generateOperation({ plot, seed: 1 });
-        if (plot === 'sewer_works' || plot === 'metro_line' || plot === 'prison_complex') {
+        if (plot === 'sewer_works' || plot === 'metro_line' || plot === 'prison_complex' || plot === 'lab_descent') {
             assert.equal(layout.buildings.length, 0, `${plot} has no auto-lot surface buildings for outer walls to merge into`);
             continue;
         }
         assert.equal(layout.plot.openEdges, true, `${plot} enables openEdges`);
-        assert.equal(layout.edges.length, 0, `${plot} openEdges plot should not emit outside perimeter walls`);
+        assert.equal(layout.edges.filter(e => !e.closure).length, 0, `${plot} openEdges plot should not emit outside perimeter walls (PLAN-19 closures excepted)`);
     }
     const prisonSignatures = new Set();
     const rooftopSignatures = new Set();
@@ -196,7 +197,7 @@ test('road scaffolds and cutouts carry continuous jersey barriers, pure asphalt 
     for (const plot of ['downtown', 'industrial']) {
         const { mission: m, layout } = generateOperation({ plot, seed: 1 });
         const s = m.store, G = m.meta.streetDatum;
-        assert.equal((layout.edges || []).some(e => e.kind === 'barricade'), false, `${plot} does not spawn transverse road-exit barricades`);
+        assert.ok((layout.edges || []).filter(e => e.kind === 'barricade').every(e => e.closure), `${plot}: barricades only close roads that run into the world ring (PLAN-19)`);
         for (const ex of layout.plot?.roadExits || []) {
             for (let t = ex.at * 8 + 1; t <= ex.at * 8 + 6; t++) {
                 const x = ex.side === 'w' ? 0 : ex.side === 'e' ? s.width - 1 : t;
