@@ -12,7 +12,7 @@ test('ladder columns require one continuous backing side',()=>{
 });
 test('hand-built maps preserve their datum and deterministic hashes with walk-through glass and reserved window landings',()=>{
 
- const hashes={'cedar-close':'09b80263','main-street':'a89aa137','harbor-yard':'f14883f6','route-9':'d2b8c0d2','proving-grounds':'0959161d'};
+ const hashes={'cedar-close':'66d0d003','main-street':'2ac5a973','harbor-yard':'5008449a','route-9':'efd9754a','proving-grounds':'606daaeb'};
  for(const [id,hash] of Object.entries(hashes))assert.equal(MAPS.find(m=>m.id===id).build({seed:1}).store.hash(),hash);
 });
 import { reachable, nodeKey } from '../world/PathSearch.js';

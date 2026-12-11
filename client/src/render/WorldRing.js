@@ -1,19 +1,15 @@
 import * as THREE from 'three';
-
-const PALETTE = {
-    commercial: [[0.56, 0.55, 0.53], [0.45, 0.47, 0.5], [0.62, 0.58, 0.52]],
-    residential: [[0.6, 0.48, 0.4], [0.66, 0.62, 0.55], [0.5, 0.42, 0.36]],
-    industrial: [[0.5, 0.5, 0.48], [0.42, 0.44, 0.45], [0.55, 0.5, 0.42]],
-    historic: [[0.62, 0.56, 0.47], [0.55, 0.47, 0.4], [0.66, 0.62, 0.56]],
-    default: [[0.55, 0.54, 0.52], [0.48, 0.48, 0.5], [0.6, 0.57, 0.52]]
-};
-const ASPHALT = [0.16, 0.17, 0.18], PAVEMENT = [0.36, 0.36, 0.35], LINE = [0.78, 0.75, 0.6], WINDOW = [0.12, 0.14, 0.17];
-const LIT = [0.85, 0.72, 0.45], RUBBLE = [0.46, 0.43, 0.4], WRECK = [0.22, 0.2, 0.18], TAPE = [0.85, 0.7, 0.1];
+import { renderFor } from './RenderTable.js';
 
 function hash(...n) { let h = 2166136261; for (const v of n) { h ^= (v * 2654435761) >>> 0; h = Math.imul(h, 16777619) >>> 0; } return (h >>> 0) / 4294967296; }
 
 class Builder {
-    constructor() { this.pos = []; this.nrm = []; this.col = []; this.boxes = 0; }
+    constructor(uvScale = 2) { this.pos = []; this.nrm = []; this.col = []; this.uv = []; this.boxes = 0; this.uvScale = uvScale; }
+    push(p, n, c) {
+        this.pos.push(...p); this.nrm.push(...n); this.col.push(...c);
+        const k = 1 / this.uvScale;
+        if (n[1]) this.uv.push(p[0] * k, p[2] * k); else if (n[0]) this.uv.push(p[2] * k, p[1] * k); else this.uv.push(p[0] * k, p[1] * k);
+    }
     box(x0, z0, x1, z1, y0, y1, c, { top = true, bottom = false } = {}) {
         const faces = [
             [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1]],
@@ -23,25 +19,25 @@ class Builder {
         ];
         if (top) faces.push([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0]]);
         if (bottom) faces.push([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0]]);
-        for (const [a, b, cc, d, n] of faces) for (const p of [a, b, cc, a, cc, d]) { this.pos.push(...p); this.nrm.push(...n); this.col.push(...c); }
+        for (const [a, b, cc, d, n] of faces) for (const p of [a, b, cc, a, cc, d]) this.push(p, n, c);
         this.boxes++;
     }
     slab(x0, z0, x1, z1, y, c) {
-        for (const p of [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z1], [x1, y, z0], [x0, y, z0]]) { this.pos.push(...p); this.nrm.push(0, 1, 0); this.col.push(...c); }
+        for (const p of [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z1], [x1, y, z0], [x0, y, z0]]) this.push(p, [0, 1, 0], c);
     }
-    heap(cx, cz, r, y, seed, c = RUBBLE) {
-        for (let k = 0; k < 7; k++) {
-            const a = hash(seed, k) * Math.PI * 2, d = hash(seed, k, 1) * r * 0.6, s = r * (0.35 + 0.35 * hash(seed, k, 2)), h = 0.25 + hash(seed, k, 3) * 0.6 * (1 - d / r);
-            const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, sh = 0.85 + 0.25 * hash(seed, k, 4);
-            this.box(x - s / 2, z - s / 2, x + s / 2, z + s / 2, y, y + h, c.map(v => v * sh));
-        }
+    face(x0, z0, x1, z1, y0, y1, n, c) {
+        const q = n[2] ? [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] : [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]];
+        const order = (n[2] > 0 || n[0] < 0) ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+        for (const i of order) this.push(q[i], n, c);
     }
-    mesh() {
+    get empty() { return !this.pos.length; }
+    mesh(material) {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
         g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
         g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+        const m = new THREE.Mesh(g, material || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
         m.receiveShadow = true; m.castShadow = false;
         m.userData.worldRing = true; m.userData.noPick = true;
         return m;
@@ -62,64 +58,217 @@ export function ringRoadAt(world, lx, ly) {
     return side === 'w' || side === 'e' ? { w: true, e: true, n: false, s: false } : { n: true, s: true, w: false, e: false };
 }
 
-export function buildWorldRing(world, { margin = 3, ground = null } = {}) {
+const CONC = [0.5, 0.5, 0.48], CONC_DARK = [0.36, 0.36, 0.35], HAZARD = [0.86, 0.68, 0.12], HAZARD_DARK = [0.12, 0.12, 0.12], STEEL = [0.3, 0.32, 0.34];
+const ROCK = [0.24, 0.22, 0.24], ROCK_DARK = [0.15, 0.14, 0.17];
+const DROP = 16;
+
+function edgeBox(b, L, side, lx, ly, u0, u1, v0, v1, y0, y1, c) {
+    const bx = lx * L, bz = ly * L;
+    if (side === 'n') b.box(bx + u0, bz - v1, bx + u1, bz - v0, y0, y1, c);
+    else if (side === 's') b.box(bx + u0, bz + L + v0, bx + u1, bz + L + v1, y0, y1, c);
+    else if (side === 'w') b.box(bx - v1, bz + u0, bx - v0, bz + u1, y0, y1, c);
+    else b.box(bx + L + v0, bz + u0, bx + L + v1, bz + u1, y0, y1, c);
+}
+
+function barrier(b, L, kind, side, lx, ly, top, road) {
+    const E = (u0, u1, v0, v1, y0, y1, c) => edgeBox(b, L, side, lx, ly, u0, u1, v0, v1, y0, y1, c);
+    if (kind === 'wall') {
+        E(-0.4, L + 0.4, 0, 0.7, top, top + 1.3, road ? STEEL : CONC);
+        E(-0.4, L + 0.4, -0.05, 0.75, top + 1.3, top + 1.45, CONC_DARK);
+        for (let u = 0; u < L; u += 2) E(u, u + 1, -0.03, 0, top + 0.2, top + 0.6, HAZARD);
+        for (let u = 0; u <= L; u += 2) E(u - 0.07, u + 0.07, 0.28, 0.42, top + 1.45, top + 5.2, STEEL);
+        E(-0.4, L + 0.4, 0.3, 0.4, top + 3.2, top + 3.3, STEEL);
+        E(-0.4, L + 0.4, 0.3, 0.4, top + 5.1, top + 5.2, STEEL);
+        for (let u = 1; u < L; u += 2) E(u - 0.5, u + 0.5, 0.2, 0.5, top + 5.25, top + 5.5, [0.42, 0.44, 0.46]);
+        if (road) E(1, L - 1, -0.05, 0, top + 0.75, top + 1.15, HAZARD);
+        return;
+    }
+    E(-0.05, L + 0.05, 0, 0.6, top - DROP, top + 0.02, ROCK);
+    for (let u = 0; u < L; u += 1.6) E(u, u + 1.5, 0.3, 0.9 + hash(lx, ly, u * 13, 9), top - DROP, top - 1 - hash(lx, ly, u * 13, 9) * 5, ROCK_DARK);
+    for (let u = 0.2; u <= L; u += 2) E(u - 0.07, u + 0.07, -0.25, -0.1, top, top + 1.1, STEEL);
+    E(-0.05, L + 0.05, -0.25, -0.12, top + 0.95, top + 1.08, HAZARD);
+}
+
+export const FADE_TILES = 11;
+export const SHROUD = 0x040506;
+const SHROUD_RGB = [0.016, 0.02, 0.024];
+const RES = 2, KEEP_BACK = 3;
+const GROUND_KEYS = new Set(['asphalt', 'paving', 'concrete', 'lawn', 'gravel', 'sand', 'cobble', 'soil', 'sidewalk', 'grass', 'dirt']);
+const WALLS = { city: ['concrete_wall', 'brick', 'stucco', 'concrete_wall'], suburban: ['brick', 'stucco', 'siding'], industrial: ['siding', 'concrete_wall'], desert: ['stucco'] };
+const STOREYS = { city: [3, 6], suburban: [1, 2], industrial: [2, 3], desert: [1, 2] };
+const BASE_COLOR = { asphalt: [0.2, 0.21, 0.22], paving: [0.55, 0.55, 0.53], concrete: [0.5, 0.5, 0.48], lawn: [0.27, 0.36, 0.2], gravel: [0.42, 0.4, 0.37], sand: [0.6, 0.52, 0.4], cobble: [0.45, 0.42, 0.38], soil: [0.33, 0.27, 0.2], brick: [0.55, 0.32, 0.25], stucco: [0.7, 0.66, 0.58], siding: [0.5, 0.53, 0.55], concrete_wall: [0.56, 0.56, 0.54], roof: [0.3, 0.3, 0.31], glass: [0.12, 0.15, 0.18] };
+
+function smooth(e0, e1, x) { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+
+export function shroudField(world, margin, playable) {
+    const L = world.lot, x0 = -margin * L, z0 = -margin * L, w = (world.LW + 2 * margin) * L, h = (world.LD + 2 * margin) * L;
+    const nx = w * RES, nz = h * RES, raw = new Float32Array(nx * nz);
+    const rects = [];
+    for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) if (playable(lx, ly)) rects.push([lx * L, ly * L, lx * L + L, ly * L + L]);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+        const x = x0 + (i + 0.5) / RES, z = z0 + (j + 0.5) / RES;
+        let d = Infinity;
+        for (const [a, b, c, e] of rects) d = Math.min(d, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - e)));
+        raw[i + j * nx] = smooth(0.25, FADE_TILES, d);
+    }
+    const tmp = new Float32Array(nx * nz), R = 2;
+    for (let pass = 0; pass < 2; pass++) {
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { let a = 0, n = 0; for (let k = -R; k <= R; k++) { const ii = i + k; if (ii >= 0 && ii < nx) { a += raw[ii + j * nx]; n++; } } tmp[i + j * nx] = a / n; }
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { let a = 0, n = 0; for (let k = -R; k <= R; k++) { const jj = j + k; if (jj >= 0 && jj < nz) { a += tmp[i + jj * nx]; n++; } } raw[i + j * nx] = a / n; }
+    }
+    const data = new Uint8Array(nx * nz);
+    for (let i = 0; i < data.length; i++) data[i] = Math.round(Math.min(1, raw[i] * 0.985) * 255);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || i === nx - 1 || j === nz - 1) data[i + j * nx] = 255;
+    const tex = new THREE.DataTexture(data, nx, nz, THREE.RedFormat, THREE.UnsignedByteType);
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    const at = (x, z) => { const i = Math.max(0, Math.min(nx - 1, Math.floor((x - x0) * RES))), j = Math.max(0, Math.min(nz - 1, Math.floor((z - z0) * RES))); return data[i + j * nx] / 255; };
+    return { tex, rect: [x0, z0, w, h], at };
+}
+
+export function shroudMaterial(material, field) {
+    material.onBeforeCompile = sh => {
+        sh.uniforms.uShroud = { value: field.tex };
+        sh.uniforms.uShroudRect = { value: new THREE.Vector4(...field.rect) };
+        sh.uniforms.uShroudColor = { value: new THREE.Color(SHROUD) };
+        sh.vertexShader = 'varying vec2 vShroudXZ;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tvShroudXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+        sh.fragmentShader = 'uniform sampler2D uShroud;\nuniform vec4 uShroudRect;\nuniform vec3 uShroudColor;\nvarying vec2 vShroudXZ;\n' + sh.fragmentShader.replace('#include <fog_fragment>', 'float shroudK = texture2D(uShroud, (vShroudXZ - uShroudRect.xy) / uShroudRect.zw).r;\n\tgl_FragColor.rgb = mix(gl_FragColor.rgb, uShroudColor, shroudK);\n#include <fog_fragment>');
+    };
+    material.customProgramCacheKey = () => 'world-shroud';
+    material.userData.shroud = field;
+    return material;
+}
+
+function materialFor(key, field, library) {
+    const r = (library ? renderFor : () => null)(key);
+    const map = r?.tex ? library.tex(r.tex, false) : null;
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.92, metalness: 0 });
+    return shroudMaterial(m, field);
+}
+
+export function buildWorldRing(world, { margin = 3, ground = null, store = null, library = null } = {}) {
     if (!world) return null;
-    const L = world.lot, top = (ground ?? world.datum) + 1 - 0.02, b = new Builder();
+    const L = world.lot, top = (ground ?? world.datum) + 1 - 0.02, G = Math.round(ground ?? world.datum);
+    const edge = world.edge || 'shadow';
+    const kind = edge === 'containment' ? 'wall' : edge === 'drop' ? 'drop' : null;
+    const low = kind === 'drop' ? DROP : 0, floor = top - low;
     const ringSet = new Set(world.ring.map(r => `${r.lx},${r.ly}`));
-    const district = (lx, ly) => world.ring.find(r => r.lx === lx && r.ly === ly)?.district || null;
-    const isDrawn = (lx, ly) => lx < 0 || ly < 0 || lx >= world.LW || ly >= world.LD || ringSet.has(`${lx},${ly}`);
-    for (let ly = -margin; ly < world.LD + margin; ly++) for (let lx = -margin; lx < world.LW + margin; lx++) {
-        if (!isDrawn(lx, ly)) continue;
-        const x0 = lx * L, z0 = ly * L, x1 = x0 + L, z1 = z0 + L, road = ringRoadAt(world, lx, ly);
-        if (road) {
-            b.slab(x0, z0, x1, z1, top, ASPHALT);
-            const ew = road.e || road.w, ns = road.n || road.s;
-            if (!road.n) b.box(x0, z0, x1, z0 + 1.5, top - 0.2, top + 0.15, PAVEMENT);
-            if (!road.s) b.box(x0, z1 - 1.5, x1, z1, top - 0.2, top + 0.15, PAVEMENT);
-            if (!road.w) b.box(x0, z0, x0 + 1.5, z1, top - 0.2, top + 0.15, PAVEMENT);
-            if (!road.e) b.box(x1 - 1.5, z0, x1, z1, top - 0.2, top + 0.15, PAVEMENT);
-            if (ew && !ns) for (let t = 0.5; t < L; t += 2) b.slab(x0 + t, z0 + L / 2 - 0.06, x0 + t + 1, z0 + L / 2 + 0.06, top + 0.01, LINE);
-            if (ns && !ew) for (let t = 0.5; t < L; t += 2) b.slab(x0 + L / 2 - 0.06, z0 + t, x0 + L / 2 + 0.06, z0 + t + 1, top + 0.01, LINE);
-            continue;
+    const playable = (lx, ly) => lx >= 0 && ly >= 0 && lx < world.LW && ly < world.LD && !ringSet.has(`${lx},${ly}`);
+    const playTile = (x, y) => playable(Math.floor(x / L), Math.floor(y / L));
+    const field = shroudField(world, margin, playable);
+    const builders = new Map();
+    const B = key => { if (!builders.has(key)) builders.set(key, new Builder((library ? renderFor : () => null)(key)?.scale ?? 2)); return builders.get(key); };
+    const W = world.LW * L, D = world.LD * L;
+    const groundKeyAt = (x, y) => {
+        if (!store) return null;
+        const k = store.material(x, y, G)?.key;
+        if (GROUND_KEYS.has(k)) return k;
+        const t = store.topSolid(x, y), tk = t >= 0 ? store.material(x, y, t)?.key : null;
+        return GROUND_KEYS.has(tk) && t <= G + 1 ? tk : null;
+    };
+    const nearestPlayable = (x, y) => {
+        for (let r = 1; r <= L; r++) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
+            const qx = x + dx, qy = y + dy;
+            if (qx >= 0 && qy >= 0 && qx < W && qy < D && playTile(qx, qy)) return [qx, qy];
         }
-        b.slab(x0, z0, x1, z1, top, PAVEMENT);
-        const pal = PALETTE[district(lx, ly)] || PALETTE.default, h0 = hash(lx, ly, 7);
-        const c = pal[Math.floor(h0 * pal.length) % pal.length].map(v => v * 0.62);
-        const away = Math.max(lx < 0 ? -lx : lx >= world.LW ? lx - world.LW + 1 : 0, ly < 0 ? -ly : ly >= world.LD ? ly - world.LD + 1 : 0);
-        const maxStoreys = away === 0 ? 2 : away === 1 ? 3 : 4;
-        const split = hash(lx, ly, 3) < 0.4, parts = split ? [[x0 + 1, x0 + L / 2 - 0.25], [x0 + L / 2 + 0.25, x1 - 1]] : [[x0 + 1, x1 - 1]];
-        parts.forEach(([a, bx], i) => {
-            const storeys = 1 + Math.floor(hash(lx, ly, i, 11) * maxStoreys);
-            const h = storeys * 3;
-            b.box(a, z0 + 1, bx, z1 - 1, top, top + h, c);
-            b.box(a - 0.05, z0 + 0.95, bx + 0.05, z1 - 0.95, top + h, top + h + 0.35, c.map(v => v * 0.8));
-            for (let s = 0; s < storeys; s++) {
-                const wy = top + s * 3 + 1.1, lit = hash(lx, ly, i, s) < 0.25 ? LIT : WINDOW;
-                b.box(a - 0.04, z0 + 0.96, bx + 0.04, z0 + 1, wy, wy + 0.9, lit, { top: false });
-                b.box(a - 0.04, z1 - 1, bx + 0.04, z1 - 0.96, wy, wy + 0.9, lit, { top: false });
+        return null;
+    };
+    const fallback = { suburban: 'lawn', rural: 'soil', industrial: 'gravel', desert: 'sand', city: 'paving' }[world.style] || 'paving';
+    const x0 = -margin * L, z0 = -margin * L, x1 = W + margin * L, z1 = D + margin * L;
+    const keyAt = new Map();
+    for (let y = z0; y < z1; y++) {
+        let run = null;
+        const flush = () => { if (!run) return; const tint = (library ? renderFor : () => null)(run.key)?.tex ? [1, 1, 1] : (BASE_COLOR[run.key] || BASE_COLOR.paving); B(`ground:${run.key}`).slab(run.x, y, run.e, y + 1, floor, tint); run = null; };
+        for (let x = x0; x < x1; x++) {
+            let key = null;
+            if (!(x >= 0 && y >= 0 && x < W && y < D && playTile(x, y)) && field.at(x + 0.5, y + 0.5) <= 0.995) {
+                key = fallback;
+                if (kind !== 'drop') {
+                    const inside = x >= 0 && y >= 0 && x < W && y < D;
+                    const src = inside ? nearestPlayable(x, y) : [Math.max(0, Math.min(W - 1, x)), Math.max(0, Math.min(D - 1, y))];
+                    const k = src && playTile(...src) ? groundKeyAt(...src) : null;
+                    const outward = inside ? 0 : Math.max(-x, x - W + 1, -y, y - D + 1);
+                    if (k === 'asphalt' || (k && outward <= L)) key = k;
+                }
+                keyAt.set(`${x},${y}`, key);
             }
-        });
-    }
-    for (const c of world.closures || []) {
-        const [dx, dy] = CONNECTS[c.side], lx = c.lx + dx, ly = c.ly + dy;
-        const cx = lx * L + L / 2, cz = ly * L + L / 2, seed = (lx * 73 + ly * 19) >>> 0;
-        if (c.into === 'ring' && hash(seed, 1) < 0.5) {
-            const along = c.side === 'n' || c.side === 's';
-            const [hx, hz] = along ? [4.2, 1.3] : [1.3, 4.2];
-            b.box(cx - hx, cz - hz, cx + hx, cz + hz, top + 0.3, top + 2.6, WRECK);
-            b.heap(cx + dx * 2.5, cz + dy * 2.5, 2.2, top, seed);
-        } else {
-            b.heap(cx, cz, 3.4, top, seed);
-            b.heap(cx - dy * 2.4, cz - dx * 2.4, 2.4, top, seed + 1);
-            b.box(cx - 1.6, cz - 1.6, cx + 1.6, cz + 1.6, top + 0.4, top + 0.75, RUBBLE.map(v => v * 0.8));
+            if (run && run.key === key && key) { run.e = x + 1; continue; }
+            flush();
+            if (key) run = { key, x, e: x + 1 };
         }
-        const ex = c.lx * L + (c.side === 'e' ? L + 0.6 : c.side === 'w' ? -0.6 : 0), ez = c.ly * L + (c.side === 's' ? L + 0.6 : c.side === 'n' ? -0.6 : 0);
-        for (let t = 1; t < L; t += 3) {
-            const px = c.side === 'n' || c.side === 's' ? c.lx * L + t : ex, pz = c.side === 'n' || c.side === 's' ? ez : c.ly * L + t;
-            b.box(px - 0.05, pz - 0.05, px + 0.05, pz + 0.05, top, top + 1.1, TAPE);
+        flush();
+    }
+    const rects = [];
+    for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) if (playable(lx, ly)) rects.push([lx * L, ly * L, lx * L + L, ly * L + L]);
+    const playDist = (x, z) => { let d = Infinity; for (const [a, b, c, e] of rects) d = Math.min(d, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - e))); return d; };
+    let blocks = 0;
+    if (kind !== 'drop') for (let ly = -margin; ly < world.LD + margin; ly++) for (let lx = -margin; lx < world.LW + margin; lx++) {
+        if (playable(lx, ly) || (lx >= 0 && ly >= 0 && lx < world.LW && ly < world.LD)) continue;
+        let r = [lx * L + 1, ly * L + 1, lx * L + L - 1, ly * L + L - 1];
+        const bad = (x, y) => keyAt.get(`${x},${y}`) === 'asphalt' || playDist(x + 0.5, y + 0.5) < KEEP_BACK + 0.8;
+        for (let it = 0; it < 12; it++) {
+            let hit = null;
+            for (let y = r[1]; y < r[3] && !hit; y++) for (let x = r[0]; x < r[2] && !hit; x++) if (bad(x, y)) hit = [x, y];
+            if (!hit) break;
+            const [hx, hy] = hit, cut = [hx + 1 - r[0], hy + 1 - r[1], r[2] - hx, r[3] - hy];
+            const side = cut.indexOf(Math.min(...cut));
+            if (side === 0) r[0] = hx + 1; else if (side === 1) r[1] = hy + 1; else if (side === 2) r[2] = hx; else r[3] = hy;
+            if (r[2] - r[0] < 3 || r[3] - r[1] < 3) { r = null; break; }
+        }
+        if (!r || r[2] - r[0] < 3 || r[3] - r[1] < 3) continue;
+        if (Math.min(field.at(r[0], r[1]), field.at(r[2], r[1]), field.at(r[0], r[3]), field.at(r[2], r[3]), field.at((r[0] + r[2]) / 2, r[1]), field.at((r[0] + r[2]) / 2, r[3]), field.at(r[0], (r[1] + r[3]) / 2), field.at(r[2], (r[1] + r[3]) / 2)) > 0.93) continue;
+        const style = WALLS[world.style] ? world.style : 'city';
+        const walls = WALLS[style], wall = walls[Math.floor(hash(lx, ly, 3) * walls.length) % walls.length];
+        const near = Math.min(playDist(r[0], r[1]), playDist(r[2], r[1]), playDist(r[0], r[3]), playDist(r[2], r[3]), playDist((r[0] + r[2]) / 2, r[1]), playDist((r[0] + r[2]) / 2, r[3]), playDist(r[0], (r[1] + r[3]) / 2), playDist(r[2], (r[1] + r[3]) / 2));
+        const cap = Math.max(1, Math.floor(near / 4));
+        const [s0, s1] = STOREYS[style], storeys = Math.min(cap, s0 + Math.floor(hash(lx, ly, 5) * (s1 - s0 + 1)));
+        const hgt = storeys * 3, wb = B(`wall:${wall}`), tint = (library ? renderFor : () => null)(wall)?.tex ? [1, 1, 1] : BASE_COLOR[wall];
+        wb.box(r[0], r[1], r[2], r[3], top, top + hgt, tint, { top: false });
+        B('wall:roof').box(r[0] - 0.08, r[1] - 0.08, r[2] + 0.08, r[3] + 0.08, top + hgt, top + hgt + 0.35, (library ? renderFor : () => null)('roof')?.tex ? [0.8, 0.8, 0.8] : BASE_COLOR.roof);
+        const glass = B('glass');
+        for (let st = 0; st < storeys; st++) {
+            const wy = top + st * 3 + 1.05;
+            for (let x = r[0] + 0.6; x + 1.1 <= r[2] - 0.4; x += 2) { glass.face(x, r[1] - 0.03, x + 1.1, r[1] - 0.03, wy, wy + 1.15, [0, 0, -1], BASE_COLOR.glass); glass.face(x, r[3] + 0.03, x + 1.1, r[3] + 0.03, wy, wy + 1.15, [0, 0, 1], BASE_COLOR.glass); }
+            for (let z = r[1] + 0.6; z + 1.1 <= r[3] - 0.4; z += 2) { glass.face(r[0] - 0.03, z, r[0] - 0.03, z + 1.1, wy, wy + 1.15, [-1, 0, 0], BASE_COLOR.glass); glass.face(r[2] + 0.03, z, r[2] + 0.03, z + 1.1, wy, wy + 1.15, [1, 0, 0], BASE_COLOR.glass); }
+        }
+        blocks++;
+    }
+    const ext = margin * L + 160;
+    B('skirt').slab(-ext, -ext, W + ext, D + ext, floor - 0.08, SHROUD_RGB);
+    let segments = 0;
+    const lights = [];
+    if (kind) for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) {
+        if (!playable(lx, ly)) continue;
+        for (const [side, [dx, dy]] of Object.entries(CONNECTS)) {
+            if (playable(lx + dx, ly + dy)) continue;
+            const road = (world.closures || []).some(c => c.lx === lx && c.ly === ly && c.side === side);
+            barrier(B('barrier'), L, kind, side, lx, ly, top, road);
+            segments++;
+            if (kind === 'wall' && (lx + ly) % 2 === 0) {
+                const mid = L / 2, out = 2.2;
+                const pos = { n: [lx * L + mid, ly * L - out, 0], s: [lx * L + mid, ly * L + L + out, Math.PI], w: [lx * L - out, ly * L + mid, -Math.PI / 2], e: [lx * L + L + out, ly * L + mid, Math.PI / 2] }[side];
+                lights.push({ kind: 'floodlight', x: pos[0] - 0.5, y: pos[1] - 0.5, z: Math.round(top), yaw: pos[2], free: true });
+            }
         }
     }
-    const mesh = b.mesh();
-    mesh.userData.stats = { boxes: b.boxes, triangles: b.pos.length / 9 };
-    return mesh;
+    const group = new THREE.Group();
+    let triangles = 0;
+    for (const [key, b] of builders) {
+        if (b.empty) continue;
+        const k = key.split(':')[1] || null;
+        const mat = key === 'skirt' ? new THREE.MeshBasicMaterial({ color: SHROUD, fog: false })
+            : key === 'barrier' || key === 'glass' ? shroudMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: key === 'glass' ? 0.4 : 0.9, metalness: 0 }), field)
+            : materialFor(k === 'roof' ? 'concrete' : k, field, library);
+        const mesh = b.mesh(mat);
+        mesh.name = `ring-${key}`;
+        group.add(mesh);
+        triangles += b.pos.length / 9;
+    }
+    group.userData.worldRing = true; group.userData.noPick = true;
+    group.userData.stats = { boxes: blocks, triangles, barrier: kind || 'shadow', segments, lights: lights.length, meshes: group.children.length };
+    group.userData.lights = lights;
+    group.userData.shroud = field;
+    group.castShadow = false;
+    return group;
 }

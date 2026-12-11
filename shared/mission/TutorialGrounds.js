@@ -2,93 +2,109 @@ import { MAT } from '../voxel/Materials.js';
 import { createMap } from './modern/MapKit.js';
 import { DOCKS_PROPS } from './PropCatalog.js';
 
+const RANGE_PROPS = Object.freeze({ crate_stack: DOCKS_PROPS.crate_stack, pallets: DOCKS_PROPS.pallets, jersey: DOCKS_PROPS.jersey, sandbags: DOCKS_PROPS.sandbags });
+
 export const TUTORIAL_GROUNDS_ID = 'tutorial-grounds';
 
+export const SHOOT_HOUSE_PROGRAM = Object.freeze({
+    wall: 'concrete_wall', floor: 'concrete', wet: 'concrete', roof: 'flat',
+    rows: [{ depth: 0.5, rooms: [{ kind: 'hall', w: 0.45 }, { kind: 'storeroom', w: 0.55 }] },
+        { depth: 0.5, rooms: [{ kind: 'armory', w: 0.55 }, { kind: 'office', w: 0.45 }] }],
+    entry: 'hall', back: ['armory', 'office'], side: ['storeroom']
+});
+
+export const TUTORIAL_LAYOUT = Object.freeze({
+    spawns: [[15, 28], [18, 28], [21, 28], [11, 27], [17, 30], [20, 30]],
+    coverSpot: { x: 15, y: 26 },
+    laneTarget: { x: 18, y: 21 },
+    abilitySpot: { x: 17, y: 25 },
+    drumGuard: { x: 30, y: 21 },
+    drumSpot: { x: 30, y: 21 },
+    grenadeSpot: { x: 22, y: 25 },
+    strikeSpot: { x: 30, y: 14 },
+    watchSpot: { x: 12, y: 22 },
+    house: { x0: 4, y0: 9, w: 14, d: 11 },
+    tower: { x0: 26, y0: 5, w: 7, d: 7 }
+});
+
 export function buildTutorialGrounds({ seed = 1 } = {}) {
-    const W = 44, D = 36;
-    const m = createMap({ id: TUTORIAL_GROUNDS_ID, width: W, depth: D, height: 14, seed, ground: 'lawn' });
+    const W = 38, D = 34, L = TUTORIAL_LAYOUT;
+    const m = createMap({ id: TUTORIAL_GROUNDS_ID, width: W, depth: D, height: 14, seed, ground: 'concrete' });
     const { store } = m;
     const G = 1;
 
-    m.ground(2, 19, W - 3, 21, 'asphalt');
-    m.ground(18, 2, 19, D - 3, 'paving');
-    for (let x = 4; x < W - 4; x += 4) m.ground(x, 20, x + 1, 20, 'road_mark');
+    m.ground(0, 0, W - 1, D - 1, 'paving');
+    m.ground(2, 26, W - 3, D - 3, 'asphalt');
 
-    m.line(14, 28, 3, 'x', 'jersey');
-    m.line(21, 28, 3, 'x', 'jersey');
-    m.line(15, 25, 4, 'x', 'sandbag');
+    m.building({ id: 'shoot_house', name: 'Shoot House', program: 'bunker', programDef: SHOOT_HOUSE_PROGRAM, ...L.house, storeys: 1, front: 's', entryAt: 0.45, furnish: true });
+    m.building({ id: 'tower', name: 'Overwatch Tower', program: 'tower', ...L.tower, storeys: 2, front: 's', roofAccess: true });
 
-    m.line(5, 23, 4, 'x', 'sandbag');
-    m.line(4, 15, 4, 'x', 'brick', 2);
-    m.line(8, 15, 3, 'x', 'siding', 2);
-    store.set(6, 15, G + 2, MAT.glass);
-    store.set(9, 15, G + 2, MAT.glass);
-    m.line(6, 17, 2, 'x', 'crate', 1);
-    m.line(11, 17, 1, 'x', 'barrel_powder');
-    m.line(12, 17, 1, 'x', 'barrel_water');
-    m.line(13, 22, 1, 'x', 'barrel_powder');
-    m.line(14, 22, 1, 'x', 'crate', 1);
-    m.car(11, 20, 'x', 1, [0.28, 0.55, 0.78]);
+    const T = L.tower, upper = G + 3;
+    for (let x = T.x0 + 1; x < T.x0 + T.w - 1; x++) if (x !== T.x0 + 3) for (const z of [upper + 1, upper + 2]) if (store.material(x, T.y0 + T.d - 1, z).key === 'concrete_wall') store.set(x, T.y0 + T.d - 1, z, MAT.glass);
+    for (let y = T.y0 + 2; y < T.y0 + T.d - 2; y++) for (const z of [upper + 1, upper + 2]) if (store.material(T.x0, y, z).key === 'concrete_wall') store.set(T.x0, y, z, MAT.glass);
 
-    m.building({ id: 'office', name: 'Field Office', program: 'office', x0: 16, y0: 5, w: 12, d: 10, storeys: 2, front: 's' });
-    m.building({ id: 'depot', name: 'Fuel Depot', program: 'garage', x0: 31, y0: 7, w: 9, d: 8, storeys: 1, front: 'w', roof: 'pitched' });
+    m.line(13, 25, 4, 'x', 'sandbag');
+    m.line(19, 25, 2, 'x', 'sandbag');
+    m.line(24, 26, 2, 'x', 'jersey');
+    m.line(16, 32, 5, 'x', 'jersey');
+    m.line(17, 22, 3, 'x', 'jersey');
+    m.line(23, 17, 2, 'y', 'crate', 1);
+    m.line(9, 23, 2, 'x', 'jersey');
 
-    m.line(29, 12, 1, 'x', 'barrel_powder');
-    m.line(29, 13, 1, 'x', 'barrel_powder');
-    m.line(30, 14, 2, 'x', 'crate', 1);
-    m.line(29, 23, 3, 'x', 'sandbag');
-    m.car(33, 20, 'x', -1, [0.85, 0.68, 0.14]);
+    m.line(28, 20, 4, 'y', 'sandbag', 2);
+    m.line(29, 23, 4, 'x', 'sandbag', 2);
+    m.line(32, 20, 3, 'y', 'sandbag', 2);
+    m.line(29, 20, 1, 'x', 'barrel_powder');
+    m.line(31, 20, 1, 'x', 'barrel_powder');
+    m.line(31, 22, 1, 'x', 'barrel_powder');
+    m.line(29, 22, 1, 'x', 'crate', 1);
 
-    for (let y = 25; y <= 28; y++) for (let x = 29; x <= 34; x++) {
-        store.set(x, y, G, MAT.water);
+    m.line(34, 9, 3, 'y', 'crate', 2);
+    m.line(24, 12, 1, 'x', 'barrel_water');
+    m.container(33, 14, 'y', [0.2, 0.36, 0.5]);
+
+    for (let z = G + 1; z <= G + 3; z++) {
+        for (let x = 0; x < W; x++) { store.set(x, 0, z, MAT.chainlink); store.set(x, D - 1, z, MAT.chainlink); }
+        for (let y = 0; y < D; y++) { store.set(0, y, z, MAT.chainlink); store.set(W - 1, y, z, MAT.chainlink); }
     }
-    m.hedge(4, 26, 6, 'x');
-    m.hedge(35, 25, 5, 'y');
-    m.line(10, 29, 2, 'x', 'planter');
-    m.line(19, 32, 1, 'x', 'sandbag');
-    m.line(25, 25, 2, 'x', 'jersey');
-    m.line(22, 20, 2, 'x', 'jersey');
-    m.line(27, 20, 2, 'x', 'jersey');
-    m.line(37, 22, 2, 'y', 'crate');
-    m.line(7, 9, 2, 'x', 'crate');
-    m.tree(6, 6, 'round');
-    m.tree(39, 29, 'conifer');
-    m.tree(14, 31, 'round');
-    m.tree(28, 32, 'round');
-    m.decorAt('streetlight', 17, 22, { yaw: 0 });
-    m.decorAt('streetlight', 29, 22, { yaw: 0 });
-    m.decorAt('streetlight', 17, 18, { yaw: Math.PI });
-    m.decorAt('streetlight', 30, 18, { yaw: Math.PI });
-    m.decorAt('streetlight', 7, 22, { yaw: 0 });
-    m.decorAt('streetlight', 38, 18, { yaw: Math.PI });
-    m.decorAt('hydrant', 15, 22, { yaw: 0 });
-    m.decorAt('hydrant', 28, 22, { yaw: 0 });
 
-    m.reserve(15, 26, 23, 34);
-    m.reserve(7, 10, 9, 12);
-    const cover = m.scatter(DOCKS_PROPS, { maxGap: 3, targetShare: 0.32 });
+    m.decorAt('floodlight', 2, 24, { yaw: Math.PI / 4 });
+    m.decorAt('floodlight', 35, 24, { yaw: -Math.PI / 4 });
+    m.decorAt('floodlight', 21, 8, { yaw: Math.PI });
+    m.decorAt('work_light', 14, 21, { yaw: Math.PI });
+    m.decorAt('work_light', 26, 17, { yaw: Math.PI / 2 });
+    m.decorAt('bollard_light', 11, 24, { yaw: 0 });
+    m.decorAt('bollard_light', 26, 24, { yaw: 0 });
+    m.decorAt('checkpoint_sign', 13, 27, { yaw: 0 });
+    m.decorAt('drain', 18, 29);
+    m.decorAt('drain', 8, 25);
+    m.decorAt('hydrant', 25, 28, { yaw: 0 });
+    m.decorAt('hydrant', 3, 27, { yaw: 0 });
+
+    m.reserve(11, 24, 25, 31);
+    m.reserve(15, 19, 20, 23);
+    m.reserve(5, 19, 13, 23);
+    m.reserve(20, 23, 24, 27);
+    m.reserve(27, 18, 33, 24);
+    m.reserve(27, 12, 32, 16);
+    const cover = m.scatter(RANGE_PROPS, { maxGap: 3, targetShare: 0.3 });
 
     const spawns = {
-        player: [
-            { x: 16, y: 30, z: G },
-            { x: 19, y: 30, z: G },
-            { x: 22, y: 30, z: G },
-            { x: 17, y: 33, z: G },
-            { x: 20, y: 33, z: G },
-            { x: 23, y: 33, z: G }
-        ],
+        player: L.spawns.map(([x, y]) => ({ x, y, z: G })),
         enemy: [
-            { type: 'cultist', group: 0, at: { x: 8, y: 11 } },
-            { type: 'archer', group: 1, room: { building: 'office', storey: 1, index: 0 } },
-            { type: 'cultist', group: 2, room: { building: 'office', storey: 0, index: 0 } },
-            { type: 'cultist', group: 3, room: { building: 'depot', storey: 0, index: 0 } }
+            { type: 'cultist', group: 0, pos: { x: L.laneTarget.x, y: L.laneTarget.y, z: G }, facing: 's' },
+            { type: 'cultist', group: 1, pos: { x: L.drumGuard.x, y: L.drumGuard.y, z: G }, facing: 'sw' },
+            { type: 'cultist', group: 2, room: { building: 'shoot_house', storey: 0, index: 0 } },
+            { type: 'cultist', group: 3, room: { building: 'shoot_house', storey: 0, index: 2 } },
+            { type: 'archer', group: 4, pos: { x: L.tower.x0 + 2, y: L.tower.y0 + L.tower.d - 2, z: G + 3 }, facing: 's' }
         ]
     };
 
     return m.finish({
-        name: 'Field Training Compound',
+        secure: false,
+        name: 'Shoot House',
         spawns,
-        objective: { kind: 'eliminate', text: 'Field Training: practice recon, movement, destruction, and clear all hostiles.' },
-        meta: { kind: 'tutorial-grounds', lighting: 'day', theme: 'Training', defaultCut: 4, coverProps: cover.placed.length }
+        objective: { kind: 'eliminate', text: 'Clear the shoot house: drop the range target, breach the front door and take the tower.' },
+        meta: { kind: 'tutorial-grounds', lighting: 'dusk', theme: 'Training', defaultCut: 4, layout: L, coverProps: cover.placed.length, exposedTarget: true }
     });
 }

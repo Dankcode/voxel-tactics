@@ -16,7 +16,6 @@ export function buildHarbor({ seed = 1 } = {}) {
     m.ground(0, 36, W - 1, 37, 'gravel');
 
     m.ground(0, 22, 31, 23, 'asphalt');
-    for (let x = 1; x < 31; x += 4) m.ground(x, 22, x + 1, 22, 'road_mark');
 
     m.building({ id: 'warehouse', name: 'Warehouse 4', program: 'warehouse', x0: 33, y0: 8, w: 18, d: 13, front: 'w', entryAt: 0.5 });
     m.building({ id: 'site-office', name: 'Site office', program: 'garage', x0: 4, y0: 26, w: 10, d: 8, front: 's', entryAt: 0.3 });

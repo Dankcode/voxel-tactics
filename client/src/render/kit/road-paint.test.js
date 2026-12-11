@@ -10,12 +10,18 @@ test('a 4-cell carriageway gets a dashed centre line exactly on its centre and z
     for (let y = 0; y < 16; y++) for (let x = 0; x < 24; x++) s.set(x, y, 1, MAT.concrete);
     for (let x = 0; x < 16; x++) for (let y = 6; y < 10; y++) s.set(x, y, 1, MAT.asphalt);
     for (let x = 16; x < 24; x++) for (let y = 2; y < 14; y++) s.set(x, y, 1, MAT.asphalt);
-    const { dashes, bars } = planRoadPaint(s);
-    assert.ok(dashes.length >= 6);
+    const { dashes, bars, stops } = planRoadPaint(s);
+    assert.ok(dashes.length >= 4);
     for (const d of dashes) assert.equal((d.y0 + d.y1) / 2, 8, 'centred between rows 7 and 8');
     assert.ok(dashes.every(d => d.y1 - d.y0 < 0.2), 'a thin line, not a painted cell');
-    assert.ok(bars.length >= 4 && bars.every(b => b.x0 >= 15 && b.x1 <= 16), 'zebra on the last carriageway cell before the junction');
-    assert.ok(!dashes.some(d => d.x0 >= 16), 'no centre line through the junction box');
+    const side = bars.filter(b => b.x0 >= 15 && b.x1 <= 16);
+    assert.ok(side.length >= 4 && side.every(b => b.y0 >= 6 && b.y1 <= 10), 'zebra across the side road on its last cell before the junction');
+    const main = bars.filter(b => b.x0 >= 16);
+    assert.ok(main.length >= 8 && main.every(b => (b.y0 >= 5 && b.y1 <= 6) || (b.y0 >= 10 && b.y1 <= 11)), 'zebras across the main road on both sides of the junction box');
+    assert.ok(!bars.some(b => b.x0 >= 16 && b.y0 >= 6 && b.y1 <= 10), 'the junction box itself stays clean');
+    assert.ok(!dashes.some(d => d.x1 > 15), 'no centre line on the crossing or through the junction box');
+    const sideStop = stops.find(r => r.x1 <= 15);
+    assert.ok(sideStop && sideStop.y0 >= 8, 'stop line only on the inbound (right-hand) half of the side road');
 });
 
 test('generated maps have no painted road_mark voxels and do get road paint', () => {

@@ -51,6 +51,7 @@ export function solveFacadeV3(b, floors, { seed = 1, exits = [], blank = [] } = 
         const room = behind(sl, s), isExit = s === 0 && exits.some(e => e.x === sl.x && e.y === sl.y);
         if (isExit) { domains.set(nid, ['door']); fixed.set(nid, 'door'); continue; }
         if (blank.some(e => e.x === sl.x && e.y === sl.y)) { domains.set(nid, ['blank']); fixed.set(nid, 'blank'); continue; }
+        if (b.archetype === 'glass_front' && s === 0 && sl.side === b.front && room && room.gameplay !== false) { domains.set(nid, ['storefront']); fixed.set(nid, 'storefront'); continue; }
         let dom;
         if (!room || room.gameplay === false) dom = ['blank', 'vent'];
         else {

@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { MAT } from '../../../shared/voxel/Materials.js';
 import { renderFor } from './RenderTable.js';
 import { ensureMapSurface } from '../../../shared/world/MapSurface.js';
+import { planMarkings } from '../../../shared/world/RoadMarkingFormula.js';
 
-const LINE = 0.12, DASH = 2, BAR = 0.36, BAR_GAP = 0.34;
+const LINE = 0.12;
 const isRoadId = id => id === MAT.asphalt || id === MAT.road_mark;
 
 export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
@@ -44,34 +45,9 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
     }
 
     const road = (x, y) => x >= 0 && y >= 0 && x < W && y < D && !parkingMask.has(x + y * W) ? top[x + y * W] : -1;
-    const dashes = [], bars = [], stalls = [];
-    const bands = { x: new Map(), y: new Map() };
-    for (const axis of ['x', 'y']) {
-        const outer = axis === 'x' ? W : D, inner = axis === 'x' ? D : W;
-        for (let a = 0; a < outer; a++) {
-            let b = 0;
-            while (b < inner) {
-                const at = i => axis === 'x' ? road(a, i) : road(i, a), z = at(b);
-                if (z < 0) { b++; continue; }
-                let e = b; while (e + 1 < inner && at(e + 1) === z) e++;
-                const len = e - b + 1;
-                if (len >= 3 && len <= 6 && at(b - 1) !== z && at(e + 1) !== z) for (let i = b; i <= e; i++) bands[axis].set(axis === 'x' ? a + i * W : i + a * W, { lo: b, len, z });
-                b = e + 1;
-            }
-        }
-    }
-    for (const [axis, band] of Object.entries(bands)) for (const [key, s] of band) {
-        const x = key % W, y = Math.floor(key / W), along = axis === 'x' ? x : y;
-        if (s.lo !== (axis === 'x' ? y : x)) continue;
-        const c = s.lo + s.len / 2;
-        if (Math.floor(along / DASH) % 2 === 0) dashes.push(axis === 'x' ? { x0: x, x1: x + 1, y0: c - LINE / 2, y1: c + LINE / 2, z: s.z } : { x0: c - LINE / 2, x1: c + LINE / 2, y0: y, y1: y + 1, z: s.z });
-        for (const dir of [-1, 1]) {
-            const nx = axis === 'x' ? x + dir : x, ny = axis === 'x' ? y : y + dir;
-            if (road(nx, ny) !== s.z || band.has(nx + ny * W)) continue;
-            for (let o = s.lo + 0.25; o + BAR <= s.lo + s.len - 0.2; o += BAR + BAR_GAP)
-                bars.push(axis === 'x' ? { x0: x + 0.1, x1: x + 0.9, y0: o, y1: o + BAR, z: s.z } : { x0: o, x1: o + BAR, y0: y + 0.1, y1: y + 0.9, z: s.z });
-        }
-    }
+    const stalls = [];
+    const plan = planMarkings(W, D, road);
+    const dashes = plan.centre, bars = plan.bars, stops = plan.stops, lines = plan.lines;
 
     const stallLots = parkingLots.filter(l => ['parking_lot', 'transit_bay', 'motor_pool'].includes(l.kind));
     const lotTopZ = lot => {
@@ -155,10 +131,10 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
         }
     }
 
-    return { dashes, bars, stalls, overpassQuads };
+    return { dashes, bars, stops, lines, stalls, overpassQuads };
 }
 
-const rectQuad = r => ({ c: [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]], z: r.z, color: 'white' });
+const rectQuad = r => ({ c: [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]], z: r.z, color: r.color === 'yellow' ? 'yellow' : 'white' });
 
 export class RoadMarkings {
     constructor(scene) {
@@ -191,8 +167,8 @@ export class RoadMarkings {
             });
             streetQuads.push(...valid);
         } else {
-            const { dashes, bars, stalls, overpassQuads: ovQ } = planRoadPaint(store, isRoadId, opts);
-            streetQuads.push(...[...dashes, ...bars, ...(stalls || [])].map(rectQuad));
+            const { dashes, bars, stops, lines, stalls, overpassQuads: ovQ } = planRoadPaint(store, isRoadId, opts);
+            streetQuads.push(...[...dashes, ...lines, ...bars, ...stops, ...(stalls || [])].map(rectQuad));
             overpassQuads.push(...ovQ);
         }
 

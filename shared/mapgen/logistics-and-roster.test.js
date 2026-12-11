@@ -25,9 +25,9 @@ function testArena({ squad = ['grenadier', 'marksman'], players = [{ x: 10, y: 1
     return new Battle({ mission, squad: squad.map(type => ({ type })), seed });
 }
 
-test('campaign theater unlocks all 8 operations in test env including San Francisco Hills and Citadel', () => {
+test('campaign theater unlocks all 20 operations in test env including San Francisco Hills and Citadel', () => {
     const unlocked = theaterCatalog({ completedIds: [], intel: 0, roster: [] });
-    assert.equal(unlocked.length, 8);
+    assert.equal(unlocked.length, 20);
     assert.ok(unlocked.every(op => op.unlocked));
     assert.ok(unlocked.some(op => op.plot === 'hillside_avenue'));
     const citadel = unlocked.find(op => op.id === 'op-citadel-push');

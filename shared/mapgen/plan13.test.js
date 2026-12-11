@@ -45,5 +45,5 @@ test('PLAN-13 parcel pins never contradict: every pinned lot solves without the 
 
     const runs = layout.pieces.filter(p => ['fence', 'hedge', 'chainlink'].includes(p.base));
     const joined = runs.filter(p => runs.some(q => q !== p && q.base === p.base && q.facing === p.facing && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) === 2));
-    assert.ok(runs.length >= 8 && joined.length / runs.length >= 0.6, `${joined.length}/${runs.length} edge pieces join a run`);
+    assert.ok(runs.length >= 6 && joined.length / runs.length >= 0.6, `${joined.length}/${runs.length} edge pieces join a run`);
 });

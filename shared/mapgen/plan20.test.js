@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateOperation } from './Generator.js';
+import { PLOT_FAMILIES, BAND_FAMILIES } from './PlotCatalogue.js';
+import { THEATER_OPERATIONS } from '../campaign/OperationsTheater.js';
+import { CLASSES } from '../content/units.js';
+import { WEAPONS } from '../content/weapons.js';
+import { sanitizeDesc, createBattle } from '../session/Scenarios.js';
+import { auditStoreys } from './DesignFormula.js';
+import { MAT } from '../voxel/Materials.js';
+
+const NEW = ['retail_strip', 'construction_zone', 'campus', 'rail_yard', 'medical_district'];
+
+test('five new map families generate, pass every gate and follow the storey rule', () => {
+    for (const plot of NEW) {
+        assert.ok(PLOT_FAMILIES[plot] && BAND_FAMILIES.has(plot), plot);
+        for (const seed of [1, 2]) {
+            const { mission, layout } = generateOperation({ plot, seed });
+            assert.equal(mission.metrics.pass, true, `${plot}:${seed}`);
+            assert.ok(layout.buildings.some(b => b.objective && b.storeys >= 3), `${plot}:${seed} has a 3+ floor objective`);
+            assert.deepEqual(auditStoreys(layout.buildings), [], `${plot}:${seed} storeys`);
+            assert.ok(mission.meta.backdrop.world, `${plot}:${seed} world ring`);
+        }
+    }
+});
+
+test('every new map has a campaign operation', () => {
+    for (const plot of [...NEW, 'lab_descent']) assert.ok(THEATER_OPERATIONS.some(o => o.plot === plot), plot);
+    assert.equal(new Set(THEATER_OPERATIONS.map(o => o.code)).size, THEATER_OPERATIONS.length);
+});
+
+test('each class picks a primary weapon from its options; the choice reaches the battle with matching ammo', () => {
+    for (const c of Object.values(CLASSES)) {
+        assert.ok(c.primaryOptions?.length >= 3, c.id);
+        assert.equal(c.primaryOptions[0], c.weapons[0], `${c.id}: default primary first`);
+        for (const w of c.primaryOptions) assert.ok(WEAPONS[w]?.kind === 'ballistic', w);
+    }
+    const desc = sanitizeDesc({ scenario: 'operation', seed: 1, squad: 'standard', primaries: ['auto_shotgun', 'lmg', 'anti_materiel', 'smg'], operation: { plot: 'suburb' } });
+    const b = createBattle(desc);
+    const squad = b.units.filter(u => u.side === 'player');
+    assert.deepEqual(squad.map(u => u.weapon), ['auto_shotgun', 'lmg', 'anti_materiel', 'smg']);
+    for (const u of squad) assert.ok(u.ammo[u.weapon] > 0, `${u.type} loaded`);
+    assert.throws(() => sanitizeDesc({ squad: 'standard', primaries: ['lmg'] }), /Invalid primary/);
+});
+
+test('glass-front shops get an all-storefront ground floor; civic halls get a colonnaded portico with a door onto its roof', () => {
+    const { layout } = generateOperation({ plot: 'retail_strip', seed: 1 });
+    const glass = layout.buildings.filter(b => b.archetype === 'glass_front');
+    assert.ok(glass.length >= 1);
+    for (const b of glass) {
+        const front = b.facade.filter(f => f.storey === 0 && (b.front === 'n' ? f.y === 0 : b.front === 's' ? f.y === b.d - 1 : b.front === 'w' ? f.x === 0 : f.x === b.w - 1));
+        assert.ok(front.length && front.every(f => f.kind === 'storefront'), `${b.id} storefront`);
+    }
+    const { mission } = generateOperation({ plot: 'campus', seed: 1 }), c = mission.meta.backdrop.colonnades[0];
+    assert.ok(c, 'portico');
+    const [x, y] = c.door;
+    assert.equal(mission.store.get(x, y, c.z + 1), MAT.door_open, 'door from the first floor onto the portico roof');
+});
+
+const SHOOTER = ['military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield', 'embassy'];
+
+test('six open-world shooter style families generate, pass every gate and have campaign operations', () => {
+    for (const plot of SHOOTER) {
+        assert.ok(PLOT_FAMILIES[plot] && BAND_FAMILIES.has(plot), plot);
+        const { mission, layout } = generateOperation({ plot, seed: 2 });
+        assert.equal(mission.metrics.pass, true, plot);
+        assert.ok(layout.buildings.some(b => b.objective && b.storeys >= 3), `${plot} has a 3+ floor objective`);
+        assert.ok(THEATER_OPERATIONS.some(op => op.plot === plot), `${plot} has an operation`);
+    }
+});
+
+test('the camera stays close; edges fade dark; containment walls only on containment maps', async () => {
+    const { MAX_DIST, edgePad } = await import('../../client/src/render/CameraRig.js');
+    const { buildWorldRing, FADE_TILES } = await import('../../client/src/render/WorldRing.js');
+    assert.ok(MAX_DIST <= 32);
+    assert.ok(edgePad(56) >= 6, 'the camera target keeps away from the outermost tiles');
+    const edges = {};
+    for (const plot of ['downtown', 'campus', 'military_outpost', 'mountain_village']) {
+        const { mission } = generateOperation({ plot, seed: 1 });
+        const ring = buildWorldRing(mission.meta.backdrop.world, { ground: mission.meta.streetDatum });
+        edges[plot] = ring.userData.stats;
+        assert.ok(ring.userData.stats.triangles < 14000, `${plot} ring triangles ${ring.userData.stats.triangles}`);
+    }
+    assert.equal(edges.downtown.barrier, 'shadow');
+    assert.equal(edges.campus.barrier, 'shadow');
+    assert.equal(edges.military_outpost.barrier, 'wall');
+    assert.ok(edges.military_outpost.lights > 0, 'containment walls carry kit floodlights');
+    assert.equal(edges.mountain_village.barrier, 'drop');
+    assert.ok(FADE_TILES <= 14);
+});

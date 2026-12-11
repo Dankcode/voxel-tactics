@@ -43,7 +43,13 @@ const PROFILE = AGENT_PROFILES.player;
 
 export function deploymentFacing(mission, pos, side = 'player') {
     const route = mission.meta?.lineOfPlay?.main || [];
-    if (route.length < 2) return 's';
+    if (route.length < 2) {
+        const foes = (side === 'enemy' ? mission.spawns?.player : (mission.spawns?.enemy || []).map(e => e.pos || e.at)) || [];
+        const pts = foes.filter(f => f && Number.isFinite(f.x));
+        const cx = pts.length ? pts.reduce((a, f) => a + f.x, 0) / pts.length : (mission.width ?? mission.store?.W ?? 0) / 2;
+        const cy = pts.length ? pts.reduce((a, f) => a + f.y, 0) / pts.length : (mission.depth ?? mission.store?.D ?? 0) / 2;
+        return facingToward(cx - pos.x, cy - pos.y);
+    }
     let nearest = 0, best = Infinity;
     route.forEach(([x, y], i) => {
         const d = (x - pos.x) ** 2 + (y - pos.y) ** 2;
@@ -106,7 +112,7 @@ export class Battle {
         const ps = mission.spawns.player;
         squad.forEach((s, i) => {
             const pos = ps[i % ps.length];
-            const u=createUnit(s.type,'player',pos,`p${i}`,{owner:s.owner||'player',name:s.name,facing:deploymentFacing(mission,pos,'player')});
+            const u=createUnit(s.type,'player',pos,`p${i}`,{owner:s.owner||'player',name:s.name,primary:s.primary,facing:deploymentFacing(mission,pos,'player')});
             if(s.inventory){u.inventory=normalizeInventory(s.inventory);syncItems(u);}
             if(testArsenal)grantTestArsenal(u);
             this.units.push(u);

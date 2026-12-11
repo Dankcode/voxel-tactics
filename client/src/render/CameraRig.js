@@ -4,11 +4,12 @@ const DEG = Math.PI / 180;
 export const FOV = 38;
 const TACTICAL_PITCH = 45 * DEG;
 const ORTHO_PITCH = TACTICAL_PITCH;
-const MIN_DIST = 8, MAX_DIST = 110, DEFAULT_DIST = 27;
+export const MIN_DIST = 8, MAX_DIST = 32, DEFAULT_DIST = 27;
 const PITCH_MIN = 30 * DEG, PITCH_MAX = 85 * DEG;
 const VH_PER_DIST = 22 / 36;
 const STEP = Math.PI / 2, BASE = Math.PI / 4;
-const MARGIN = 2;
+const MARGIN = 0;
+export const edgePad = n => Math.min(6, Math.max(0, n * 0.12));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -119,8 +120,8 @@ export class CameraRig {
             dest.x += (anchor.x - dest.x) * k;
             dest.z += (anchor.z - dest.z) * k;
             if (this.bounds) {
-                dest.x = clampN(dest.x, -MARGIN, this.bounds.w + MARGIN);
-                dest.z = clampN(dest.z, -MARGIN, this.bounds.d + MARGIN);
+                dest.x = clampN(dest.x, edgePad(this.bounds.w) - MARGIN, this.bounds.w - edgePad(this.bounds.w) + MARGIN);
+                dest.z = clampN(dest.z, edgePad(this.bounds.d) - MARGIN, this.bounds.d - edgePad(this.bounds.d) + MARGIN);
             }
             this.glideTo(dest, 12);
         }
@@ -149,8 +150,8 @@ export class CameraRig {
     clamp() {
         if (!this.bounds) return;
         const { w, d } = this.bounds;
-        this.target.x = clampN(this.target.x, -MARGIN, w + MARGIN);
-        this.target.z = clampN(this.target.z, -MARGIN, d + MARGIN);
+        this.target.x = clampN(this.target.x, edgePad(w) - MARGIN, w - edgePad(w) + MARGIN);
+        this.target.z = clampN(this.target.z, edgePad(d) - MARGIN, d - edgePad(d) + MARGIN);
         this.target.y=Math.max(this.minLayerHeight??0,this.target.y);
     }
 

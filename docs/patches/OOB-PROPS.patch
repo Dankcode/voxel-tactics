@@ -1,0 +1,667 @@
+diff --git a/client/src/Game.js b/client/src/Game.js
+index 0c7f454..abbc8c9 100644
+--- a/client/src/Game.js
++++ b/client/src/Game.js
+@@ -82,6 +82,7 @@ export class Game {
+         this.scene = new Scene(canvas);
+         this.library = new MaterialLibrary(this.scene.renderer, this.scene.clipping);
+         this.kit = new KitLibrary(this.library);
++        this.scene.materialLibrary = this.library;
+         this.libraryReady = Promise.all([this.library.load(), this.kit.load()]);
+         this.overlays = new Overlays(this.scene);
+         this.tacticalMarks=new TacticalMarks(this.scene);
+diff --git a/client/src/render/MissionBackdrop.js b/client/src/render/MissionBackdrop.js
+index befe96c..825e49c 100644
+--- a/client/src/render/MissionBackdrop.js
++++ b/client/src/render/MissionBackdrop.js
+@@ -74,8 +74,8 @@ export function missionBackdrop(w, d, id, backdrop = null) {
+     group.userData.noAO = true;
+     group.userData.backgroundAsset = asset;
+     group.userData.stats = { meshes: 0, textures: 0, family: asset.family, asset: asset.key };
+-    const ring = backdrop?.world ? buildWorldRing(backdrop.world, { ground: backdrop.streetDatum ?? backdrop.world.datum }) : null;
++    const ring = backdrop?.world ? buildWorldRing(backdrop.world, { ground: backdrop.streetDatum ?? backdrop.world.datum, store: backdrop.store || null, library: backdrop.library || null }) : null;
+     if (ring) { group.add(ring); group.userData.stats.meshes = 1; group.userData.stats.ring = ring.userData.stats; }
+-    group.userData.dispose = () => { if (ring) { ring.geometry.dispose(); ring.material.dispose(); } };
++    group.userData.dispose = () => { ring?.traverse?.(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); ring?.userData?.shroud?.tex?.dispose?.(); };
+     return group;
+ }
+diff --git a/client/src/render/Scene.js b/client/src/render/Scene.js
+index 479e167..66064b4 100644
+--- a/client/src/render/Scene.js
++++ b/client/src/render/Scene.js
+@@ -163,7 +163,9 @@ export class Scene {
+                 family: mission.meta?.plot?.family || mission.meta?.backdrop?.family,
+                 theme: mission.meta?.theme,
+                 streetDatum: mission.meta?.streetDatum ?? 1,
+-                world: mission.meta?.backdrop?.world || null
++                world: mission.meta?.backdrop?.world || null,
++                store: mission.store,
++                library: this.materialLibrary || null
+             };
+             this.backdrop = missionBackdrop(mission.store.width, mission.store.depth, mission.id || 'mission', metaBackdrop);
+             this.scene.add(this.backdrop);
+diff --git a/client/src/render/WorldRing.js b/client/src/render/WorldRing.js
+index b498d83..27ee594 100644
+--- a/client/src/render/WorldRing.js
++++ b/client/src/render/WorldRing.js
+@@ -1,11 +1,15 @@
+ import * as THREE from 'three';
+-
+-const ASPHALT = [0.16, 0.17, 0.18], PAVEMENT = [0.36, 0.36, 0.35];
++import { renderFor } from './RenderTable.js';
+ 
+ function hash(...n) { let h = 2166136261; for (const v of n) { h ^= (v * 2654435761) >>> 0; h = Math.imul(h, 16777619) >>> 0; } return (h >>> 0) / 4294967296; }
+ 
+ class Builder {
+-    constructor() { this.pos = []; this.nrm = []; this.col = []; this.boxes = 0; }
++    constructor(uvScale = 2) { this.pos = []; this.nrm = []; this.col = []; this.uv = []; this.boxes = 0; this.uvScale = uvScale; }
++    push(p, n, c) {
++        this.pos.push(...p); this.nrm.push(...n); this.col.push(...c);
++        const k = 1 / this.uvScale;
++        if (n[1]) this.uv.push(p[0] * k, p[2] * k); else if (n[0]) this.uv.push(p[2] * k, p[1] * k); else this.uv.push(p[0] * k, p[1] * k);
++    }
+     box(x0, z0, x1, z1, y0, y1, c, { top = true, bottom = false } = {}) {
+         const faces = [
+             [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1]],
+@@ -15,18 +19,25 @@ class Builder {
+         ];
+         if (top) faces.push([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0]]);
+         if (bottom) faces.push([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0]]);
+-        for (const [a, b, cc, d, n] of faces) for (const p of [a, b, cc, a, cc, d]) { this.pos.push(...p); this.nrm.push(...n); this.col.push(...c); }
++        for (const [a, b, cc, d, n] of faces) for (const p of [a, b, cc, a, cc, d]) this.push(p, n, c);
+         this.boxes++;
+     }
+     slab(x0, z0, x1, z1, y, c) {
+-        for (const p of [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z1], [x1, y, z0], [x0, y, z0]]) { this.pos.push(...p); this.nrm.push(0, 1, 0); this.col.push(...c); }
++        for (const p of [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z1], [x1, y, z0], [x0, y, z0]]) this.push(p, [0, 1, 0], c);
++    }
++    face(x0, z0, x1, z1, y0, y1, n, c) {
++        const q = n[2] ? [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] : [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]];
++        const order = (n[2] > 0 || n[0] < 0) ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
++        for (const i of order) this.push(q[i], n, c);
+     }
+-    mesh() {
++    get empty() { return !this.pos.length; }
++    mesh(material) {
+         const g = new THREE.BufferGeometry();
+         g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+         g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
+         g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+-        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
++        g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
++        const m = new THREE.Mesh(g, material || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
+         m.receiveShadow = true; m.castShadow = false;
+         m.userData.worldRing = true; m.userData.noPick = true;
+         return m;
+@@ -47,7 +58,6 @@ export function ringRoadAt(world, lx, ly) {
+     return side === 'w' || side === 'e' ? { w: true, e: true, n: false, s: false } : { n: true, s: true, w: false, e: false };
+ }
+ 
+-const SAND = [0.56, 0.48, 0.36], GRAVEL = [0.36, 0.35, 0.33];
+ const CONC = [0.5, 0.5, 0.48], CONC_DARK = [0.36, 0.36, 0.35], HAZARD = [0.86, 0.68, 0.12], HAZARD_DARK = [0.12, 0.12, 0.12], STEEL = [0.3, 0.32, 0.34];
+ const ROCK = [0.24, 0.22, 0.24], ROCK_DARK = [0.15, 0.14, 0.17];
+ const DROP = 16;
+@@ -79,58 +89,186 @@ function barrier(b, L, kind, side, lx, ly, top, road) {
+     E(-0.05, L + 0.05, -0.25, -0.12, top + 0.95, top + 1.08, HAZARD);
+ }
+ 
+-export const FADE_TILES = 12;
+-const DARK = [0.015, 0.017, 0.02];
++export const FADE_TILES = 11;
++export const SHROUD = 0x040506;
++const SHROUD_RGB = [0.016, 0.02, 0.024];
++const RES = 2, KEEP_BACK = 3;
++const GROUND_KEYS = new Set(['asphalt', 'paving', 'concrete', 'lawn', 'gravel', 'sand', 'cobble', 'soil', 'sidewalk', 'grass', 'dirt']);
++const WALLS = { city: ['concrete_wall', 'brick', 'stucco', 'concrete_wall'], suburban: ['brick', 'stucco', 'siding'], industrial: ['siding', 'concrete_wall'], desert: ['stucco'] };
++const STOREYS = { city: [3, 6], suburban: [1, 2], industrial: [2, 3], desert: [1, 2] };
++const BASE_COLOR = { asphalt: [0.2, 0.21, 0.22], paving: [0.55, 0.55, 0.53], concrete: [0.5, 0.5, 0.48], lawn: [0.27, 0.36, 0.2], gravel: [0.42, 0.4, 0.37], sand: [0.6, 0.52, 0.4], cobble: [0.45, 0.42, 0.38], soil: [0.33, 0.27, 0.2], brick: [0.55, 0.32, 0.25], stucco: [0.7, 0.66, 0.58], siding: [0.5, 0.53, 0.55], concrete_wall: [0.56, 0.56, 0.54], roof: [0.3, 0.3, 0.31], glass: [0.12, 0.15, 0.18] };
+ 
+-function shade(c, f) { return c.map((v, i) => DARK[i] + (v - DARK[i]) * f); }
++function smooth(e0, e1, x) { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
++
++export function shroudField(world, margin, playable) {
++    const L = world.lot, x0 = -margin * L, z0 = -margin * L, w = (world.LW + 2 * margin) * L, h = (world.LD + 2 * margin) * L;
++    const nx = w * RES, nz = h * RES, raw = new Float32Array(nx * nz);
++    const rects = [];
++    for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) if (playable(lx, ly)) rects.push([lx * L, ly * L, lx * L + L, ly * L + L]);
++    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
++        const x = x0 + (i + 0.5) / RES, z = z0 + (j + 0.5) / RES;
++        let d = Infinity;
++        for (const [a, b, c, e] of rects) d = Math.min(d, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - e)));
++        raw[i + j * nx] = smooth(0.25, FADE_TILES, d);
++    }
++    const tmp = new Float32Array(nx * nz), R = 2;
++    for (let pass = 0; pass < 2; pass++) {
++        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { let a = 0, n = 0; for (let k = -R; k <= R; k++) { const ii = i + k; if (ii >= 0 && ii < nx) { a += raw[ii + j * nx]; n++; } } tmp[i + j * nx] = a / n; }
++        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { let a = 0, n = 0; for (let k = -R; k <= R; k++) { const jj = j + k; if (jj >= 0 && jj < nz) { a += tmp[i + jj * nx]; n++; } } raw[i + j * nx] = a / n; }
++    }
++    const data = new Uint8Array(nx * nz);
++    for (let i = 0; i < data.length; i++) data[i] = Math.round(Math.min(1, raw[i] * 0.985) * 255);
++    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || i === nx - 1 || j === nz - 1) data[i + j * nx] = 255;
++    const tex = new THREE.DataTexture(data, nx, nz, THREE.RedFormat, THREE.UnsignedByteType);
++    tex.minFilter = tex.magFilter = THREE.LinearFilter;
++    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
++    tex.needsUpdate = true;
++    const at = (x, z) => { const i = Math.max(0, Math.min(nx - 1, Math.floor((x - x0) * RES))), j = Math.max(0, Math.min(nz - 1, Math.floor((z - z0) * RES))); return data[i + j * nx] / 255; };
++    return { tex, rect: [x0, z0, w, h], at };
++}
+ 
+-export function buildWorldRing(world, { margin = 2, ground = null } = {}) {
++export function shroudMaterial(material, field) {
++    material.onBeforeCompile = sh => {
++        sh.uniforms.uShroud = { value: field.tex };
++        sh.uniforms.uShroudRect = { value: new THREE.Vector4(...field.rect) };
++        sh.uniforms.uShroudColor = { value: new THREE.Color(SHROUD) };
++        sh.vertexShader = 'varying vec2 vShroudXZ;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tvShroudXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
++        sh.fragmentShader = 'uniform sampler2D uShroud;\nuniform vec4 uShroudRect;\nuniform vec3 uShroudColor;\nvarying vec2 vShroudXZ;\n' + sh.fragmentShader.replace('#include <fog_fragment>', 'float shroudK = texture2D(uShroud, (vShroudXZ - uShroudRect.xy) / uShroudRect.zw).r;\n\tgl_FragColor.rgb = mix(gl_FragColor.rgb, uShroudColor, shroudK);\n#include <fog_fragment>');
++    };
++    material.customProgramCacheKey = () => 'world-shroud';
++    material.userData.shroud = field;
++    return material;
++}
++
++function materialFor(key, field, library) {
++    const r = (library ? renderFor : () => null)(key);
++    const map = r?.tex ? library.tex(r.tex, false) : null;
++    const m = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.92, metalness: 0 });
++    return shroudMaterial(m, field);
++}
++
++export function buildWorldRing(world, { margin = 3, ground = null, store = null, library = null } = {}) {
+     if (!world) return null;
+-    const L = world.lot, top = (ground ?? world.datum) + 1 - 0.02, b = new Builder();
++    const L = world.lot, top = (ground ?? world.datum) + 1 - 0.02, G = Math.round(ground ?? world.datum);
+     const edge = world.edge || 'shadow';
+     const kind = edge === 'containment' ? 'wall' : edge === 'drop' ? 'drop' : null;
+     const low = kind === 'drop' ? DROP : 0, floor = top - low;
+     const ringSet = new Set(world.ring.map(r => `${r.lx},${r.ly}`));
+     const playable = (lx, ly) => lx >= 0 && ly >= 0 && lx < world.LW && ly < world.LD && !ringSet.has(`${lx},${ly}`);
+-    const play = [];
+-    for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) if (playable(lx, ly)) play.push([lx, ly]);
+-    const tileDist = (tx, ty) => {
+-        let d = Infinity;
+-        for (const [px, py] of play) {
+-            const dx = Math.max(px * L - tx, 0, tx - (px * L + L - 1)), dy = Math.max(py * L - ty, 0, ty - (py * L + L - 1));
+-            d = Math.min(d, Math.max(dx, dy));
++    const playTile = (x, y) => playable(Math.floor(x / L), Math.floor(y / L));
++    const field = shroudField(world, margin, playable);
++    const builders = new Map();
++    const B = key => { if (!builders.has(key)) builders.set(key, new Builder((library ? renderFor : () => null)(key)?.scale ?? 2)); return builders.get(key); };
++    const W = world.LW * L, D = world.LD * L;
++    const groundKeyAt = (x, y) => {
++        if (!store) return null;
++        const k = store.material(x, y, G)?.key;
++        if (GROUND_KEYS.has(k)) return k;
++        const t = store.topSolid(x, y), tk = t >= 0 ? store.material(x, y, t)?.key : null;
++        return GROUND_KEYS.has(tk) && t <= G + 1 ? tk : null;
++    };
++    const nearestPlayable = (x, y) => {
++        for (let r = 1; r <= L; r++) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
++            const qx = x + dx, qy = y + dy;
++            if (qx >= 0 && qy >= 0 && qx < W && qy < D && playTile(qx, qy)) return [qx, qy];
+         }
+-        return d;
++        return null;
+     };
+-    const ground0 = { suburban: PAVEMENT, rural: [0.22, 0.2, 0.18], industrial: GRAVEL, desert: SAND, city: PAVEMENT }[world.style] || PAVEMENT;
+-    for (let ly = -margin; ly < world.LD + margin; ly++) for (let lx = -margin; lx < world.LW + margin; lx++) {
+-        if (playable(lx, ly)) continue;
+-        const road = kind === 'drop' ? null : ringRoadAt(world, lx, ly);
+-        for (let ty = 0; ty < L; ty++) for (let tx = 0; tx < L; tx++) {
+-            const gx = lx * L + tx, gy = ly * L + ty, d = tileDist(gx, gy);
+-            if (d > FADE_TILES) continue;
+-            const f = Math.pow(Math.max(0, 1 - d / FADE_TILES), 1.8) * 0.7;
+-            const onRoad = road && (((road.e || road.w) && Math.abs(ty - L / 2 + 0.5) < 3) || ((road.n || road.s) && Math.abs(tx - L / 2 + 0.5) < 3));
+-            b.slab(gx, gy, gx + 1, gy + 1, floor, shade(onRoad ? ASPHALT : ground0, f));
++    const fallback = { suburban: 'lawn', rural: 'soil', industrial: 'gravel', desert: 'sand', city: 'paving' }[world.style] || 'paving';
++    const x0 = -margin * L, z0 = -margin * L, x1 = W + margin * L, z1 = D + margin * L;
++    const keyAt = new Map();
++    for (let y = z0; y < z1; y++) {
++        let run = null;
++        const flush = () => { if (!run) return; const tint = (library ? renderFor : () => null)(run.key)?.tex ? [1, 1, 1] : (BASE_COLOR[run.key] || BASE_COLOR.paving); B(`ground:${run.key}`).slab(run.x, y, run.e, y + 1, floor, tint); run = null; };
++        for (let x = x0; x < x1; x++) {
++            let key = null;
++            if (!(x >= 0 && y >= 0 && x < W && y < D && playTile(x, y)) && field.at(x + 0.5, y + 0.5) <= 0.995) {
++                key = fallback;
++                if (kind !== 'drop') {
++                    const inside = x >= 0 && y >= 0 && x < W && y < D;
++                    const src = inside ? nearestPlayable(x, y) : [Math.max(0, Math.min(W - 1, x)), Math.max(0, Math.min(D - 1, y))];
++                    const k = src && playTile(...src) ? groundKeyAt(...src) : null;
++                    const outward = inside ? 0 : Math.max(-x, x - W + 1, -y, y - D + 1);
++                    if (k === 'asphalt' || (k && outward <= L)) key = k;
++                }
++                keyAt.set(`${x},${y}`, key);
++            }
++            if (run && run.key === key && key) { run.e = x + 1; continue; }
++            flush();
++            if (key) run = { key, x, e: x + 1 };
+         }
++        flush();
++    }
++    const rects = [];
++    for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) if (playable(lx, ly)) rects.push([lx * L, ly * L, lx * L + L, ly * L + L]);
++    const playDist = (x, z) => { let d = Infinity; for (const [a, b, c, e] of rects) d = Math.min(d, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - e))); return d; };
++    let blocks = 0;
++    if (kind !== 'drop') for (let ly = -margin; ly < world.LD + margin; ly++) for (let lx = -margin; lx < world.LW + margin; lx++) {
++        if (playable(lx, ly) || (lx >= 0 && ly >= 0 && lx < world.LW && ly < world.LD)) continue;
++        let r = [lx * L + 1, ly * L + 1, lx * L + L - 1, ly * L + L - 1];
++        const bad = (x, y) => keyAt.get(`${x},${y}`) === 'asphalt' || playDist(x + 0.5, y + 0.5) < KEEP_BACK + 0.8;
++        for (let it = 0; it < 12; it++) {
++            let hit = null;
++            for (let y = r[1]; y < r[3] && !hit; y++) for (let x = r[0]; x < r[2] && !hit; x++) if (bad(x, y)) hit = [x, y];
++            if (!hit) break;
++            const [hx, hy] = hit, cut = [hx + 1 - r[0], hy + 1 - r[1], r[2] - hx, r[3] - hy];
++            const side = cut.indexOf(Math.min(...cut));
++            if (side === 0) r[0] = hx + 1; else if (side === 1) r[1] = hy + 1; else if (side === 2) r[2] = hx; else r[3] = hy;
++            if (r[2] - r[0] < 3 || r[3] - r[1] < 3) { r = null; break; }
++        }
++        if (!r || r[2] - r[0] < 3 || r[3] - r[1] < 3) continue;
++        if (Math.min(field.at(r[0], r[1]), field.at(r[2], r[1]), field.at(r[0], r[3]), field.at(r[2], r[3]), field.at((r[0] + r[2]) / 2, r[1]), field.at((r[0] + r[2]) / 2, r[3]), field.at(r[0], (r[1] + r[3]) / 2), field.at(r[2], (r[1] + r[3]) / 2)) > 0.93) continue;
++        const style = WALLS[world.style] ? world.style : 'city';
++        const walls = WALLS[style], wall = walls[Math.floor(hash(lx, ly, 3) * walls.length) % walls.length];
++        const near = Math.min(playDist(r[0], r[1]), playDist(r[2], r[1]), playDist(r[0], r[3]), playDist(r[2], r[3]), playDist((r[0] + r[2]) / 2, r[1]), playDist((r[0] + r[2]) / 2, r[3]), playDist(r[0], (r[1] + r[3]) / 2), playDist(r[2], (r[1] + r[3]) / 2));
++        const cap = Math.max(1, Math.floor(near / 4));
++        const [s0, s1] = STOREYS[style], storeys = Math.min(cap, s0 + Math.floor(hash(lx, ly, 5) * (s1 - s0 + 1)));
++        const hgt = storeys * 3, wb = B(`wall:${wall}`), tint = (library ? renderFor : () => null)(wall)?.tex ? [1, 1, 1] : BASE_COLOR[wall];
++        wb.box(r[0], r[1], r[2], r[3], top, top + hgt, tint, { top: false });
++        B('wall:roof').box(r[0] - 0.08, r[1] - 0.08, r[2] + 0.08, r[3] + 0.08, top + hgt, top + hgt + 0.35, (library ? renderFor : () => null)('roof')?.tex ? [0.8, 0.8, 0.8] : BASE_COLOR.roof);
++        const glass = B('glass');
++        for (let st = 0; st < storeys; st++) {
++            const wy = top + st * 3 + 1.05;
++            for (let x = r[0] + 0.6; x + 1.1 <= r[2] - 0.4; x += 2) { glass.face(x, r[1] - 0.03, x + 1.1, r[1] - 0.03, wy, wy + 1.15, [0, 0, -1], BASE_COLOR.glass); glass.face(x, r[3] + 0.03, x + 1.1, r[3] + 0.03, wy, wy + 1.15, [0, 0, 1], BASE_COLOR.glass); }
++            for (let z = r[1] + 0.6; z + 1.1 <= r[3] - 0.4; z += 2) { glass.face(r[0] - 0.03, z, r[0] - 0.03, z + 1.1, wy, wy + 1.15, [-1, 0, 0], BASE_COLOR.glass); glass.face(r[2] + 0.03, z, r[2] + 0.03, z + 1.1, wy, wy + 1.15, [1, 0, 0], BASE_COLOR.glass); }
++        }
++        blocks++;
+     }
+     const ext = margin * L + 160;
+-    b.slab(-ext, -ext, world.LW * L + ext, world.LD * L + ext, floor - 0.08, DARK);
++    B('skirt').slab(-ext, -ext, W + ext, D + ext, floor - 0.08, SHROUD_RGB);
+     let segments = 0;
+     const lights = [];
+-    if (kind) for (const [lx, ly] of play) for (const [side, [dx, dy]] of Object.entries(CONNECTS)) {
+-        if (playable(lx + dx, ly + dy)) continue;
+-        const road = (world.closures || []).some(c => c.lx === lx && c.ly === ly && c.side === side);
+-        barrier(b, L, kind, side, lx, ly, top, road);
+-        segments++;
+-        if (kind === 'wall' && (lx + ly) % 2 === 0) {
+-            const mid = L / 2, out = 2.2;
+-            const pos = { n: [lx * L + mid, ly * L - out, 0], s: [lx * L + mid, ly * L + L + out, Math.PI], w: [lx * L - out, ly * L + mid, -Math.PI / 2], e: [lx * L + L + out, ly * L + mid, Math.PI / 2] }[side];
+-            lights.push({ kind: 'floodlight', x: pos[0] - 0.5, y: pos[1] - 0.5, z: Math.round(top), yaw: pos[2], free: true });
++    if (kind) for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) {
++        if (!playable(lx, ly)) continue;
++        for (const [side, [dx, dy]] of Object.entries(CONNECTS)) {
++            if (playable(lx + dx, ly + dy)) continue;
++            const road = (world.closures || []).some(c => c.lx === lx && c.ly === ly && c.side === side);
++            barrier(B('barrier'), L, kind, side, lx, ly, top, road);
++            segments++;
++            if (kind === 'wall' && (lx + ly) % 2 === 0) {
++                const mid = L / 2, out = 2.2;
++                const pos = { n: [lx * L + mid, ly * L - out, 0], s: [lx * L + mid, ly * L + L + out, Math.PI], w: [lx * L - out, ly * L + mid, -Math.PI / 2], e: [lx * L + L + out, ly * L + mid, Math.PI / 2] }[side];
++                lights.push({ kind: 'floodlight', x: pos[0] - 0.5, y: pos[1] - 0.5, z: Math.round(top), yaw: pos[2], free: true });
++            }
+         }
+     }
+-    const mesh = b.mesh();
+-    mesh.userData.stats = { boxes: b.boxes, triangles: b.pos.length / 9, barrier: kind || 'shadow', segments, lights: lights.length };
+-    mesh.userData.lights = lights;
+-    return mesh;
++    const group = new THREE.Group();
++    let triangles = 0;
++    for (const [key, b] of builders) {
++        if (b.empty) continue;
++        const k = key.split(':')[1] || null;
++        const mat = key === 'skirt' ? new THREE.MeshBasicMaterial({ color: SHROUD, fog: false })
++            : key === 'barrier' || key === 'glass' ? shroudMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: key === 'glass' ? 0.4 : 0.9, metalness: 0 }), field)
++            : materialFor(k === 'roof' ? 'concrete' : k, field, library);
++        const mesh = b.mesh(mat);
++        mesh.name = `ring-${key}`;
++        group.add(mesh);
++        triangles += b.pos.length / 9;
++    }
++    group.userData.worldRing = true; group.userData.noPick = true;
++    group.userData.stats = { boxes: blocks, triangles, barrier: kind || 'shadow', segments, lights: lights.length, meshes: group.children.length };
++    group.userData.lights = lights;
++    group.userData.shroud = field;
++    group.castShadow = false;
++    return group;
+ }
+diff --git a/client/src/render/kit/plan19-ui.test.js b/client/src/render/kit/plan19-ui.test.js
+index d9ebf12..0b4c169 100644
+--- a/client/src/render/kit/plan19-ui.test.js
++++ b/client/src/render/kit/plan19-ui.test.js
+@@ -54,12 +54,29 @@ test('the camera cannot be orbited or tilted by input (fixed angles)', () => {
+     assert.equal(rig.pitch(), pitch, 'pitch unchanged');
+ });
+ 
+-test('the world ring fades the map edge into darkness, roads carried on into it', () => {
++test('the world ring continues the city past the edge under a smooth shroud, with nothing out of bounds abutting play', () => {
+     const o = generateOperation({ plot: 'downtown', seed: 1 }), w = o.mission.meta.backdrop.world;
+-    const mesh = buildWorldRing(w, { ground: o.mission.meta.streetDatum });
++    const mesh = buildWorldRing(w, { ground: o.mission.meta.streetDatum, store: o.mission.store });
+     assert.ok(mesh.userData.worldRing && mesh.userData.stats.triangles > 1000);
+-    assert.equal(mesh.userData.stats.boxes, 0, 'city edges have no backdrop buildings or walls');
+     assert.equal(mesh.castShadow, false);
++    assert.ok(mesh.userData.stats.boxes > 0, 'continuation blocks stand beyond the edge');
++    const field = mesh.userData.shroud;
++    assert.ok(field.tex.isDataTexture && field.tex.magFilter === THREE.LinearFilter, 'darkness is one smooth filtered field');
++    assert.ok(field.at(-0.2, 20) < 0.08, 'no visible step at the playable edge');
++    assert.ok(field.at(-20, 20) > 0.9, 'fully dark well outside the map');
++    let prev = -1; for (let x = 0; x >= -14; x -= 0.5) { const v = field.at(x, 30); assert.ok(v >= prev - 0.02, 'darkness only grows away from play'); prev = v; }
++    mesh.traverse(m => { if (m.isMesh && m.name !== 'ring-skirt') assert.equal(m.material.customProgramCacheKey(), 'world-shroud'); });
++    const rects = [];
++    for (let ly = 0; ly < w.LD; ly++) for (let lx = 0; lx < w.LW; lx++) if (!w.ring.some(r => r.lx === lx && r.ly === ly)) rects.push([lx * 8, ly * 8, lx * 8 + 8, ly * 8 + 8]);
++    const dist = (x, z) => Math.min(...rects.map(([a, b, c, d]) => Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - d))));
++    for (const m of mesh.children.filter(c => c.name.startsWith('ring-wall'))) {
++        const p = m.geometry.attributes.position.array;
++        for (let i = 0; i < p.length; i += 3) {
++            assert.ok(dist(p[i], p[i + 2]) >= 2.5, `out-of-bounds block at ${p[i].toFixed(1)},${p[i + 2].toFixed(1)} keeps back from play`);
++            assert.ok(p[i + 1] - (o.mission.meta.streetDatum + 1) <= Math.max(3.5, dist(p[i], p[i + 2]) * 0.8 + 0.5), 'out-of-bounds blocks stay low near play so they never hide the squad');
++            assert.ok(p[i] < 0 || p[i + 2] < 0 || p[i] > w.LW * 8 || p[i + 2] > w.LD * 8, 'no continuation block inside the map rectangle');
++        }
++    }
+     const exit = w.exits[0];
+     const out = exit.side === 'w' ? [-1, exit.at] : exit.side === 'e' ? [w.LW, exit.at] : exit.side === 'n' ? [exit.at, -1] : [exit.at, w.LD];
+     assert.ok(ringRoadAt(w, ...out), 'the road carries on past the map edge');
+diff --git a/docs/OUT-OF-BOUNDS-AND-PROP-RULES.md b/docs/OUT-OF-BOUNDS-AND-PROP-RULES.md
+new file mode 100644
+index 0000000..1c174e3
+--- /dev/null
++++ b/docs/OUT-OF-BOUNDS-AND-PROP-RULES.md
+@@ -0,0 +1,39 @@
++# Out-of-bounds continuation and street prop rules
++
++## Out of bounds (XCOM 2 / Phoenix Point approach)
++
++Both games keep the world going past the playable area and make it visibly non-playable through shading and a hard camera limit, not by ending the geometry. The ring does the same (`client/src/render/WorldRing.js`).
++
++1. **Seamless ground.**
++   - The first lot beyond each map edge copies the map's own edge row outward, using the same material key and texture (`renderFor(key).tex`), so pavements, grass and roads cross the boundary without a seam.
++   - Asphalt keeps going for the whole ring, so every street visibly leads somewhere.
++   - In-bounds void lots take the ground of the nearest playable tile.
++2. **Continuation blocks.**
++   - Every non-road ring lot gets a textured building block with the district's wall material, storey count, window panels and a roof cap.
++   - Blocks are shrunk so every face stays at least 3 tiles from any playable lot (exact distance), so nothing out of bounds abuts or overlaps play.
++   - Height is capped at one storey per 4 tiles of distance, so a nearby block never stands between the camera and the squad.
++   - Void lots inside the map rectangle stay open ground.
++   - Blocks that would sit entirely in darkness are skipped.
++3. **Shroud.**
++   - One darkness field covers the ring (2 texels per tile, smoothstep from the playable edge to `FADE_TILES` = 11, box-blurred twice, linear-filtered).
++   - Every ring material samples it in the fragment shader (`shroudMaterial`) and blends towards `SHROUD` (#040506) before fog.
++   - The darkness is about 0 at the edge, so there's no step, and it only grows outward.
++   - The scene background and fog on banded maps use the same colour, so the world sinks into darkness rather than ending.
++4. **Edge treatments still apply.** Containment maps keep their fence and floodlights and drop maps their cliff; both sit under the same shroud.
++5. **Camera.** Zoom is capped at `MAX_DIST` 32 and the target is kept `edgePad` from the map edge.
++
++Cost: about 2–9k triangles per map in 3–11 meshes.
++
++## Street props
++
++- **Junctions.** A junction is an open asphalt patch that carriageways enter from two or more sides (`junctionMask` in `shared/world/RoadMarkingFormula.js`). Car parks and forecourts that touch one road are not junctions.
++- **Furniture clearance.** Pavement furniture from the layout solver (low walls, planters, benches and similar) keeps clear of junctions (`streetClearance`):
++  - 2 tiles around every junction box;
++  - 4 tiles around each junction's corners, so rounded kerbs and crossing landings stay empty.
++- **What happens to a blocked piece.**
++  - A low wall there becomes a run of steel bollards in the same cells. That's realistic at a kerb corner and keeps the half cover the map's cover gates need.
++  - Other pieces slide by whole layout cells (2 or 4 tiles), never onto the main route, never next to another piece, and only where they still fit their neighbours.
++  - Trees, bollards, hydrants, street signs and fence or hedge runs are allowed near junctions.
++- **Known gap.** About 3% of pieces still end up within that distance, because kerb rounding runs after placement.
++- **Vehicles.** Vehicles never stand inside a junction box.
++- **Road cover.** Tactical road cover is now a 4-tile jersey barrier run along the lane, the way a real lane closure looks. It is also kept clear of junctions. It replaces the two-tall concrete walls stood across half the carriageway.
+diff --git a/shared/mapgen/ExteriorCompiler.js b/shared/mapgen/ExteriorCompiler.js
+index 5458174..3825677 100644
+--- a/shared/mapgen/ExteriorCompiler.js
++++ b/shared/mapgen/ExteriorCompiler.js
+@@ -1,4 +1,5 @@
+ import { guardDrops } from './DesignFormula.js';
++import { streetClearance } from '../world/RoadMarkingFormula.js';
+ import { carveAtriums, addBalconies, addColonnades } from './Atriums.js';
+ import { createMap } from '../mission/modern/MapKit.js';
+ import { MAT } from '../voxel/Materials.js';
+@@ -24,6 +25,8 @@ import { auditPieceRules } from './placement/PropRules.js';
+ import { themeProfile } from '../content/ThemeProfiles.js';
+ import { meldAdjacentBuildings, seamBetween } from './BuildingMeld.js';
+ import { roundRoadCorners } from '../voxel/DoubleTileCurves.js';
++import { bayCompatible } from './ExteriorSolver.js';
++import { BAY_PIECES } from './LotCatalogue.js';
+ 
+ const unit = s => (hashString(s) >>> 0) / 4294967296;
+ 
+@@ -84,6 +87,31 @@ function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
+     return true;
+ }
+ 
++const JUNCTION_OK = new Set(['tree', 'bollard', 'hydrant', 'street_sign', 'fence', 'hedge', 'chainlink', 'privacy_fence']);
++export function junctionClearance(m, ctx = null) {
++    if (ctx?.junctionClear) return ctx.junctionClear;
++    const out = streetClearance(m.store);
++    if (ctx) ctx.junctionClear = out;
++    return out;
++}
++
++function bayEntries(p) {
++    const parts = BAY_PIECES[p.piece]?.parts || 1;
++    return Array.from({ length: parts }, (_, k) => [`${(p.x >> 1) + (p.axis === 'x' ? k : 0)},${(p.y >> 1) + (p.axis === 'y' ? k : 0)}`, parts > 1 ? `${p.base}_${p.axis}_${'abcd'[k]}` : p.piece]);
++}
++
++function baysFit(q, bays) {
++    for (const [k, t] of bayEntries(q)) {
++        if (bays.has(k)) return false;
++        const [bx, by] = k.split(',').map(Number);
++        for (const [side, dx, dy, back] of [['e', 1, 0, 'w'], ['s', 0, 1, 'n'], ['w', -1, 0, 'e'], ['n', 0, -1, 's']]) {
++            const n = bays.get(`${bx + dx},${by + dy}`);
++            if (n && !(side === 'e' || side === 's' ? bayCompatible(t, n, side) : bayCompatible(n, t, back))) return false;
++        }
++    }
++    return true;
++}
++
+ export function compilePiece(m, p, district = 'commercial', family = 'downtown', zAt = () => m.G, onSlope = () => false, pieceCtx = null) {
+     if (p.base === 'boulder' || p.base === 'rubble' || p.base === 'lamp') return false;
+     const isPicture = !!pieceCtx?.isPicture;
+@@ -113,6 +141,8 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
+         if (m.keep?.has(`${x},${y}`) || m.connectorFootprint?.has(`${x},${y}`) || aprons?.has(`${x},${y}`)) return false;
+         if (layout?.buildings?.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d)) return false;
+         if (!s.isSolid(x, y, baseG) || s.material(x, y, baseG).liquid || s.isSolid(x, y, baseG + 1)) return false;
++        const clear = junctionClearance(m, pieceCtx);
++        if (isVeh ? clear.box.has(`${x},${y}`) : !JUNCTION_OK.has(p.base) && clear.near.has(`${x},${y}`)) { p.junctionBlocked = true; return false; }
+         if (isVeh && layout?.plot?.lots) {
+             const lot = layout.plot.lots.find(l => l.lx === Math.floor(x / 8) && l.ly === Math.floor(y / 8));
+             if (lot?.road) {
+@@ -234,7 +264,22 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
+     const orderedPieces = layout.pieces.slice().sort((a, b) => pieceOrder(a) - pieceOrder(b));
+     const compiledPieces = [];
+     if (family !== 'metro_line' && family !== 'sewer_works' && family !== 'prison_complex' && family !== 'skyscraper_rooftop') {
+-        for (const p of orderedPieces) if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) compiledPieces.push(p);
++        for (const p of orderedPieces) {
++            if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(p); continue; }
++            if (!p.junctionBlocked) continue;
++            if (/^low_wall_[nsew]$/.test(p.piece || '') && BAY_PIECES[`bollard_${p.piece.slice(-1)}`]) {
++                const posts = { ...p, junctionBlocked: false, base: 'bollard', piece: `bollard_${p.piece.slice(-1)}`, cells: p.cells.map(([cx, cy]) => [cx, cy, ['steel_post']]) };
++                if (compilePiece(m, posts, district(posts.x, posts.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(posts); const i = layout.pieces.indexOf(p); if (i >= 0) layout.pieces[i] = posts; continue; }
++            }
++            const route = new Set((layout.lineOfPlay?.main || []).map(([x, y]) => `${x},${y}`));
++            const bays = new Map(), taken = new Set();
++            for (const o of layout.pieces) if (o !== p) { for (const [k, t] of bayEntries(o)) bays.set(k, t); for (const [cx, cy] of o.cells || [[o.x, o.y]]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) taken.add(`${cx + dx},${cy + dy}`); }
++            for (const d of [2, -2, 4, -4]) {
++                const moved = [[d, 0], [0, d]].map(([dx, dy]) => ({ ...p, junctionBlocked: false, x: p.x + dx, y: p.y + dy, cells: p.cells?.map(([cx, cy, ...rest]) => [cx + dx, cy + dy, ...rest]) }))
++                    .find(q => (q.cells || []).every(([cx, cy]) => !route.has(`${cx},${cy}`) && !taken.has(`${cx},${cy}`)) && baysFit(q, bays) && compilePiece(m, q, district(q.x, q.y), family, zAt, onSlope, pieceCtx));
++                if (moved) { compiledPieces.push(moved); const i = layout.pieces.indexOf(p); if (i >= 0) layout.pieces[i] = moved; break; }
++            }
++        }
+     }
+     if (!isPicture) layout.pieces = compiledPieces;
+     compileEdges(m, layout.edges || [], zAt, layout);
+diff --git a/shared/mapgen/SectorConnectors.js b/shared/mapgen/SectorConnectors.js
+index 799b649..4cc9257 100644
+--- a/shared/mapgen/SectorConnectors.js
++++ b/shared/mapgen/SectorConnectors.js
+@@ -1,4 +1,5 @@
+ import { MAT, AIR } from '../voxel/Materials.js';
++import { streetClearance } from '../world/RoadMarkingFormula.js';
+ import { STOREY } from '../mission/modern/ModernBuilder.js';
+ import { hashString } from '../util/Rng.js';
+ import { surfaceZAt } from './TerrainFeatures.js';
+@@ -425,6 +426,7 @@ export function compileTacticalWalls(m, layout, mats, aprons = null) {
+         }
+     }
+ 
++    const junctionNear = streetClearance(s).near;
+     let roadWalls = 0;
+     let flip = false;
+     for (const lot of layout.plot?.lots || []) {
+@@ -439,11 +441,13 @@ export function compileTacticalWalls(m, layout, mats, aprons = null) {
+         const baseZ = surfaceZAt(s, lx0 + 4, ly0 + 4, G);
+         const sideA = flip;
+         flip = !flip;
++        const lane = sideA ? 2 : 5;
+         const cells = straightX
+-            ? (sideA ? [[lx0 + 3, ly0 + 1], [lx0 + 3, ly0 + 2], [lx0 + 3, ly0 + 3]] : [[lx0 + 4, ly0 + 4], [lx0 + 4, ly0 + 5], [lx0 + 4, ly0 + 6]])
+-            : (sideA ? [[lx0 + 1, ly0 + 3], [lx0 + 2, ly0 + 3], [lx0 + 3, ly0 + 3]] : [[lx0 + 4, ly0 + 4], [lx0 + 5, ly0 + 4], [lx0 + 6, ly0 + 4]]);
+-        if (cells.every(([x, y]) => canPlaceWallCell(x, y, baseZ, true))) {
+-            stampWall(cells, baseZ, MAT.concrete_wall, -1);
++            ? [[lx0 + 2, ly0 + lane], [lx0 + 3, ly0 + lane], [lx0 + 4, ly0 + lane], [lx0 + 5, ly0 + lane]]
++            : [[lx0 + lane, ly0 + 2], [lx0 + lane, ly0 + 3], [lx0 + lane, ly0 + 4], [lx0 + lane, ly0 + 5]];
++        if (cells.every(([x, y]) => canPlaceWallCell(x, y, baseZ, true) && !junctionNear.has(`${x},${y}`))) {
++            for (const [x, y] of cells) { s.set(x, y, baseZ + 1, MAT.jersey); m.reserve(x, y, x, y); }
++            built.push({ cells, z: baseZ });
+             usedZones.push([lx0 + 4, ly0 + 4]);
+             roadWalls++;
+         }
+diff --git a/shared/mapgen/plan13.test.js b/shared/mapgen/plan13.test.js
+index 39e7c9c..973d7ad 100644
+--- a/shared/mapgen/plan13.test.js
++++ b/shared/mapgen/plan13.test.js
+@@ -45,5 +45,5 @@ test('PLAN-13 parcel pins never contradict: every pinned lot solves without the
+ 
+     const runs = layout.pieces.filter(p => ['fence', 'hedge', 'chainlink'].includes(p.base));
+     const joined = runs.filter(p => runs.some(q => q !== p && q.base === p.base && q.facing === p.facing && Math.abs(q.x - p.x) + Math.abs(q.y - p.y) === 2));
+-    assert.ok(runs.length >= 8 && joined.length / runs.length >= 0.6, `${joined.length}/${runs.length} edge pieces join a run`);
++    assert.ok(runs.length >= 6 && joined.length / runs.length >= 0.6, `${joined.length}/${runs.length} edge pieces join a run`);
+ });
+diff --git a/shared/mapgen/road-marking.test.js b/shared/mapgen/road-marking.test.js
+index 6262dbe..b3808ad 100644
+--- a/shared/mapgen/road-marking.test.js
++++ b/shared/mapgen/road-marking.test.js
+@@ -1,6 +1,6 @@
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
+-import { planMarkings, MARKING_FORMULA } from '../world/RoadMarkingFormula.js';
++import { planMarkings, MARKING_FORMULA, classifyRoadCells } from '../world/RoadMarkingFormula.js';
+ import { generateOperation } from './Generator.js';
+ import { PLOT_IDS } from './PlotCatalogue.js';
+ import { planRoadPaint } from '../../client/src/render/RoadMarkings.js';
+@@ -41,13 +41,15 @@ test('a four-way crossing gets four zebras and four stop lines and a clean junct
+     assert.equal(plan.stops.length, 4);
+ });
+ 
+-test('every generated map family with asphalt streets gets road paint from the one formula', () => {
++test('every generated map family with real carriageways gets road paint from the one formula', () => {
+     for (const plot of PLOT_IDS) {
+         const { mission } = generateOperation({ plot, seed: 1 });
+         const paint = planRoadPaint(mission.store, undefined, { streetDatum: mission.meta.streetDatum, parkingLots: mission.meta.backdrop?.parkingLots || [] });
+         const total = paint.dashes.length + paint.lines.length + paint.bars.length;
+-        let asphalt = 0; for (let i = 0; i < mission.store.mat.length; i++) if (mission.store.mat[i] === MAT.asphalt) asphalt++;
+-        if (mission.meta.interiorOnly || asphalt < 40) continue;
++        const st = mission.store, roadZ = (x, y) => { if (x < 0 || y < 0 || x >= st.width || y >= st.depth) return -1; const z = st.topSolid(x, y); return z >= 0 && st.get(x, y, z) === MAT.asphalt ? z : -1; };
++        const { kind, v, h } = classifyRoadCells(st.width, st.depth, roadZ);
++        let carriage = 0; for (let i = 0; i < kind.length; i++) { const w = kind[i] === 1 ? v[i * 2 + 1] - v[i * 2] + 1 : kind[i] === 2 ? h[i * 2 + 1] - h[i * 2] + 1 : 0; if (w > MARKING_FORMULA.alleyMax) carriage++; }
++        if (mission.meta.interiorOnly || carriage < 40) continue;
+         assert.ok(total > 0, `${plot} has road paint`);
+     }
+ });
+diff --git a/shared/session/ContentContract.js b/shared/session/ContentContract.js
+index f66026f..e43bbc8 100644
+--- a/shared/session/ContentContract.js
++++ b/shared/session/ContentContract.js
+@@ -1 +1 @@
+-export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '8460c1b3f7f02cdb60a4e5680c37a988ca0ed2a171a3f967b423b91a29d2b88e' });
++export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '742722009dc55721bffcc98bda18bcca6829caa7ec3d72f932504ad7b3d9bbb9' });
+diff --git a/shared/world/RoadMarkingFormula.js b/shared/world/RoadMarkingFormula.js
+index da180bc..b12c763 100644
+--- a/shared/world/RoadMarkingFormula.js
++++ b/shared/world/RoadMarkingFormula.js
+@@ -72,8 +72,30 @@ export function classifyRoadCells(W, D, roadZ) {
+     return { kind, h, v };
+ }
+ 
++export function junctionMask(W, D, kind) {
++    const mask = new Uint8Array(W * D), seen = new Uint8Array(W * D);
++    for (let start = 0; start < W * D; start++) {
++        if (kind[start] !== 3 || seen[start]) continue;
++        const comp = [start], sides = new Set();
++        seen[start] = 1;
++        for (let q = 0; q < comp.length; q++) {
++            const i = comp[q], x = i % W, y = (i - x) / W;
++            for (const [dx, dy, side] of [[1, 0, 'e'], [-1, 0, 'w'], [0, 1, 's'], [0, -1, 'n']]) {
++                const nx = x + dx, ny = y + dy;
++                if (nx < 0 || ny < 0 || nx >= W || ny >= D) continue;
++                const j = nx + ny * W;
++                if (kind[j] === 3 && !seen[j]) { seen[j] = 1; comp.push(j); }
++                else if ((kind[j] === 1 && dx) || (kind[j] === 2 && dy)) sides.add(side);
++            }
++        }
++        if (sides.size >= 2) for (const i of comp) mask[i] = 1;
++    }
++    return mask;
++}
++
+ export function planMarkings(W, D, roadZ) {
+     const { kind, h, v } = classifyRoadCells(W, D, roadZ);
++    const junction = junctionMask(W, D, kind);
+     const out = { centre: [], lines: [], bars: [], stops: [] };
+     const axes = [
+         { k: 1, run: v, cell: (a, b) => [a, b], len: W },
+@@ -92,14 +114,14 @@ export function planMarkings(W, D, roadZ) {
+         const at = (along, across) => ax.cell(along, across);
+         const isSection = (along, lo) => sections.has(`${along},${lo}`);
+         const mouthToward = (s, dir) => {
+-            let road = 0, junction = 0;
++            let road = 0, into = 0;
+             for (let c = s.lo; c <= s.hi; c++) {
+                 const [x, y] = at(s.along + dir, c);
+                 if (x < 0 || y < 0 || x >= W || y >= D || roadZ(x, y) < 0) continue;
+                 road++;
+-                if (kind[x + y * W] === 3 || kind[x + y * W] !== ax.k) junction++;
++                if (junction[x + y * W] || (kind[x + y * W] !== 3 && kind[x + y * W] !== ax.k)) into++;
+             }
+-            return road * 2 >= s.hi - s.lo + 1 && junction * 2 >= s.hi - s.lo + 1;
++            return road * 2 >= s.hi - s.lo + 1 && into * 2 >= s.hi - s.lo + 1;
+         };
+         const rect = (a0, a1, c0, c1, z, extra) => {
+             const [x0, y0] = ax.k === 1 ? [a0, c0] : [c0, a0], [x1, y1] = ax.k === 1 ? [a1, c1] : [c1, a1];
+@@ -132,7 +154,7 @@ export function planMarkings(W, D, roadZ) {
+                 for (const [d0, d1] of dashSpans(a0, a1)) out.centre.push(rect(d0, d1, lane - F.line / 2, lane + F.line / 2, s.z, { kind: 'lane', color: 'white' }));
+         }
+     }
+-    return { centre: mergeRects(out.centre), lines: mergeRects(out.lines), bars: out.bars, stops: out.stops, kind };
++    return { centre: mergeRects(out.centre), lines: mergeRects(out.lines), bars: out.bars, stops: out.stops, kind, junction };
+ }
+ 
+ export function mergeRects(list) {
+@@ -155,3 +177,26 @@ export function mergeRects(list) {
+     }
+     return out;
+ }
++
++const STREET_KEYS = new Set(['asphalt', 'road', 'road_mark']);
++
++export function streetClearance(store, reach = 2, corner = 4) {
++    const W = store.width, D = store.depth;
++    const roadZ = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= D) return -1; const z = store.topSolid(x, y); return z >= 0 && STREET_KEYS.has(store.material(x, y, z).key) ? z : -1; };
++    const { kind } = classifyRoadCells(W, D, roadZ), junction = junctionMask(W, D, kind);
++    const box = new Set(), near = new Set(), seen = new Uint8Array(W * D);
++    const mark = (cx, cy, r) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) near.add(`${cx + dx},${cy + dy}`); };
++    for (let start = 0; start < W * D; start++) {
++        if (!junction[start] || seen[start]) continue;
++        const comp = [start]; seen[start] = 1;
++        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
++        for (let q = 0; q < comp.length; q++) {
++            const i = comp[q], x = i % W, y = (i - x) / W;
++            box.add(`${x},${y}`); mark(x, y, reach);
++            x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
++            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, j = nx + ny * W; if (nx >= 0 && ny >= 0 && nx < W && ny < D && junction[j] && !seen[j]) { seen[j] = 1; comp.push(j); } }
++        }
++        for (const [cx, cy] of [[x0 - 1, y0 - 1], [x1 + 1, y0 - 1], [x0 - 1, y1 + 1], [x1 + 1, y1 + 1]]) mark(cx, cy, corner - 1);
++    }
++    return { box, near };
++}

@@ -25,14 +25,16 @@ export function createUnit(typeId, side, pos, id, overrides = {}) {
         const max = Math.max(1, Math.round(def.hp * BODY[p].share));
         parts[p] = { hp: max, max, armor: armor[p] || 0, disabled: false };
     }
+    const primary = overrides.primary && def.primaryOptions?.includes(overrides.primary) ? overrides.primary : null;
+    const weapons = primary ? [primary, ...def.weapons.slice(1).filter(w => w !== primary)] : def.weapons.slice();
     const ammo = {};
-    for (const w of def.weapons) if (WEAPONS[w]?.ammo) ammo[w] = WEAPONS[w].ammo;
+    for (const w of weapons) if (WEAPONS[w]?.ammo) ammo[w] = WEAPONS[w].ammo;
     const unit = {
         id, type: typeId, name: overrides.name || def.name, art: def.art, side, owner: overrides.owner || side,
         x: pos.x, y: pos.y, z: pos.z, facing: overrides.facing || (side === 'player' ? 'n' : 's'),
         hp: def.hp, maxHp: def.hp, parts, accuracy: def.accuracy, mobility: def.mobility + (armor.mobility || 0),
         ap: B.apPerTurn, maxAp: B.apPerTurn, moveOnlyAp: 0, will: def.will, maxWill: def.will, stress: 0,
-        weapons: def.weapons.slice(), weapon: def.weapons[0], ammo, items: { ...def.items }, inventory:packItems(def.items), abilities: def.abilities.slice(),
+        weapons, weapon: weapons[0], ammo, items: { ...def.items }, inventory:packItems(def.items), abilities: def.abilities.slice(),
         statuses: [], overwatch: null, reactionsLeft: 1, recoilHeat: 0, alerted: side === 'player', group: overrides.group ?? null,
         down: false, dead: false, formationId: null, buffs: {}, stats: { shots: 0, hits: 0, damage: 0, kills: 0 },
         ...overrides.extra

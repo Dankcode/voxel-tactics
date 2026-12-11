@@ -25,9 +25,6 @@ export function rasterRoadNetwork(roads,w,h,{blocked=()=>false}={}) {
         }
     }
 
-    for(const road of roads)for(const p of roadSamples(road,.6))if(Math.floor(p.distance)%8<4) {
-        const x=Math.round(p.x),y=Math.round(p.y),c=cells.get(`${x},${y}`);if(c?.road)c.material='road_mark';
-    }
     return [...cells.values()];
 }
 export function pointInRegion(points,x,y) {

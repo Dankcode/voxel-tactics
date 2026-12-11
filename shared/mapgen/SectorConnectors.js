@@ -1,4 +1,5 @@
 import { MAT, AIR } from '../voxel/Materials.js';
+import { streetClearance } from '../world/RoadMarkingFormula.js';
 import { STOREY } from '../mission/modern/ModernBuilder.js';
 import { hashString } from '../util/Rng.js';
 import { surfaceZAt } from './TerrainFeatures.js';
@@ -425,6 +426,7 @@ export function compileTacticalWalls(m, layout, mats, aprons = null) {
         }
     }
 
+    const junctionNear = streetClearance(s).near;
     let roadWalls = 0;
     let flip = false;
     for (const lot of layout.plot?.lots || []) {
@@ -439,11 +441,13 @@ export function compileTacticalWalls(m, layout, mats, aprons = null) {
         const baseZ = surfaceZAt(s, lx0 + 4, ly0 + 4, G);
         const sideA = flip;
         flip = !flip;
+        const lane = sideA ? 2 : 5;
         const cells = straightX
-            ? (sideA ? [[lx0 + 3, ly0 + 1], [lx0 + 3, ly0 + 2], [lx0 + 3, ly0 + 3]] : [[lx0 + 4, ly0 + 4], [lx0 + 4, ly0 + 5], [lx0 + 4, ly0 + 6]])
-            : (sideA ? [[lx0 + 1, ly0 + 3], [lx0 + 2, ly0 + 3], [lx0 + 3, ly0 + 3]] : [[lx0 + 4, ly0 + 4], [lx0 + 5, ly0 + 4], [lx0 + 6, ly0 + 4]]);
-        if (cells.every(([x, y]) => canPlaceWallCell(x, y, baseZ, true))) {
-            stampWall(cells, baseZ, MAT.concrete_wall, -1);
+            ? [[lx0 + 2, ly0 + lane], [lx0 + 3, ly0 + lane], [lx0 + 4, ly0 + lane], [lx0 + 5, ly0 + lane]]
+            : [[lx0 + lane, ly0 + 2], [lx0 + lane, ly0 + 3], [lx0 + lane, ly0 + 4], [lx0 + lane, ly0 + 5]];
+        if (cells.every(([x, y]) => canPlaceWallCell(x, y, baseZ, true) && !junctionNear.has(`${x},${y}`))) {
+            for (const [x, y] of cells) { s.set(x, y, baseZ + 1, MAT.jersey); m.reserve(x, y, x, y); }
+            built.push({ cells, z: baseZ });
             usedZones.push([lx0 + 4, ly0 + 4]);
             roadWalls++;
         }

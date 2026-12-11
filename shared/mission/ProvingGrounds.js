@@ -12,7 +12,6 @@ export function buildProvingGrounds({ seed = 1 } = {}) {
 
     m.ground(2, 22, W - 3, 23, 'asphalt');
     m.ground(20, 2, 21, D - 3, 'paving');
-    for (let x = 4; x < W - 3; x += 4) m.ground(x, 22, x + 1, 22, 'road_mark');
 
     for (let y = 28; y <= 36; y++) for (let x = 3; x <= 11; x++) {
         const tier = Math.min(x - 3, 11 - x, y - 28, 36 - y);

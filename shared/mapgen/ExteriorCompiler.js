@@ -1,5 +1,6 @@
 import { guardDrops } from './DesignFormula.js';
-import { carveAtriums, addBalconies } from './Atriums.js';
+import { streetClearance } from '../world/RoadMarkingFormula.js';
+import { carveAtriums, addBalconies, addColonnades } from './Atriums.js';
 import { createMap } from '../mission/modern/MapKit.js';
 import { MAT } from '../voxel/Materials.js';
 import { compileBuilding } from './StoreyCompiler.js';
@@ -24,6 +25,8 @@ import { auditPieceRules } from './placement/PropRules.js';
 import { themeProfile } from '../content/ThemeProfiles.js';
 import { meldAdjacentBuildings, seamBetween } from './BuildingMeld.js';
 import { roundRoadCorners } from '../voxel/DoubleTileCurves.js';
+import { bayCompatible } from './ExteriorSolver.js';
+import { BAY_PIECES } from './LotCatalogue.js';
 
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 
@@ -84,6 +87,31 @@ function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
     return true;
 }
 
+const JUNCTION_OK = new Set(['tree', 'bollard', 'hydrant', 'street_sign', 'fence', 'hedge', 'chainlink', 'privacy_fence']);
+export function junctionClearance(m, ctx = null) {
+    if (ctx?.junctionClear) return ctx.junctionClear;
+    const out = streetClearance(m.store);
+    if (ctx) ctx.junctionClear = out;
+    return out;
+}
+
+function bayEntries(p) {
+    const parts = BAY_PIECES[p.piece]?.parts || 1;
+    return Array.from({ length: parts }, (_, k) => [`${(p.x >> 1) + (p.axis === 'x' ? k : 0)},${(p.y >> 1) + (p.axis === 'y' ? k : 0)}`, parts > 1 ? `${p.base}_${p.axis}_${'abcd'[k]}` : p.piece]);
+}
+
+function baysFit(q, bays) {
+    for (const [k, t] of bayEntries(q)) {
+        if (bays.has(k)) return false;
+        const [bx, by] = k.split(',').map(Number);
+        for (const [side, dx, dy, back] of [['e', 1, 0, 'w'], ['s', 0, 1, 'n'], ['w', -1, 0, 'e'], ['n', 0, -1, 's']]) {
+            const n = bays.get(`${bx + dx},${by + dy}`);
+            if (n && !(side === 'e' || side === 's' ? bayCompatible(t, n, side) : bayCompatible(n, t, back))) return false;
+        }
+    }
+    return true;
+}
+
 export function compilePiece(m, p, district = 'commercial', family = 'downtown', zAt = () => m.G, onSlope = () => false, pieceCtx = null) {
     if (p.base === 'boulder' || p.base === 'rubble' || p.base === 'lamp') return false;
     const isPicture = !!pieceCtx?.isPicture;
@@ -113,6 +141,8 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
         if (m.keep?.has(`${x},${y}`) || m.connectorFootprint?.has(`${x},${y}`) || aprons?.has(`${x},${y}`)) return false;
         if (layout?.buildings?.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d)) return false;
         if (!s.isSolid(x, y, baseG) || s.material(x, y, baseG).liquid || s.isSolid(x, y, baseG + 1)) return false;
+        const clear = junctionClearance(m, pieceCtx);
+        if (isVeh ? clear.box.has(`${x},${y}`) : !JUNCTION_OK.has(p.base) && clear.near.has(`${x},${y}`)) { p.junctionBlocked = true; return false; }
         if (isVeh && layout?.plot?.lots) {
             const lot = layout.plot.lots.find(l => l.lx === Math.floor(x / 8) && l.ly === Math.floor(y / 8));
             if (lot?.road) {
@@ -234,7 +264,22 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const orderedPieces = layout.pieces.slice().sort((a, b) => pieceOrder(a) - pieceOrder(b));
     const compiledPieces = [];
     if (family !== 'metro_line' && family !== 'sewer_works' && family !== 'prison_complex' && family !== 'skyscraper_rooftop') {
-        for (const p of orderedPieces) if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) compiledPieces.push(p);
+        for (const p of orderedPieces) {
+            if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(p); continue; }
+            if (!p.junctionBlocked) continue;
+            if (/^low_wall_[nsew]$/.test(p.piece || '') && BAY_PIECES[`bollard_${p.piece.slice(-1)}`]) {
+                const posts = { ...p, junctionBlocked: false, base: 'bollard', piece: `bollard_${p.piece.slice(-1)}`, cells: p.cells.map(([cx, cy]) => [cx, cy, ['steel_post']]) };
+                if (compilePiece(m, posts, district(posts.x, posts.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(posts); const i = layout.pieces.indexOf(p); if (i >= 0) layout.pieces[i] = posts; continue; }
+            }
+            const route = new Set((layout.lineOfPlay?.main || []).map(([x, y]) => `${x},${y}`));
+            const bays = new Map(), taken = new Set();
+            for (const o of layout.pieces) if (o !== p) { for (const [k, t] of bayEntries(o)) bays.set(k, t); for (const [cx, cy] of o.cells || [[o.x, o.y]]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) taken.add(`${cx + dx},${cy + dy}`); }
+            for (const d of [2, -2, 4, -4]) {
+                const moved = [[d, 0], [0, d]].map(([dx, dy]) => ({ ...p, junctionBlocked: false, x: p.x + dx, y: p.y + dy, cells: p.cells?.map(([cx, cy, ...rest]) => [cx + dx, cy + dy, ...rest]) }))
+                    .find(q => (q.cells || []).every(([cx, cy]) => !route.has(`${cx},${cy}`) && !taken.has(`${cx},${cy}`)) && baysFit(q, bays) && compilePiece(m, q, district(q.x, q.y), family, zAt, onSlope, pieceCtx));
+                if (moved) { compiledPieces.push(moved); const i = layout.pieces.indexOf(p); if (i >= 0) layout.pieces[i] = moved; break; }
+            }
+        }
     }
     if (!isPicture) layout.pieces = compiledPieces;
     compileEdges(m, layout.edges || [], zAt, layout);
@@ -283,6 +328,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const designedComplex = !!(layout.plot?.rooftop || layout.plot?.prison || layout.plot?.sewer || layout.plot?.metro === 'station');
     const atriums = designedComplex ? [] : carveAtriums(m.store, m.ctx.rooms, m.buildings, { hints: m.ctx.hints, decor: m.ctx.decor });
     const balconies = designedComplex ? [] : addBalconies(m.store, layout.buildings, { hints: m.ctx.hints, G });
+    const colonnades = designedComplex ? [] : addColonnades(m.store, layout.buildings, { hints: m.ctx.hints, G });
     const railings = designedComplex && !customMeta?.lab ? { placed: 0, skipped: 0 } : guardDrops(m.store, { minZ: G + 1, hints: m.ctx.hints, keepOpen: customMeta?.lab ? [...customMeta.lab.hatch, ...customMeta.lab.roofStair, ...customMeta.lab.stairs.flat()] : [] });
 
     const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
@@ -427,7 +473,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
                 roadExits: openRoadExits,
                 parkingLots: layout.plot?.parkingLots || [],
                 world: worldRingMeta(layout, G),
-                atriums, balconies, railings,
+                atriums, balconies, colonnades, railings,
                 overpass: overpassMeta ? { y0: overpassMeta.y0, y1: overpassMeta.y1, deckZ: overpassMeta.deckZ, wide: !!overpassMeta.wide } : null,
                 metro: metroMeta && metroMeta.kind !== 'station' ? { y0: metroMeta.y0, y1: metroMeta.y1, trackZ: metroMeta.trackZ } : null
             }
@@ -621,12 +667,16 @@ export function wearOf(layout) {
         lots: d.lots.map(l => ({ x0: l.lx * 8, y0: l.ly * 8, x1: l.lx * 8 + 7, y1: l.ly * 8 + 7, tint: l.tint, wear: l.wear })) };
 }
 
+export const RING_STYLE = Object.freeze({ suburb: 'suburban', retail_strip: 'suburban', campus: 'suburban', cartel_compound: 'rural', mountain_village: 'rural', hillside_avenue: 'suburban', industrial: 'industrial', harbor: 'industrial', rail_yard: 'industrial', airfield: 'industrial', construction_zone: 'industrial', military_outpost: 'desert', border_crossing: 'desert', old_quarter: 'city', downtown: 'city', medical_district: 'city', embassy: 'city' });
+export const CONTAINMENT_FAMILIES = Object.freeze(new Set(['military_outpost', 'border_crossing']));
+export const DROP_FAMILIES = Object.freeze(new Set(['cartel_compound', 'mountain_village']));
+export function edgeFor(family) { return CONTAINMENT_FAMILIES.has(family) ? 'containment' : DROP_FAMILIES.has(family) ? 'drop' : 'shadow'; }
 export function worldRingMeta(layout, datum) {
     const plot = layout?.plot;
     if (!plot?.band) return null;
     const LW = Math.round(layout.width / 8), LD = Math.round(layout.depth / 8);
     return {
-        lot: 8, LW, LD, datum, family: plot.family,
+        lot: 8, LW, LD, datum, family: plot.family, style: RING_STYLE[plot.family] || 'city', edge: edgeFor(plot.family),
         ring: plot.lots.filter(l => l.ring).map(l => ({ lx: l.lx, ly: l.ly, road: l.road || null, district: l.district || null })),
         roads: plot.lots.filter(l => l.road).map(l => ({ lx: l.lx, ly: l.ly, road: l.road })),
         closures: plot.band.closures || [],

@@ -6,6 +6,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { missionBackdrop, backdropAssetFor } from './MissionBackdrop.js';
+
+export const EDGE_DARK = 0x040506;
 import { CameraRig } from './CameraRig.js';
 
 export const LIGHTING = {
@@ -100,7 +102,7 @@ export class Scene {
         if (!this.bgCache.has(key)) this.bgCache.set(key, gradientTexture(L.bgTop, L.bgBottom));
         this.bgGradient = this.bgCache.get(key);
         this.scene.backgroundIntensity = L.bgIntensity ?? 0.85;
-        if (!this.backdropTexture) this.scene.background = this.bgGradient;
+        if (!this.backdropTexture && !this.mission?.meta?.backdrop?.world) this.scene.background = this.bgGradient;
         this.scene.fog = new THREE.Fog(L.fog, this.fogRange.near, this.fogRange.far);
         this.sunDir = new THREE.Vector3(...L.sunDir).normalize();
         this.back.intensity = (L.backI ?? 0.55);
@@ -161,11 +163,14 @@ export class Scene {
                 family: mission.meta?.plot?.family || mission.meta?.backdrop?.family,
                 theme: mission.meta?.theme,
                 streetDatum: mission.meta?.streetDatum ?? 1,
-                world: mission.meta?.backdrop?.world || null
+                world: mission.meta?.backdrop?.world || null,
+                store: mission.store,
+                library: this.materialLibrary || null
             };
             this.backdrop = missionBackdrop(mission.store.width, mission.store.depth, mission.id || 'mission', metaBackdrop);
             this.scene.add(this.backdrop);
-            this.applyBackgroundAsset(backdropAssetFor(metaBackdrop), mission);
+            if (metaBackdrop.world) { this.backdropTexture = null; this.scene.background = new THREE.Color(EDGE_DARK); }
+            else this.applyBackgroundAsset(backdropAssetFor(metaBackdrop), mission);
         } else {
             this.backdropTexture = null;
             if (this.bgGradient) this.scene.background = this.bgGradient;
@@ -246,7 +251,8 @@ export class Scene {
         const distance = this.camera.position.distanceTo(this.rig.target);
         const nearBase = this.fogRange?.near ?? 45;
         const farBase = this.fogRange?.far ?? 145;
-        if (this.scene.fog) { this.scene.fog.near = Math.max(nearBase, distance + 15); this.scene.fog.far = Math.max(farBase, distance + Math.max(76, farBase - nearBase)); }
+        if (this.scene.fog && this.mission?.meta?.backdrop?.world) { this.scene.fog.color.setHex(EDGE_DARK); this.scene.fog.near = distance + 10; this.scene.fog.far = distance + 42; }
+        else if (this.scene.fog) { this.scene.fog.near = Math.max(nearBase, distance + 15); this.scene.fog.far = Math.max(farBase, distance + Math.max(76, farBase - nearBase)); }
     }
     render(dt) {
         this.shake = Math.max(0, this.shake - dt * 3);

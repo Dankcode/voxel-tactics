@@ -14,7 +14,7 @@ import { PLOT_IDS } from '../mapgen/PlotCatalogue.js';
 import { sanitizeDesc, buildMission } from '../session/Scenarios.js';
 
 test('theater catalog unlocks all operations in the test environment and supports progressive lock mode', () => {
-    assert.equal(THEATER_OPERATIONS.length, 8);
+    assert.equal(THEATER_OPERATIONS.length, 20);
     const plots = new Set(THEATER_OPERATIONS.map(o => o.plot));
     assert.ok(plots.has('canal_district'));
     assert.ok(plots.has('metro_line'));

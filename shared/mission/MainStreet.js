@@ -12,7 +12,6 @@ export function buildMainStreet({ seed = 1 } = {}) {
     m.roadX(17, 22);
     m.roadY(23, 28, 24, D - 1);
     m.ground(31, 27, W - 2, D - 2, 'asphalt');
-    for (let x = 33; x <= W - 4; x += 3) { m.ground(x, 28, x, 30, 'road_mark'); m.ground(x, D - 5, x, D - 3, 'road_mark'); }
     m.crossingX(8, 17, 22); m.crossingX(40, 17, 22);
     m.ground(0, 26, 22, D - 1, 'concrete');
 

@@ -54,11 +54,29 @@ test('the camera cannot be orbited or tilted by input (fixed angles)', () => {
     assert.equal(rig.pitch(), pitch, 'pitch unchanged');
 });
 
-test('the world ring continues the map: ring lots, margin lots, roads carried on, story past closures', () => {
+test('the world ring continues the city past the edge under a smooth shroud, with nothing out of bounds abutting play', () => {
     const o = generateOperation({ plot: 'downtown', seed: 1 }), w = o.mission.meta.backdrop.world;
-    const mesh = buildWorldRing(w, { ground: o.mission.meta.streetDatum });
-    assert.ok(mesh.userData.worldRing && mesh.userData.stats.boxes > 100);
+    const mesh = buildWorldRing(w, { ground: o.mission.meta.streetDatum, store: o.mission.store });
+    assert.ok(mesh.userData.worldRing && mesh.userData.stats.triangles > 1000);
     assert.equal(mesh.castShadow, false);
+    assert.ok(mesh.userData.stats.boxes > 0, 'continuation blocks stand beyond the edge');
+    const field = mesh.userData.shroud;
+    assert.ok(field.tex.isDataTexture && field.tex.magFilter === THREE.LinearFilter, 'darkness is one smooth filtered field');
+    assert.ok(field.at(-0.2, 20) < 0.08, 'no visible step at the playable edge');
+    assert.ok(field.at(-20, 20) > 0.9, 'fully dark well outside the map');
+    let prev = -1; for (let x = 0; x >= -14; x -= 0.5) { const v = field.at(x, 30); assert.ok(v >= prev - 0.02, 'darkness only grows away from play'); prev = v; }
+    mesh.traverse(m => { if (m.isMesh && m.name !== 'ring-skirt') assert.equal(m.material.customProgramCacheKey(), 'world-shroud'); });
+    const rects = [];
+    for (let ly = 0; ly < w.LD; ly++) for (let lx = 0; lx < w.LW; lx++) if (!w.ring.some(r => r.lx === lx && r.ly === ly)) rects.push([lx * 8, ly * 8, lx * 8 + 8, ly * 8 + 8]);
+    const dist = (x, z) => Math.min(...rects.map(([a, b, c, d]) => Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - d))));
+    for (const m of mesh.children.filter(c => c.name.startsWith('ring-wall'))) {
+        const p = m.geometry.attributes.position.array;
+        for (let i = 0; i < p.length; i += 3) {
+            assert.ok(dist(p[i], p[i + 2]) >= 2.5, `out-of-bounds block at ${p[i].toFixed(1)},${p[i + 2].toFixed(1)} keeps back from play`);
+            assert.ok(p[i + 1] - (o.mission.meta.streetDatum + 1) <= Math.max(3.5, dist(p[i], p[i + 2]) * 0.8 + 0.5), 'out-of-bounds blocks stay low near play so they never hide the squad');
+            assert.ok(p[i] < 0 || p[i + 2] < 0 || p[i] > w.LW * 8 || p[i + 2] > w.LD * 8, 'no continuation block inside the map rectangle');
+        }
+    }
     const exit = w.exits[0];
     const out = exit.side === 'w' ? [-1, exit.at] : exit.side === 'e' ? [w.LW, exit.at] : exit.side === 'n' ? [exit.at, -1] : [exit.at, w.LD];
     assert.ok(ringRoadAt(w, ...out), 'the road carries on past the map edge');

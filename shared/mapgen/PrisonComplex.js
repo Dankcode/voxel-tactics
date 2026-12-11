@@ -100,10 +100,6 @@ export function compilePrisonComplex(m, prison, layout, design) {
 
     groundT(2, 16, 13, 31, 'concrete', G);
     groundT(2, 20, 13, 27, 'asphalt', G);
-    for (let x = 3; x <= 12; x += 3) {
-        s.set(tx(x), ty(23), G, MAT.road_mark);
-        s.set(tx(x), ty(24), G, MAT.road_mark);
-    }
     groundT(12, 16, 13, 31, 'paving', G);
     groundT(14, 16, 43, 31, 'paving', G);
     groundT(17, 19, 22, 28, 'concrete', G);
@@ -112,8 +108,6 @@ export function compilePrisonComplex(m, prison, layout, design) {
     groundT(35, 16, 42, 17, 'lawn', G);
     groundT(15, 30, 21, 31, 'lawn', G);
     groundT(35, 30, 42, 31, 'lawn', G);
-    for (let x = 17; x <= 22; x += 2) s.set(tx(x), ty(23), G, MAT.road_mark);
-    for (let x = 35; x <= 41; x += 2) s.set(tx(x), ty(24), G, MAT.road_mark);
 
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
         const edge = x === 0 || x === W - 1 || y === 0 || y === D - 1;

@@ -10,11 +10,11 @@ import { MAT } from '../voxel/Materials.js';
 
 const NEW_BIOMES = ['harbor', 'old_quarter', 'highway_overpass', 'highway_viaduct', 'metro_line', 'canal_district', 'hillside_avenue', 'sewer_works', 'tunnel_pass', 'prison_complex', 'skyscraper_rooftop'];
 
-test('PLOT_IDS registers all 15 active operation biomes without retired arid or legacy skybridge plots', () => {
+test('PLOT_IDS registers all 26 active operation biomes without retired arid or legacy skybridge plots', () => {
     for (const id of ['downtown', 'industrial', 'suburb', ...NEW_BIOMES]) {
         assert.ok(PLOT_IDS.includes(id), `missing biome ${id} in PLOT_IDS`);
     }
-    assert.equal(PLOT_IDS.length, 15);
+    assert.equal(PLOT_IDS.length, 26);
     assert.equal(PLOT_IDS.includes('metro_hub'), false);
     assert.equal(PLOT_IDS.includes('sunken_basin'), false);
     assert.equal(PLOT_IDS.includes('arid_compound'), false);

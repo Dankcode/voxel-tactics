@@ -11,8 +11,11 @@ const ARROW_SVG = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path
 function canFulfill(ensure, u, battle) {
     if (!u || u.dead) return false;
     if (ensure === 'assault_move' || ensure === 'grenadier_move') return (u.ap ?? 0) >= 2;
+    if (ensure === 'breacher_move') return (u.ap ?? 0) >= 3 && (u.items?.breach_charge ?? 0) > 0;
+    if (ensure === 'breach') return (u.ap ?? 0) >= 1 && (battle?.breachPoints?.(u)?.length ?? 0) > 0;
     if (ensure === 'recon') return (u.ap ?? 0) >= 1 && (u.will ?? 0) >= 1;
     if (ensure === 'ap1') return (u.ap ?? 0) >= 1;
+    if (ensure === 'earth_cover') return (u.abilities || []).includes('earth_cover') && (u.ap ?? 0) >= 1 && (u.will ?? 0) >= 2;
     if (ensure === 'shoot') {
         const w = WEAPONS[u.weapon];
         const cost = battle?.shotAp ? battle.shotAp(u, w) : (w?.ap ?? 2);
@@ -43,6 +46,18 @@ function pickUnitForStep(ensure, units, cur, battle) {
     if (ensure === 'throw') {
         const g = units.find(u => u.type === 'grenadier' && canFulfill('throw', u, battle));
         if (g) return g;
+    }
+    if (ensure === 'breacher_move') {
+        const w = units.find(u => u.type === 'warden' && canFulfill('breacher_move', u, battle));
+        if (w) return w;
+    }
+    if (ensure === 'breach') {
+        const w = units.find(u => canFulfill('breach', u, battle));
+        if (w) return w;
+    }
+    if (ensure === 'earth_cover') {
+        const van = units.find(u => u.type === 'vanguard' && canFulfill('earth_cover', u, battle));
+        if (van) return van;
     }
     if (ensure === 'recon') {
         const mk = units.find(u => u.type === 'marksman' && canFulfill('recon', u, battle));
@@ -306,7 +321,14 @@ export class TutorialCoach {
         switch (step.id) {
             case 'move_cover':
             case 'move_for_grenade':
+            case 'stack_door':
                 done = intent.type === 'move';
+                break;
+            case 'breach_door':
+                done = intent.type === 'breach';
+                break;
+            case 'raise_cover':
+                done = intent.type === 'ability' && intent.abilityId === 'earth_cover';
                 break;
             case 'recon_scan':
                 done = intent.type === 'ability' && intent.abilityId === 'recon_scan';
@@ -498,7 +520,7 @@ export class TutorialCoach {
                     <div class="tut-bar"><i style="width:100%"></i></div>
                     <div class="tut-popup-body">
                         <h3 class="tut-title">All Tactical Controls Unlocked</h3>
-                        <p class="tut-summary">Use Recon Scan, Observations (~est / last seen), Markers (!), Free-Aim (A/D), Grenades, Breaches, Overwatch, and Airstrike (R) to clear remaining hostiles.</p>
+                        <p class="tut-summary">Clear the shoot house and take the tower. Use Recon Scan, Observations (~est / last seen), Markers (!), Free-Aim (A/D), Grenades, Breaches, Overwatch, and Airstrike (R) to clear remaining hostiles.</p>
                     </div>`;
             } else {
                 this.coachEl.innerHTML = '';

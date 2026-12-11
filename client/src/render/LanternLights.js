@@ -61,9 +61,26 @@ function flicker(t) {
     return a < -0.18 ? 0.08 : 0.85 + 0.15 * Math.sin(t * 13.7);
 }
 
+export const LAMP_LEVEL = Object.freeze({ day: 0.12, dawn: 0.45, overcast: 0.4, dusk: 0.8, night: 1, 'night-ops': 1, noir: 1 });
+
+const SIDES = [[0, 0, -1], [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1]];
+const LENS_GEO = new THREE.BoxGeometry(0.42, 0.42, 0.05);
+
+function lensFor(store, x, y, z) {
+    for (const [dx, dy, dz] of SIDES) {
+        const nx = x + dx, ny = y + dy, nz = z + dz;
+        if (!store.inBounds || !store.inBounds(nx, ny, nz) || store.get(nx, ny, nz) !== 0) continue;
+        return { n: [dx, dy, dz] };
+    }
+    return null;
+}
+
 export class LanternLights {
     constructor(scene, count = 32) {
         this.scene = scene;
+        this.lenses = new THREE.Group();
+        this.lenses.name = 'lamp-lenses';
+        scene.scene.add(this.lenses);
         this.pool = Array.from({ length: count }, () => {
             const l = new THREE.PointLight(0xffb066, 0, 7.5, 1.6);
             l.castShadow = false;
@@ -82,10 +99,18 @@ export class LanternLights {
     scan(store, decor = this.decor) {
         this.decor = decor || [];
         this.spots = [];
+        for (const c of [...this.lenses.children]) { c.material.dispose(); this.lenses.remove(c); }
         for (let z = 0; z < store.height; z++) for (let y = 0; y < store.depth; y++) for (let x = 0; x < store.width; x++) {
             const id = store.get(x, y, z);
             if (id === MAT.lantern || id === MAT.emergency_light) {
-                const p = new THREE.Vector3(x + 0.5, z + 0.5, y + 0.5);
+                const face = lensFor(store, x, y, z);
+                const [dx, dy, dz] = face?.n || [0, 0, -1];
+                const p = new THREE.Vector3(x + 0.5 + dx * 0.9, z + 0.5 + dz * 0.9, y + 0.5 + dy * 0.9);
+                const lens = new THREE.Mesh(LENS_GEO, new THREE.MeshBasicMaterial({ color: id === MAT.emergency_light ? 0xff5a4a : 0xffe2b0, toneMapped: false }));
+                lens.position.set(x + 0.5 + dx * 0.53, z + 0.5 + dz * 0.53, y + 0.5 + dy * 0.53);
+                lens.lookAt(lens.position.x + dx, lens.position.y + dz, lens.position.z + dy);
+                lens.userData.voxel = [x, y, z];
+                this.lenses.add(lens);
                 p.color = id === MAT.emergency_light ? 0xff3b2f : 0xffc878;
                 p.range = id === MAT.emergency_light ? 10 : 8.5;
                 p.outdoor = id === MAT.emergency_light;
@@ -136,6 +161,7 @@ export class LanternLights {
         if (key === this._lastKey && !animated) return;
         this._lastKey = key;
 
+        for (const lens of this.lenses.children) lens.visible = lens.userData.voxel[2] < cut && this.mode !== 'blackout';
         const night = { day: 0.7, dawn: 1.05, overcast: 1.25, dusk: 1.55, night: 2.25, 'night-ops': 2.35, noir: 2.55 }[name] ?? 1;
         this.pool.forEach((l, i) => {
             const s = this.assigned[i];

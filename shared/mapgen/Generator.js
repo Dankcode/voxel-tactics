@@ -407,6 +407,8 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         }
         b.floors = programmes.map(p => solveInteriorPlan(b, p, { seed, core, keepGameplay: [...(p.floor === 0 ? exitBays : []), ...(p.floor > 0 ? escapeBays : [])],
             prior: floorSpecs.find(f => f.building === b.id && f.floor === p.floor) || null }));
+        if (!b.archetype && ['shop', 'office', 'diner', 'pharmacy', 'corner_store', 'clinic'].includes(b.program) && unit(`${seed}:${b.id}:archetype`) < 0.55) b.archetype = 'glass_front';
+        if (!b.archetype && ['library', 'police_precinct', 'civic_hall'].includes(b.program)) b.archetype = 'colonnade';
         b.facade = solveFacadeV3(b, b.floors, { seed, exits: b.exits, blank: slots });
 
         if (b.access?.module === 'fire_escape') for (let s = 1; s < b.storeys; s++) b.access.doors[s] = landingEnd(s) ? 4 : 0;

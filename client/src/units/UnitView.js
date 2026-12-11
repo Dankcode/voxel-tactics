@@ -72,6 +72,9 @@ export class UnitView {
             this.group.add(this.sprite);
             this.animator = this.model;
         }
+        this.xray = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, Math.max(0.4, h - 0.75), 4, 10), new THREE.MeshBasicMaterial({ color: unit.side === 'player' ? 0x5ff2d6 : 0xff5a4a, transparent: true, opacity: 0.42, depthWrite: false, depthFunc: THREE.GreaterDepth, toneMapped: false, clippingPlanes: scene.clipping }));
+        this.xray.position.y = h / 2 - 0.05; this.xray.renderOrder = 30; this.xray.userData.xray = true; this.xray.userData.noAO = true;
+        this.group.add(this.xray);
         this.blob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.55, clippingPlanes: scene.clipping }));
         this.blob.rotation.x = -Math.PI / 2; this.blob.position.y = 0.02;
         this.group.add(this.blob);
@@ -170,6 +173,7 @@ export class UnitView {
             && !this.scene.buildingView?.hiddenAt(Math.floor(this.pos.x), Math.floor(this.pos.z), Math.floor(this.visualZ));
     }
     update(dt, yaw, camera = this.scene.camera, playbackSpeed = 1) {
+        if (this.xray) this.xray.visible = !this.unit.dead && !this.unit.down && !this.unit.extracted;
         this.group.visible = this.visibilityRequested !== false && this.inVisibleFloor();
         this.breathTime=(this.breathTime||0)+dt;
 
@@ -259,7 +263,7 @@ export class UnitView {
     setCoverStance(level, leanSide, aiming) { this.model?.setCoverStance?.(level, leanSide, aiming); }
     setOpacity(alpha) { this.model?.setOpacity?.(alpha); }
     getMuzzleWorldPos() { return this.model?.getMuzzleWorldPos?.() || null; }
-    setSelected(on) { this.selected = !!on; this.selRing.visible = on || !!this.hovered; this.beacon.visible = !!on && !this.unit.dead; this.drawBar(); }
+    setSelected(on) { this.selected = !!on; this.selRing.visible = on || !!this.hovered; this.beacon.visible = !!on && !this.unit.dead; this.xray.material.opacity = on ? 0.62 : 0.32; this.xray.visible = !this.unit.dead && !this.unit.down; this.drawBar(); }
 
     setHovered(on) { this.hovered = !!on; this.selRing.visible = this.selected || this.hovered; this.selRing.material.opacity = this.selected ? 0.95 : 0.6; }
     setVisible(on) { this.visibilityRequested = on; this.group.visible = on && this.inVisibleFloor(); }

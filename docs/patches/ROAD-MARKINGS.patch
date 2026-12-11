@@ -1,0 +1,530 @@
+diff --git a/client/src/render/RoadMarkings.js b/client/src/render/RoadMarkings.js
+index 91123d5..c24def1 100644
+--- a/client/src/render/RoadMarkings.js
++++ b/client/src/render/RoadMarkings.js
+@@ -2,8 +2,9 @@ import * as THREE from 'three';
+ import { MAT } from '../../../shared/voxel/Materials.js';
+ import { renderFor } from './RenderTable.js';
+ import { ensureMapSurface } from '../../../shared/world/MapSurface.js';
++import { planMarkings } from '../../../shared/world/RoadMarkingFormula.js';
+ 
+-const LINE = 0.12, DASH = 2, BAR = 0.36, BAR_GAP = 0.34;
++const LINE = 0.12;
+ const isRoadId = id => id === MAT.asphalt || id === MAT.road_mark;
+ 
+ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
+@@ -44,34 +45,9 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
+     }
+ 
+     const road = (x, y) => x >= 0 && y >= 0 && x < W && y < D && !parkingMask.has(x + y * W) ? top[x + y * W] : -1;
+-    const dashes = [], bars = [], stalls = [];
+-    const bands = { x: new Map(), y: new Map() };
+-    for (const axis of ['x', 'y']) {
+-        const outer = axis === 'x' ? W : D, inner = axis === 'x' ? D : W;
+-        for (let a = 0; a < outer; a++) {
+-            let b = 0;
+-            while (b < inner) {
+-                const at = i => axis === 'x' ? road(a, i) : road(i, a), z = at(b);
+-                if (z < 0) { b++; continue; }
+-                let e = b; while (e + 1 < inner && at(e + 1) === z) e++;
+-                const len = e - b + 1;
+-                if (len >= 3 && len <= 6 && at(b - 1) !== z && at(e + 1) !== z) for (let i = b; i <= e; i++) bands[axis].set(axis === 'x' ? a + i * W : i + a * W, { lo: b, len, z });
+-                b = e + 1;
+-            }
+-        }
+-    }
+-    for (const [axis, band] of Object.entries(bands)) for (const [key, s] of band) {
+-        const x = key % W, y = Math.floor(key / W), along = axis === 'x' ? x : y;
+-        if (s.lo !== (axis === 'x' ? y : x)) continue;
+-        const c = s.lo + s.len / 2;
+-        if (Math.floor(along / DASH) % 2 === 0) dashes.push(axis === 'x' ? { x0: x, x1: x + 1, y0: c - LINE / 2, y1: c + LINE / 2, z: s.z } : { x0: c - LINE / 2, x1: c + LINE / 2, y0: y, y1: y + 1, z: s.z });
+-        for (const dir of [-1, 1]) {
+-            const nx = axis === 'x' ? x + dir : x, ny = axis === 'x' ? y : y + dir;
+-            if (road(nx, ny) !== s.z || band.has(nx + ny * W)) continue;
+-            for (let o = s.lo + 0.25; o + BAR <= s.lo + s.len - 0.2; o += BAR + BAR_GAP)
+-                bars.push(axis === 'x' ? { x0: x + 0.1, x1: x + 0.9, y0: o, y1: o + BAR, z: s.z } : { x0: o, x1: o + BAR, y0: y + 0.1, y1: y + 0.9, z: s.z });
+-        }
+-    }
++    const stalls = [];
++    const plan = planMarkings(W, D, road);
++    const dashes = plan.centre, bars = plan.bars, stops = plan.stops, lines = plan.lines;
+ 
+     const stallLots = parkingLots.filter(l => ['parking_lot', 'transit_bay', 'motor_pool'].includes(l.kind));
+     const lotTopZ = lot => {
+@@ -155,10 +131,10 @@ export function planRoadPaint(store, isRoad = isRoadId, opts = {}) {
+         }
+     }
+ 
+-    return { dashes, bars, stalls, overpassQuads };
++    return { dashes, bars, stops, lines, stalls, overpassQuads };
+ }
+ 
+-const rectQuad = r => ({ c: [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]], z: r.z, color: 'white' });
++const rectQuad = r => ({ c: [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]], z: r.z, color: r.color === 'yellow' ? 'yellow' : 'white' });
+ 
+ export class RoadMarkings {
+     constructor(scene) {
+@@ -191,8 +167,8 @@ export class RoadMarkings {
+             });
+             streetQuads.push(...valid);
+         } else {
+-            const { dashes, bars, stalls, overpassQuads: ovQ } = planRoadPaint(store, isRoadId, opts);
+-            streetQuads.push(...[...dashes, ...bars, ...(stalls || [])].map(rectQuad));
++            const { dashes, bars, stops, lines, stalls, overpassQuads: ovQ } = planRoadPaint(store, isRoadId, opts);
++            streetQuads.push(...[...dashes, ...lines, ...bars, ...stops, ...(stalls || [])].map(rectQuad));
+             overpassQuads.push(...ovQ);
+         }
+ 
+diff --git a/client/src/render/kit/road-paint.test.js b/client/src/render/kit/road-paint.test.js
+index 7fabed7..2f26d93 100644
+--- a/client/src/render/kit/road-paint.test.js
++++ b/client/src/render/kit/road-paint.test.js
+@@ -10,12 +10,18 @@ test('a 4-cell carriageway gets a dashed centre line exactly on its centre and z
+     for (let y = 0; y < 16; y++) for (let x = 0; x < 24; x++) s.set(x, y, 1, MAT.concrete);
+     for (let x = 0; x < 16; x++) for (let y = 6; y < 10; y++) s.set(x, y, 1, MAT.asphalt);
+     for (let x = 16; x < 24; x++) for (let y = 2; y < 14; y++) s.set(x, y, 1, MAT.asphalt);
+-    const { dashes, bars } = planRoadPaint(s);
+-    assert.ok(dashes.length >= 6);
++    const { dashes, bars, stops } = planRoadPaint(s);
++    assert.ok(dashes.length >= 4);
+     for (const d of dashes) assert.equal((d.y0 + d.y1) / 2, 8, 'centred between rows 7 and 8');
+     assert.ok(dashes.every(d => d.y1 - d.y0 < 0.2), 'a thin line, not a painted cell');
+-    assert.ok(bars.length >= 4 && bars.every(b => b.x0 >= 15 && b.x1 <= 16), 'zebra on the last carriageway cell before the junction');
+-    assert.ok(!dashes.some(d => d.x0 >= 16), 'no centre line through the junction box');
++    const side = bars.filter(b => b.x0 >= 15 && b.x1 <= 16);
++    assert.ok(side.length >= 4 && side.every(b => b.y0 >= 6 && b.y1 <= 10), 'zebra across the side road on its last cell before the junction');
++    const main = bars.filter(b => b.x0 >= 16);
++    assert.ok(main.length >= 8 && main.every(b => (b.y0 >= 5 && b.y1 <= 6) || (b.y0 >= 10 && b.y1 <= 11)), 'zebras across the main road on both sides of the junction box');
++    assert.ok(!bars.some(b => b.x0 >= 16 && b.y0 >= 6 && b.y1 <= 10), 'the junction box itself stays clean');
++    assert.ok(!dashes.some(d => d.x1 > 15), 'no centre line on the crossing or through the junction box');
++    const sideStop = stops.find(r => r.x1 <= 15);
++    assert.ok(sideStop && sideStop.y0 >= 8, 'stop line only on the inbound (right-hand) half of the side road');
+ });
+ 
+ test('generated maps have no painted road_mark voxels and do get road paint', () => {
+diff --git a/docs/ROAD-MARKING-FORMULA.md b/docs/ROAD-MARKING-FORMULA.md
+new file mode 100644
+index 0000000..7cb0f04
+--- /dev/null
++++ b/docs/ROAD-MARKING-FORMULA.md
+@@ -0,0 +1,40 @@
++# Road marking formula
++
++All street paint comes from one pure function, `planMarkings(W, D, roadZ)` in `shared/world/RoadMarkingFormula.js`. The client painter (`client/src/render/RoadMarkings.js`) calls it with the map's top asphalt surface, minus parking lots and aprons. It then adds parking stalls and the overpass centre line on top. Maps and generators no longer place `road_mark` voxels on carriageways; that voxel is kept only for symbols such as helipads and sports courts.
++
++## 1. Classify every road tile
++
++For each road tile, measure the run of same-level road through it along x (`hLen`) and along y (`vLen`).
++
++- **East–west carriageway (X):** `vLen` is between 2 and `carriageMax` (16), and the road runs on for longer (`hLen ≥ vLen + 2` or `hLen > carriageMax`).
++- **North–south carriageway (Y):** the same test with the axes swapped.
++- **Cross-section rule:** a tile only stays X if its whole vertical cross-section contains no Y-only tiles, and vice versa. That is what turns the overlap of two roads into a junction even when one road is short.
++- **Junction or open area:** everything else. Junctions, plazas and wide forecourts are never painted inside.
++
++## 2. Paint each cross-section by width `w`
++
++| Width | Markings |
++|---|---|
++| ≤ 3 (alley) | none |
++| 4–6 | white dashed centre line |
++| 7–9 | double yellow centre line (±0.11) + solid white edge lines inset 0.28 |
++| ≥ 10 | as 7–9 + white dashed lane dividers at centre ± w/4 |
++
++- **Dashes:** each dash is 1.8 long with a 3.0 period, anchored to world coordinates. Lines therefore continue across any layout and line up between sections.
++- **Line width:** 0.12.
++
++## 3. Junction mouths
++
++A cross-section whose neighbouring tiles (in the direction of travel) are mostly junction tiles is a mouth.
++
++- **Zebra crossing:** painted on the mouth tile across the full width (bars 0.45 wide, 0.4 apart, 0.3 inset from the kerbs). No centre or lane lines are painted on it.
++- **Stop line:** painted on the tile before the mouth, 0.3 deep, on the inbound right-hand half only. For a heading `(hx, hy)`, the right-hand side is `(-hy, hx)`.
++
++## 4. Cost
++
++Same-row pieces of a line on the same level are merged into strips up to 4 tiles long, so the paint stays at a few hundred quads per map.
++
++## Tests
++
++- `shared/mapgen/road-marking.test.js`: width rules, world-anchored dashes, a four-way crossing (four zebras, four stop lines, clean box), and every asphalt map family painted.
++- `client/src/render/kit/road-paint.test.js`: a T-junction (side-road zebra, main-road zebras on both sides, inbound-only stop line) and parking-lot exclusion.
+diff --git a/shared/mapgen/PrisonComplex.js b/shared/mapgen/PrisonComplex.js
+index 284cb50..e7c007b 100644
+--- a/shared/mapgen/PrisonComplex.js
++++ b/shared/mapgen/PrisonComplex.js
+@@ -100,10 +100,6 @@ export function compilePrisonComplex(m, prison, layout, design) {
+ 
+     groundT(2, 16, 13, 31, 'concrete', G);
+     groundT(2, 20, 13, 27, 'asphalt', G);
+-    for (let x = 3; x <= 12; x += 3) {
+-        s.set(tx(x), ty(23), G, MAT.road_mark);
+-        s.set(tx(x), ty(24), G, MAT.road_mark);
+-    }
+     groundT(12, 16, 13, 31, 'paving', G);
+     groundT(14, 16, 43, 31, 'paving', G);
+     groundT(17, 19, 22, 28, 'concrete', G);
+@@ -112,8 +108,6 @@ export function compilePrisonComplex(m, prison, layout, design) {
+     groundT(35, 16, 42, 17, 'lawn', G);
+     groundT(15, 30, 21, 31, 'lawn', G);
+     groundT(35, 30, 42, 31, 'lawn', G);
+-    for (let x = 17; x <= 22; x += 2) s.set(tx(x), ty(23), G, MAT.road_mark);
+-    for (let x = 35; x <= 41; x += 2) s.set(tx(x), ty(24), G, MAT.road_mark);
+ 
+     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
+         const edge = x === 0 || x === W - 1 || y === 0 || y === D - 1;
+diff --git a/shared/mapgen/RoadGeometry.js b/shared/mapgen/RoadGeometry.js
+index 469c325..77d7b63 100644
+--- a/shared/mapgen/RoadGeometry.js
++++ b/shared/mapgen/RoadGeometry.js
+@@ -25,9 +25,6 @@ export function rasterRoadNetwork(roads,w,h,{blocked=()=>false}={}) {
+         }
+     }
+ 
+-    for(const road of roads)for(const p of roadSamples(road,.6))if(Math.floor(p.distance)%8<4) {
+-        const x=Math.round(p.x),y=Math.round(p.y),c=cells.get(`${x},${y}`);if(c?.road)c.material='road_mark';
+-    }
+     return [...cells.values()];
+ }
+ export function pointInRegion(points,x,y) {
+diff --git a/shared/mapgen/district/TerraceLevels.js b/shared/mapgen/district/TerraceLevels.js
+index 51421a9..6d3fc5b 100644
+--- a/shared/mapgen/district/TerraceLevels.js
++++ b/shared/mapgen/district/TerraceLevels.js
+@@ -46,7 +46,7 @@ export function buildTerraceDistrict({ seed = 1, width = 112, depth = 80, remix:
+     });
+     for (const r of roads) {
+         const g = (x0, y0, x1, y1, key) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (s.inBounds(x, y, r.z)) s.set(x, y, r.z, MAT[key]); };
+-        if (r.axis === 'x') { g(r.from, r.lo, r.to, r.hi, 'asphalt'); for (let x = r.from + 1; x <= r.to; x += 4) g(x, Math.floor((r.lo + r.hi) / 2), Math.min(r.to, x + 1), Math.floor((r.lo + r.hi) / 2), 'road_mark'); g(r.from, r.lo - 1, r.to, r.lo - 1, 'concrete'); g(r.from, r.hi + 1, r.to, r.hi + 1, 'concrete'); }
++        if (r.axis === 'x') { g(r.from, r.lo, r.to, r.hi, 'asphalt'); g(r.from, r.lo - 1, r.to, r.lo - 1, 'concrete'); g(r.from, r.hi + 1, r.to, r.hi + 1, 'concrete'); }
+         else { g(r.lo, r.from, r.hi, r.to, 'asphalt'); g(r.lo - 1, r.from, r.lo - 1, r.to, 'concrete'); g(r.hi + 1, r.from, r.hi + 1, r.to, 'concrete'); }
+     }
+     const connectors = [];
+diff --git a/shared/mapgen/road-marking.test.js b/shared/mapgen/road-marking.test.js
+new file mode 100644
+index 0000000..6262dbe
+--- /dev/null
++++ b/shared/mapgen/road-marking.test.js
+@@ -0,0 +1,53 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { planMarkings, MARKING_FORMULA } from '../world/RoadMarkingFormula.js';
++import { generateOperation } from './Generator.js';
++import { PLOT_IDS } from './PlotCatalogue.js';
++import { planRoadPaint } from '../../client/src/render/RoadMarkings.js';
++import { MAT } from '../voxel/Materials.js';
++
++const grid = (W, D, cells) => (x, y) => (x >= 0 && y >= 0 && x < W && y < D && cells(x, y) ? 1 : -1);
++
++test('carriageway width decides the markings: alleys none, two-lane dashed, wide double line with edges, wider lanes', () => {
++    for (const [w, expect] of [[3, 'none'], [5, 'dashed'], [8, 'double'], [12, 'lanes']]) {
++        const plan = planMarkings(40, 20, grid(40, 20, (x, y) => y >= 4 && y < 4 + w));
++        const yellow = plan.lines.filter(l => l.color === 'yellow'), edges = plan.lines.filter(l => l.kind === 'edge');
++        const lanes = plan.centre.filter(l => l.kind === 'lane'), centre = plan.centre.filter(l => l.kind === 'centre');
++        if (expect === 'none') assert.equal(plan.centre.length + plan.lines.length, 0, 'alleys stay unpainted');
++        if (expect === 'dashed') { assert.ok(centre.length > 5 && !yellow.length && !edges.length); for (const d of centre) assert.ok(Math.abs((d.y0 + d.y1) / 2 - (4 + w / 2)) < 1e-9); }
++        if (expect === 'double') { assert.ok(yellow.length >= 2 && edges.length >= 2 && !lanes.length); }
++        if (expect === 'lanes') { assert.ok(yellow.length >= 2 && edges.length >= 2 && lanes.length > 5); }
++    }
++});
++
++test('dashes are anchored to world coordinates and lines are merged into strips', () => {
++    const plan = planMarkings(60, 12, grid(60, 12, (x, y) => y >= 3 && y < 8));
++    for (const d of plan.centre) {
++        const k = Math.floor(d.x0 / MARKING_FORMULA.period + 1e-9);
++        assert.ok(d.x0 >= k * MARKING_FORMULA.period - 1e-9 && d.x1 <= k * MARKING_FORMULA.period + MARKING_FORMULA.dash + 1e-9, 'every dash sits inside its world-anchored period');
++    }
++    const wide = planMarkings(60, 16, grid(60, 16, (x, y) => y >= 3 && y < 11));
++    assert.ok(wide.lines.every(l => l.x1 - l.x0 <= MARKING_FORMULA.mergeMax + 1e-9));
++    assert.ok(wide.lines.length <= 4 * Math.ceil(60 / MARKING_FORMULA.mergeMax), 'solid lines merge into a few strips');
++});
++
++test('a four-way crossing gets four zebras and four stop lines and a clean junction box', () => {
++    const W = 50, D = 50, road = grid(W, D, (x, y) => (y >= 22 && y < 28) || (x >= 22 && x < 28));
++    const plan = planMarkings(W, D, road);
++    const inBox = r => r.x0 >= 22 && r.x1 <= 28 && r.y0 >= 22 && r.y1 <= 28;
++    assert.equal([...plan.centre, ...plan.lines, ...plan.bars, ...plan.stops].filter(inBox).length, 0);
++    const mouths = new Set(plan.bars.map(b => b.axis === 'x' ? `x${Math.floor(b.x0)}` : `y${Math.floor(b.y0)}`));
++    assert.deepEqual([...mouths].sort(), ['x21', 'x28', 'y21', 'y28']);
++    assert.equal(plan.stops.length, 4);
++});
++
++test('every generated map family with asphalt streets gets road paint from the one formula', () => {
++    for (const plot of PLOT_IDS) {
++        const { mission } = generateOperation({ plot, seed: 1 });
++        const paint = planRoadPaint(mission.store, undefined, { streetDatum: mission.meta.streetDatum, parkingLots: mission.meta.backdrop?.parkingLots || [] });
++        const total = paint.dashes.length + paint.lines.length + paint.bars.length;
++        let asphalt = 0; for (let i = 0; i < mission.store.mat.length; i++) if (mission.store.mat[i] === MAT.asphalt) asphalt++;
++        if (mission.meta.interiorOnly || asphalt < 40) continue;
++        assert.ok(total > 0, `${plot} has road paint`);
++    }
++});
+diff --git a/shared/mission/Harbor.js b/shared/mission/Harbor.js
+index 6f86c99..4ed2e1c 100644
+--- a/shared/mission/Harbor.js
++++ b/shared/mission/Harbor.js
+@@ -16,7 +16,6 @@ export function buildHarbor({ seed = 1 } = {}) {
+     m.ground(0, 36, W - 1, 37, 'gravel');
+ 
+     m.ground(0, 22, 31, 23, 'asphalt');
+-    for (let x = 1; x < 31; x += 4) m.ground(x, 22, x + 1, 22, 'road_mark');
+ 
+     m.building({ id: 'warehouse', name: 'Warehouse 4', program: 'warehouse', x0: 33, y0: 8, w: 18, d: 13, front: 'w', entryAt: 0.5 });
+     m.building({ id: 'site-office', name: 'Site office', program: 'garage', x0: 4, y0: 26, w: 10, d: 8, front: 's', entryAt: 0.3 });
+diff --git a/shared/mission/MainStreet.js b/shared/mission/MainStreet.js
+index 8062574..d8f5150 100644
+--- a/shared/mission/MainStreet.js
++++ b/shared/mission/MainStreet.js
+@@ -12,7 +12,6 @@ export function buildMainStreet({ seed = 1 } = {}) {
+     m.roadX(17, 22);
+     m.roadY(23, 28, 24, D - 1);
+     m.ground(31, 27, W - 2, D - 2, 'asphalt');
+-    for (let x = 33; x <= W - 4; x += 3) { m.ground(x, 28, x, 30, 'road_mark'); m.ground(x, D - 5, x, D - 3, 'road_mark'); }
+     m.crossingX(8, 17, 22); m.crossingX(40, 17, 22);
+     m.ground(0, 26, 22, D - 1, 'concrete');
+ 
+diff --git a/shared/mission/ProvingGrounds.js b/shared/mission/ProvingGrounds.js
+index abeef86..2771cd5 100644
+--- a/shared/mission/ProvingGrounds.js
++++ b/shared/mission/ProvingGrounds.js
+@@ -12,7 +12,6 @@ export function buildProvingGrounds({ seed = 1 } = {}) {
+ 
+     m.ground(2, 22, W - 3, 23, 'asphalt');
+     m.ground(20, 2, 21, D - 3, 'paving');
+-    for (let x = 4; x < W - 3; x += 4) m.ground(x, 22, x + 1, 22, 'road_mark');
+ 
+     for (let y = 28; y <= 36; y++) for (let x = 3; x <= 11; x++) {
+         const tier = Math.min(x - 3, 11 - x, y - 28, 36 - y);
+diff --git a/shared/mission/Route9.js b/shared/mission/Route9.js
+index 788a591..67792a6 100644
+--- a/shared/mission/Route9.js
++++ b/shared/mission/Route9.js
+@@ -13,7 +13,6 @@ export function buildRoute9({ seed = 1 } = {}) {
+     m.ground(0, 40, W - 1, 41, 'gravel');
+     m.ground(2, 15, 23, 32, 'concrete');
+     m.ground(25, 16, W - 2, 32, 'asphalt');
+-    for (let x = 27; x <= W - 4; x += 3) m.ground(x, 17, x, 19, 'road_mark');
+     m.ground(0, 0, W - 1, 1, 'lawn');
+ 
+     m.building({ id: 'station', name: 'Gas & Go', program: 'station', x0: 4, y0: 3, w: 15, d: 11, front: 's', entryAt: 0.5 });
+diff --git a/shared/mission/TutorialGrounds.js b/shared/mission/TutorialGrounds.js
+index bf3521e..c1cbd24 100644
+--- a/shared/mission/TutorialGrounds.js
++++ b/shared/mission/TutorialGrounds.js
+@@ -35,8 +35,6 @@ export function buildTutorialGrounds({ seed = 1 } = {}) {
+ 
+     m.ground(0, 0, W - 1, D - 1, 'paving');
+     m.ground(2, 26, W - 3, D - 3, 'asphalt');
+-    for (let x = 4; x < W - 4; x += 3) m.ground(x, 26, x + 1, 26, 'road_mark');
+-    m.ground(L.house.x0 - 1, L.house.y0 + L.house.d, L.house.x0 + L.house.w, L.house.y0 + L.house.d + 1, 'road_mark');
+ 
+     m.building({ id: 'shoot_house', name: 'Shoot House', program: 'bunker', programDef: SHOOT_HOUSE_PROGRAM, ...L.house, storeys: 1, front: 's', entryAt: 0.45, furnish: true });
+     m.building({ id: 'tower', name: 'Overwatch Tower', program: 'tower', ...L.tower, storeys: 2, front: 's', roofAccess: true });
+diff --git a/shared/mission/modern/MapKit.js b/shared/mission/modern/MapKit.js
+index e0265fe..862f73a 100644
+--- a/shared/mission/modern/MapKit.js
++++ b/shared/mission/modern/MapKit.js
+@@ -34,18 +34,16 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
+ 
+         reserve(x0, y0, x1, y1) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.keep.add(`${x},${y}`); },
+ 
+-        roadX(y0, y1, x0 = 0, x1 = width - 1, { dash = true, curb = 'concrete' } = {}) {
++        roadX(y0, y1, x0 = 0, x1 = width - 1, { curb = 'concrete' } = {}) {
+             m.ground(x0, y0, x1, y1, 'asphalt');
+-            if (dash) { const yc = Math.floor((y0 + y1) / 2); for (let x = x0 + 1; x <= x1; x += 4) m.ground(x, yc, Math.min(x1, x + 1), yc, 'road_mark'); }
+             if (curb) { m.curbGround(x0, y0 - 1, x1, y0 - 1, curb); m.curbGround(x0, y1 + 1, x1, y1 + 1, curb); }
+         },
+-        roadY(x0, x1, y0 = 0, y1 = depth - 1, { dash = true, curb = 'concrete' } = {}) {
++        roadY(x0, x1, y0 = 0, y1 = depth - 1, { curb = 'concrete' } = {}) {
+             m.ground(x0, y0, x1, y1, 'asphalt');
+-            if (dash) { const xc = Math.floor((x0 + x1) / 2); for (let y = y0 + 1; y <= y1; y += 4) m.ground(xc, y, xc, Math.min(y1, y + 1), 'road_mark'); }
+             if (curb) { m.curbGround(x0 - 1, y0, x0 - 1, y1, curb); m.curbGround(x1 + 1, y0, x1 + 1, y1, curb); }
+         },
+ 
+-        crossingX(x, y0, y1) { for (let y = y0; y <= y1; y++) for (let dx = 0; dx < 3; dx += 2) store.set(x + dx, y, 1, MAT.road_mark); },
++        crossingX() {},
+         building(spec) {
+             const b = buildModern(store, { baseZ: 1, ...spec }, ctx);
+             m.buildings.push(b);
+diff --git a/shared/session/ContentContract.js b/shared/session/ContentContract.js
+index 3879467..f66026f 100644
+--- a/shared/session/ContentContract.js
++++ b/shared/session/ContentContract.js
+@@ -1 +1 @@
+-export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '5a5e3c8dbdaea12a8ed18c8a1599213f7cc1459d263519c5d5959476d305b761' });
++export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '8460c1b3f7f02cdb60a4e5680c37a988ca0ed2a171a3f967b423b91a29d2b88e' });
+diff --git a/shared/voxel/vertical.test.js b/shared/voxel/vertical.test.js
+index f922f58..26f961f 100644
+--- a/shared/voxel/vertical.test.js
++++ b/shared/voxel/vertical.test.js
+@@ -12,7 +12,7 @@ test('ladder columns require one continuous backing side',()=>{
+ });
+ test('hand-built maps preserve their datum and deterministic hashes with walk-through glass and reserved window landings',()=>{
+ 
+- const hashes={'cedar-close':'09b80263','main-street':'a89aa137','harbor-yard':'f14883f6','route-9':'d2b8c0d2','proving-grounds':'0959161d'};
++ const hashes={'cedar-close':'66d0d003','main-street':'2ac5a973','harbor-yard':'5008449a','route-9':'efd9754a','proving-grounds':'606daaeb'};
+  for(const [id,hash] of Object.entries(hashes))assert.equal(MAPS.find(m=>m.id===id).build({seed:1}).store.hash(),hash);
+ });
+ import { reachable, nodeKey } from '../world/PathSearch.js';
+diff --git a/shared/world/RoadMarkingFormula.js b/shared/world/RoadMarkingFormula.js
+new file mode 100644
+index 0000000..da180bc
+--- /dev/null
++++ b/shared/world/RoadMarkingFormula.js
+@@ -0,0 +1,157 @@
++export const MARKING_FORMULA = Object.freeze({
++    line: 0.12,
++    dash: 1.8,
++    period: 3,
++    alleyMax: 3,
++    doubleFrom: 7,
++    lanesFrom: 10,
++    carriageMax: 16,
++    edgeInset: 0.28,
++    centreGap: 0.11,
++    zebraBar: 0.45,
++    zebraGap: 0.4,
++    zebraInset: 0.3,
++    stopDepth: 0.3,
++    mergeMax: 4
++});
++
++const F = MARKING_FORMULA;
++
++function runsOf(W, D, roadZ) {
++    const h = new Int32Array(W * D * 2).fill(-1), v = new Int32Array(W * D * 2).fill(-1);
++    for (let y = 0; y < D; y++) {
++        let x = 0;
++        while (x < W) {
++            const z = roadZ(x, y);
++            if (z < 0) { x++; continue; }
++            let e = x; while (e + 1 < W && roadZ(e + 1, y) === z) e++;
++            for (let i = x; i <= e; i++) { h[(i + y * W) * 2] = x; h[(i + y * W) * 2 + 1] = e; }
++            x = e + 1;
++        }
++    }
++    for (let x = 0; x < W; x++) {
++        let y = 0;
++        while (y < D) {
++            const z = roadZ(x, y);
++            if (z < 0) { y++; continue; }
++            let e = y; while (e + 1 < D && roadZ(x, e + 1) === z) e++;
++            for (let i = y; i <= e; i++) { v[(x + i * W) * 2] = y; v[(x + i * W) * 2 + 1] = e; }
++            y = e + 1;
++        }
++    }
++    return { h, v };
++}
++
++function dashSpans(a0, a1) {
++    const out = [];
++    for (let k = Math.floor(a0 / F.period) - 1; k * F.period < a1; k++) {
++        const s = Math.max(a0, k * F.period), e = Math.min(a1, k * F.period + F.dash);
++        if (e - s > 0.05) out.push([s, e]);
++    }
++    return out;
++}
++
++export function classifyRoadCells(W, D, roadZ) {
++    const { h, v } = runsOf(W, D, roadZ), kind = new Uint8Array(W * D), rawX = new Uint8Array(W * D), rawY = new Uint8Array(W * D);
++    for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
++        const i = x + y * W;
++        if (roadZ(x, y) < 0) continue;
++        const hLen = h[i * 2 + 1] - h[i * 2] + 1, vLen = v[i * 2 + 1] - v[i * 2] + 1;
++        rawX[i] = vLen >= 2 && vLen <= F.carriageMax && (hLen > F.carriageMax || hLen >= vLen + 2) ? 1 : 0;
++        rawY[i] = hLen >= 2 && hLen <= F.carriageMax && (vLen > F.carriageMax || vLen >= hLen + 2) ? 1 : 0;
++    }
++    for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
++        const i = x + y * W;
++        if (roadZ(x, y) < 0) continue;
++        let isX = !!rawX[i], isY = !!rawY[i];
++        if (isX) for (let yy = v[i * 2]; yy <= v[i * 2 + 1]; yy++) if (rawY[x + yy * W] && !rawX[x + yy * W]) { isX = false; break; }
++        if (isY) for (let xx = h[i * 2]; xx <= h[i * 2 + 1]; xx++) if (rawX[xx + y * W] && !rawY[xx + y * W]) { isY = false; break; }
++        const hLen = h[i * 2 + 1] - h[i * 2] + 1, vLen = v[i * 2 + 1] - v[i * 2] + 1;
++        kind[i] = isX && isY ? (vLen <= hLen ? 1 : 2) : isX ? 1 : isY ? 2 : 3;
++    }
++    return { kind, h, v };
++}
++
++export function planMarkings(W, D, roadZ) {
++    const { kind, h, v } = classifyRoadCells(W, D, roadZ);
++    const out = { centre: [], lines: [], bars: [], stops: [] };
++    const axes = [
++        { k: 1, run: v, cell: (a, b) => [a, b], len: W },
++        { k: 2, run: h, cell: (a, b) => [b, a], len: D }
++    ];
++    for (const ax of axes) {
++        const sections = new Map();
++        for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
++            const i = x + y * W;
++            if (kind[i] !== ax.k) continue;
++            const along = ax.k === 1 ? x : y, lo = ax.run[i * 2], hi = ax.run[i * 2 + 1];
++            const key = `${along},${lo}`;
++            if (!sections.has(key)) sections.set(key, { along, lo, hi, z: roadZ(x, y), cells: 0 });
++            sections.get(key).cells++;
++        }
++        const at = (along, across) => ax.cell(along, across);
++        const isSection = (along, lo) => sections.has(`${along},${lo}`);
++        const mouthToward = (s, dir) => {
++            let road = 0, junction = 0;
++            for (let c = s.lo; c <= s.hi; c++) {
++                const [x, y] = at(s.along + dir, c);
++                if (x < 0 || y < 0 || x >= W || y >= D || roadZ(x, y) < 0) continue;
++                road++;
++                if (kind[x + y * W] === 3 || kind[x + y * W] !== ax.k) junction++;
++            }
++            return road * 2 >= s.hi - s.lo + 1 && junction * 2 >= s.hi - s.lo + 1;
++        };
++        const rect = (a0, a1, c0, c1, z, extra) => {
++            const [x0, y0] = ax.k === 1 ? [a0, c0] : [c0, a0], [x1, y1] = ax.k === 1 ? [a1, c1] : [c1, a1];
++            return { x0, y0, x1, y1, z, axis: ax.k === 1 ? 'x' : 'y', ...extra };
++        };
++        for (const s of sections.values()) {
++            const w = s.hi - s.lo + 1;
++            if (w <= F.alleyMax) continue;
++            const c = s.lo + w / 2, a0 = s.along, a1 = s.along + 1;
++            const mouth = [1, -1].find(dir => mouthToward(s, dir));
++            if (mouth) {
++                for (let o = s.lo + F.zebraInset; o + F.zebraBar <= s.hi + 1 - F.zebraInset + 1e-6; o += F.zebraBar + F.zebraGap)
++                    out.bars.push(rect(a0 + 0.12, a1 - 0.12, o, o + F.zebraBar, s.z, { kind: 'zebra' }));
++                const back = s.along - mouth;
++                if (isSection(back, s.lo) && !mouthToward({ ...s, along: back }, -mouth)) {
++                    const right = ax.k === 1 ? mouth : -mouth;
++                    const [c0, c1] = right > 0 ? [c + 0.15, s.hi + 1 - 0.25] : [s.lo + 0.25, c - 0.15];
++                    const b0 = mouth > 0 ? back + 1 - F.stopDepth - 0.05 : back + 0.05;
++                    out.stops.push(rect(b0, b0 + F.stopDepth, c0, c1, s.z, { kind: 'stop' }));
++                }
++                continue;
++            }
++            if (w < F.doubleFrom) {
++                for (const [d0, d1] of dashSpans(a0, a1)) out.centre.push(rect(d0, d1, c - F.line / 2, c + F.line / 2, s.z, { kind: 'centre', color: 'white' }));
++                continue;
++            }
++            for (const off of [-F.centreGap, F.centreGap]) out.lines.push(rect(a0, a1, c + off - F.line / 2, c + off + F.line / 2, s.z, { kind: 'centre', color: 'yellow' }));
++            for (const e of [s.lo + F.edgeInset, s.hi + 1 - F.edgeInset]) out.lines.push(rect(a0, a1, e - F.line / 2, e + F.line / 2, s.z, { kind: 'edge', color: 'white' }));
++            if (w >= F.lanesFrom) for (const lane of [c - w / 4, c + w / 4])
++                for (const [d0, d1] of dashSpans(a0, a1)) out.centre.push(rect(d0, d1, lane - F.line / 2, lane + F.line / 2, s.z, { kind: 'lane', color: 'white' }));
++        }
++    }
++    return { centre: mergeRects(out.centre), lines: mergeRects(out.lines), bars: out.bars, stops: out.stops, kind };
++}
++
++export function mergeRects(list) {
++    const groups = new Map();
++    for (const r of list) {
++        const key = r.axis === 'x' ? `x|${r.z}|${r.y0.toFixed(3)}|${r.y1.toFixed(3)}|${r.color}|${r.kind}` : `y|${r.z}|${r.x0.toFixed(3)}|${r.x1.toFixed(3)}|${r.color}|${r.kind}`;
++        if (!groups.has(key)) groups.set(key, []);
++        groups.get(key).push(r);
++    }
++    const out = [];
++    for (const g of groups.values()) {
++        const along = g[0].axis === 'x' ? ['x0', 'x1'] : ['y0', 'y1'];
++        g.sort((a, b) => a[along[0]] - b[along[0]]);
++        let cur = null;
++        for (const r of g) {
++            if (cur && Math.abs(cur[along[1]] - r[along[0]]) < 1e-6 && r[along[1]] - cur[along[0]] <= F.mergeMax) cur[along[1]] = r[along[1]];
++            else { if (cur) out.push(cur); cur = { ...r }; }
++        }
++        if (cur) out.push(cur);
++    }
++    return out;
++}

@@ -145,3 +145,39 @@ export function addBalconies(store, layoutBuildings, { hints = null, G = 4 } = {
     }
     return out;
 }
+
+export function addColonnades(store, layoutBuildings, { hints = null, G = 4 } = {}) {
+    const out = [];
+    for (const b of layoutBuildings || []) {
+        if (b.archetype !== 'colonnade' || (b.storeys ?? 1) < 2 || !b.front) continue;
+        const [dx, dy] = SIDE[b.front], base = b.baseZ ?? G, slabZ = base + 3;
+        const len = b.front === 'n' || b.front === 's' ? b.w : b.d;
+        const wallAt = t => b.front === 'n' ? [b.x0 + t, b.y0] : b.front === 's' ? [b.x0 + t, b.y0 + b.d - 1] : b.front === 'w' ? [b.x0, b.y0 + t] : [b.x0 + b.w - 1, b.y0 + t];
+        const free = t => [1, 2].every(k => {
+            const [wx, wy] = wallAt(t), x = wx + dx * k, y = wy + dy * k;
+            if (!store.inBounds(x, y, slabZ + 2) || NO_OVERHANG.has(store.get(x, y, base)) || !store.isSolid(x, y, base)) return false;
+            for (let z = base + 1; z <= slabZ + 2; z++) if (store.get(x, y, z) !== AIR) return false;
+            return true;
+        });
+        let best = null;
+        for (let t = 1; t < len - 1; t++) {
+            if (!free(t)) continue;
+            let e = t; while (e + 1 < len - 1 && free(e + 1)) e++;
+            if (!best || e - t > best[1] - best[0]) best = [t, e];
+            t = e;
+        }
+        if (!best || best[1] - best[0] < 4) continue;
+        const [t0, t1] = best;
+        for (let t = t0; t <= t1; t++) {
+            const [wx, wy] = wallAt(t);
+            for (const k of [1, 2]) store.set(wx + dx * k, wy + dy * k, slabZ, MAT.concrete);
+            if ((t - t0) % 3 === 0 || t === t1) for (let z = base + 1; z < slabZ; z++) store.set(wx + dx * 2, wy + dy * 2, z, MAT.stone);
+        }
+        const mid = Math.round((t0 + t1) / 2), [dxw, dyw] = wallAt(mid);
+        store.set(dxw, dyw, slabZ + 1, MAT.door_open); store.set(dxw, dyw, slabZ + 2, MAT.door_open);
+        if (hints) { delete hints[`${dxw},${dyw},${slabZ + 1}`]; delete hints[`${dxw},${dyw},${slabZ + 2}`]; }
+        store.windowOpenings?.delete(`${dxw},${dyw},${slabZ}`);
+        out.push({ building: b.id, side: b.front, from: wallAt(t0), to: wallAt(t1), z: slabZ, door: [dxw, dyw] });
+    }
+    return out;
+}

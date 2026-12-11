@@ -59,7 +59,7 @@ export const SLOTS = {
     needles: { tex: 'leaves', uv: 'world', scale: 1.2, color: 0x7f9f78, rough: 0.9 },
     shutter: { tex: 'siding', uv: 'world', scale: 1, color: 0xc9cdd0, rough: 0.5, metal: 0.5 },
     oxidized_metal: { color: 0x89604b, rough: 0.93, metal: 0.12 },
-    wreck: { tex: 'metal', uv: 'world', scale: 1, color: 0x3a3330, rough: 0.9, metal: 0.4 },
+    wreck: { tex: null, uv: 'world', scale: 1, color: 0x3a3330, rough: 0.9, metal: 0.4 },
     books: { tex: null, color: 0x8a5a44, rough: 0.8 },
 
     trim: { tex: 'timber', uv: 'world', scale: 1.5, color: 0xa08468, rough: 0.8 },
@@ -67,7 +67,7 @@ export const SLOTS = {
     wood: { tex: 'oak_floor', uv: 'world', scale: 1.5, rough: 0.6 },
     door: { tex: 'door', uv: 'world', scale: 1.2, rough: 0.75 },
     glass: { tex: null, uv: 'mesh', rough: 0.03, metal: 0.25, opacity: 0.3, color: 0xc4dce4 },
-    iron: { tex: 'metal', uv: 'world', scale: 1, rough: 0.45, metal: 0.7, color: 0x8a8f96 },
+    iron: { tex: null, uv: 'world', scale: 1, rough: 0.45, metal: 0.7, color: 0x8a8f96 },
     glow: { tex: null, uv: 'mesh', color: 0xffd28a, emissive: 0xffb347, emissiveIntensity: 2.4 },
     cloth: { tex: 'cloth', uv: 'mesh', rough: 0.95, side: 'double' },
     crate: { tex: 'crate', uv: 'mesh', rough: 0.85 },
@@ -93,6 +93,15 @@ export class KitLibrary {
         this.cache = new Map();
         this.source = 'none';
         this.vehicleMaterials = new Map();
+        this.lamps = new Set();
+        this.lampLevel = 1;
+    }
+
+    setLampLevel(level) {
+        const k = Math.max(0, Math.min(1, level));
+        if (Math.abs(k - this.lampLevel) < 0.01) return;
+        this.lampLevel = k;
+        for (const m of this.lamps) m.emissiveIntensity = m.userData.lampBase * k;
     }
     async load() {
         const loader = new GLTFLoader();
@@ -208,13 +217,14 @@ export class KitLibrary {
         const liftOverlay = slot === 'cap' || slot === 'soil';
         m = new THREE.MeshStandardMaterial({
             map, normalMap, color: continuous ? materialByKey(finishKey).color : def.color ?? r.tint ?? 0xffffff,
-            roughness: def.rough ?? r.rough ?? 0.9, metalness: def.metal ?? r.metal ?? 0,
-            emissive: def.emissive ?? 0x000000, emissiveIntensity: def.emissiveIntensity ?? 0,
+            roughness: opacity < 1 ? def.rough ?? r.rough ?? 0.9 : Math.max(0.78, def.rough ?? r.rough ?? 0.9), metalness: 0,
+            emissive: def.emissive ?? 0x000000, emissiveIntensity: (def.emissiveIntensity ?? 0) * this.lampLevel,
             transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
             polygonOffset: liftOverlay, polygonOffsetFactor: liftOverlay ? -1 : 0, polygonOffsetUnits: liftOverlay ? -1 : 0,
             side: def.side === 'double' || opacity < 1 ? THREE.DoubleSide : THREE.FrontSide,
             clippingPlanes: clipping
         });
+        if (def.emissiveIntensity) { m.userData.lampBase = def.emissiveIntensity; this.lamps.add(m); }
         if (r.brightness) m.color.multiplyScalar(r.brightness);
         if (def.uv === 'world') worldUv(m, def.scale ?? r.scale ?? 2);
         if (continuous) surfaceFinish(m, finishKey);

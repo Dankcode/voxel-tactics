@@ -13,7 +13,6 @@ export function buildRoute9({ seed = 1 } = {}) {
     m.ground(0, 40, W - 1, 41, 'gravel');
     m.ground(2, 15, 23, 32, 'concrete');
     m.ground(25, 16, W - 2, 32, 'asphalt');
-    for (let x = 27; x <= W - 4; x += 3) m.ground(x, 17, x, 19, 'road_mark');
     m.ground(0, 0, W - 1, 1, 'lawn');
 
     m.building({ id: 'station', name: 'Gas & Go', program: 'station', x0: 4, y0: 3, w: 15, d: 11, front: 's', entryAt: 0.5 });

@@ -34,18 +34,16 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
 
         reserve(x0, y0, x1, y1) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.keep.add(`${x},${y}`); },
 
-        roadX(y0, y1, x0 = 0, x1 = width - 1, { dash = true, curb = 'concrete' } = {}) {
+        roadX(y0, y1, x0 = 0, x1 = width - 1, { curb = 'concrete' } = {}) {
             m.ground(x0, y0, x1, y1, 'asphalt');
-            if (dash) { const yc = Math.floor((y0 + y1) / 2); for (let x = x0 + 1; x <= x1; x += 4) m.ground(x, yc, Math.min(x1, x + 1), yc, 'road_mark'); }
             if (curb) { m.curbGround(x0, y0 - 1, x1, y0 - 1, curb); m.curbGround(x0, y1 + 1, x1, y1 + 1, curb); }
         },
-        roadY(x0, x1, y0 = 0, y1 = depth - 1, { dash = true, curb = 'concrete' } = {}) {
+        roadY(x0, x1, y0 = 0, y1 = depth - 1, { curb = 'concrete' } = {}) {
             m.ground(x0, y0, x1, y1, 'asphalt');
-            if (dash) { const xc = Math.floor((x0 + x1) / 2); for (let y = y0 + 1; y <= y1; y += 4) m.ground(xc, y, xc, Math.min(y1, y + 1), 'road_mark'); }
             if (curb) { m.curbGround(x0 - 1, y0, x0 - 1, y1, curb); m.curbGround(x1 + 1, y0, x1 + 1, y1, curb); }
         },
 
-        crossingX(x, y0, y1) { for (let y = y0; y <= y1; y++) for (let dx = 0; dx < 3; dx += 2) store.set(x + dx, y, 1, MAT.road_mark); },
+        crossingX() {},
         building(spec) {
             const b = buildModern(store, { baseZ: 1, ...spec }, ctx);
             m.buildings.push(b);
@@ -151,7 +149,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             return scatterCover(store, { rng, props: catalog, maxGap, targetShare, budget, margin,
                 blocked: (x, y) => m.keep.has(`${x},${y}`) || near(x, y) || blocked(x, y) });
         },
-        finish({ name, spawns, objective, meta = {} }) {
+        finish({ name, spawns, objective, meta = {}, secure = true }) {
 
             for(const [key,hint]of Object.entries(ctx.hints))if(!hint.roller&&!store.get(...key.split(',').map(Number)))delete ctx.hints[key];
             for(const [key,hint]of Object.entries(ctx.hints)){
@@ -171,7 +169,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             const vehicleAccess = meta?.plot?.family ? enforceVehicleAccess(store, ctx.hints) : [];
             const props = enforcePropRules(m);
             const lightCount = streetLights.filter(l => ctx.decor.includes(l)).length;
-            return finalizeMission({ id, name, store, rooms: ctx.rooms, buildings: m.buildings, spawns, rng, objective,
+            return finalizeMission({ id, name, store, rooms: ctx.rooms, buildings: m.buildings, spawns, rng, objective, secure,
                 meta: { seed, ...meta, streetLighting:{algorithm:"curb-arclength-v1",count:lightCount}, timeOfDay: meta.timeOfDay || meta.lighting || 'day' }, visual: { hints: ctx.hints, decor: ctx.decor, props, vehicleAccess } });
         }
     };

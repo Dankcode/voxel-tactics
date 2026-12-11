@@ -29,7 +29,7 @@ import { setGroundStore } from './render/Ground.js';
 import { MaterialLibrary } from './render/MaterialLibrary.js';
 import { KitLibrary } from './render/kit/KitLibrary.js';
 import { Overlays } from './render/Overlays.js';
-import { LanternLights } from './render/LanternLights.js';
+import { LanternLights, LAMP_LEVEL } from './render/LanternLights.js';
 import { AmbienceDirector } from './audio/Ambience.js';
 import { themeProfile, themeLighting } from '../../shared/content/ThemeProfiles.js';
 import { Fx } from './render/Fx.js';
@@ -82,6 +82,7 @@ export class Game {
         this.scene = new Scene(canvas);
         this.library = new MaterialLibrary(this.scene.renderer, this.scene.clipping);
         this.kit = new KitLibrary(this.library);
+        this.scene.materialLibrary = this.library;
         this.libraryReady = Promise.all([this.library.load(), this.kit.load()]);
         this.overlays = new Overlays(this.scene);
         this.tacticalMarks=new TacticalMarks(this.scene);
@@ -198,7 +199,8 @@ export class Game {
         const rc = this.renderCut(this.cutLevel);
         this.voxelView.cutZ = rc; this.scene.setCut(rc);
         this.refreshBuildingView({ rebuild: false });
-        this.lanterns.scan(store, this.battle.mission?.visual?.decor);
+        const ringLights = this.placeRingLights();
+        this.lanterns.scan(store, [...(this.battle.mission?.visual?.decor || []), ...ringLights]);
         const roadMarkOpts = { streetDatum: this.battle.mission.meta?.streetDatum ?? 1, overpass: this.battle.mission.meta?.terrain?.overpassBuilt || this.battle.mission.meta?.terrain?.overpass || this.battle.mission.meta?.backdrop?.overpass || null, parkingLots: this.battle.mission.meta?.backdrop?.parkingLots || null };
         this.roadMarks.setCut(rc); this.roadMarks.build(store, this.battle.mission?.visual?.roadPaint, roadMarkOpts);
         this.cameraDirector.store = store;
@@ -384,6 +386,7 @@ export class Game {
         this.voxelView?.tick?.(6);
         this.library.update(dt);
         this.lanterns.update(dt, this.scene.target, this.renderCut ? this.renderCut() : this.cutLevel);
+        this.kit?.setLampLevel?.(LAMP_LEVEL[this.scene.lightingName || 'day'] ?? 1);
         if (this.battle) {
             const t = this.scene.target, st = this.battle.store;
             this.ambience?.update(dt, { listener: { x: t.x, y: t.z }, indoor: st.roomAt(Math.floor(t.x), Math.floor(t.z), Math.floor(t.y) + 1) >= 0, field: this.battle.field });
@@ -1080,6 +1083,25 @@ export class Game {
         else { dx = -Math.sin(this.scene.yaw); dy = -Math.cos(this.scene.yaw); }
         return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
     }
+    placeRingLights() {
+        const ring = this.scene.backdrop?.children?.find(c => c.userData?.worldRing);
+        const lights = ring?.userData?.lights || [];
+        const parts = lights.length ? this.kit.piece('floodlight') : null;
+        if (!parts) return [];
+        for (const l of lights) {
+            const g = new THREE.Group();
+            g.position.set(l.x + 0.5, l.z, l.y + 0.5);
+            g.rotation.y = l.yaw || 0;
+            for (const part of parts) {
+                const mesh = new THREE.Mesh(part.geometry, this.kit.material(part.slot, 'concrete', []));
+                mesh.castShadow = true;
+                g.add(mesh);
+            }
+            this.scene.backdrop.add(g);
+        }
+        return lights;
+    }
+
     breachStack(u, pt) {
         if (!pt) return [u.id];
         return [u.id, ...this.battle.unitsOf(u.side).filter(o => o.id !== u.id && this.controllable(o) && o.ap >= 1 && Math.max(Math.abs(o.x - pt.x), Math.abs(o.y - pt.y)) <= 2 && Math.abs(o.z - pt.z) <= 1).map(o => o.id)];

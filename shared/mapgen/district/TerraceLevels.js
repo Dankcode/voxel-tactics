@@ -46,7 +46,7 @@ export function buildTerraceDistrict({ seed = 1, width = 112, depth = 80, remix:
     });
     for (const r of roads) {
         const g = (x0, y0, x1, y1, key) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (s.inBounds(x, y, r.z)) s.set(x, y, r.z, MAT[key]); };
-        if (r.axis === 'x') { g(r.from, r.lo, r.to, r.hi, 'asphalt'); for (let x = r.from + 1; x <= r.to; x += 4) g(x, Math.floor((r.lo + r.hi) / 2), Math.min(r.to, x + 1), Math.floor((r.lo + r.hi) / 2), 'road_mark'); g(r.from, r.lo - 1, r.to, r.lo - 1, 'concrete'); g(r.from, r.hi + 1, r.to, r.hi + 1, 'concrete'); }
+        if (r.axis === 'x') { g(r.from, r.lo, r.to, r.hi, 'asphalt'); g(r.from, r.lo - 1, r.to, r.lo - 1, 'concrete'); g(r.from, r.hi + 1, r.to, r.hi + 1, 'concrete'); }
         else { g(r.lo, r.from, r.hi, r.to, 'asphalt'); g(r.lo - 1, r.from, r.lo - 1, r.to, 'concrete'); g(r.hi + 1, r.from, r.hi + 1, r.to, 'concrete'); }
     }
     const connectors = [];

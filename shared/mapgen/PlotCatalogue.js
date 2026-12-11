@@ -54,6 +54,132 @@ export const PLOT_FAMILIES = Object.freeze({
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
         }
     },
+    military_outpost: {
+        name: 'Military Outpost', theme: 'Outpost', size: [56, 48], openEdges: true, times: ['dawn', 'overcast', 'dusk', 'night-ops', 'noir'],
+        districts: { yard: 2.6, desert: 1.6, industrial: 1.2 },
+        text: 'A forward operating base: checkpoint gate, motor pool, depots and sandbagged lanes round the command post.',
+        roads(rng, LW, LD) {
+            const col = Math.floor(LW / 2) + rng.pick([-1, 0, 1]), row = rng.pick([1, LD - 2]), cells = [];
+            for (let ly = 0; ly < LD; ly++) cells.push([col, ly]);
+            for (let lx = 0; lx < LW; lx++) if (lx !== col) cells.push([lx, row]);
+            return { cells, exits: [['n', col], ['s', col], ['w', row], ['e', row]], main: row };
+        }
+    },
+    cartel_compound: {
+        name: 'Cartel Compound', theme: 'Compound', size: [56, 48], openEdges: true, times: ['dusk', 'night', 'noir', 'dawn', 'day'],
+        districts: { highland: 2.6, residential: 1.0, park: 1.0, yard: 0.8 },
+        text: 'A walled hillside villa estate with guest houses, garages, gardens and a service track up from the valley road.',
+        roads(rng, LW, LD) {
+            const row = LD - 2, col = rng.pick([1, LW - 2]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = 1; ly < row; ly++) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row]], main: row };
+        }
+    },
+    border_crossing: {
+        name: 'Border Crossing', theme: 'Border', size: [56, 48], openEdges: true, times: ['day', 'dusk', 'overcast', 'night', 'dawn'],
+        districts: { desert: 2.4, yard: 1.6, commercial: 0.8 },
+        text: 'A highway border post: inspection lanes, customs sheds, a truck stop, motel and fuel station on both sides of the line.',
+        roads(rng, LW, LD) {
+            const row = Math.floor(LD / 2), col = rng.pick([2, LW - 3]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
+        }
+    },
+    mountain_village: {
+        name: 'Mountain Village', theme: 'Village', size: [56, 48], openEdges: true, times: ['dawn', 'day', 'overcast', 'dusk', 'night'],
+        districts: { highland: 3.0, historic: 1.0, park: 0.8, residential: 0.6 },
+        text: 'A small highland village: farmhouses, a cantina, garden plots and a stone town hall on one winding street.',
+        roads(rng, LW, LD) {
+            const r1 = rng.pick([2, 3]), cells = [], bend = rng.int(2, LW - 3);
+            for (let lx = 0; lx <= bend; lx++) cells.push([lx, r1]);
+            const r2 = r1 + 2 < LD ? r1 + 2 : r1 - 2, [a, b] = r1 < r2 ? [r1 + 1, r2] : [r2, r1 - 1];
+            for (let ly = a; ly <= b; ly++) if (ly !== r1) cells.push([bend, ly]);
+            for (let lx = bend; lx < LW; lx++) if (!(lx === bend && r2 === r1)) cells.push([lx, r2]);
+            return { cells, exits: [['w', r1], ['e', r2]], main: r1 };
+        }
+    },
+    airfield: {
+        name: 'Airfield', theme: 'Airfield', size: [56, 48], openEdges: true, times: ['night-ops', 'noir', 'dawn', 'overcast', 'dusk'],
+        districts: { industrial: 2.2, yard: 2.0, dock: 0.6 },
+        text: 'A regional airstrip apron: hangars, fuel bowser yard, motor pool and the control tower over the taxiway.',
+        roads(rng, LW, LD) {
+            const row = rng.pick([1, LD - 2]), r2 = row === 1 ? LD - 3 : 2, cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row], [lx, r2]);
+            const col = rng.int(1, LW - 2);
+            for (let ly = Math.min(row, r2) + 1; ly < Math.max(row, r2); ly++) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['w', r2], ['e', r2]], main: row };
+        }
+    },
+    embassy: {
+        name: 'Embassy Quarter', theme: 'Embassy', size: [56, 48], openEdges: true, times: ['night', 'noir', 'dusk', 'night-ops', 'overcast'],
+        districts: { plaza: 2.0, historic: 1.8, commercial: 1.2, park: 0.6 },
+        text: 'A walled embassy compound on a diplomatic boulevard, with consulates, a park and a cordoned square.',
+        roads(rng, LW, LD) {
+            const row = rng.pick([1, LD - 2]), c1 = 1, c2 = LW - 2, cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (const c of [c1, c2]) for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([c, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['n', c1], ['s', c1], ['n', c2], ['s', c2]], main: row };
+        }
+    },
+    retail_strip: {
+        name: 'Retail Strip', theme: 'Retail', size: [56, 48], openEdges: true, times: ['dusk', 'night', 'noir', 'overcast', 'day'],
+        districts: { commercial: 3, yard: 1.4, residential: 0.6 },
+        text: 'A four-lane arterial past strip malls, big parking lots, a fuel forecourt and the back-of-house service lane.',
+        roads(rng, LW, LD) {
+            const row = rng.pick([LD - 2, 1]), col = rng.pick([1, LW - 2]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            const [a, b] = row === 1 ? [row + 1, LD] : [0, row];
+            for (let ly = a; ly < b; ly++) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], [row === 1 ? 's' : 'n', col]], main: row };
+        }
+    },
+    construction_zone: {
+        name: 'Construction Zone', theme: 'Construction', size: [56, 48], openEdges: true, times: ['day', 'overcast', 'dusk', 'noir', 'night-ops'],
+        districts: { industrial: 2, highrise: 1.6, yard: 1.2, commercial: 0.6 },
+        text: 'Half-built blocks behind chain-link, cranes and site cabins on an L-shaped haul road.',
+        roads(rng, LW, LD) {
+            const row = rng.pick([1, LD - 2]), col = rng.pick([LW - 2, 1]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], [row === 1 ? 's' : 'n', col]], main: row };
+        }
+    },
+    campus: {
+        name: 'College Campus', theme: 'Campus', size: [56, 48], openEdges: true, times: ['day', 'dawn', 'dusk', 'overcast', 'night'],
+        districts: { historic: 2.2, plaza: 1.6, park: 1.0, residential: 1.0, commercial: 0.6 },
+        text: 'Quads, lawns and old lecture halls round a central library, crossed by a single campus drive.',
+        roads(rng, LW, LD) {
+            const row = Math.floor(LD / 2) + rng.pick([-1, 0]), col = rng.pick([2, LW - 3]), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = row + 1; ly < LD; ly++) cells.push([col, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['s', col]], main: row };
+        }
+    },
+    rail_yard: {
+        name: 'Rail Yard', theme: 'Railyard', size: [56, 48], openEdges: true, times: ['noir', 'night', 'overcast', 'dusk', 'night-ops'],
+        districts: { industrial: 2.4, dock: 1.6, yard: 1.6 },
+        text: 'Two service roads either side of freight sidings, container stacks, sheds and a signal box.',
+        roads(rng, LW, LD) {
+            const r1 = 1, r2 = LD - 2, col = rng.int(2, LW - 3), cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, r1], [lx, r2]);
+            for (let ly = r1 + 1; ly < r2; ly++) cells.push([col, ly]);
+            return { cells, exits: [['w', r1], ['e', r1], ['w', r2], ['e', r2]], main: rng.pick([r1, r2]) };
+        }
+    },
+    medical_district: {
+        name: 'Medical District', theme: 'Medical', size: [56, 48], openEdges: true, times: ['night', 'noir', 'dusk', 'overcast', 'night-ops'],
+        districts: { commercial: 2, transit: 1.4, residential: 1.2, park: 0.6 },
+        text: 'A hospital block with an ambulance bay, clinics, pharmacies and staff housing on a tight street grid.',
+        roads(rng, LW, LD) {
+            const row = LD - 3, c1 = 2, c2 = LW - 3, cells = [];
+            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([c1, ly]);
+            for (let ly = row + 1; ly < LD; ly++) cells.push([c2, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['n', c1], ['s', c1], ['s', c2]], main: row };
+        }
+    },
     old_quarter: {
         name: 'Old Quarter', theme: 'Historic', size: [56, 48], openEdges: true, times: ['dusk', 'noir', 'night', 'overcast', 'dawn'],
         districts: { historic: 3.8, plaza: 1.6, commercial: 1.0 },
@@ -188,7 +314,7 @@ export const PLOT_FAMILIES = Object.freeze({
 });
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
 
-export const BAND_FAMILIES = new Set(['downtown', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor']);
+export const BAND_FAMILIES = new Set(['downtown', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor', 'retail_strip', 'construction_zone', 'campus', 'rail_yard', 'medical_district', 'military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield', 'embassy']);
 const MIN_PLAYABLE_SHARE = 0.5, MAX_PLAYABLE_SHARE = 0.72;
 function lotPath(lots, lotAt, LW, LD, from, goals, extraCost = () => 0) {
     const N = LW * LD, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
@@ -279,7 +405,9 @@ export function familyForSite(site) {
         Waterfront: 'harbor', Alpine: 'hillside_avenue', Historic: 'old_quarter', Transit: 'metro_line',
         Metro: 'metro_line', Highrise: 'skyscraper_rooftop', Overpass: 'highway_overpass',
         Desert: 'industrial', Canal: 'canal_district', Hillside: 'hillside_avenue', Highland: 'hillside_avenue', Basin: 'canal_district',
-        Sewer: 'sewer_works', Tunnel: 'tunnel_pass', Prison: 'prison_complex', Facility: 'lab_descent'
+        Sewer: 'sewer_works', Tunnel: 'tunnel_pass', Prison: 'prison_complex', Facility: 'lab_descent',
+        Retail: 'retail_strip', Construction: 'construction_zone', Campus: 'campus', Railyard: 'rail_yard', Medical: 'medical_district',
+        Outpost: 'military_outpost', Compound: 'cartel_compound', Border: 'border_crossing', Village: 'mountain_village', Airfield: 'airfield', Embassy: 'embassy'
     }[site?.theme] || 'downtown';
 }
 

@@ -49,6 +49,17 @@ const PLOT_TAGS = {
     hillside_avenue: 'Hillside · Viaduct & Cutouts',
     sewer_works: 'Sewer · Vaulted Culverts',
     lab_descent: 'Facility · Rooftop to Spiral Lab',
+    retail_strip: 'Retail · Strip Malls & Parking',
+    construction_zone: 'Construction · Site Cabins & Fencing',
+    campus: 'Campus · Quads & Library',
+    rail_yard: 'Railyard · Sidings & Containers',
+    medical_district: 'Medical · Hospital & Clinics',
+    military_outpost: 'Outpost · Checkpoints & Motor Pool',
+    cartel_compound: 'Compound · Walled Hillside Villa',
+    border_crossing: 'Border · Inspection Lanes & Truck Stop',
+    mountain_village: 'Village · Farmhouses & Town Hall',
+    airfield: 'Airfield · Hangars & Control Tower',
+    embassy: 'Embassy · Walled Compound & Plaza',
     tunnel_pass: 'Tunnel · Viaduct & Mountain Pass',
     prison_complex: 'Prison · Panopticon & Skybridges',
     skyscraper_rooftop: 'Highrise · Penthouse & Helipad'
@@ -67,10 +78,10 @@ function loadSavedSquad() {
     }
 }
 
-function saveSquadLoadout(squad, inventories) {
+function saveSquadLoadout(squad, inventories, primaries = activePrep?.primaries?.() || null) {
     if (!SQUADS[squad]) return;
     try {
-        localStorage.setItem(SAVED_SQUAD_KEY, JSON.stringify({ squad, inventories }));
+        localStorage.setItem(SAVED_SQUAD_KEY, JSON.stringify({ squad, inventories, primaries }));
     } catch {}
 }
 
@@ -91,7 +102,7 @@ function launchTheaterOp(op, { skipReview = true, debug = false, seed = null, sq
     const launchDesc = buildLaunchDescriptor(op, {
         squad: activeSquad,
         seed,
-        extra: { debug, ...(activeInventories ? { inventories: activeInventories } : {}) }
+        extra: { debug, ...(activeInventories ? { inventories: activeInventories } : {}), ...(activeSquad === saved?.squad && Array.isArray(saved?.primaries) ? { primaries: saved.primaries } : {}) }
     });
     return startBattle(() => LocalSession.create(launchDesc), {
         generating: true,
@@ -174,7 +185,7 @@ async function showMenu(opts = {}) {
             <p class="tag">Turn-Based Squad Tactics &amp; Destructible Ballistics · ${SOLO_ONLY ? 'Solo Tactical' : 'Solo & Co-op'}${SOLO_ONLY ? '' : ' · <a href="/staging.html">Co-op Lobby</a>'} · <a href="/campaign.html">HQ</a></p>
           </div>
           <div class="menu-actions">
-            <button id="m-tutorial" class="tut-launch" title="Interactive Field Training: learn recon, movement, destruction, and every mechanic">🎓 Field Training</button>
+            <button id="m-tutorial" class="tut-launch" title="Field Training at the Exclusion Zone perimeter: lead Riftborn recruits and veterans through every mechanic">🎓 Field Training</button>
             <button id="m-local" class="primary">▶ Play</button>
             <button id="m-brief" title="Inspect squad & map topography before deploying">Briefing</button>
           </div>
@@ -310,6 +321,8 @@ async function showMenu(opts = {}) {
         prep.packs = prep.packs.map((pack, i) => structuredClone(initialInventories[i] ?? pack));
         prep.render();
     }
+    const initialPrimaries = opts.desc?.primaries || (initialSquad === savedSquad?.squad ? savedSquad?.primaries : null);
+    if (initialPrimaries) prep.setPrimaries(initialPrimaries);
     $('#m-squad').onchange = () => {
         prep.reset($('#m-squad').value);
         saveSquadLoadout($('#m-squad').value, prep.inventories());
@@ -402,6 +415,7 @@ async function showMenu(opts = {}) {
         asyncCoop: $('#m-intel').checked,
         support: $('#m-support').value,
         inventories: prep.inventories(),
+        primaries: prep.primaries(),
         ...($('#m-arsenal').checked ? { test: {} } : {}),
         operation: operation()
     });

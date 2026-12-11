@@ -24,6 +24,17 @@ const FAMILY_TO_ASSET = Object.freeze({
     old_quarter: 'historic',
     sewer_works: 'underground',
     lab_descent: 'urban',
+    retail_strip: 'suburb',
+    construction_zone: 'urban',
+    campus: 'historic',
+    rail_yard: 'industrial',
+    medical_district: 'urban',
+    military_outpost: 'industrial',
+    cartel_compound: 'suburb',
+    border_crossing: 'industrial',
+    mountain_village: 'mountain',
+    airfield: 'industrial',
+    embassy: 'historic',
     metro_line: 'underground',
     prison: 'industrial',
     prison_complex: 'industrial',
@@ -63,8 +74,8 @@ export function missionBackdrop(w, d, id, backdrop = null) {
     group.userData.noAO = true;
     group.userData.backgroundAsset = asset;
     group.userData.stats = { meshes: 0, textures: 0, family: asset.family, asset: asset.key };
-    const ring = backdrop?.world ? buildWorldRing(backdrop.world, { ground: backdrop.streetDatum ?? backdrop.world.datum }) : null;
+    const ring = backdrop?.world ? buildWorldRing(backdrop.world, { ground: backdrop.streetDatum ?? backdrop.world.datum, store: backdrop.store || null, library: backdrop.library || null }) : null;
     if (ring) { group.add(ring); group.userData.stats.meshes = 1; group.userData.stats.ring = ring.userData.stats; }
-    group.userData.dispose = () => { if (ring) { ring.geometry.dispose(); ring.material.dispose(); } };
+    group.userData.dispose = () => { ring?.traverse?.(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); ring?.userData?.shroud?.tex?.dispose?.(); };
     return group;
 }

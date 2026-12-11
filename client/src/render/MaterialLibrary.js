@@ -49,7 +49,7 @@ export class MaterialLibrary {
         const map = continuous ? null : this.tex(r.tex, false), normalMap = continuous ? null : this.tex(r.tex, true);
         m = new THREE.MeshStandardMaterial({
             map, normalMap, vertexColors: true,
-            color: continuous ? materialByKey(key).color : r.tint ?? 0xffffff, roughness: r.rough ?? 0.9, metalness: r.metal ?? 0,
+            color: continuous ? materialByKey(key).color : r.tint ?? 0xffffff, roughness: kind === 'opaque' ? Math.max(0.78, r.rough ?? 0.9) : r.rough ?? 0.9, metalness: 0,
             normalScale: new THREE.Vector2((r.normal ?? 1) * QUALITY.normalScale, (r.normal ?? 1) * QUALITY.normalScale),
             emissive: r.emissive ?? 0x000000, emissiveIntensity: r.emissiveIntensity ?? 0,
             clippingPlanes: kind === 'ghost' ? [] : this.clipping, clipShadows: true,

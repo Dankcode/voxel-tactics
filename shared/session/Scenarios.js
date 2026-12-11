@@ -45,6 +45,11 @@ export function sanitizeDesc(d = {}) {
         if(!Array.isArray(d.inventories)||d.inventories.length>size)throw Error('Invalid inventory: expected one pack per soldier');
         out.inventories=d.inventories.map((p,i)=>{try{return normalizeInventory(p);}catch(e){throw Error(`Invalid inventory for soldier ${i+1}: ${e.message}`);}});
     }
+    if (d.primaries !== undefined) {
+        const list = Array.isArray(out.squad) ? out.squad : (SQUADS[out.squad] || SQUADS.standard);
+        if (!Array.isArray(d.primaries) || d.primaries.length > list.length) throw Error('Invalid primaries: expected one weapon per soldier');
+        out.primaries = d.primaries.map((w, i) => (w == null ? null : CLASSES[list[i]]?.primaryOptions?.includes(w) ? w : (() => { throw Error(`Invalid primary weapon for soldier ${i + 1}`); })()));
+    }
     const test = sanitizeTest(d.test);
     if (test) out.test = test;
 
@@ -113,7 +118,7 @@ export function buildMission(desc) {
 export function squadFor(desc) {
     const list = Array.isArray(desc.squad) ? desc.squad : (SQUADS[desc.squad] || SQUADS.standard);
     if(!list.length||list.length>6||list.some(type=>!Object.hasOwn(CLASSES,type)))throw Error('Invalid squad');
-    return list.map((type, i) => ({ type, owner: 'player', name: CALLSIGNS[i % CALLSIGNS.length], ...(desc.inventories?.[i] ? {inventory:normalizeInventory(desc.inventories[i])} : {}) }));
+    return list.map((type, i) => ({ type, owner: 'player', name: CALLSIGNS[i % CALLSIGNS.length], ...(desc.primaries?.[i] ? { primary: desc.primaries[i] } : {}), ...(desc.inventories?.[i] ? {inventory:normalizeInventory(desc.inventories[i])} : {}) }));
 }
 
 export function createBattle(desc, mission = null) {

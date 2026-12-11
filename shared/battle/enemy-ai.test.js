@@ -393,7 +393,7 @@ test('enemies stationed inside buildings shoot out through windows at spotted pl
     const b = createBattle({ scenario: 'tutorial-grounds', seed: 1, tutorial: true });
     assert.equal(b.apply({ type: 'endTurn', side: 'player', by: 'player' }).ok, true);
     const p0 = b.unit('p0');
-    p0.x = 20; p0.y = 18; p0.z = 1;
+    p0.x = 28; p0.y = 16; p0.z = 1;
     b.updateVisibility();
 
     const f2Archer = b.unitsOf('enemy').find(e => e.z >= 4);

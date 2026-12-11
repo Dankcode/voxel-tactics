@@ -8,13 +8,13 @@ export const PARTS = Object.freeze(['head', 'torso', 'armL', 'armR', 'legs']);
 
 export const CLASSES = Object.freeze({
     vanguard: { id: 'vanguard', name: 'Assault', role: 'Close quarters: shotgun, sidearm, knife', intelName: 'Faultfinder', intelRole: 'Seismic sensing through grounded terrain; terrain shaping', art: 'vanguard', hp: UNIT_HP, accuracy: 0.95, mobility: 3.4, will: 6, armor: 'medium',
-        weapons: ['blunderbuss', 'handcannon', 'sword'], items: { fire_flask: 1, smoke_pot: 1 }, abilities: ['seismic_sense', 'earth_cover', 'dash'] },
+        weapons: ['blunderbuss', 'handcannon', 'sword'], primaryOptions: ['blunderbuss', 'auto_shotgun', 'smg'], items: { fire_flask: 1, smoke_pot: 1 }, abilities: ['seismic_sense', 'earth_cover', 'dash'] },
     grenadier: { id: 'grenadier', name: 'Grenadier', role: 'Assault rifle, frag grenades, demolition', intelName: 'Tidekeeper', intelRole: 'Water-linked enemy sensing; healing and suppression', art: 'grenadier', hp: UNIT_HP, accuracy: 0.92, mobility: 2.9, will: 6, armor: 'heavy',
-        weapons: ['repeater'], items: { powder_bomb: 2, gale_flask: 1 }, abilities: ['water_sense', 'water_mend', 'demolish', 'suppress'] },
+        weapons: ['repeater'], primaryOptions: ['repeater', 'musket', 'lmg', 'grenade_launcher'], items: { powder_bomb: 2, gale_flask: 1 }, abilities: ['water_sense', 'water_mend', 'demolish', 'suppress'] },
     marksman: { id: 'marksman', name: 'Sharpshooter', role: 'Sniper rifle and sidearm; overwatch from height', intelName: 'Skywatch', intelRole: 'Scout drone reconnaissance; precision engagement', art: 'marksman', hp: UNIT_HP, accuracy: 1.0, mobility: 3.1, will: 7, armor: 'light',
-        weapons: ['longrifle', 'handcannon'], items: { smoke_pot: 1, frost_flask: 1, medkit: 1 }, abilities: ['scout_drone', 'quick_aim', 'deadeye'] },
+        weapons: ['longrifle', 'handcannon'], primaryOptions: ['longrifle', 'shortbow', 'anti_materiel'], items: { smoke_pot: 1, frost_flask: 1, medkit: 1 }, abilities: ['scout_drone', 'quick_aim', 'deadeye'] },
     warden: { id: 'warden', name: 'Breacher', role: 'Ballistic shield, suppressed carbine, breaching charges', intelName: 'Ghostwright', intelRole: 'Quiet wall cutting; protected infiltration', art: 'warden', hp: UNIT_HP, accuracy: 0.94, mobility: 2.9, will: 7, armor: 'plate',
-        weapons: ['crossbow', 'sword'], items: { breach_charge: 2, water_flask: 1, medkit: 1 }, abilities: ['quiet_cut', 'brace', 'rally'] }
+        weapons: ['crossbow', 'sword'], primaryOptions: ['crossbow', 'smg', 'repeater'], items: { breach_charge: 2, water_flask: 1, medkit: 1 }, abilities: ['quiet_cut', 'brace', 'rally'] }
 });
 
 export const ENEMIES = Object.freeze({
