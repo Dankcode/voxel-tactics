@@ -134,6 +134,27 @@ test('Lab Descent: roof start, one-way hatch, every lab level reachable, objecti
     assert.ok(s.height <= 18);
 });
 
+test('lab sconces sit in clear space against concrete on each research floor', () => {
+    for (const seed of [1, 2, 1396]) {
+        const { mission: m } = op('lab_descent', seed);
+        const lamps = m.visual.decor.filter(d => d.kind === 'wall_sconce');
+        for (const z of LAB_LEVELS.labs) assert.equal(lamps.filter(d => d.z === z + 2).length, 4);
+        for (const d of lamps) {
+            const x = Math.round(d.x), y = Math.round(d.y);
+            assert.equal(m.store.get(x, y, d.z), MAT.air);
+            assert.equal(m.store.get(x, y - Math.round(Math.cos(d.yaw)), d.z), MAT.concrete_wall);
+        }
+    }
+});
+
+test('bending streets insert the squad on the open edge road', () => {
+    for (let seed = 1; seed <= 24; seed++) {
+        const p = createPlot('mountain_village', seed);
+        const row = Math.floor(p.insertion.y / 8);
+        assert.ok(p.roadExits.some(e => e.side === p.insertion.side && e.at === row));
+    }
+});
+
 test('match log records moves and shot statistics in memory only', () => {
     const log = new MatchLog({ seed: 1, plot: 'downtown' });
     const battle = { unit: id => ({ p1: { side: 'player', type: 'ranger' }, e1: { side: 'enemy', type: 'cultist' } })[id], round: 1 };

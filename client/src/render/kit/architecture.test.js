@@ -45,3 +45,19 @@ test('complete ground under curves does not bevel adjacent terrain into cut-outs
  }
  assert.ok(checked>0);
 });
+
+test('lab sconces follow the wall and disappear with its floor cut or destruction', () => {
+    const store = new VoxelStore(8, 8, 8);
+    store.set(3, 2, 4, MAT.concrete_wall);
+    const kit = { piece: key => pieces.get(key), material: () => new THREE.MeshBasicMaterial() };
+    const view = new KitView(kit, []);
+    view.setVisual({ decor: [{ kind: 'wall_sconce', x: 3, y: 3, z: 4, yaw: 0, mounted: true }] });
+    const geometry = pieces.get('wall_sconce')[0].geometry;
+    const visible = cutZ => view.buildChunk(store, 0, 0, 0, { cutZ }).some(mesh => mesh.geometry === geometry);
+    assert.equal(visible(5), true);
+    assert.equal(visible(4), false);
+    store.set(3, 2, 4, MAT.glass);
+    assert.equal(visible(5), false);
+    store.set(3, 2, 4, MAT.air);
+    assert.equal(visible(5), false);
+});

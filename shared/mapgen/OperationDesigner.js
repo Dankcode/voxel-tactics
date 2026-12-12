@@ -89,7 +89,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
     }
     const top = target ? target.storeys - 1 : 0;
     const kinds = !target ? ['eliminate', 'hold'] : ['recover', 'recover', 'recover', 'extract', 'hold', 'hold', 'eliminate'];
-    const kind = objectiveKind || pick(kinds, `${plot.family}:${seed}:objective`);
+    const kind = plot.lab && objectiveKind === 'recover' ? 'eliminate' : objectiveKind || pick(kinds, `${plot.family}:${seed}:objective`);
     const targetFloor = verticalFlow === 'top_to_bottom' ? 0 : top;
     const topRooms = target ? programs.find(p => p.building === target.id && p.floor === targetFloor).rooms.filter(r => r.gameplay) : [];
     const code = `Operation ${pick(CODE_A, `${seed}:code-a`)} ${pick(CODE_B, `${seed}:code-b:${plot.family}`)}`;
@@ -155,6 +155,15 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         ],
         encounters: []
     };
+    if (plot.lab) {
+        const task = { hold: 'Hold the core at the foot of the shaft.', extract: 'Bring three soldiers to the core rendezvous.', eliminate: 'Clear the garrison on the descent.' }[kind];
+        design.mission.briefing = `Halberd moved its samples below the analysis floor. Enter from the roof, cross reception and drop through the freight hatch. The ring stairs lead down through sample storage. ${task}`;
+        design.beats = [
+            { id: 'approach', text: 'Cross reception to the freight hatch.', building: null, floor: 0, room: 'junction' },
+            { id: 'escalation', text: 'Descend the ring stairs past the sample banks.', building: null, floor: 0, room: 'junction' },
+            { id: 'climax', text: task, building: null, floor: 0, room: 'junction' }
+        ];
+    }
     let group = 0;
     const roomOn = (b, floor, prefer) => { const p = programs.find(q => q.building === b.id && q.floor === floor); const g = p.rooms.filter(r => r.gameplay); return prefer && g.find(r => r.id === prefer) ? prefer : g[Math.floor(unit(`${seed}:${b.id}:${floor}:pod`) * g.length)]?.id || 'hall'; };
 

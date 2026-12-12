@@ -849,3 +849,10 @@ body.cutin-active #hud{visibility:hidden}
 @media(pointer:coarse){#hud .slots .slot{min-height:56px}#hud .camera-nav button{width:44px;height:44px}}
 #hud .camera-nav,#hud .targets{background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 #hud .camera-nav button{box-shadow:0 6px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)}
+
+#menu .theater-chart{position:relative;aspect-ratio:3/2;border:1px solid #49625e;border-radius:7px;overflow:hidden}
+#menu .theater-chart canvas{display:block;width:100%;height:100%}
+#menu .theater-chart .chart-pin{position:absolute;transform:translate(-50%,-50%);min-width:24px;min-height:24px;padding:2px 4px;border:1px solid #97b6aa;border-radius:50%;background:#1d3134;color:#edf4e9;font:600 11px monospace;box-shadow:0 1px 3px #15242b}
+#menu .theater-chart .chart-pin.completed{border-color:#69d4aa;color:#8ff0c1}
+#menu .theater-chart .chart-pin.on,#menu .theater-chart .chart-pin:focus-visible{z-index:1;background:#ffda8a;color:#212b28;outline:2px solid #ffd88a;outline-offset:2px}
+#menu .theater-index summary{cursor:pointer;color:#bbcec8;font-size:12px;padding:6px 0}

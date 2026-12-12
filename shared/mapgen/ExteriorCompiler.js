@@ -263,7 +263,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const pieceOrder = p => (EDGE_BACK_KEYS.has(p.base) ? 0 : 1);
     const orderedPieces = layout.pieces.slice().sort((a, b) => pieceOrder(a) - pieceOrder(b));
     const compiledPieces = [];
-    if (family !== 'metro_line' && family !== 'sewer_works' && family !== 'prison_complex' && family !== 'skyscraper_rooftop') {
+    if (!layout.plot?.lab && family !== 'metro_line' && family !== 'sewer_works' && family !== 'prison_complex' && family !== 'skyscraper_rooftop') {
         for (const p of orderedPieces) {
             if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(p); continue; }
             if (!p.junctionBlocked) continue;
@@ -435,7 +435,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         : kind === 'hold'
             ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : layout.plot?.metro === 'station' ? 'Capture and hold the central island platform.' : layout.plot?.rooftop ? 'Hold the executive east helipad for extraction.' : layout.plot?.prison ? 'Seize and hold the central prison sector.' : (layout.plot?.lab ? 'Reach the bottom of the shaft and hold the lab core.' : 'Capture and hold the central sewer junction.') }
             : kind === 'extract'
-                ? { kind, zone, needed: 3, text: zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the upper rendezvous with three soldiers.' }
+                ? { kind, zone, needed: 3, text: layout.plot?.lab ? 'Reach the lab core rendezvous with three soldiers.' : zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the upper rendezvous with three soldiers.' }
                 : { kind, text: layout.plot?.lab ? 'Descend through the lab and clear the Syndicate garrison down to the core.' : layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : layout.plot?.metro === 'station' ? 'Clear the Syndicate garrison from Metro Central Station.' : layout.plot?.prison ? 'Clear Black-Site Prison and seize the Panopticon compound.' : layout.plot?.rooftop ? 'Clear the Syndicate assault team on the skyscraper rooftop.' : 'Clear the Syndicate from the block.' };
     const flow = layout.flow;
     const storeysMax = Math.max(1, ...layout.buildings.map(b => b.storeys));

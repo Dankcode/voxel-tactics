@@ -31,7 +31,6 @@ function stairRun(s, cells, zLo) {
 
 export function compileLabDescent(m, lab, layout, design) {
     const s = m.store, W = lab.W, D = lab.D, { cx, cy, foot } = lab, L = LAB_LEVELS;
-    const rng = createRng(hashString(`lab:${lab.seed}:compile`));
     m.buildings.length = 0; m.ctx.rooms.length = 0; m.ctx.decor.length = 0;
     for (const k of Object.keys(m.ctx.hints)) delete m.ctx.hints[k];
     m.keep.clear();
@@ -80,15 +79,36 @@ export function compileLabDescent(m, lab, layout, design) {
     const hatch = [[hx, hy], [hx + 1, hy], [hx, hy - 1], [hx + 1, hy - 1]];
     for (const [x, y] of hatch) for (let z = L.labs[0] + 1; z <= L.hall; z++) s.set(x, y, z, AIR);
     for (const [x, y] of [[hx - 1, hy], [hx + 2, hy - 1]]) s.set(x, y, L.hall + 1, MAT.rubble);
-    const put = (x, y, z, key, h = 1) => { for (let k = 1; k <= h; k++) if (s.get(x, y, z + k) === AIR) s.set(x, y, z + k, MAT[key] ?? MAT.crate); };
-    for (let i = 0; i < 7; i++) { const x = foot.x0 + 3 + rng.int(0, foot.x1 - foot.x0 - 6), y = foot.y0 + 3 + rng.int(0, foot.y1 - foot.y0 - 6); if (Math.hypot(x - lab.insertion.x, y - lab.insertion.y) > 4 && Math.hypot(x - rs.x, y - rs.y) > 3) { put(x, y, L.roof, 'appliance', 2); put(x + 1, y, L.roof, 'appliance', 2); } }
-    for (let i = 0; i < 10; i++) { const x = foot.x0 + 3 + rng.int(0, foot.x1 - foot.x0 - 6), y = foot.y0 + 3 + rng.int(0, foot.y1 - foot.y0 - 6); if (hatch.every(([a, b]) => Math.abs(a - x) + Math.abs(b - y) > 2) && Math.hypot(x - rs.x, y - rs.y) > 3) put(x, y, L.hall, 'desk'); }
-    for (const z of L.labs) for (let i = 0; i < 9; i++) {
-        const a = rng.next() * Math.PI * 2, t = ROOMWALL + 2 + rng.next() * 4, x = Math.round(cx + Math.cos(a) * t), y = Math.round(cy + Math.sin(a) * t);
-        if (inFoot(x, y) && !onEdge(x, y) && x !== cx && y !== cy && s.isSolid(x, y, z) && s.get(x, y, z + 1) === AIR) put(x, y, z, i % 3 ? 'desk' : 'appliance', i % 3 ? 1 : 2);
+    // Validate the entire footprint before stamping a bench or equipment bank.
+    const floors = new Set([MAT.tile_dark, MAT.grate, MAT.concrete]);
+    const station = (cells, z, key, height = 1) => {
+        for (const [x, y] of cells) {
+            if (!inFoot(x, y) || onEdge(x, y) || !floors.has(s.get(x, y, z))) return;
+            for (let h = 1; h <= height; h++) if (s.get(x, y, z + h) !== AIR) return;
+        }
+        for (const [x, y] of cells) for (let h = 1; h <= height; h++) s.set(x, y, z + h, MAT[key]);
+    };
+    // Pair the air handlers along the parapet, leaving the landing and stair approach clear.
+    for (const x of [cx - 5, cx, cx + 5]) for (const y of [foot.y0 + 3, foot.y1 - 3]) {
+        station([[x, y], [x + 1, y]], L.roof, 'appliance', 2);
     }
-    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(cx + dx * 2, cy + dy * 2, L.labs.at(-1), 'appliance', 2);
-    for (const z of L.labs) for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) m.decorAt('wall_sconce', cx + Math.cos(a) * 8.3, cy + Math.sin(a) * 8.3, { z: z + 2, yaw: a + Math.PI / 2, free: true });
+    for (const side of [-1, 1]) {
+        for (const y of [cy - 4, cy + 4]) {
+            const x = cx + side * 10;
+            station([[x, y], [x + side, y], [x + side * 2, y]], L.hall, 'desk');
+        }
+        for (const end of [-1, 1]) {
+            const x = cx + side * 12, y = cy + end * 6;
+            for (const [i, z] of L.labs.entries()) {
+                station([[x, y], [x, y + end]], z, i === 1 ? 'cabinet' : 'desk');
+                station([[x + side * 3, y]], z, i === 0 ? 'cabinet' : 'appliance', 2);
+                // Mount lights on the inner face of the outer concrete wall.
+                const wy = end < 0 ? foot.y0 + 1 : foot.y1 - 1;
+                m.decorAt('wall_sconce', x, wy, { z: z + 2, yaw: end < 0 ? 0 : Math.PI, mounted: true });
+            }
+            station([[cx + side * 2, cy + end * 2]], L.labs.at(-1), 'appliance', 2);
+        }
+    }
 
     const player = [];
     for (let i = 0; i < 6; i++) player.push({ x: lab.insertion.x + (lab.mirrorX ? 1 : -1) * (i % 3), y: lab.insertion.y + (lab.mirrorY ? 1 : -1) * Math.floor(i / 3), z: L.roof });
@@ -108,7 +128,7 @@ export function compileLabDescent(m, lab, layout, design) {
         objectiveZone: { x0: cx - 3, y0: cy - 3, x1: cx + 3, y1: cy + 3, z: bottom, dz: 0 },
         tunnels: [], dz: new Array(W * D).fill(0), bridges: [], culvertBridges: [], ladders: [],
         cutLevels: [bottom, L.labs[1], L.labs[0], L.hall, L.roof, Infinity],
-        floorNames: { [bottom]: 'Lab L3 · Core', [L.labs[1]]: 'Lab L2', [L.labs[0]]: 'Lab L1', [L.hall]: 'Ground hall', [L.roof]: 'Roof' },
+        floorNames: { [bottom]: 'Lab L3 · Core', [L.labs[1]]: 'Lab L2 · Sample storage', [L.labs[0]]: 'Lab L1 · Analysis', [L.hall]: 'Reception hall', [L.roof]: 'Roof' },
         defaultCut: Infinity,
         lab: { hatch, stairs, roofStair: rsCells, oneWay: { from: L.hall, to: L.labs[0] } }
     };

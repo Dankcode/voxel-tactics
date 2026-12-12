@@ -14,8 +14,11 @@ export const PLOT_FAMILIES = Object.freeze({
             const row = rng.pick([LD - 2, LD - 3]), col = rng.int(2, LW - 3), full = rng.next() < 0.5;
             const cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = 0; ly < (full ? LD : row); ly++) if (ly !== row) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], ['n', col], ...(full ? [['s', col]] : [])], main: row };
+            for (let ly = 0; ly < row; ly++) cells.push([col, ly]);
+            // A staggered junction breaks the long sightline across the shopping street.
+            const southCol = full ? rng.pick([col, col > LW / 2 ? col - 2 : col + 2]) : col;
+            if (full) for (let ly = row + 1; ly < LD; ly++) cells.push([southCol, ly]);
+            return { cells, exits: [['w', row], ['e', row], ['n', col], ...(full ? [['s', southCol]] : [])], main: row };
         }
     },
     industrial: {
@@ -27,6 +30,13 @@ export const PLOT_FAMILIES = Object.freeze({
             const row = variant === 2 ? 1 : rng.pick([LD - 2, LD - 3]);
             const col = variant === 1 ? Math.floor(LW / 2) : rng.pick([1, LW - 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+            if (variant === 2) {
+                // Trucks can circle a freight block and rejoin the access road.
+                const left = 1, right = LW - 2, rear = LD - 2;
+                for (let ly = row + 1; ly <= rear; ly++) cells.push([left, ly], [right, ly]);
+                for (let lx = left + 1; lx < right; lx++) cells.push([lx, rear]);
+                return { cells, exits: [['w', row], ['e', row]], main: row };
+            }
             for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
         }
@@ -39,7 +49,11 @@ export const PLOT_FAMILIES = Object.freeze({
             const row = rng.pick([LD - 2, LD - 3]), col = rng.int(2, LW - 3), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
             for (let ly = 1; ly < row; ly++) cells.push([col, ly]);
-            cells.push([col < LW - 2 ? col + 1 : col - 1, 1]);
+            const end = col <= LW / 2 ? col + 2 : col - 2;
+            cells.push([(col + end) / 2, 1], [end, 1]);
+            if (rng.next() < 0.5) {
+                for (let ly = 2; ly < row; ly++) cells.push([end, ly]);
+            }
             return { cells, exits: [['w', row], ['e', row]], main: row };
         }
     },
@@ -436,9 +450,12 @@ export function createPlot(family, seed = 1, { size = null, ...options } = {}) {
     }
     const lotAt = (lx, ly) => (lx >= 0 && ly >= 0 && lx < LW && ly < LD ? lots[lx + ly * LW] : null);
 
-    const fromWest = typeof forcedWest === 'boolean' ? forcedWest : rng.next() < 0.5, iy = main * LOT + 3;
-    const insertion = { x: fromWest ? 3 : W - 4, y: iy, side: fromWest ? 'w' : 'e' };
-    const insLx = fromWest ? 0 : LW - 1, insLy = main;
+    const fromWest = typeof forcedWest === 'boolean' ? forcedWest : rng.next() < 0.5;
+    const entrySide = fromWest ? 'w' : 'e';
+    const insLy = exits.find(([side, at]) => side === entrySide && at === main)?.[1]
+        ?? exits.find(([side]) => side === entrySide)?.[1] ?? main;
+    const insertion = { x: fromWest ? 3 : W - 4, y: insLy * LOT + 3, side: entrySide };
+    const insLx = fromWest ? 0 : LW - 1;
 
     let objective = null;
     for (let ly = 0; ly < LD - 1; ly++) for (let lx = 0; lx < LW - 1; lx++) {

@@ -25,7 +25,7 @@ import { planSewerComplex } from './SewerComplex.js';
 
 export { OPERATION_FLOWS };
 
-export const GENERATOR_VERSION = '4.3.0';
+export const GENERATOR_VERSION = '4.4.0';
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 const SIDES = ['n', 'e', 's', 'w'];
 const k2 = (x, y) => `${x},${y}`;

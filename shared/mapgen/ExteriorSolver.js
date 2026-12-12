@@ -46,12 +46,20 @@ export function solveDistricts(plot, fields, seed) {
         nodes.push({ id, neighbors: SIDES.map(s => `${qx + SIDE_VEC[s][0]},${qy + SIDE_VEC[s][1]}`).filter(n => ids.has(n)).map(n => ({ id: n, direction: 'adj' })) });
     }
     const tiles = Object.entries(plot.districts).map(([id, w]) => ({ id, weight: w }));
+    // Bias land use by street frontage so adjoining parcels describe a neighborhood.
+    const frontageUses = {
+        downtown: ['commercial', 'residential'],
+        suburb: ['commercial', 'park'],
+        industrial: ['yard', 'industrial']
+    }[plot.family];
     const weights = (nodeId, tile) => {
         const [qx, qy] = nodeId.split(',').map(Number), x0 = qx * 16, y0 = qy * 16;
         const built = fields.prior.building.mean(x0, y0, x0 + 15, y0 + 15), green = fields.prior.green.mean(x0, y0, x0 + 15, y0 + 15);
         const open = tile === 'park' || tile === 'plaza' || tile === 'yard';
         const prior = open ? 0.55 + green - 0.4 * built : 0.7 + built;
-        return plot.districts[tile] * Math.max(0.05, prior) * noisePref(`district:${tile}`, noiseAt(seed, 'district', x0 + 8, y0 + 8));
+        const onMain = plot.mainRow >= qy * 2 && plot.mainRow < qy * 2 + 2;
+        const frontage = frontageUses && tile === frontageUses[onMain ? 0 : 1] ? 2.2 : 1;
+        return frontage * plot.districts[tile] * Math.max(0.05, prior) * noisePref(`district:${tile}`, noiseAt(seed, 'district', x0 + 8, y0 + 8));
     };
     let solved;
     for (let attempt = 0; attempt < 6 && !solved; attempt++) {

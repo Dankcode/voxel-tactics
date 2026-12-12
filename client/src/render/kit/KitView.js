@@ -247,7 +247,10 @@ export class KitView {
                 add('wall_art', x, y, d.z, yawToward(wx, wy), 'stone', { dx: wx * 0.3, dy: wy * 0.3 });
                 continue;
             }
-            if (!store.isSolid(x, y, d.z - 1)) continue;
+            if (d.mounted && d.kind === 'wall_sconce') {
+                const wx = x - Math.round(Math.sin(d.yaw)), wy = y - Math.round(Math.cos(d.yaw));
+                if (!WALLS.has(keyOf(get(wx, wy, d.z)))) continue;
+            } else if (!store.isSolid(x, y, d.z - 1)) continue;
             add(d.kind, d.x, d.y, d.z, d.yaw || 0, 'stone', { sx: d.w || 1, sz: d.d || 1, dz: flushDz, ...accent });
         }
         const out = [];

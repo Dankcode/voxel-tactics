@@ -1,3 +1,4 @@
+import { drawTheaterMap, THEATER_SITES } from './ui/TheaterMap.js';
 import { reviewDispatch } from './ui/DispatchScreen.js';
 import { InventoryPrep } from './ui/InventoryPrep.js';
 import { TestGroundPanel } from './ui/TestGroundPanel.js';
@@ -214,7 +215,16 @@ async function showMenu(opts = {}) {
 
           <div class="theater-grid">
             <div class="theater-list">
-              <h4 class="op-section-title">Designated Campaign Operations</h4>
+              <h4 class="op-section-title">Regional operations map</h4>
+              <div class="theater-chart" role="group" aria-label="Campaign operation locations">
+                <canvas id="m-region-chart" width="1200" height="800" aria-hidden="true"></canvas>
+                ${catalog.filter(c => THEATER_SITES[c.code]).map(c => {
+                    const [x, y] = THEATER_SITES[c.code];
+                    const label = esc(`${c.code} · ${c.region} · ${c.name} · ${c.status}`);
+                    return `<button class="chart-pin ${c.status} ${c.id === activeOp.id ? 'on' : ''}" style="left:${x}%;top:${y}%" data-op-id="${esc(c.id)}" title="${label}" aria-label="${label}" aria-pressed="${c.id === activeOp.id}" ${c.unlocked ? '' : 'disabled'}>${esc(c.code.slice(3))}</button>`;
+                }).join('')}
+              </div>
+              <details class="theater-index"><summary>Operation directory</summary>
               <div class="op-track" id="m-op-track">
                 ${catalog.map(c => `
                   <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}" ${c.unlocked ? '' : 'disabled'} title="${esc(`${c.code} · ${c.name} · ${PLOT_FAMILIES[c.plot]?.name || c.plot} · ${c.objective.toUpperCase()} · ${FLOW_LABELS[c.verticalFlow] || c.verticalFlow}`)}">
@@ -224,6 +234,7 @@ async function showMenu(opts = {}) {
                   </button>`).join('')}
               </div>
 
+              </details>
               <h4 class="op-section-title">Regional Contracts · Day ${theaterState.day}</h4>
               <div class="contracts-row" id="m-contracts-track">
                 ${contracts.map(c => `
@@ -372,13 +383,18 @@ async function showMenu(opts = {}) {
         }, 0));
     };
 
+    drawTheaterMap($('#m-region-chart'));
     menu.querySelectorAll('[data-op-id]').forEach(btn => btn.onclick = () => {
         const picked = findTheaterOp(btn.dataset.opId, theaterState);
         if (!picked) return;
         activeOp = picked;
         setActiveTheaterOp(picked.id);
         if ($('#m-th-seed')) $('#m-th-seed').value = picked.seed;
-        menu.querySelectorAll('[data-op-id]').forEach(b => b.classList.toggle('on', b === btn));
+        menu.querySelectorAll('[data-op-id]').forEach(b => {
+            const selected = b.dataset.opId === picked.id;
+            b.classList.toggle('on', selected);
+            b.setAttribute('aria-pressed', String(selected));
+        });
         renderTheaterDetail();
     });
     if ($('#m-th-seed')) $('#m-th-seed').onchange = renderTheaterDetail;
