@@ -1,16 +1,23 @@
-export const CONTINUOUS_SURFACES = new Set(['lawn','grass','concrete','paving','asphalt','oak_floor','ceramic','carpet','tile_dark','deck','stucco','city_wall','plaster']);
-export function surfaceFinish(material, key='concrete', brightness=1) {
+export const CONTINUOUS_SURFACES = new Set(['stone_floor','lawn','grass','concrete','paving','asphalt','oak_floor','ceramic','carpet','tile_dark','deck','stucco','city_wall','plaster']);
+export function surfaceFinish(material, key='concrete', brightness=1, terrain=false) {
     const tiles=['ceramic','tile_dark'].includes(key),wood=['oak_floor','deck'].includes(key);
     const masonry=['stucco','city_wall'].includes(key),vegetation=['lawn','grass'].includes(key);
+    const garden = terrain && (vegetation || ['paving','concrete','stone_floor'].includes(key));
+    const border = garden ? `
+            if (finishNormal.y > .65 && ${vegetation ? 'true' : 'vLawn > .001'}) {
+                vec2 uv = fract(finishUv);
+                float crown = sin(3.14159*uv.x)*sin(3.14159*uv.y);
+                float field = vLawn + (grain-.5)*.09 + (surfaceGrain(finishUv*21.0)-.5)*.05*hiFade
+                    + ${vegetation ? '0.33' : '-0.33'}*crown;
+                float cover = smoothstep(.38,.52,field);
+                float mottling = .80 + macro*.32 + (surfaceGrain(finishUv*46.0)-.5)*.22*hiFade;
+                vec3 meadow = mix(vec3(.115,.224,.086), vec3(.27,.385,.146), macro)*mottling;
+                diffuseColor.rgb = mix(vec3(.49,.51,.48),meadow,cover)*vColor.rgb;
+            }` : '';
     const detail=tiles?`
-            vec2 tileP=finishUv*2.0;
-            vec2 edge=min(fract(tileP),1.0-fract(tileP));
-            float aa=max(fwidth(tileP.x),fwidth(tileP.y));
-            float grout=1.0-smoothstep(0.012,0.012+aa,min(edge.x,edge.y));
-            float checker=mod(floor(tileP.x)+floor(tileP.y),2.0);
-            float horizontal=step(0.5,abs(finishNormal.y));
-            diffuseColor.rgb *= mix(0.92,mix(0.68,1.08,checker),horizontal);
-            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*0.46,grout*0.65*horizontal);`
+            float fleck=surfaceGrain(finishUv*28.0);
+            float terrazzo=smoothstep(0.70,0.95,fleck)*hiFade;
+            diffuseColor.rgb *= 0.92+macro*0.09+fleck*0.06+terrazzo*0.14;`
         :wood?`
             vec2 plankP=vec2(finishUv.x*3.0,finishUv.y*0.6);
             float woodGrain=surfaceGrain(vec2(finishUv.x*45.0,finishUv.y*2.0));
@@ -19,24 +26,20 @@ export function surfaceFinish(material, key='concrete', brightness=1) {
             diffuseColor.rgb *= 0.84+woodGrain*0.15+boardTone*0.12;
             diffuseColor.rgb *= 1.0-seam*0.22;`
         :key==='paving'?`
-            vec2 panel=finishUv*0.5;
+            vec2 panel=finishUv*vec2(0.38,0.72);
             vec2 edge=min(fract(panel),1.0-fract(panel));
             float seam=1.0-smoothstep(0.006,0.006+max(fwidth(panel.x),fwidth(panel.y)),min(edge.x,edge.y));
             float slab=surfaceHash(floor(panel));
             float edgeWear=smoothstep(0.72,0.95,surfaceGrain(finishUv*3.7));
-            diffuseColor.rgb *= 0.86+slab*0.20+macro*0.06;
+            diffuseColor.rgb *= 0.92+slab*0.08+macro*0.08;
             diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.78,0.80,0.77),edgeWear*0.18*hiFade);
-            diffuseColor.rgb *= 1.0-seam*0.32;`
+            diffuseColor.rgb *= 1.0-seam*0.14;`
         :key==='concrete'?`
-            vec2 panel=finishUv*0.5;
-            vec2 edge=min(fract(panel),1.0-fract(panel));
-            float seam=1.0-smoothstep(0.003,0.003+max(fwidth(panel.x),fwidth(panel.y)),min(edge.x,edge.y));
             float pores=smoothstep(0.82,0.98,surfaceGrain(finishUv*31.0));
-            diffuseColor.rgb *= 0.91+macro*0.16-pores*0.08*hiFade;
-            diffuseColor.rgb *= 1.0-seam*0.18;`
+            diffuseColor.rgb *= 0.91+macro*0.16-pores*0.08*hiFade;`
         :key==='asphalt'?`
             float aggregate=surfaceGrain(finishUv*42.0);
-            float repair=step(0.76,surfaceHash(floor(finishUv*0.17)));
+            float repair=smoothstep(0.73,0.81,surfaceGrain(finishUv*0.17));
             float crack=smoothstep(0.975,0.995,surfaceGrain(finishUv*vec2(1.3,5.0)));
             float oil=smoothstep(0.67,0.88,surfaceGrain(finishUv*0.32+vec2(7.1)));
             diffuseColor.rgb *= 0.80+aggregate*0.20*hiFade+macro*0.14;
@@ -61,6 +64,11 @@ export function surfaceFinish(material, key='concrete', brightness=1) {
     const previous=material.onBeforeCompile;
     material.onBeforeCompile=shader=>{
         previous(shader);
+        if (garden) {
+            shader.vertexShader = 'attribute float aLawn; varying float vLawn;\n' +
+                shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLawn = aLawn;');
+            shader.fragmentShader = 'varying float vLawn;\n' + shader.fragmentShader;
+        }
         shader.vertexShader = 'varying vec3 vFinishWorld;\nvarying vec3 vFinishNormal;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
             vec4 finishP=vec4(transformed,1.0);
             vec3 finishN=normal;
@@ -83,9 +91,10 @@ export function surfaceFinish(material, key='concrete', brightness=1) {
             float macro=surfaceGrain(finishUv*0.23)*0.7+surfaceGrain(finishUv*0.71)*0.3;
             float grain=surfaceGrain(finishUv*3.17);
             diffuseColor.rgb *= ${brightness.toFixed(3)} * (0.96 + grain*0.08*hiFade);
-            ${detail}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+            ${detail}
+            ${border}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float finishMicro=(grain-0.5)*0.05*hiFade;
             roughnessFactor=clamp(roughnessFactor+(macro-0.5)*0.12+finishMicro,0.18,1.0);`);
     };
-    material.customProgramCacheKey=()=> 'continuous-surface-v6-'+key+'-'+brightness;
+    material.customProgramCacheKey=()=> 'continuous-surface-v7-'+garden+'-'+key+'-'+brightness;
 }

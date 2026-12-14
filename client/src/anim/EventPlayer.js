@@ -25,7 +25,7 @@ export class EventPlayer {
 
     stepCue(cell) {
         const st = this.game.battle?.store, m = st && cell ? materialById(st.get(cell.x, cell.y, cell.z)) : null;
-        const name = !m ? null : m.liquid || m.element === 2 ? 'stepWater' : { wood: 'stepWood', metal: 'stepMetal', earth: 'stepGrass', plant: 'stepGrass', stone: 'stepConcrete' }[m.family];
+        const name = !m ? null : m.liquid ? 'stepWater' : { wood: 'stepWood', metal: 'stepMetal', earth: 'stepGrass', plant: 'stepGrass', stone: 'stepConcrete' }[m.family];
         return name && cueReady(name) ? name : 'footsteps';
     }
     idle() { return !this.busy && !this.queue.length; }

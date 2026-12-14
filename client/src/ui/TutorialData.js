@@ -344,7 +344,7 @@ export const MANUAL_SECTIONS = Object.freeze([
         id: 'combat',
         label: 'Movement & Ballistics',
         headline: 'Action Points, Cover Geometry & Precision Shooting',
-        intro: 'Every shot traces real projectiles through 3D voxel geometry and individual limb hitboxes:',
+        intro: 'Every shot traces real projectiles through the 3D environment and individual limb hitboxes:',
         cards: [
             {
                 title: 'AP Budget: Blue vs Yellow Zones',

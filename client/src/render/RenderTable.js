@@ -2,7 +2,7 @@ import { MATERIALS } from '../../../shared/voxel/Materials.js';
 
 export const RENDER = {
 
-    lawn: { tex: 'lawn', scale: 3, rough: 0.95, normal: 0.6, side: 'soil', macro: 0.12, drop: 0.05, bevel: 0.12 },
+    lawn: { tex: 'lawn', scale: 3, rough: 0.95, normal: 0.6, side: 'soil', macro: 0.12, bevel: 0.12 },
     paving: { tex: 'paving', scale: 2, rough: 0.85, normal: 0.6, macro: 0.05 },
     concrete: { tex: 'concrete', scale: 3, rough: 0.85, normal: 0.5, macro: 0.06 },
     asphalt: { tex: 'asphalt', scale: 4, brightness: 1.65, rough: 0.95, normal: 0.5, macro: 0.08, drop: 0.13 },

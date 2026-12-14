@@ -58,7 +58,7 @@ export class MaterialLibrary {
             depthWrite: kind === 'opaque' || (r.opacity ?? 1) >= 1
         });
         if (!continuous && r.brightness) m.color.multiplyScalar(r.brightness);
-        if (kind === 'opaque') { heightCues(m); if (continuous) surfaceFinish(m, key, r.brightness); }
+        if (kind === 'opaque') { heightCues(m); if (continuous) surfaceFinish(m, key, r.brightness, true); }
         if (r.emissive && map) m.emissiveMap = map;
         if (kind === 'water') {
 

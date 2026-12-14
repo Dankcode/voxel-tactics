@@ -58,6 +58,10 @@ test('P2 plots and lots: a picture picks its family; 20 seeds tile every plot wi
         }
 
         for (const p of lots.parcels.filter(p => LOT_KINDS[p.kind].building)) {
+            if (!plot.roadExits.length && !plot.lots.some(l => l.road)) {
+                assert.ok(p.objective && (plot.sewer || plot.metro || plot.rooftop || plot.prison));
+                continue;
+            }
             const [dx, dy] = SIDE_VEC[p.front];
             for (let j = 0; j < p.gd; j++) for (let i = 0; i < p.gw; i++) {
                 const edge = i + dx < 0 || i + dx >= p.gw || j + dy < 0 || j + dy >= p.gd;

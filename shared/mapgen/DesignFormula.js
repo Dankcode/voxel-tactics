@@ -12,7 +12,7 @@ export const FORMULA = Object.freeze({
     F7: { name: 'Edges', text: 'Every drop of 2+ voxels from a walkable deck has a continuous railing, wall or parapet, except at stairs, ladders and doors.' },
     F8: { name: 'Roads first', text: 'Roads and driveways are final before vehicles; every parked vehicle can drive out to a road. Wrecks are exempt.' },
     F9: { name: 'Enclosures', text: 'Fences, chain-link, hedges and low walls are whole runs closing a side or a lot, joined by corners, with one gate per side.' },
-    F10: { name: 'Real proportions', text: 'Props use real-world sizes converted to cells (car 4 × 2, bench 2 × 1, fountain basin 2 × 2 with a 4 × 4 apron).' },
+    F10: { name: 'Real proportions', text: 'Props use real-world sizes converted to cells (car 4 × 2, bench 2 × 1).' },
     F11: { name: 'Closed world', text: 'The playable edge is closed by story props (roadblock, wreck, rubble, cordon); never a bare map edge.' },
     F12: { name: 'Interior-only maps', text: 'Ceilings never block the camera; no windows to the outside.' }
 });
@@ -165,7 +165,7 @@ function staysConnected(store, x, y, z, r = 4) {
     }
     return nbs.every(([a, b]) => seen.has(`${a},${b}`));
 }
-export function guardDrops(store, { minZ = 1, hints = null, keepOpen = [] } = {}) {
+export function guardDrops(store, { minZ = 1, hints = null, keepOpen = [], decor = null } = {}) {
     const placed = [], skipped = [];
     const open = new Set(keepOpen.map(([x, y]) => `${x},${y}`));
     for (const e of auditRailings(store, { minZ })) {
@@ -174,6 +174,13 @@ export function guardDrops(store, { minZ = 1, hints = null, keepOpen = [] } = {}
         if (store.get(x, y, z + 1) === MAT.railing) continue;
         if (OWN_GUARD.has(store.get(x, y, z))) { skipped.push(e); continue; }
         const nearAccess = [[0, 0], ...N4].some(([dx, dy]) => [z, z + 1, z + 2, z - 1].some(zz => ACCESS.has(store.get(x + dx, y + dy, zz))));
+        const [dx, dy] = e.dir;
+        const atFlight = hints?.[`${x+dx},${y+dy},${z-1}`]?.stairTop === z || hints?.[`${x+dx},${y+dy},${z-2}`]?.stairTop === z;
+        if (decor && atFlight && store.get(x,y,z+1) === MAT.air) {
+            decor.push({kind:'escape_rail', x, y, z:z+1, yaw:Math.atan2(dx,dy)});
+            placed.push(e);
+            continue;
+        }
         if (nearAccess || !staysConnected(store, x, y, z)) { skipped.push(e); continue; }
         store.set(x, y, z + 1, MAT.railing);
         if (hints) hints[`${x},${y},${z + 1}`] = { railType: 'industrial' };

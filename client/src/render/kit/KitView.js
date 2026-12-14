@@ -20,7 +20,7 @@ const FURNITURE = new Set(['sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelv
 const PROPS = new Set(['planter', 'privacy_fence', 'chainlink', 'railing', 'jersey', 'bench', 'bin', 'pump']);
 const CAR_COLORS = [[.74,.80,.78],[.13,.27,.32],[.47,.16,.12],[.22,.29,.22],[.40,.44,.48]];
 const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
-const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_track_tie', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
+const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_strip', 'hospital_entry', 'metro_track_tie', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
 
 const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign']);
 const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]];
@@ -153,7 +153,7 @@ export class KitView {
             return -(renderFor(underKey).drop || 0);
         };
         const add = (piece, x, y, z, yaw = 0, selfKey = 'stone', { scale = 1, sx = 1, sy = 1, sz = 1, dx = 0, dy = 0, dz = 0, tint = null, tintSlots = null } = {}) => {
-            if (opts.hidden?.(x,y,z)) return false;
+            if (z >= cut || opts.hidden?.(x,y,z)) return false;
 
             if (straight(Math.round(x + dx), Math.round(y + dy)) && !piece.startsWith('square_') && !piece.startsWith('double_curve_')) piece = `${piece}@sharp`;
             const parts = this.kit.piece(piece); if (!parts) return false;
@@ -213,6 +213,12 @@ export class KitView {
                     if(opts.hidden?.(x,y,z))continue;
                     const id = store.get(x, y, z);
                     if (id === AIR) continue;
+                    if ((id === MAT.lawn || id === MAT.grass) && store.get(x,y,z+1) === AIR && hash(x,y,z) < .54) {
+                        const dx = .44*(hash(x,y,53)-.5), dy = .44*(hash(x,y,27)-.5);
+                        add('grass_clump', x,y,z+1, hash(x,y,85)*6.28,'grass', {
+                            dx,dy,scale:.64+.58*hash(x,y,33),dz:groundDzAt(x+.5+dx,y+.5+dy,z+1)
+                        });
+                    }
                     const h = kitHandler(store, x, y, z, id);
                     if (h) { this.emit(h, keyOf(id), x, y, z, ctx); continue; }
                     if (isBuildingSlab(store, x, y, z, id)) {
@@ -232,7 +238,7 @@ export class KitView {
         for (const d of this.decorByChunk.get(`${cx},${cy},${cz}`) || []) {
             const x = Math.floor(d.x + 0.5), y = Math.floor(d.y + 0.5);
             const accent = d.tint ? { tint: d.tint, tintSlots: ['canvas_white', 'red'] } : {};
-            if (opts.hidden?.(x, y, d.z)) continue;
+            if (d.z >= cut || opts.hidden?.(x, y, d.z)) continue;
             const underKey = store.inBounds(x, y, d.z - 1) ? keyOf(store.get(x, y, d.z - 1)) : null;
             const flushDz = underKey && !FREE_CANTILEVER_DECOR.has(d.kind) ? groundDzAt(d.x + 0.5, d.y + 0.5, d.z) : 0;
             if (d.free) {
@@ -240,7 +246,6 @@ export class KitView {
                 add(d.kind, d.x, d.y, d.z, d.yaw || 0, 'stone', { sx: d.w || 1, sz: d.d || 1, dz: flushDz, ...accent });
                 continue;
             }
-            if (d.z >= cut) continue;
             if (store.get(x, y, d.z) !== AIR) continue;
             if (d.kind === 'wall_art') {
                 const [wx, wy] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[d.side] || [0, 0];
@@ -489,6 +494,7 @@ export class KitView {
                 break;
             }
             case 'stairs': {
+                if (hint?.stairTop != null && (hint.stairTop >= cut || hidden?.(x,y,hint.stairTop))) break;
 
                 const isStairMat = id => ['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(id));
                 let topZ = z;
@@ -528,7 +534,7 @@ export class KitView {
                     case 'privacy_fence': add(below ? 'privacy_fence_top' : 'privacy_fence', x, y, z, lineYaw(sameKey), k, { dz: pdz }); break;
                     case 'railing': emitRailing(x, y, z); break;
                     case 'chainlink': add(below ? 'chainlink_top' : 'chainlink', x, y, z, lineYaw(sameKey), k, { dz: pdz }); break;
-                    case 'bench': add('bench', x, y, z, hint?.yaw ?? lineYaw(sameKey) + (hash(x >> 1, y >> 1, 5) < 0.5 ? 0 : Math.PI), k, { dz: pdz }); break;
+                    case 'bench': add(hint?.piece || 'bench', x, y, z, hint?.yaw ?? lineYaw(sameKey) + (hash(x >> 1, y >> 1, 5) < 0.5 ? 0 : Math.PI), k, { dz: pdz }); break;
                     case 'bin': add('bin', x, y, z, (hash(x, y, z) - 0.5) * 0.6 + (hash(x, y, 9) < 0.5 ? 0 : Math.PI), k, { dz: pdz }); break;
                     case 'pump': add('pump', x, y, z, lineYaw(sameKey), k, { dz: pdz }); break;
                     case 'planter': grouped(); if (keyOf(get(x, y, z + 1)) !== 'planter') add('planter_plants', x, y, z, hash(x, y, z) < 0.5 ? 0 : Math.PI, k, { dz: pdz }); break;

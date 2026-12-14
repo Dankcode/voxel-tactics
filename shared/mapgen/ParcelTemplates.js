@@ -30,10 +30,10 @@ export const PARCEL_LAYOUTS = Object.freeze({
 
     alley: [],
 
-    plaza: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'fountain', null], [0, 2, 'bench', 'left'], [3, 2, 'bench', 'right'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
+    plaza: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [0, 2, 'bench', 'left'], [3, 2, 'bench', 'right'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
     subway_plaza: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [0, 3, 'bench', 'back'], [3, 3, 'bench', 'back']],
     overlook_plaza: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'bench', 'front'], [2, 1, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
-    courtyard_park: [[0, 1, 'tree', null], [3, 1, 'tree', null], [1, 1, 'fountain', null], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'hedge', 'back'], [3, 3, 'hedge', 'back']],
+    courtyard_park: [[0, 1, 'tree', null], [3, 1, 'tree', null], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'hedge', 'back'], [3, 3, 'hedge', 'back']],
     amphitheater_steps: [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
     loading_yard: [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 1, 'chainlink', 'left'], [0, 2, 'chainlink', 'left'], [0, 3, 'chainlink', 'left'], [3, 1, 'chainlink', 'right'], [3, 2, 'chainlink', 'right'], [3, 3, 'chainlink', 'right'], [0, 3, 'chainlink', 'back'], [1, 3, 'chainlink', 'back'], [2, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back']],
     motor_pool: [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 1, 'chainlink', 'left'], [0, 2, 'chainlink', 'left'], [0, 3, 'chainlink', 'left'], [3, 1, 'chainlink', 'right'], [3, 2, 'chainlink', 'right'], [3, 3, 'chainlink', 'right'], [0, 3, 'chainlink', 'back'], [1, 3, 'chainlink', 'back'], [2, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back']],
@@ -92,10 +92,10 @@ export const PARCEL_VARIANTS = Object.freeze({
 
     market_square: [
         [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'market_stall', 'front'], [2, 1, 'market_stall', 'front'], [0, 3, 'cafe_patio', 'back'], [3, 3, 'cafe_patio', 'back']],
-        [[0, 0, 'market_stall', 'left'], [2, 1, 'fountain', null], [0, 3, 'tree', null], [3, 3, 'market_stall', 'back']]
+        [[0, 0, 'market_stall', 'left'], [0, 3, 'tree', null], [3, 3, 'market_stall', 'back']]
     ],
     civic_plaza: [
-        [[0, 0, 'tall_planter', 'front'], [3, 0, 'tall_planter', 'front'], [1, 1, 'fountain', null], [2, 2, 'tree', null], [0, 3, 'bench', 'back'], [3, 3, 'bench', 'back']],
+        [[0, 0, 'tall_planter', 'front'], [3, 0, 'tall_planter', 'front'], [2, 2, 'tree', null], [0, 3, 'bench', 'back'], [3, 3, 'bench', 'back']],
         [[0, 0, 'planter', 'front'], [3, 0, 'tree', null], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']]
     ],
     transit_bay: [
@@ -152,7 +152,7 @@ export function lotFrontage(plot, lot) {
 }
 
 function pieceId(base, side, F) {
-    if (base === 'tree' || base === 'rubble' || base === 'boulder' || base === 'fountain') return base;
+    if (base === 'tree' || base === 'rubble' || base === 'boulder') return base;
     if (base === 'dumpster') return F === 'n' || F === 's' ? 'dumpster_x' : 'dumpster_y';
     if (!side) return BAY_PIECES[base] ? base : null;
     const id = `${base}_${worldSide(F, side)}`;
@@ -183,7 +183,7 @@ export function planParcelPins(plot, bayGrid, lotKindAt, lotPoolOf, opts = {}) {
         const surf = bay.cls.startsWith('parking_') ? 'asphalt' : bay.cls.startsWith('lane_') ? 'lane' : bay.cls;
         if (p.surfaces && !p.surfaces.includes(surf)) return false;
         if (p.cells.some(([x, y]) => bay.protected.some(([px, py]) => px === x && py === y))) return false;
-        if ((p.base === 'tree' || p.base === 'dumpster' || p.base === 'fountain') && bay.protected.length) return false;
+        if ((p.base === 'tree' || p.base === 'dumpster') && bay.protected.length) return false;
         return true;
     };
     const set = (bx, by, id) => {

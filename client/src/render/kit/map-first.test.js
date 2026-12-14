@@ -240,31 +240,11 @@ test('roof and upper floor slabs stop under-wall geometry cleanly without seepin
     assert.ok(partitionSlabCount >= 5, 'verified all interior partition cells beneath roof slab');
 
     const { mission: oldQ } = generateOperation({ plot: 'old_quarter', seed: 1 });
-    const pitched = oldQ.buildings.filter(b => b.roof === 'pitched');
-    assert.ok(pitched.length >= 1, 'old_quarter includes pitched-roof buildings');
-    for (const b of pitched) {
-        for (let y = b.y0; y < b.y0 + b.d; y++) for (let x = b.x0; x < b.x0 + b.w; x++) {
-            if (x === b.x0 || y === b.y0 || x === b.x0 + b.w - 1 || y === b.y0 + b.d - 1) {
-                assert.notEqual(oldQ.store.get(x, y, b.top + 1), MAT[b.wall], `pitched building ${b.id} must not emit parapet wall at top+1`);
-            }
-        }
-    }
-    const pb = pitched[0];
-    const kvPitched = new KitView(kitMock, []);
-    for (let cy = Math.floor(pb.y0 / CHUNK); cy <= Math.floor((pb.y0 + pb.d - 1) / CHUNK); cy++) {
-        for (let cx = Math.floor(pb.x0 / CHUNK); cx <= Math.floor((pb.x0 + pb.w - 1) / CHUNK); cx++) {
-            for (const mesh of kvPitched.buildChunk(oldQ.store, cx, cy, Math.floor(pb.top / CHUNK), {})) {
-                if (!mesh.isInstancedMesh) continue;
-                const pid = geomId.get(mesh.geometry) || '';
-                if (pid !== 'wall_core' && pid !== 'wall_arm') continue;
-                for (let i = 0; i < mesh.count; i++) {
-                    mesh.getMatrixAt(i, m4);
-                    m4.decompose(pPos, pQuat, pScale);
-                    if (Math.abs(pPos.y - pb.top) < 0.15) {
-                        assert.ok(pScale.y <= 0.35, `pitched eave wall at z=${pb.top} must clamp sy <= 0.35, got ${pScale.y}`);
-                    }
-                }
-            }
+    assert.ok(oldQ.buildings.length);
+    for (const b of oldQ.buildings) {
+        assert.equal(b.roof, 'flat');
+        for (let y = b.y0; y < b.y0+b.d; y++) for (let x = b.x0; x < b.x0+b.w; x++) {
+            for (let z = b.top; z < oldQ.store.height; z++) assert.notEqual(oldQ.store.get(x,y,z), MAT.roof);
         }
     }
 });

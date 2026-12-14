@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { LAB_LEVELS } from '../../shared/mapgen/LabDescent.js';
-import { PLOT_IDS } from '../../shared/mapgen/PlotCatalogue.js';
+import { PLOT_IDS, SKIRMISH_IDS } from '../../shared/mapgen/PlotCatalogue.js';
 import { OPERATION_FLOWS, OPERATION_OBJECTIVES, OPERATION_TIMES, generateOperation } from '../../shared/mapgen/Generator.js';
 import { createRng } from '../../shared/util/Rng.js';
 import { MAT } from '../../shared/voxel/Materials.js';
@@ -10,13 +10,14 @@ import { nodeKey } from '../../shared/world/PathSearch.js';
 const seed = Number(process.argv[2] ?? randomInt(0x100000000));
 const rounds = Number(process.argv[3] ?? 1);
 if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !Number.isInteger(rounds) || rounds < 1)
-    throw Error('Usage: node tools/mapgen/skirmish-audit.mjs [seed] [rounds]');
+    throw Error('Usage: node tools/mapgen/skirmish-audit.mjs [seed] [rounds] [--all]');
+const pool = process.argv.includes('--all') ? PLOT_IDS : SKIRMISH_IDS;
 const rng = createRng(seed);
 const failures = [];
 let tested = 0, retries = 0;
-console.log('Skirmish audit', { seed, rounds, families: PLOT_IDS.length });
+console.log('Skirmish audit', { seed, rounds, families: pool.length });
 for (let round = 0; round < rounds; round++) {
-    for (const [index, plot] of PLOT_IDS.entries()) {
+    for (const [index, plot] of pool.entries()) {
         const options = {
             plot, seed: rng.int(0, 0xffffffff),
             objective: OPERATION_OBJECTIVES[(index + round) % OPERATION_OBJECTIVES.length],
@@ -32,6 +33,16 @@ for (let round = 0; round < rounds; round++) {
             if (new Set(starts.map(nodeKey)).size !== starts.length) throw Error('Overlapping spawns');
             const misplaced = m.visual?.props?.pieces?.breaks || [];
             if (misplaced.length) throw Error(`Invalid street furniture ${JSON.stringify(misplaced)}`);
+            if (m.buildings.some(b => b.roof === 'pitched')) throw Error('Pitched roof');
+            if (Object.values(m.visual.hints).some(h => h.piece === 'fountain')) throw Error('Random fountain');
+            if (plot === 'medical_district') {
+                const clinic = m.buildings.find(b => b.objective);
+                if (!clinic || clinic.w * clinic.d < 390 || layout.plot.lots.filter(l => l.road).length > 7) throw Error('Hospital size or driveway');
+            }
+            if (plot === 'metro_line') {
+                if (layout.plot.lots.some(l => l.road)) throw Error('Street in station');
+                if (m.visual.decor.filter(d => d.kind === 'metro_edge').length !== 2*(m.store.width-12)) throw Error('Incomplete platform edge');
+            }
             if (m.meta.lab) {
                 const {cx, cy} = layout.terrain.sewer;
                 const [, storage, atrium] = LAB_LEVELS.labs;

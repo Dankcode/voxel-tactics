@@ -1,4 +1,5 @@
 import { usesNativeProp } from './NativeProps.js';
+import { STATION_PIECES } from './StationPieces.js';
 import { LAB_PIECES, ringPiece } from './LabPieces.js';
 import {MODERN_PIECES} from './ModernPieces.js';
 import { CONNECTED_PIECES, RUNTIME_CONNECTED } from './ConnectedPieces.js';
@@ -41,6 +42,7 @@ export const SLOTS = {
     lamp_amber: { tex: null, color: 0xffcf7a, rough: 0.3, emissive: 0xffa438, emissiveIntensity: 1.9 },
     shade: { tex: null, color: 0xf2e6cc, rough: 0.8, emissive: 0xffd9a0, emissiveIntensity: 0.6 },
     soil: { tex: 'soil', uv: 'world', scale: 1, color: 0x8a7a6a, rough: 1 },
+    meadow: { color: 0x89a758, rough: 1 },
     flowers: { tex: null, color: 0xd96f86, rough: 0.8 },
     fountain_water: { tex: null, color: 0x3fa4c8, rough: 0.1, metal: 0.1, opacity: 0.86 },
     goods_a: { tex: null, color: 0xc2553f, rough: 0.7 },
@@ -186,7 +188,7 @@ export class KitLibrary {
     piece(id) {
         if (id.endsWith('@sharp')) return this.sharpPiece(id.slice(0, -6));
         if (!this.pieces.has(id)) {
-            const def = (id.startsWith('ring_') && ringPiece(id)) || LAB_PIECES[id] || MODERN_PIECES[id] || CONNECTED_PIECES[id] || PIECES[id];
+            const def = (id.startsWith('ring_') && ringPiece(id)) || STATION_PIECES[id] || LAB_PIECES[id] || MODERN_PIECES[id] || CONNECTED_PIECES[id] || PIECES[id];
             if (def) {
                 const parts = def.build();
                 for (const p of parts) p.geometry?.computeBoundingSphere();

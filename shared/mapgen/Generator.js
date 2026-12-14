@@ -25,10 +25,35 @@ import { planSewerComplex } from './SewerComplex.js';
 
 export { OPERATION_FLOWS };
 
-export const GENERATOR_VERSION = '4.7.0';
+export const GENERATOR_VERSION = '4.8.0';
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 const SIDES = ['n', 'e', 's', 'w'];
 const k2 = (x, y) => `${x},${y}`;
+
+function plantCourts(plot, ground, lotKind, protectedCells) {
+    if (plot.sewer || plot.metro || plot.prison || plot.rooftop) return;
+    const { W, seed, family } = plot;
+    for (const lot of plot.lots) {
+        if (lot.void || lot.road) continue;
+        const kind = lotKind(lot);
+        const hospital = kind === 'objective_hospital';
+        if (!hospital && !['plaza','civic_plaza','courtyard_park','market_square','pocket_park','civic_green','overlook_plaza'].includes(kind)) continue;
+        const key = `${family}:${seed}:garden:${lot.lx},${lot.ly}`;
+        const cx = 3 + unit(key) * 2, cy = 3 + unit(key + ':y') * 2;
+        const angle = unit(key + ':angle') * Math.PI, c = Math.cos(angle), s = Math.sin(angle);
+        for (let j = 0; j < LOT; j++) for (let i = 0; i < LOT; i++) {
+            const x = lot.x0+i, y = lot.y0+j, k = x+y*W;
+            const dx = i+.5-cx, dy = j+.5-cy;
+            const path = protectedCells.has(k2(x,y));
+            if (hospital) {
+                if (path || (lot.ly === plot.objective.ly + (plot.objective.front === 's' ? 2 : 0) &&
+                    Math.abs(x+.5-(plot.objective.lx+1.5)*LOT) <= 3)) ground.mat[k] = ground.cls[k] = 'paving';
+            } else if (!path && Math.hypot((c*dx+s*dy)/2.9,(c*dy-s*dx)/2.1) < .87 + unit(key + ':' + k) * .25) {
+                ground.mat[k] = ground.cls[k] = 'lawn';
+            }
+        }
+    }
+}
 
 function groundFromPlot(plot, lotKind) {
     const { W, D, family } = plot, mat = new Array(W * D).fill('concrete'), cls = new Array(W * D).fill('concrete');
@@ -243,7 +268,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     }
     const isVoidCell = (x, y) => !!plotLot(plot, Math.floor(x / LOT), Math.floor(y / LOT))?.void;
     const heightNoise = noiseField(`${plot.family}:${seed}`, W, D, 'district');
-    let objectiveCell = plot.picture ? null : { x: (plot.objective.lx + 1) * LOT, y: (plot.objective.ly + 1) * LOT };
+    let objectiveCell = plot.picture ? null : { x: (plot.objective.lx + plot.objective.size[0] / 2) * LOT, y: (plot.objective.ly + plot.objective.size[1] / 2) * LOT };
     const passPlot = (x, y) => x > 0 && y > 0 && x < W - 1 && y < D - 1 && !isVoidCell(x, y);
     const prelim = objectiveCell ? lineOfPlay(W, D, passPlot, plot.insertion, objectiveCell) : null;
     const fields = { prior, height: heightIntent(prior, heightNoise, objectiveCell), play: prelim || { dist: new Field(W, D, 20), flank: new Field(W, D, 20), along: new Field(W, D) } };
@@ -255,6 +280,9 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         parcels = lots.parcels;
         lotKindAt = lot => lots.byLot.get(`${lot.lx},${lot.ly}`)?.kind || null;
         buildings = (plot.sewer || plot.metro === 'station' || plot.prison || plot.rooftop) ? [] : placeBuildings(plot, parcels, fields, seed);
+        if (plot.metro === 'station') {
+            plot.insertion.y = unit(`entry:${seed}`) < .5 ? 5 : D-6;
+        }
         if (plot.prison) {
             plot.prisonPlan = planPrisonComplex(plot, seed);
             plot.insertion = plot.prisonPlan.insertion;
@@ -323,6 +351,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const door = target?.exits?.[0], ox = door ? SIDE_VEC[door.side][0] : 0, oy = door ? SIDE_VEC[door.side][1] : 0;
     const goal = target
         ? { x: target.x0 + door.x + ox * 3, y: target.y0 + door.y + oy * 3 }
+        : plot.metro === 'station' ? {x: W >> 1, y: D >> 1}
         : plot.prisonPlan?.goal
             ? plot.prisonPlan.goal
             : plot.rooftopPlan?.goal
@@ -422,6 +451,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
 
     const blocked = (x, y) => !inRegion(x,y)||isVoidCell(x, y)||blockRects.some(b => x >= b.x0 - 1 && y >= b.y0 - 1 && x <= b.x0 + b.w && y <= b.y0 + b.d);
     const ground = plot.picture ? pictureGround(plot, siteRead, W, D) : groundFromPlot(plot, lotKindAt);
+    if (!plot.picture) plantCourts(plot, ground, lotKindAt, protectedCells);
     if (!plot.picture) { markParking(plot, ground, lotKindAt); plot.parkingLots = carveDriveways(plot, ground, lotKindAt, protect); }
     const terrain = plot.picture ? null : planTerrainFeatures({ plot, ground, buildings, layers, play, flow: verticalFlow, seed, lotDz });
     for (const [px, py] of terrain?.protectedCoords || []) protect(px, py, 0);
@@ -491,7 +521,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     const layout = {
         roads:plot.site?.roads||[],parking:plot.site?.parking||[],parcelAssignments:plot.parcelAssignments||[],
         version: 3, generatorVersion: GENERATOR_VERSION, datum: plot.datum, id: id || `${plot.family}-${seed}`, width: W, depth: D, height: plot.height,
-        plot: { family: plot.family, theme: plot.theme, seed: plot.seed, shape: plot.shape || 'rect', band: plot.band || null, openEdges: !!plot.openEdges, sewer: !!plot.sewer, lab: !!plot.lab, tunnel: !!plot.tunnel, prison: !!plot.prison, rooftop: !!plot.rooftop, lots: plot.lots.map(l => ({ lx: l.lx, ly: l.ly, road: l.road, void: !!l.void, ring: !!l.ring, kind: lotKindAt(l), district: districts?.at?.(l.lx, l.ly) ?? null })), roadExits: plot.roadExits, parkingLots: plot.parkingLots || [], picture: !!plot.picture },
+        plot: { family: plot.family, theme: plot.theme, seed: plot.seed, shape: plot.shape || 'rect', band: plot.band || null, metro: plot.metro, openEdges: !!plot.openEdges, sewer: !!plot.sewer, lab: !!plot.lab, tunnel: !!plot.tunnel, prison: !!plot.prison, rooftop: !!plot.rooftop, lots: plot.lots.map(l => ({ lx: l.lx, ly: l.ly, road: l.road, void: !!l.void, ring: !!l.ring, kind: lotKindAt(l), district: districts?.at?.(l.lx, l.ly) ?? null })), roadExits: plot.roadExits, parkingLots: plot.parkingLots || [], picture: !!plot.picture },
         ground: { mat: encodeGround(ground.mat) },
         buildings: buildings.map(b => ({ ...b, bounds: undefined })), pieces, edges, pockets, dressing,
         lineOfPlay: { main: play.main.path.map(p => [p.x, p.y]), cost: play.main.cost, flanks: play.flanks.map(f => ({ side: f.side, cost: f.cost, path: f.path.map(p => [p.x, p.y]) })) },

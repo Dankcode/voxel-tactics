@@ -215,6 +215,7 @@ export class Game {
         const timeOfDay = meta.timeOfDay || meta.lighting || 'day', lightTweaks = themeLighting(profile, timeOfDay);
         if (!this.options.lighting) this.scene.setLighting(timeOfDay, Object.keys(lightTweaks).length ? lightTweaks : null);
         this.lanterns.setMode(meta.lightMode || profile.lightMode);
+        this.voxelView.rebuildAll();
         await progress?.('squad');
         await Promise.all(this.battle.units.map(u => this.addView(u)));
         this.selected = null; this.mode = { kind: 'move' };
@@ -261,7 +262,6 @@ export class Game {
         this.levelLocked = false; this.levelSource = null; this.preAimFloor = null;
         this.applyZoomCut();
         this.refreshBuildingView({ rebuild: false });
-        if (!this.voxelView.chunks.size) this.voxelView.rebuildAll();
         this.refreshRange();
         this.hud.refresh();
         await this.warmShaders();
@@ -803,8 +803,9 @@ export class Game {
         if (height != null) {
             const rig = this.scene.rig;
             rig.glide = null;
-            if (rig.glideYTo) rig.glideYTo(height);
-            else rig.target.y = height;
+            const target = top < this.cutLevel ? Math.min(height, rig.target.y) : height;
+            if (rig.glideYTo) rig.glideYTo(target);
+            else rig.target.y = target;
         }
         this.setLevel(top);this.refreshRange();this.hoverPick=null;this.hoverCell=null;
         this.hud?.tutorial?.onUiAction?.('changeFloor', top);

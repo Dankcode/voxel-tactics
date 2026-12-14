@@ -171,9 +171,8 @@ See [docs/TEST-GROUND.md](docs/TEST-GROUND.md) for placement rules and the repor
 - **Destruction**: every voxel has hit points; bullets chip, bombs and powder kegs blast, unsupported floors and
   walls disappear cleanly without debris, and units on vanished upper floors fall. Grenades preserve ground floors.
 - **Interiors**: room reveal, dim rooms, noise through doors and walls, **breach** (door or charge) with surprise.
-- **Voxel elemental system** (an element on every voxel): fire ignites and spreads through timber, furniture and
-  fences and burns them down; water douses and wets; cold freezes water into walkable ice bridges and frozen ground; wind
-  clears smoke and fans fire; earth concussion cracks stone.
+- **Local effects** use sparse maps for affected positions. Water can douse fire, ice can bridge water, and wind can clear smoke.
+  Ground and building materials carry physical properties. The navigation grid stores elevation, support and traversal data.
 - **Formations**: Shield Line, Breach Stack, Crossfire — with cohesion, costs, caps, static decay and the
   "clustered" blast counter. `npm run sim:formations` gates them.
 - **Weapon balancing**: `npm run sim` runs AI-vs-AI battles and reports hit rates, damage per AP and kills per shot.
@@ -185,7 +184,7 @@ See [docs/TEST-GROUND.md](docs/TEST-GROUND.md) for placement rules and the repor
 shared/            deterministic rules (no DOM, no THREE, no Math.random) — run by client, server, sim, tests
   world/ util/     path search, traversal rules, stair runs, RNG (from vibe-game, see PROVENANCE.md)
   voxel/           VoxelStore, Materials, Raycast (ported DDA), Destruction, Cover
-  elements/        ElementField: fire, water, ice, wind, smoke; statuses; element ids
+  elements/        ElementField: fire, water, ice, wind, smoke; statuses
   mission/         Maps (registry), CedarClose, MainStreet, Harbor, Route9, ProvingGrounds (Training Facility),
                    modern/ (MapKit, ModernBuilder), PropCatalog, CoverScatter, MissionMetrics, MissionCommon
   battle/          Battle engine, Units, Ballistics, Formations, Ai, DebugOps

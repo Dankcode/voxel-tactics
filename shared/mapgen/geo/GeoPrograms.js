@@ -5,7 +5,7 @@ export const GEO_PROGRAMS = {
     museum: { wall: 'stone', floor: 'stone_floor', wet: 'ceramic', roof: 'flat',
         rows: [{ depth: 0.5, rooms: [{ kind: 'lobby', w: 0.4 }, { kind: 'gallery', w: 0.6 }] }, { depth: 0.5, rooms: [{ kind: 'gallery', w: 0.65 }, { kind: 'office', w: 0.35 }] }],
         upper: { lobby: 'gallery', gallery: 'gallery', office: 'storeroom' }, entry: 'lobby', back: ['gallery'], side: ['office'], stairs: ['lobby', 'gallery'] },
-    chapel: { wall: 'stone', floor: 'stone_floor', wet: 'ceramic', roof: 'pitched',
+    chapel: { wall: 'stone', floor: 'stone_floor', wet: 'ceramic', roof: 'flat',
         rows: [{ depth: 0.78, rooms: [{ kind: 'nave', w: 1 }] }, { depth: 0.22, rooms: [{ kind: 'vestry', w: 0.5 }, { kind: 'office', w: 0.5 }] }],
         upper: { nave: 'gallery', vestry: 'storeroom', office: 'office' }, entry: 'nave', back: ['vestry'], side: ['nave'], stairs: ['vestry'] },
     civic: { wall: 'stone', floor: 'stone_floor', wet: 'ceramic', roof: 'flat',
@@ -80,7 +80,7 @@ export function materialsFor(t = {}, facts = null) {
     if (!wall && /white|ivory|cream/.test(colour)) wall = 'stucco';
     if (!wall && /red|brown|maroon/.test(colour)) wall = 'brick';
     if (/gothic|castle|romanesque|tudor/.test(style)) { wall ||= 'stucco'; floor = 'stone_floor'; }
-    if (/georgian|colonial|federal/.test(style)) { wall ||= 'brick'; floor = 'oak_floor'; roof = 'pitched'; }
+    if (/georgian|colonial|federal/.test(style)) { wall ||= 'brick'; floor = 'oak_floor'; roof = 'flat'; }
     if (/neoclassic|beaux|greek revival|classical/.test(style)) { wall ||= 'stone'; floor = 'stone_floor'; }
     if (/art deco|moderne/.test(style)) { wall ||= 'stone'; floor = 'stone_floor'; }
     return { wall, floor, roof, style };

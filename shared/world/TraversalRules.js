@@ -8,7 +8,7 @@ const stairParts = new Set([4, 10, 11, 12, 13, 19, 20, 21, 22, 25]);
 function admissible(s, p) {
     return s.headroom >= p.clearance && (p.doors || s.voxel.building !== 2) &&
         (p.stairs || !stairParts.has(s.voxel.building)) &&
-        (s.voxel.element !== 2 || p.swim === 'shallow' && s.info.traversal === 'wade');
+        (s.info.traversal !== 'wade' || p.swim === 'shallow');
 }
 export function surfacesAt(world, x, y, profile = AGENT_PROFILES.player) {
 
@@ -42,7 +42,7 @@ function stepTarget(world, from, to, profile) {
     const b = onLevel(surfacesAt(world, to.x, to.y, profile), to.z);
     if (!b) return null;
     const ab = a.voxel.building, bb = b.voxel.building;
-    if ((ab === 24 || ab === 25) && b.voxel.element === 2 || (bb === 24 || bb === 25) && a.voxel.element === 2) return null;
+    if ((ab === 24 || ab === 25) && b.info.traversal === 'wade' || (bb === 24 || bb === 25) && a.info.traversal === 'wade') return null;
 
     const high = Math.max(from.z, to.z), w = profile.width, top = high + profile.clearance;
     for (let pi = 0; pi < 2; pi++) {

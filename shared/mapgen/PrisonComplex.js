@@ -246,9 +246,10 @@ export function compilePrisonComplex(m, prison, layout, design) {
             const rx = sx0 + ux * i, ry = sy0 + uy * i;
             const x = tx(rx), y = ty(ry);
             const sz = baseZ + 1 + i;
-            for (let z = baseZ + 1; z < sz; z++) s.set(x, y, z, MAT.concrete);
-            s.set(x, y, sz, MAT.steel_stair);
-            m.ctx.hints[`${x},${y},${sz}`] = { stairYaw: yaw };
+            for (let z = baseZ + 1; z <= sz; z++) {
+                s.set(x, y, z, MAT.steel_stair);
+                m.ctx.hints[`${x},${y},${z}`] = { stairTop: baseZ + 3, stairYaw: yaw };
+            }
             for (let z = sz + 1; z <= baseZ + 5 && z < s.height; z++) s.set(x, y, z, AIR);
             cells.push({ x, y, z: sz });
         }

@@ -77,3 +77,35 @@ test('lab fixtures and glazed ring sections resolve with finite meshes and regis
         }
     }
 });
+
+test('a cut hides the whole ascending flight and free decor while leaving the descending flight visible', () => {
+    const store = new VoxelStore(12,12,12);
+    const hints = {};
+    const kit = {piece:k => pieces.get(k), material:()=>new THREE.MeshBasicMaterial()};
+    const view = new KitView(kit,[]);
+    for (const top of [4,7]) for (let i=0; i<3; i++) for (let z=top-2; z<=top-2+i; z++) {
+        store.set(2+i,top,z,MAT.stairs_stone);
+        hints[[2+i,top,z]] = {stairTop:top};
+    }
+    view.setVisual({ hints, decor:[{kind:'wall_sconce',x:6,y:5,z:7,free:true}] });
+    const count = (opts, name) => view.buildChunk(store,0,0,0,opts)
+        .filter(m=>m.geometry===pieces.get(name)[0].geometry).reduce((n,m)=>n+m.count,0);
+    assert.equal(count({},'stair_step'),6);
+    assert.equal(count({},'wall_sconce'),1);
+    for (const opts of [{cutZ:7},{hidden:(_x,_y,z)=>z>=7}]) {
+        assert.equal(count(opts,'stair_step'),3);
+        assert.equal(count(opts,'stair_block'),3);
+        assert.equal(count(opts,'wall_sconce'),0);
+    }
+});
+
+test('wall ends at a cell boundary have triangles facing both ways along each axis', async () => {
+    const {prismGeometry} = await import('./ConnectedPieces.js');
+    for (const poly of [[[0,0],[1,0],[1,1],[0,1]],[[0,0],[0,1],[1,1],[1,0]]]) {
+        const mesh = prismGeometry(poly);
+        const n = mesh.attributes.normal;
+        const sides = new Set(Array.from(mesh.index.array,i=>[n.getX(i),n.getY(i),n.getZ(i)].join(',')));
+        assert.equal(sides.size,6);
+        assert.equal(mesh.index.count,36);
+    }
+});

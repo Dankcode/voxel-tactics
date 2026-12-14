@@ -114,8 +114,10 @@ function boundaryRoutes(m, a, b, { ML, MH, D, seed, remix }) {
         const cells = [];
         for (let i = 1; i <= 3; i++) for (let w = 0; w < 3; w++) {
             const x = X - 4 + i, y = ys + w, z = lo + i;
-            for (let zz = lo + 1; zz < z; zz++) s.set(x, y, zz, MAT.concrete);
-            s.set(x, y, z, MAT.stairs_stone);
+            for (let zz = lo + 1; zz <= z; zz++) {
+                s.set(x, y, zz, MAT.stairs_stone);
+                if (m.hints) m.hints[`${x},${y},${zz}`] = { stairTop: hi };
+            }
             for (let zz = z + 1; zz <= z + 3; zz++) s.set(x, y, zz, 0);
             m.reserve(x - 1, y - 1, x + 1, y + 1); tag(m, x, y, 'level', { force: true });
             if (w === 1) cells.push({ x, y, z });

@@ -99,7 +99,7 @@ test('generated maps carry a prop report, and outdoor decor ends up rule-clean',
     assert.equal(again.violations.filter(v => v.why === 'breaks its placement rule').length, 0);
 });
 
-test('street_sign and traffic_signal use orthogonal directions and plaza fountains render as unified objects', () => {
+test('street_sign and traffic_signal use orthogonal directions and procedural plazas have open lawns', () => {
     const orthogonalAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
     const isOrthogonal = yaw => orthogonalAngles.some(a => Math.abs(Math.atan2(Math.sin(yaw - a), Math.cos(yaw - a))) < 1e-4);
 
@@ -112,22 +112,16 @@ test('street_sign and traffic_signal use orthogonal directions and plaza fountai
         }
     }
 
-    let fountainCount = 0;
+    let planted = 0;
     for (const seed of [1, 2, 3, 4]) {
         const downtown = buildMission({ scenario: OPERATION_ID, seed, operation: { plot: 'downtown' } });
-        const fountainHints = Object.entries(downtown.visual.hints).filter(([, h]) => h.piece === 'fountain');
-        fountainCount += fountainHints.length;
-        for (const [key, h] of fountainHints) {
-            const [x, y, z] = key.split(',').map(Number);
-            assert.ok(Array.isArray(h.cells) && h.cells.length === 4, `fountain at ${key} should cover 2x2 cells`);
-            for (const [cx, cy, cz] of h.cells) {
-                assert.notEqual(downtown.store.get(cx, cy, cz), MAT.water, `fountain cell ${cx},${cy},${cz} must not be floating MAT.water`);
-            }
-            const badFlower = downtown.visual.decor.find(d => d.kind === 'flowers' && Math.hypot(d.x - (x + 0.5), d.y - (y + 0.5)) < 1.2 && Math.abs(d.z - (z + 1)) <= 1);
-            assert.equal(badFlower, undefined, `fountain at ${key} should not spawn top flowers decor`);
+        assert.ok(!Object.values(downtown.visual.hints).some(h => h.piece === 'fountain'));
+        const s = downtown.store;
+        for (let y=0; y<s.depth; y++) for (let x=0; x<s.width; x++) {
+            if (s.get(x,y,s.topSolid(x,y)) === MAT.lawn) planted++;
         }
     }
-    assert.ok(fountainCount > 0, 'downtown seeds 1-4 should generate plaza fountains');
+    assert.ok(planted > 0);
 });
 
 test('finished terrain leaves bollards at actual curbs and trees away from walls', async () => {

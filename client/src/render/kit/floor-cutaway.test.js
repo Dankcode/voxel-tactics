@@ -121,3 +121,22 @@ test('lab zoom keeps the squad on its own floor and floor controls stop at the a
     assert.deepEqual(floorCutLevels({meta: {lowestFloor:4, cutLevels:[4,7,10,Infinity]}}), [7,10,Infinity]);
     assert.deepEqual(floorCutLevels({meta: {lowestFloor:4, cutLevels:[4,7], interiorOnly:true}}), [7]);
 });
+
+test('descending from an automatic upper cut cancels a rising camera without lifting street focus', () => {
+    const rig = new CameraRig(16/9);
+    rig.target.set(9,5,11);
+    rig.glideTo(new THREE.Vector3(12,14,13));
+    rig.glideYTo(14);
+    const game = Object.assign(Object.create(Game.prototype), {
+        battle: {mission:{meta:{streetDatum:4},buildings:[{storeys:4}]}},
+        scene: {rig}, cutLevel:16, options:{buildingView:'auto'},
+        setLevel(top) { this.cutLevel = top; }, refreshRange() {}
+    });
+    game.changeLevel(-1);
+    assert.equal(game.cutLevel,13);
+    assert.equal(rig.targetYTarget,5);
+    assert.equal(rig.glide,null);
+    rig.target.y = 11;
+    game.changeLevel(-1);
+    assert.equal(rig.targetYTarget,8);
+});

@@ -87,7 +87,6 @@ function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
     if (p.base === 'bus_stop') m.decorAt('bus_stop', p.x + 1, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
     if (p.base === 'planter' && unit(`${m.id}:${p.x},${p.y}:flowers`) < 0.4) m.decorAt('flowers', p.cells[0][0], p.cells[0][1], { z: zAt(p.cells[0][0], p.cells[0][1]) + 2, free: true });
     if (p.base === 'market_stall') m.decorAt('storefront_awning', p.x + 0.5, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
-    if (p.base === 'fountain') m.object('fountain', p.cells.map(([x, y]) => [x, y, zAt(x, y) + 1]), { axis: 'x', dir: 1, size: [2, 2] });
     return true;
 }
 
@@ -126,7 +125,6 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
     }
     const s = m.store, W = s.width, D = s.depth;
     const layout = pieceCtx?.layout, mats = pieceCtx?.mats, terrain = pieceCtx?.terrain, aprons = pieceCtx?.aprons;
-    const roadMats = new Set(['asphalt', 'cobble', 'road', 'road_mark']);
     const isVeh = p.base === 'car' || ['truck', 'bus', 'abandoned_car', 'container'].includes(p.base);
     let checkCells = p.cells?.map(([x, y]) => [x, y]) || [[Math.floor(p.x), Math.floor(p.y)]];
     if (isVeh) {
@@ -164,21 +162,6 @@ export function compilePiece(m, p, district = 'commercial', family = 'downtown',
         }
         return placeCompiledPiece(m, p, district, family, zAt, onSlope);
     }
-    if (p.base === 'fountain') {
-        if (checkCells.length !== 4) return false;
-        const xs = checkCells.map(c => c[0]), ys = checkCells.map(c => c[1]);
-        const fx0 = Math.min(...xs), fx1 = Math.max(...xs), fy0 = Math.min(...ys), fy1 = Math.max(...ys);
-        if (fx1 - fx0 !== 1 || fy1 - fy0 !== 1) return false;
-        for (let py = fy0 - 1; py <= fy1 + 1; py++) for (let px = fx0 - 1; px <= fx1 + 1; px++) {
-            if (px >= fx0 && px <= fx1 && py >= fy0 && py <= fy1) continue;
-            if (px < 0 || py < 0 || px >= W || py >= D) return false;
-            if (onSlope(px, py) || zAt(px, py) !== baseG) return false;
-            if (layout?.buildings?.some(b => px >= b.x0 && px < b.x0 + b.w && py >= b.y0 && py < b.y0 + b.d)) return false;
-            if (roadMats.has(mats?.[px + py * W])) return false;
-            if (!s.isSolid(px, py, baseG) || s.material(px, py, baseG).liquid || s.isSolid(px, py, baseG + 1)) return false;
-        }
-        return placeCompiledPiece(m, p, district, family, zAt, onSlope);
-    }
     const ownSet = new Set(checkCells.map(([x, y]) => `${x},${y}`));
     const adjCells = checkCells.flatMap(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]))
         .filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < D && !ownSet.has(`${x},${y}`));
@@ -206,7 +189,7 @@ export function compileEdges(m, edges, zAt = () => m.G, layout = null) {
     const lotMap = new Map((layout?.plot?.lots || []).map(l => [`${l.lx},${l.ly}`, l.kind]));
     const isCleanPark = (x, y) => CLEAN_EDGE_LOTS.has(lotMap.get(`${Math.floor(x / 8)},${Math.floor(y / 8)}`));
     for (const e of edges) {
-        const key = { barricade: 'jersey', facade: 'concrete_wall', wall: 'brick', chainlink: 'chainlink', fence: 'privacy_fence' }[e.kind];
+        const key = { barricade: 'jersey', facade: 'concrete_wall', wall: layout.plot?.metro ? 'concrete_wall' : 'brick', chainlink: 'chainlink', fence: 'privacy_fence' }[e.kind];
         const h = e.kind === 'barricade' ? 1 : e.height || 2;
         e.cells.forEach(([x, y], i) => {
             const G = zAt(x, y);
@@ -333,9 +316,19 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const atriums = designedComplex ? [] : carveAtriums(m.store, m.ctx.rooms, m.buildings, { hints: m.ctx.hints, decor: m.ctx.decor });
     const balconies = designedComplex ? [] : addBalconies(m.store, layout.buildings, { hints: m.ctx.hints, G });
     const colonnades = designedComplex ? [] : addColonnades(m.store, layout.buildings, { hints: m.ctx.hints, G });
-    const railings = designedComplex && !customMeta?.lab ? { placed: 0, skipped: 0 } : guardDrops(m.store, { minZ: G + 1, hints: m.ctx.hints, keepOpen: customMeta?.lab ? [...customMeta.lab.hatch, ...customMeta.lab.stairs.flat()] : [] });
+    const railings = designedComplex && !customMeta?.lab ? { placed: 0, skipped: 0 } : guardDrops(m.store, { minZ: G + 1, hints: m.ctx.hints, decor: m.ctx.decor, keepOpen: customMeta?.lab ? [...customMeta.lab.hatch, ...customMeta.lab.stairs.flat()] : [] });
 
     finishFrontages(m, layout.buildings);
+    if (family === 'medical_district') {
+        const hospital = layout.buildings.find(b => b.objective);
+        const door = hospital?.exits?.[0];
+        if (door) {
+            const [dx,dy] = FACE_DIR[door.side];
+            m.decorAt('hospital_entry', hospital.x0+door.x, hospital.y0+door.y, {
+                z:(hospital.baseZ ?? G)+2.99, yaw:Math.atan2(dx,dy), free:true
+            });
+        }
+    }
     const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
     if (placementRules.length) runPlacementPass(m, { layout, mats, ruleIds: placementRules, seed });
 
@@ -467,7 +460,8 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         objective,
         meta: {
             theme: site.theme || 'Downtown', lighting: design.mission.timeOfDay || site.timeOfDay, timeOfDay: design.mission.timeOfDay || site.timeOfDay, defaultCut: customMeta?.defaultCut ?? G + 3, streetDatum: G,
-            cutLevels, ...(customMeta?.lab ? {lab: customMeta.lab} : {}), ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), ...(lanesGoal ? { lanesGoal } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
+            cutLevels, ...(metroMeta?.kind === 'station' ? {floorNames: {[G+3]: 'Platforms', [G+6]: 'Mezzanine'}} : {}),
+            ...(customMeta?.lab ? {lab: customMeta.lab} : {}), ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), ...(lanesGoal ? { lanesGoal } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
             flow, briefing: design.mission.briefing, storyBeats: design.beats, congruence: layout.congruence, repairs: layout.repairs, packageId: manifest?.id, concepts: manifest?.concepts || [],
             interiorOnly: !!((layout.plot?.sewer && !layout.plot?.lab) || layout.plot?.metro === 'station'),
             objectiveBuilding: layout.objective?.building, plot: layout.plot ? { family: layout.plot.family, seed: layout.plot.seed, picture: layout.plot.picture } : null,

@@ -35,7 +35,7 @@ function stairRun(m, cells, zLo) {
     cells.forEach(([x, y], i) => {
         for (let z = zLo + 1; z <= zLo + 1 + i; z++) {
             s.set(x, y, z, MAT.stairs_stone);
-            m.ctx.hints[`${x},${y},${z}`] = { stairYaw: -dir * Math.PI / 2 };
+            m.ctx.hints[`${x},${y},${z}`] = { stairTop: zLo + cells.length, stairYaw: -dir * Math.PI / 2 };
         }
     });
     const before = [cells[0][0], cells[0][1] - dir];
@@ -77,10 +77,7 @@ export function compileLabDescent(m, lab, layout, design) {
                 continue;
             }
             if (r <= WELL && !inner && z !== bottom) continue;
-            const lobby = b <= suites[i].split && a >= WELL;
-            const border = r < WELL + 1 || lobby;
-            const floor = z === bottom && r < WELL ? (r < 2 || r > 5 ? MAT.tile_dark : MAT.stone_floor)
-                : border ? MAT.tile_dark : i === 1 ? MAT.concrete : MAT.ceramic;
+            const floor = i === 1 ? MAT.concrete : MAT.ceramic;
             s.set(x, y, z, floor);
             if (outer) ring(x, y, z, RADIUS, MAT.concrete_wall);
             else if (inner && z !== bottom) ring(x, y, z, WELL, MAT.glass);
@@ -179,6 +176,7 @@ export function compileLabDescent(m, lab, layout, design) {
             }
         }
     }
+    m.decorAt('lab_atrium_inlay',cx,cy,{z:bottom+1,free:true});
     station(cx, cy, bottom, MAT.appliance, ['lab_core', 'lab_crown']);
     for (const side of [-1, 1]) for (const t of [-1, 0, 1]) {
         station(cx + t, cy + side * 5, bottom, MAT.desk, [t ? 'lab_counter' : 'lab_terminal'], side > 0 ? Math.PI : 0);

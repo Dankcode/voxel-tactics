@@ -217,15 +217,7 @@ export function placeBuildings(plot, parcels, fields, seed) {
         const walls = DISTRICT_WALLS[p.district] || DISTRICT_WALLS.commercial;
         const palette = DISTRICT_PALETTE[p.district] || DISTRICT_PALETTE.commercial;
         const wall = walls[Math.floor(n * walls.length) % walls.length];
-        const pitchedOk = ['house', 'duplex', 'townhouses', 'diner', 'bar', 'corner_store', 'shop', 'library', 'bungalow', 'pharmacy'].includes(t.program);
-        const metalOk = ['warehouse', 'garage', 'lockup', 'trailer', 'fire_station'].includes(t.program);
-        const roof = !p.objective && storeys <= 2
-            ? (['residential', 'park', 'historic', 'hillside'].includes(p.district) && pitchedOk && unit(`${seed}:${p.id}:roof`) < 0.72
-                ? 'pitched'
-                : ['industrial', 'dock', 'yard', 'desert'].includes(p.district) && metalOk
-                    ? 'metal'
-                    : 'flat')
-            : 'flat';
+        const roof = 'flat';
         const main = { id: p.objective ? 'objective' : `b${out.length}`, parcel: p.id, kind: p.kind, program: t.program, district: p.district, x0: rect.x0, y0: rect.y0, w: rect.w, d: rect.d,
             storeys, front: p.front, margins: rect.margins, wall, roof,
             accent: palette[Math.floor(unit(`${seed}:${p.id}:accent`) * palette.length)], objective: p.objective };

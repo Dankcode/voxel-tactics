@@ -1,3 +1,4 @@
+import { RingGeometry } from 'three';
 import { ringFootprint } from '../../../../shared/voxel/DoubleTileCurves.js';
 import { prismGeometry } from './ConnectedPieces.js';
 import { box, cyl, merge } from './Geo.js';
@@ -51,6 +52,14 @@ export const LAB_PIECES = {
     ]),
     lab_chiller: piece(() => pod(false,false)),
     lab_chiller_top: piece(() => pod(true,false)),
+    lab_atrium_inlay: piece(() => {
+        const band = (a,b) => new RingGeometry(a,b,96).rotateX(-Math.PI/2).translate(0,.013,0);
+        return [
+            part('frame', band(.82,1.8), band(5.78,6.48)),
+            part('chrome', band(1.8,1.92), band(5.68,5.78)),
+            part('lab_light', band(1.92,1.98), band(6.48,6.53))
+        ];
+    }),
     lab_core: piece(() => [
         ...pod(false,true),
         part('frame', cyl(1.26,1.32,.038,48), cyl(.9,1.02,.045,48,0,.038)),

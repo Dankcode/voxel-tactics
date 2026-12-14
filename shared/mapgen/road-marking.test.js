@@ -49,6 +49,11 @@ test('every generated map family with real carriageways gets road paint from the
         const st = mission.store, roadZ = (x, y) => { if (x < 0 || y < 0 || x >= st.width || y >= st.depth) return -1; const z = st.topSolid(x, y); return z >= 0 && st.get(x, y, z) === MAT.asphalt ? z : -1; };
         const { kind, v, h } = classifyRoadCells(st.width, st.depth, roadZ);
         let carriage = 0; for (let i = 0; i < kind.length; i++) { const w = kind[i] === 1 ? v[i * 2 + 1] - v[i * 2] + 1 : kind[i] === 2 ? h[i * 2 + 1] - h[i * 2] + 1 : 0; if (w > MARKING_FORMULA.alleyMax) carriage++; }
+        if (mission.meta.lab) {
+            assert.ok(mission.visual.decor.some(d => d.kind === 'lab_parking_bay'));
+            assert.ok(mission.visual.decor.some(d => d.kind === 'lab_crossing'));
+            continue;
+        }
         if (mission.meta.interiorOnly || carriage < 40) continue;
         assert.ok(total > 0, `${plot} has road paint`);
     }

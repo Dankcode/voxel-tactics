@@ -168,9 +168,11 @@ export function compileSkyscraperRooftop(m, rooftop, layout, design) {
     for (let i = 0; i < 3; i++) {
         const wx = tx(15 + i), wy = ty(39);
         const sz = G - i;
-        for (let z = 1; z < sz; z++) s.set(wx, wy, z, MAT.concrete);
-        s.set(wx, wy, sz, MAT.steel_stair);
-        m.ctx.hints[`${wx},${wy},${sz}`] = { stairYaw: stepYaw };
+        for (let z = 1; z <= lowZ; z++) s.set(wx, wy, z, MAT.concrete);
+        for (let z = lowZ + 1; z <= sz; z++) {
+            s.set(wx, wy, z, MAT.steel_stair);
+            m.ctx.hints[`${wx},${wy},${z}`] = { stairTop: G, stairYaw: stepYaw };
+        }
     }
 
     const ladders = [];
@@ -269,9 +271,10 @@ export function compileSkyscraperRooftop(m, rooftop, layout, design) {
         for (let i = 0; i < 3; i++) {
             const x = tx(sx0 + ux * i), y = ty(sy0 + uy * i);
             const sz = baseZ + 1 + i;
-            for (let z = baseZ + 1; z < sz; z++) s.set(x, y, z, MAT.concrete);
-            s.set(x, y, sz, MAT.steel_stair);
-            m.ctx.hints[`${x},${y},${sz}`] = { stairYaw: yaw };
+            for (let z = baseZ + 1; z <= sz; z++) {
+                s.set(x, y, z, MAT.steel_stair);
+                m.ctx.hints[`${x},${y},${z}`] = { stairTop: baseZ + 3, stairYaw: yaw };
+            }
             for (let z = sz + 1; z <= baseZ + 5 && z < s.height; z++) s.set(x, y, z, AIR);
             cells.push({ x, y, z: sz });
         }

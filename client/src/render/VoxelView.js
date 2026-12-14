@@ -2,11 +2,28 @@ import * as THREE from 'three';
 import { meshChunk } from './ChunkMesher.js';
 import { KitView, kitHandler } from './kit/KitView.js';
 import { CHUNK } from '../../../shared/voxel/VoxelStore.js';
-import { MATERIALS } from '../../../shared/voxel/Materials.js';
+import { MAT, MATERIALS } from '../../../shared/voxel/Materials.js';
 import { renderFor } from './RenderTable.js';
 import { DamageDecals } from './DamageDecals.js';
 
 const APRON = 0;
+const gardenGround = new Set(['lawn','grass','concrete','paving','stone_floor']);
+
+export function lawnWeights(store, positions, normals) {
+    const weights = new Float32Array(positions.length/3);
+    const sample = (x,y,z) => {
+        const id = store.get(x,y,z);
+        return id === MAT.lawn || id === MAT.grass ? 1 : 0;
+    };
+    for (let i=0; i<positions.length; i+=3) {
+        if (normals[i+1] < .65) continue;
+        const x = positions[i]-.5, y = positions[i+2]-.5, z = Math.round(positions[i+1])-1;
+        const ix = Math.floor(x), iy = Math.floor(y), u = x-ix, v = y-iy;
+        weights[i/3] = (1-v)*((1-u)*sample(ix,iy,z) + u*sample(ix+1,iy,z))
+            + v*((1-u)*sample(ix,iy+1,z) + u*sample(ix+1,iy+1,z));
+    }
+    return weights;
+}
 
 export class VoxelView {
     constructor(scene, store, library, kit = null) {
@@ -118,6 +135,7 @@ export class VoxelView {
             g.setAttribute('color', new THREE.Float32BufferAttribute(p.colors, 3));
             g.setAttribute('aRim', new THREE.Float32BufferAttribute(p.rims, 4));
             g.setAttribute('aGrid', new THREE.Float32BufferAttribute(p.grids, 1));
+            if (gardenGround.has(p.key)) g.setAttribute('aLawn', new THREE.BufferAttribute(lawnWeights(this.store, p.positions, p.normals),1));
             g.setIndex(p.indices);
             g.computeBoundingSphere();
             const mesh = new THREE.Mesh(g, this.library.get(p.key));

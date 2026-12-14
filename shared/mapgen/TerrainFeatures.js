@@ -1012,7 +1012,7 @@ export function compileTerrainFeatures(m, terrain, layout) {
                     return nx >= 0 && ny >= 0 && nx < 8 && ny < 8 && isShoulderCell(road, nx, ny);
                 });
                 const x = x0 + cx, y = y0 + cy;
-                if (touchesShoulder && !climbTops.has(`${x},${y}`) && s.inBounds(x, y, bankZ + 1) && isFootprintFree(x, y) && !stairCellsForEdge.has(`${x},${y}`) && s.get(x, y, bankZ + 1) === AIR) {
+                if (touchesShoulder && !climbTops.has(`${x},${y}`) && s.inBounds(x, y, bankZ + 1) && !inBuilding(x, y) && !stairCellsForEdge.has(`${x},${y}`) && s.get(x, y, bankZ + 1) === AIR) {
                     s.set(x, y, bankZ + 1, MAT.jersey);
                 }
             }

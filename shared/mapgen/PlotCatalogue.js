@@ -182,20 +182,17 @@ export const PLOT_FAMILIES = Object.freeze({
     },
     medical_district: {
         name: 'Medical District', theme: 'Medical', size: [56, 48], openEdges: true, times: ['night', 'noir', 'dusk', 'overcast', 'night-ops'],
-        districts: { commercial: 2, transit: 1.4, residential: 1.2, park: 0.6 },
-        text: 'A hospital block with an ambulance bay, clinics, pharmacies and staff housing on a tight street grid.',
+        objectiveSpan: 3, districts: { commercial: 2, park: 2.5 },
+        text: 'A hospital, garden courts and outpatient buildings along a single ambulance drive.',
         roads(rng, LW, LD) {
-            const row = LD - 3, c1 = 2, c2 = LW - 3, cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([c1, ly]);
-            for (let ly = row + 1; ly < LD; ly++) cells.push([c2, ly]);
-            return { cells, exits: [['w', row], ['e', row], ['n', c1], ['s', c1], ['s', c2]], main: row };
+            const row = rng.pick([1, LD - 2]);
+            return { cells: Array.from({length: LW}, (_, x) => [x,row]), exits: [['w',row],['e',row]], main: row };
         }
     },
     old_quarter: {
         name: 'Old Quarter', theme: 'Historic', size: [56, 48], openEdges: true, times: ['dusk', 'noir', 'night', 'overcast', 'dawn'],
         districts: { historic: 3.8, plaza: 1.6, commercial: 1.0 },
-        text: 'Cobblestone market lanes, pitched-roof stone townhouses and a historic civic hall.',
+        text: 'Cobblestone market lanes, flat-roofed stone townhouses and a historic civic hall.',
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, 1]), col = rng.pick([2, 3]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -228,13 +225,7 @@ export const PLOT_FAMILIES = Object.freeze({
     metro_line: {
         name: 'Metro Central Station', theme: 'Metro', size: [56, 48], metro: 'station', interiorOnly: true, openEdges: false, times: ['noir', 'dusk', 'overcast', 'night-ops'],
         districts: { commercial: 2.8, plaza: 1.2 },
-        text: 'Grand interior Metro Central Station with ticket hall, fare gates, sunken twin tracks with docked trains, island platform, baggage wing, and 1-storey mezzanine overpasses.',
-        roads(rng, LW, LD) {
-            const row = Math.floor(LD / 2), col = rng.pick([1, LW - 2]), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
-        }
+        text: 'Twin trains flank an island platform. Cross via the mezzanine or the terminal halls beyond the tracks.'
     },
     canal_district: {
         name: 'Drainage Canal', theme: 'Canal', size: [56, 48], openEdges: true, times: ['noir', 'overcast', 'dusk', 'night', 'dawn'],
@@ -268,13 +259,7 @@ export const PLOT_FAMILIES = Object.freeze({
     sewer_works: {
         name: 'Sewer Network', theme: 'Sewer', size: [48, 40], sewer: true, interiorOnly: true, openEdges: false, times: ['noir', 'night', 'night-ops'],
         districts: { canal: 4.0, industrial: 1.4 },
-        text: 'Subterranean brick & concrete sewer complex enclosed by perimeter walls, barred culvert arches, grated catwalks, and vaulted pump chambers.',
-        roads(rng, LW, LD) {
-            const row = Math.floor(LD / 2), col = rng.pick([2, LW - 3]), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
-        }
+        text: 'Subterranean brick & concrete sewer complex enclosed by perimeter walls, barred culvert arches, grated catwalks, and vaulted pump chambers.'
     },
     tunnel_pass: {
         name: 'Mountain Tunnel Pass', theme: 'Tunnel', size: [56, 48], tunnel: true, openEdges: true, times: ['noir', 'dusk', 'night-ops', 'overcast', 'night'],
@@ -293,40 +278,24 @@ export const PLOT_FAMILIES = Object.freeze({
     lab_descent: {
         name: 'Lab Descent', theme: 'Facility', size: [32, 32], sewer: true, lab: true, openEdges: false, times: ['noir', 'night-ops', 'night', 'dusk'],
         districts: { commercial: 3, industrial: 1 },
-        text: 'Enter from the embassy parking lot and descend through the freight shaft. Twin stairwells flank glass labs above a sunken atrium.',
-        roads(rng, LW, LD) {
-            const row = Math.floor(LD / 2), col = 1, cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row]], main: row };
-        }
+        text: 'Enter from the embassy parking lot and descend through the freight shaft. Twin stairwells flank glass labs above a sunken atrium.'
     },
     prison_complex: {
         name: 'Black-Site Prison', theme: 'Prison', size: [56, 48], prison: true, openEdges: false, times: ['noir', 'night-ops', 'overcast', 'dusk', 'night'],
         districts: { industrial: 3.4, yard: 1.6 },
-        text: 'Multi-wing Panopticon penitentiary with enclosed two-storey skybridges, cellblocks, central tower, and Warden wing.',
-        roads(rng, LW, LD) {
-            const row = Math.floor(LD / 2), col = rng.pick([1, LW - 2]), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
-        }
+        text: 'Multi-wing Panopticon penitentiary with enclosed two-storey skybridges, cellblocks, central tower, and Warden wing.'
     },
     skyscraper_rooftop: {
         name: 'Skyscraper Rooftop', theme: 'Highrise', size: [56, 48], rooftop: true, openEdges: true, times: ['dusk', 'noir', 'night-ops', 'overcast', 'dawn'],
         districts: { commercial: 3.4, plaza: 1.6 },
-        text: 'High-rise skyscraper roof deck with modern 2-storey glass penthouse, compact helipad, HVAC cover, and sunken service ledge.',
-        roads(rng, LW, LD) {
-            const row = rng.pick([LD - 2, 1]), col = rng.pick([1, LW - 2]), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
-        }
+        text: 'High-rise skyscraper roof deck with modern 2-storey glass penthouse, compact helipad, HVAC cover, and sunken service ledge.'
     }
 });
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
-const LARGE_COMPLEXES = new Set(['highway_overpass', 'highway_viaduct', 'prison_complex', 'canal_district']);
-export const SKIRMISH_IDS = Object.freeze(PLOT_IDS.filter(id => !LARGE_COMPLEXES.has(id)));
+export const SKIRMISH_IDS = Object.freeze([
+    'downtown', 'industrial', 'suburb', 'harbor', 'embassy', 'retail_strip',
+    'medical_district', 'old_quarter', 'metro_line', 'lab_descent', 'skyscraper_rooftop'
+]);
 
 export const BAND_FAMILIES = new Set(['downtown', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor', 'retail_strip', 'construction_zone', 'campus', 'rail_yard', 'medical_district', 'military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield', 'embassy']);
 const MIN_PLAYABLE_SHARE = 0.5, MAX_PLAYABLE_SHARE = 0.72;
@@ -350,7 +319,7 @@ function lotPath(lots, lotAt, LW, LD, from, goals, extraCost = () => 0) {
     }
 }
 export function planPlayBand({ lots, lotAt, LW, LD, ins, objective, exits, insertionSide }) {
-    const objLots = [[objective.lx, objective.ly], [objective.lx + 1, objective.ly], [objective.lx, objective.ly + 1], [objective.lx + 1, objective.ly + 1]];
+    const objLots = objective.group;
     const main = lotPath(lots, lotAt, LW, LD, ins, objLots);
     if (!main) return null;
     const onMain = new Set(main.slice(1, -1).map(([x, y]) => `${x},${y}`));
@@ -441,7 +410,7 @@ export function createPlot(family, seed = 1, { size = null, ...options } = {}) {
     const rng = createRng(hashString(`plot:${family}:${seed}`));
     const [W, D] = size || F.size, LW = W / LOT, LD = D / LOT;
     if (!Number.isInteger(LW) || !Number.isInteger(LD) || W > 64 || D > 64) throw Error('plot.size: whole lots within 64 × 64 required');
-    const { cells, exits, main, fromWest: forcedWest } = F.roads(rng, LW, LD);
+    const { cells, exits, main, fromWest: forcedWest } = F.roads?.(rng, LW, LD) ?? { cells: [], exits: [], main: Math.floor(LD / 2) };
     const road = new Set(cells.map(([x, y]) => `${x},${y}`)), isRoad = (x, y) => road.has(`${x},${y}`);
     const lots = [];
     for (let ly = 0; ly < LD; ly++) for (let lx = 0; lx < LW; lx++) {
@@ -457,27 +426,23 @@ export function createPlot(family, seed = 1, { size = null, ...options } = {}) {
     const insertion = { x: fromWest ? 3 : W - 4, y: insLy * LOT + 3, side: entrySide };
     const insLx = fromWest ? 0 : LW - 1;
 
+    const span = F.objectiveSpan ?? 2;
     let objective = null;
-    for (let ly = 0; ly < LD - 1; ly++) for (let lx = 0; lx < LW - 1; lx++) {
-        const group = [[lx, ly], [lx + 1, ly], [lx, ly + 1], [lx + 1, ly + 1]];
+    for (let ly = 0; ly <= LD - span; ly++) for (let lx = 0; lx <= LW - span; lx++) {
+        const group = Array.from({length: span * span}, (_, i) => [lx + i % span, ly + Math.floor(i / span)]);
         if (group.some(([x, y]) => isRoad(x, y))) continue;
-        const fronts = SIDES.filter(side => {
+        const fronts = !F.roads ? [entrySide] : SIDES.filter(side => {
             const [dx, dy] = SIDE_VEC[side];
             const edge = group.filter(([x, y]) => !group.some(([a, b]) => a === x + dx && b === y + dy));
             return edge.every(([x, y]) => isRoad(x + dx, y + dy));
         });
         if (!fronts.length) continue;
-        const cx = (lx + 1) * LOT, cy = (ly + 1) * LOT, d = Math.hypot(cx - insertion.x, cy - insertion.y) + rng.next() * 4;
-        if (!objective || d > objective.d) objective = { lx, ly, fronts, d };
+        const cx = (lx + span/2) * LOT, cy = (ly + span/2) * LOT, d = Math.hypot(cx - insertion.x, cy - insertion.y) + rng.next() * 4;
+        if (!objective || d > objective.d) objective = { lx, ly, fronts, d, group };
     }
-    if (!objective) throw Error(`plot.objective: ${family} seed ${seed} has no 2×2 block fronting a road`);
+    if (!objective) throw Error(`plot.objective: ${family} seed ${seed} has no suitable objective parcel`);
 
-    const objSet = new Set([
-        `${objective.lx},${objective.ly}`,
-        `${objective.lx + 1},${objective.ly}`,
-        `${objective.lx},${objective.ly + 1}`,
-        `${objective.lx + 1},${objective.ly + 1}`
-    ]);
+    const objSet = new Set(objective.group.map(([x,y]) => `${x},${y}`));
     let shape = 'rect';
     if (!F.prison && !F.rooftop && !F.sewer && F.metro !== 'station') {
         const shapePool = F.tunnel ? ['L', 'notch'] : ['L', 'T', 'stepped', 'notch'];
@@ -575,7 +540,7 @@ export function createPlot(family, seed = 1, { size = null, ...options } = {}) {
         version: 1, family, theme: F.theme, seed, shape, W, D, LW, LD, datum: 4, height: F.height ?? 18, lots, blocks,
         roadExits: exits.filter(([side, at]) => !band || !band.closedExits.some(e => e.side === side && e.at === at)).map(([side, at]) => ({ side, at })), insertion,
         band: band ? { lines: band.lines, closures: band.closures, ring: band.ring, playableShare: band.playableShare } : null,
-        objective: { lx: objective.lx, ly: objective.ly, size: [2, 2], front },
+        objective: { lx: objective.lx, ly: objective.ly, size: [span, span], front },
         underground: null, corridors: F.corridors || null, overpass: F.overpass || null, metro: F.metro || null,
         openEdges: !!F.openEdges, sewer: !!F.sewer, lab: !!F.lab, tunnel: !!F.tunnel, prison: !!F.prison, rooftop: !!F.rooftop,
         mainRow: main, crossCols: exits.filter(([s]) => s === 'n' || s === 's').map(([, at]) => at),

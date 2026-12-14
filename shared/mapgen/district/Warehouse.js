@@ -62,7 +62,10 @@ export function addCatwalk(m, b, { origin = `warehouse:${b.id}` } = {}) {
             const okCell = ([x, y]) => cells.has(k2(x, y)) && voidSet.has(k2(x, y)) && !s.isSolid(x, y, z + 1);
             if (!steps.every(st => okCell(st.c)) || !okCell(foot) || !cells.has(k2(...at(2)))) continue;
             if (b.doors.concat(b.exits).some(d => Math.abs(d.x - foot[0]) + Math.abs(d.y - foot[1]) <= 2)) continue;
-            for (const { c: [x, y], h } of steps) { for (let zz = z + 1; zz < z + h; zz++) s.set(x, y, zz, MAT.steel_post); s.set(x, y, z + h, MAT.steel_stair); }
+            for (const { c: [x, y], h } of steps) for (let zz = z + 1; zz <= z + h; zz++) {
+                s.set(x, y, zz, MAT.steel_stair);
+                if (m.hints) m.hints[`${x},${y},${zz}`] = { stairTop: zc };
+            }
             stairs.push({ cells: steps.map(({ c: [x, y], h }) => ({ x, y, z: z + h })), foot: { x: foot[0], y: foot[1], z }, top: { x: at(2)[0], y: at(2)[1], z: zc } });
             reserve.push(foot, at(7));
             done = true;

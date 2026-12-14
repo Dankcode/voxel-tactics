@@ -9,6 +9,8 @@ export const DECOR_LIGHT_SPEC = {
     park_lamp: { h: 2.8, arm: 0, range: 12, color: 0xffcb78, outdoor: true },
     bollard_light: { h: 0.85, arm: 0, range: 7.5, color: 0xffe2ad, outdoor: false },
     work_light: { h: 1.65, arm: 0.1, range: 13, color: 0xfff5e0, outdoor: true },
+    metro_strip: { h: -.15, arm: 0, range: 11, color: 0xddeeff, outdoor: false },
+    hospital_entry: { h: -.5, arm: .88, range: 9, color: 0xd6efff, outdoor: false },
     lab_core: { h: 1, arm: 0, range: 11, color: 0x49e3ff, outdoor: false },
     lab_screen: { h: .45, arm: .75, range: 7, color: 0x91dfff, outdoor: false },
     wall_sconce: { h: 0.45, arm: 0.25, range: 8.5, color: 0xffcf88, outdoor: false },

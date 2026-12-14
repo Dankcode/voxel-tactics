@@ -19,7 +19,7 @@ export function compileUnderground(m,layers) {
    const candidates=[[0,-1],[-1,0],[1,0],[0,1]];
    const d=e.dir||candidates.find(([dx,dy])=>Array.from({length:4},(_,i)=>({x:e.x+dx*(i+1),y:e.y+dy*(i+1)})).every(p=>s.inBounds(p.x,p.y,4)&&!m.buildings.some(b=>p.x>=b.x0&&p.x<b.x0+b.w&&p.y>=b.y0&&p.y<b.y0+b.d)));
    if(!d)throw Error('layer.socket: stairs entrance has no street apron');
-   for(let i=0;i<4;i++){const x=e.x+d[0]*i,y=e.y+d[1]*i,z=1+i;for(let h=2;h<=6;h++)s.set(x,y,h,0);for(let h=2;h<z;h++)s.set(x,y,h,MAT.stairs_stone);s.set(x,y,z,i?MAT.stairs_stone:MAT.concrete);cells.set(k(x,y),{x,y,z});m.reserve(x-1,y-1,x+1,y+1);}
+   for(let i=0;i<4;i++){const x=e.x+d[0]*i,y=e.y+d[1]*i,z=1+i;for(let h=2;h<=6;h++)s.set(x,y,h,0);for(let h=2;h<z;h++){s.set(x,y,h,MAT.stairs_stone);if(m.ctx?.hints)m.ctx.hints[`${x},${y},${h}`]={stairTop:4};}s.set(x,y,z,i?MAT.stairs_stone:MAT.concrete);if(i&&m.ctx?.hints)m.ctx.hints[`${x},${y},${z}`]={stairTop:4};cells.set(k(x,y),{x,y,z});m.reserve(x-1,y-1,x+1,y+1);}
    openings.push({from:{x:e.x+d[0]*3,y:e.y+d[1]*3,z:4},to:{x:e.x,y:e.y,z:1},kind:'stairs'});
    connectionParcels.push(finishConnectionParcel(m,e,d,connectionParcels.length));
   }
@@ -30,7 +30,7 @@ export function compileUnderground(m,layers) {
  openings.push({from:{x:p.x+1,y:p.y,z:4},to:{x:p.x,y:p.y,z:1},kind:'jump'});}
 
  if(layers.bridge) {
-  for(let i=-3;i<=3;i++){const x=p.x+i,y=p.y+1,z=7-Math.max(0,Math.abs(i)-1);if(Math.abs(i)>=1)s.set(x,y,z-1,MAT.steel_post);s.set(x,y,z,Math.abs(i)>1?MAT.steel_stair:MAT.grate);m.reserve(x-1,y-1,x+1,y+1);}
+  for(let i=-3;i<=3;i++){const x=p.x+i,y=p.y+1,z=7-Math.max(0,Math.abs(i)-1);if(Math.abs(i)>=1)s.set(x,y,z-1,MAT.steel_post);s.set(x,y,z,Math.abs(i)>1?MAT.steel_stair:MAT.grate);if(Math.abs(i)>1&&m.ctx?.hints)m.ctx.hints[`${x},${y},${z}`]={stairTop:7};m.reserve(x-1,y-1,x+1,y+1);}
   for(const dx of [-4,4])s.set(p.x+dx,p.y+1,4,MAT.concrete);
  }
 

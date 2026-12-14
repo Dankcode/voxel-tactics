@@ -4,7 +4,12 @@ import * as THREE from 'three';
 import { wallFootprint, bandFootprint, BANDS, WALL_THICKNESS } from '../../../../shared/voxel/ConnectedShapes.js';
 import { box, blob, merge } from './Geo.js';
 
-export function prismGeometry(poly, bottom = 0, top = 1, sides = true, closeSeams = false) {
+export function prismGeometry(poly, bottom = 0, top = 1, sides = true, closeSeams = true) {
+    const area = poly.reduce((sum, [x,y], i) => {
+        const [a,b] = poly[(i+1) % poly.length];
+        return sum + x*b - y*a;
+    }, 0);
+    if (area < 0) poly = [...poly].reverse();
     const positions=[], normals=[], uvs=[], indices=[];
     const vertex=(p,h,n)=>{positions.push(p[0]-.5,h,p[1]-.5);normals.push(...n);uvs.push(p[0],p[1]);};
     const triangles=THREE.ShapeUtils.triangulateShape(poly.map(p=>new THREE.Vector2(...p)),[]);
@@ -18,7 +23,9 @@ export function prismGeometry(poly, bottom = 0, top = 1, sides = true, closeSeam
             const q=poly[(i+1)%poly.length];
 
             if (!closeSeams && ((p[0]===0&&q[0]===0)||(p[0]===1&&q[0]===1)||(p[1]===0&&q[1]===0)||(p[1]===1&&q[1]===1))) return;
-            const dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy),n=[dy/l,0,-dx/l];
+            const dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy);
+            if (l < 1e-8) return;
+            const n=[dy/l,0,-dx/l];
             const start=positions.length/3;
             vertex(p,bottom,n);vertex(q,bottom,n);vertex(q,top,n);vertex(p,top,n);
             indices.push(start,start+2,start+1,start,start+3,start+2);
@@ -90,8 +97,8 @@ CONNECTED_PIECES.planter_plants = { meta: { group: 'connected-cover', text: 'Shr
 for(const kind of ['wall','floor','glass','apron'])for(let turn=0;turn<4;turn++)for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
  const poly=doubleCurveFootprint({kind:kind==='glass'?'wall':kind,turn,dx,dy});
  CONNECTED_PIECES[`double_curve_${kind}_${turn}_${dx}_${dy}`]={meta:{group:'double-tile-curve',text:'Shared radius across diagonal modules; collision-matched'},build:()=>poly.length<3?[]:[
-  {slot:kind==='glass'?'glass':'self',geometry:prismGeometry(poly,0,['floor','apron'].includes(kind)?1:.96,true,kind!=='glass')},
-  ...(!['floor','apron'].includes(kind)?[{slot:kind==='glass'?'frame':'frame_white',geometry:prismGeometry(poly,.96,1,true,kind!=='glass')}]:[])
+  {slot:kind==='glass'?'glass':'self',geometry:prismGeometry(poly,0,['floor','apron'].includes(kind)?1:.96,true,true)},
+  ...(!['floor','apron'].includes(kind)?[{slot:kind==='glass'?'frame':'frame_white',geometry:prismGeometry(poly,.96,1,true,true)}]:[])
  ]};
 }
 

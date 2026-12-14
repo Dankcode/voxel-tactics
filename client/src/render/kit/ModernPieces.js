@@ -430,6 +430,20 @@ const furniture = {
 };
 
 const outdoor = {
+    grass_clump: P({group:'decor',text:'Tuft of meadow grass'}, () => {
+        const rand = rng(431);
+        return [{slot:'meadow',geometry:merge(Array.from({length:15}, () => {
+            const angle = rand()*Math.PI*2, r = rand()*.18;
+            return cyl(.001,.017,.085+rand()*.105,4).rotateZ(rand()*.8).rotateY(angle)
+                .translate(Math.cos(angle)*r,-.018,Math.sin(angle)*r);
+        }))}];
+    }),
+    hospital_entry: P({group:'decor',text:'Illuminated hospital entrance marquee'}, () => [
+        {slot:'frame',geometry:box(2.85,.11,1.08,0,-.18,.51)},
+        {slot:'sign_blue',geometry:box(2.85,.39,.12,0,-.46,1.03)},
+        {slot:'lamp_cool',geometry:merge([box(.1,.32,.02,0,-.42,1.1),box(.32,.1,.02,0,-.31,1.1),
+            box(.94,.035,.02,-.83,-.28,1.1),box(.94,.035,.02,.83,-.28,1.1)])}
+    ]),
     planter: P({ group: 'cover', text: 'Concrete planter trough with planting (+X run)' , overhang: true }, () => [
         { slot: 'self', geometry: sb(0.98, 0.62, 0.8, 0.05) },
         { slot: 'soil', geometry: box(0.88, 0.04, 0.7, 0, 0.58) },

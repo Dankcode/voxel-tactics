@@ -130,15 +130,21 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
 
     const core=b.floors[0].core?.x!=null&&b.floors[0].core?.y!=null&&b.floors[0].core.layout==='v3'?b.floors[0].core:{x:1,y:(b.floors[0].core?.mid??Math.floor(d/2))-1};
     const coreSet=new Set();for(let y=core.y;y<core.y+3;y++)for(let x=core.x;x<core.x+5;x++)coreSet.add(key(x0+x,y0+y));
+    const buildFlight = (run, fz) => {
+        for (const c of run.cells) {
+            for (let z=fz+1; z<=c.z; z++) {
+                store.set(c.x,c.y,z,MAT.stairs_stone);
+                ctx.hints[`${c.x},${c.y},${z}`] = { stairTop: fz + STOREY };
+            }
+            for (let h=1; h<=2; h++) store.set(c.x,c.y,c.z+h,AIR);
+        }
+    };
     for(let s=0;s<storeys-1;s++) {
         const fz=G+STOREY*s,even=s%2===0;
         const run=createStairRun({origin:{x:x0+core.x+(even?1:3),y:y0+core.y+(even?0:2)},direction:even?'east':'west',rise:STOREY,baseZ:fz,footprintSet:coreSet});
         if(!run)throw Error(`compile.stairs: ${b.id} floor ${s} cannot fit core`);
         for(const c of [run.before,run.cells[0],run.cells[1]])store.set(c.x,c.y,fz+STOREY,AIR);
-        for(const c of run.cells) {
-            for(let z=fz+1;z<=c.z;z++)store.set(c.x,c.y,z,MAT.stairs_stone);
-            for(let h=1;h<=2;h++)store.set(c.x,c.y,c.z+h,AIR);
-        }
+        buildFlight(run, fz);
         out.stairs.push({storey:s,...run});
     }
 
@@ -153,7 +159,7 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
             if(!run)throw Error(`compile.stairs: ${b.id} roof flight cannot fit core`);
             const hole=[run.before,run.cells[0],run.cells[1]];
             for(const c of hole)store.set(c.x,c.y,top,AIR);
-            for(const c of run.cells){for(let z=fz+1;z<=c.z;z++)store.set(c.x,c.y,z,MAT.stairs_stone);for(let h=1;h<=2;h++)store.set(c.x,c.y,c.z+h,AIR);}
+            buildFlight(run, fz);
             out.stairs.push({storey:storeys-1,roof:true,...run});
             const holeSet=new Set(hole.map(c=>key(c.x,c.y))),railed=[];
             for(const c of [...hole,run.cells[2]].filter(Boolean))for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){

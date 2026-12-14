@@ -107,7 +107,7 @@ export class VoxelStore {
             let headroom = 0;
             while (headroom < 8 && z + headroom + 1 < this.height + 2 && !materialById(this.get(x, y, z + headroom + 1)).solid) headroom++;
             out.push({ x, y, z, headroom,
-                voxel: { z, element: m.element, building: m.part, walkable: true, material: m.key },
+                voxel: { z, building: m.part, walkable: true, material: m.key },
                 info: { moveCost: m.moveCost, traversal: m.liquid ? m.traversal : 'walk', pattern: m.key } });
         }
         this.surfaceCache.set(key, out);

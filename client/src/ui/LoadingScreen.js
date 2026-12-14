@@ -14,7 +14,7 @@ const TIPS = [
 const STAGES = {
     generate: ['Generating terrain & district layout', 0.18],
     art: ['Loading character sprites & effects', 0.48],
-    world: ['Compiling voxel structures & elevation', 0.74],
+    world: ['Building the 3D environment', 0.74],
     squad: ['Deploying squad & tactical HUD', 0.92],
     done: ['Battlefield ready', 1]
 };
@@ -38,7 +38,7 @@ export class LoadingScreen {
                         <ol class="ld-steps">
                             <li data-step="generate">Terrain &amp; Layout</li>
                             <li data-step="art">Units &amp; VFX</li>
-                            <li data-step="world">Voxel Geometry</li>
+                            <li data-step="world">3D environment</li>
                             <li data-step="squad">Deploy Squad</li>
                         </ol>
                         <p class="ld-brief"></p>

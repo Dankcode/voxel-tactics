@@ -106,7 +106,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         construction_zone: 'fenced construction site with half-built blocks and a site office tower',
         campus: 'college quads, lecture halls and a central library',
         rail_yard: 'freight sidings, sheds, containers and a signal box',
-        medical_district: 'hospital block with an ambulance bay, clinics and staff housing',
+        medical_district: 'hospital wards overlooking garden courts and an ambulance drive',
         military_outpost: 'forward operating base with a checkpoint gate, motor pool and command post',
         cartel_compound: 'walled hillside villa estate with guest houses and gardens',
         border_crossing: 'highway border post with inspection lanes, customs house and truck stop',
