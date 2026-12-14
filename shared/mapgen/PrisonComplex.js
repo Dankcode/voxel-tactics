@@ -139,6 +139,7 @@ export function compilePrisonComplex(m, prison, layout, design) {
             top: G + spec.storeys * 3,
             front: spec.front,
             wall: 'concrete_wall',
+            curvedFrontage: id === 'intake_nw' || id === 'guardhouse_sw',
             closedRoof: !!spec.closedRoof,
             entry: { x: spec.x0 + Math.floor(spec.w / 2), y: spec.y0 + Math.floor(spec.d / 2) },
             exits: [],

@@ -9,6 +9,7 @@ import { MAPS } from '../../../../shared/mission/Maps.js';
 import { nodeKey } from '../../../../shared/world/PathSearch.js';
 import { WEAPONS, THROWABLES } from '../../../../shared/content/weapons.js';
 import { partCentre } from '../../../../shared/battle/Ballistics.js';
+import { bulletDamageSummary, shotRange } from '../../../../shared/battle/FireControl.js';
 import { Game } from '../../Game.js';
 import { EventPlayer } from '../../anim/EventPlayer.js';
 import { Hud } from '../../ui/Hud.js';
@@ -38,7 +39,7 @@ function droneArena() {
 
 test('Bug #1: clicking a reachable move tile near an ally moves instead of selecting that ally; clicking on the ally selects it', () => {
     const u0 = { id: 'p0', side: 'player', x: 10, y: 16, z: 1, dead: false, ap: 4, moveOnlyAp: 0, hp: 30, maxHp: 30 };
-    const u1 = { id: 'p1', side: 'player', x: 12, y: 16, z: 1, dead: false, ap: 4, moveOnlyAp: 0, hp: 30, maxHp: 30 };
+    const u1 = { id: 'p1', side: 'player', x: 12, y: 16, z: 1, facing: 'e', dead: false, ap: 4, moveOnlyAp: 0, hp: 30, maxHp: 30 };
     const tileNextToAlly = { x: 11, y: 16, z: 1 };
     const allyTile = { x: 12, y: 16, z: 1 };
 
@@ -107,13 +108,116 @@ test('Bug #1: clicking a reachable move tile near an ally moves instead of selec
     g.onHover = e => Game.prototype.onHover.call(g, e);
     g._hoverAllyId = 'p1';
     g.onHover({ clientX: 500, clientY: 400 });
-    assert.equal(g._hoverAllyId, null, 'ally hover ring cleared on reachable move destination');
+    assert.equal(g._hoverAllyId, null, 'ally highlight cleared on reachable move destination');
+
+    for (const x of [12.5, 12.88]) {
+        actions.length = 0;
+        g.selected = u0.id;
+        pickPoint = new THREE.Vector3(x, 2.8, 16.5);
+        g.onHover({ clientX: 520, clientY: 400 });
+        assert.equal(g._hoverAllyId, u1.id);
+        assert.equal(g.hoverCell, null);
+        g.onClick({ clientX: 520, clientY: 400, shiftKey: false });
+        assert.deepEqual(actions, [{ type: 'select', id: u1.id }]);
+    }
 
     actions.length = 0;
+    g.selected = u0.id;
     pickCell = allyTile;
     pickPoint = new THREE.Vector3(12.5, 2.8, 16.5);
     g.onClick({ clientX: 520, clientY: 400, shiftKey: false });
     assert.deepEqual(actions[0], { type: 'select', id: 'p1' }, 'clicking directly on ally tile selects that ally');
+});
+
+test('picking the edge of occupied ground stops at the teammate, even with a reachable tile behind', () => {
+    const battle = droneArena(), ally = battle.unit('p1');
+    const origin = new THREE.Vector3(12.96, 10, 24.5);
+    const direction = new THREE.Vector3(0, -1, -1).normalize();
+    const g = Object.assign(Object.create(Game.prototype), {
+        battle, selected: 'p0', mode: { kind: 'move' }, cutLevel: 10,
+        views: new Map([[ally.id, { unit: ally, group: { visible: true } }]]),
+        scene: { rayAt: () => ({ ray: { origin, direction } }) },
+        zones: new Map([['12,15,1', 'blue']])
+    });
+    const hit = g.pick(0, 0);
+    assert.deepEqual(hit.cell, { x: 12, y: 16, z: 1 });
+    assert.equal(g.unitAt(0, 0, hit), ally);
+
+    ally.facing = 'e';
+    origin.set(16.3, 10, 18.26);
+    direction.set(-0.6, -1, -0.22).normalize();
+    g.zones = new Map([['11,16,1', 'blue']]);
+    const adjacent = g.pick(0, 0);
+    assert.deepEqual(adjacent.cell, { x: 11, y: 16, z: 1 });
+    assert.equal(g.unitAt(0, 0), ally, 'the ray grazes the padded selection area');
+    assert.equal(g.unitAt(0, 0, adjacent), null, 'the neighboring tile center remains available');
+});
+
+test('switching characters during shot playback restores movement under an automatic camera cut', async () => {
+    const battle = droneArena();
+    const first = battle.unit('p0'), next = battle.unit('p1');
+    const g = Object.assign(Object.create(Game.prototype), {
+        battle, selected: first.id, mode: { kind: 'shoot' }, cutLevel: next.z + 9,
+        options: { autoNext: true }, cameraDirector: {}, discoveryVisible: new Set(),
+        session: { local: true, submit() {
+            first.ap = 0;
+            return { ok: true, events: [{ t: 'shot' }] };
+        } },
+        overlays: { clearRange() {}, clearPath() {}, showCover() {}, showZones() {} },
+        hud: { cursorTip() {}, refresh() {} },
+        settleViews() { this.refreshRange(); this.zonesAtSettle = this.zones; }
+    });
+    g.player = new EventPlayer(g);
+    g.player.play = async () => {
+        g.selected = next.id;
+        g.mode = { kind: 'move' };
+        g.refreshRange();
+        assert.equal(g.zones, null);
+    };
+    await g.intent({ type: 'shoot' });
+    assert.ok(g.zonesAtSettle?.size > 0);
+    assert.equal(g.selected, next.id);
+    assert.ok(g.canAct());
+    const to = { x: next.x - 1, y: next.y, z: next.z };
+    assert.ok(g.zones.has(nodeKey(to)));
+    assert.ok(battle.apply({ type: 'move', unitId: next.id, to, by: '*' }).ok);
+
+    g.selected = first.id;
+    g.select = () => assert.fail('auto-next replaced a manual selection');
+    const handoff = g.afterUnitAction(first);
+    g.selected = next.id;
+    await handoff;
+});
+
+test('both shotguns can hit beyond 15 cells with reduced damage and wider spread', () => {
+    assert.equal(shotRange(WEAPONS.firelance), WEAPONS.firelance.maxRange);
+    for (const weaponId of ['blunderbuss', 'auto_shotgun']) {
+        const battle = droneArena(), u = battle.unit('p0');
+        const w = WEAPONS[weaponId];
+        const enemy = battle.units.find(t => t.side === 'enemy' && !t.drone);
+        Object.assign(u, { x: 3, y: 20 });
+        Object.assign(enemy, { x: 23, y: 20 });
+        u.weapon = weaponId;
+        u.weapons = [weaponId];
+        u.ammo[weaponId] = w.ammo;
+        const g = Object.assign(Object.create(Game.prototype), {
+            battle, selected: u.id, mode: { kind: 'shoot', weaponId },
+            freeAim: partCentre(enemy, 'torso'),
+            intent: i => battle.apply({ ...i, unitId: u.id, by: '*' })
+        });
+        const tel = g.aimTelemetry();
+        assert.equal(tel.outOfRange, false);
+        assert.ok(tel.spread > battle.spreadFor(u, w, {x: 7, y: 20}).spread);
+        assert.ok(bulletDamageSummary(w, 20).perRound < bulletDamageSummary(w, 15).perRound);
+        assert.ok(bulletDamageSummary(w, 15).perRound < bulletDamageSummary(w, 5).perRound);
+        const hp = enemy.hp;
+        const result = g.confirmFire();
+        assert.ok(result.ok, result.reason);
+        const shot = result.events.find(e => e.t === 'shot');
+        assert.deepEqual(shot.aim, g.freeAim);
+        assert.equal(shot.projectiles.length, w.pellets);
+        assert.ok(enemy.hp < hp);
+    }
 });
 
 test('Bug #2: killing a Search Drone (animator: null) settles cleanly and allows immediate follow-up shooting', async () => {
@@ -452,7 +556,7 @@ test('throw/overwatch picking reaches street tiles from Floor 2 (cutLevel = 7) a
     const dir = target.clone().sub(origin).normalize();
     const g = {
         battle: { store },
-        cutLevel: 7,
+        cutLevel: 7, levelSource: 'manual',
         buildingView: null,
         search: { costs: new Map() },
         zones: new Map(),
@@ -471,6 +575,8 @@ test('throw/overwatch picking reaches street tiles from Floor 2 (cutLevel = 7) a
     g.mode = { kind: 'move' };
     const moveMiss = Game.prototype.pick.call(g, 400, 400);
     assert.equal(moveMiss, null, 'move mode preserves preferredFloor filtering when tile is unreachable');
+    g.levelSource = null;
+    assert.deepEqual(Game.prototype.pick.call(g, 400, 400)?.cell, throwHit.cell, 'automatic zoom keeps the street selectable');
 
     assert.deepEqual(
         Game.prototype.throwCell.call(g, { cell: null, voxel: { x: 4, y: 4, z: 2 } }, null),

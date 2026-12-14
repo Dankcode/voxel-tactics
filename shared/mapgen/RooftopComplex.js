@@ -201,6 +201,7 @@ export function compileSkyscraperRooftop(m, rooftop, layout, design) {
         top: G + 6,
         front: spec.front,
         wall: 'concrete_wall',
+        curvedFrontage: true,
         closedRoof: false,
         entry: { x: tx(pentBaseX0), y: ty(pentBaseY0 + Math.floor(pentD / 2)) },
         exits: [{ x: tx(pentBaseX0), y: ty(pentBaseY0 + Math.floor(pentD / 2)), side: spec.front }],
@@ -309,6 +310,16 @@ export function compileSkyscraperRooftop(m, rooftop, layout, design) {
     wallSegT(px0, py0, px0, py1, F2, 'concrete_wall', [], [[px0, py0 + 3], [px0, py1 - 3]]);
     wallSegT(px1, py0, px1, py1, F2, 'concrete_wall', [], [[px1, py0 + 3], [px1, py1 - 3]]);
     wallSegT(divX, py0 + 1, divX, py1 - 1, F2, 'brick', [[divX, py0 + 3], [divX, py1 - 3]]);
+    for (const x of [px0, px1]) for (const y of [py0, py1]) {
+        const dx = x === px0 ? 1 : -1, dy = y === py0 ? 1 : -1;
+        for (const [wx, wy] of [[tx(x + dx), ty(y)], [tx(x), ty(y + dy)]]) {
+            for (const h of [1, 2]) {
+                s.set(wx, wy, F2 + h, MAT.glass);
+                m.ctx.hints[`${wx},${wy},${F2 + h}`] = { windowStyle: 'curtain' };
+            }
+            b.windows.push({ x: wx, y: wy, z: F2 + 2, storey: 1, kind: 'glazing' });
+        }
+    }
     addRoomT(1, 'meeting', px0 + 1, py0 + 1, divX - 1, py1 - 1, 'carpet');
     addRoomT(1, 'office', divX + 1, py0 + 1, px1 - 1, py1 - 1, 'oak_floor');
     addStairT(px0 + 2, py1 - 2, 'x', 1, F1);

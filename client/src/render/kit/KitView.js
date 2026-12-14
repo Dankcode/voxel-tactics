@@ -6,7 +6,7 @@ import { straightCells } from '../../../../shared/mission/BuildingEra.js';
 import * as THREE from 'three';
 import { MATERIALS, MAT, AIR } from '../../../../shared/voxel/Materials.js';
 import { CHUNK } from '../../../../shared/voxel/VoxelStore.js';
-import { wallMask, openingAxis, bandMask, BANDS, WALL_KEYS, CONNECTION_DIRS, railingMask, railingEdgeOffset } from '../../../../shared/voxel/ConnectedShapes.js';
+import { wallMask, openingAxis, bandMask, BANDS, WALL_KEYS, CURVED_WALL_MASKS, CONNECTION_DIRS, railingMask, railingEdgeOffset } from '../../../../shared/voxel/ConnectedShapes.js';
 import { ensureMapSurface } from '../../../../shared/world/MapSurface.js';
 import { renderFor } from '../RenderTable.js';
 import { buildRoofGeometry } from './RoofBuilder.js';
@@ -192,6 +192,7 @@ export class KitView {
             return hiddenObjects.get(anchor);
         };
         const emitInteriorLiners = (x, y, z, mask, roomZ, base, sy = 1) => {
+            if (CURVED_WALL_MASKS.has(mask) && !straight(x, y)) return;
             const isRoom = (rx, ry) => store.roomAt(rx, ry, roomZ) >= 0;
             const suf = base ? '_base' : '';
             for (const f of LINER_FACES) {
@@ -356,7 +357,7 @@ export class KitView {
         if(h==='curve'){
             const spec=curveCell(store,x,y,z),piece=curvePiece(spec);
             if(spec.underlay!=null){
-                const base=keyOf(spec.underlay)||'concrete',drop=key=>['asphalt','road_mark'].includes(key)?.13:0;
+                const base=keyOf(spec.underlay)||'concrete',drop=key=>renderFor(key).drop || 0;
                 add('double_curve_ground_base',x,y,z,0,base);
                 add(piece,x,y,z,0,k,{dz:-drop(k)});
                 add(piece.replace('curve_floor','curve_apron'),x,y,z,0,base,{dz:-drop(base)});
@@ -383,7 +384,8 @@ export class KitView {
                 const vertical=[-1,1].some(dz=>keyOf(store.get(x,y,z+dz))==='glass');
                 const style=hint?.windowStyle||(vertical?'curtain':wall==='siding'?'factory':wall==='brick'?'sash':'ribbon');
                 const connections=wallMask(store,x,y,z);
-                if(!store.squareCorners?.has(`${x},${y}`)&&[3,6,9,12].includes(connections)) {
+                const curved = !store.squareCorners?.has(`${x},${y}`) && CURVED_WALL_MASKS.has(connections);
+                if(curved) {
                     add(`glaze_curve_${connections}`,x,y,z,0,'glass');
                     if(keyOf(store.get(x,y,z-1))!=='glass')add(`glaze_curve_sill_${connections}`,x,y,z,0,'glass');
                     if(keyOf(store.get(x,y,z+1))!=='glass')add(`glaze_curve_head_${connections}`,x,y,z,0,'glass');
@@ -394,7 +396,10 @@ export class KitView {
                         if(keyOf(store.get(x,y,z+1))!=='glass')add('glaze_head',x,y,z,yaw,'glass');
                     }
                 }
-                if ((z + 1 >= cut || hidden?.(x, y, z + 1)) && store.get(x, y, z + 1) !== AIR) { add('cap_core', x, y, z, 0, wall); add('cap_arm', x, y, z, yaw, wall); add('cap_arm', x, y, z, yaw + Math.PI, wall); }
+                if ((z + 1 >= cut || hidden?.(x, y, z + 1)) && store.get(x, y, z + 1) !== AIR) {
+                    if (curved) add(`joined_cap_${connections}`, x, y, z, 0, wall);
+                    else { add('cap_core', x, y, z, 0, wall); add('cap_arm', x, y, z, yaw, wall); add('cap_arm', x, y, z, yaw + Math.PI, wall); }
+                }
                 break;
             }
             case 'door': {

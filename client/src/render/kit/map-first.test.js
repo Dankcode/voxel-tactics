@@ -337,3 +337,21 @@ test('InteriorPlanSolver produces pure rectangular room layouts without 1-tile c
         }
     }
 });
+
+test('floor edges meet curved walls without a square lip in any orientation', () => {
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+        const s = new VoxelStore(8, 8, 8);
+        for (const [x, y] of [[3, 3], [3 + dx, 3], [3, 3 + dy]]) {
+            s.set(x, y, 3, MAT.brick);
+            s.set(x, y, 5, MAT.brick);
+        }
+        s.set(3, 3, 4, MAT.concrete);
+        const slab = meshChunk(s, 0, 0, 0).find(p => p.key === 'concrete');
+        const cx = dx > 0 ? 4 : 3, cy = dy > 0 ? 4 : 3;
+        assert.ok(slab.positions.length > 72);
+        assert.ok(slab.normals.every(Number.isFinite));
+        for (let i = 0; i < slab.positions.length; i += 3) {
+            assert.ok(Math.hypot(slab.positions[i] - cx, slab.positions[i + 2] - cy) <= 0.7);
+        }
+    }
+});

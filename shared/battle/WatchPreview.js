@@ -1,3 +1,4 @@
+import { traceDistance } from './FireControl.js';
 import { inWatchSector } from './WatchSector.js';
 import { createUnit, facingToward } from './Units.js';
 import { WEAPONS } from '../content/weapons.js';
@@ -25,7 +26,7 @@ export function watchAccuracy(battle, unit, cell, weaponId, { terrain = false } 
     const delta = [point.x - muzzle.x, point.y - muzzle.y, point.h - muzzle.h], distance = Math.hypot(...delta);
     const direction = delta.map(v => v / distance), rng = createRng(hashString(`watch:${unit.id}:${cell.x},${cell.y},${cell.z}:${spread}`));
     let hits = 0;
-    for (let i = 0; i < 32; i++) if (rayUnit(muzzle, sampleCone(direction, spread, rng), target, weapon.maxRange ?? 40)) hits++;
+    for (let i = 0; i < 32; i++) if (rayUnit(muzzle, sampleCone(direction, spread, rng), target, traceDistance(weapon, battle.store))) hits++;
     return hits / 32;
 }
 

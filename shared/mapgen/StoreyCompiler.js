@@ -1,6 +1,7 @@
 import { curveBuildingCorners } from '../voxel/DoubleTileCurves.js';
 
 import { MAT, AIR } from '../voxel/Materials.js';
+import { wallMask } from '../voxel/ConnectedShapes.js';
 import { createStairRun } from '../world/StairRun.js';
 import { furnish } from '../mission/modern/ModernBuilder.js';
 import { createRng, hashString } from '../util/Rng.js';
@@ -13,6 +14,35 @@ const WALLS=new Set(['stucco','brick','concrete_wall','siding','stone','city_wal
 const SIDE_OUT={n:[0,-1],s:[0,1],e:[1,0],w:[-1,0]};
 
 export function perimeterSide(b,x,y){return y===0?'n':y===b.d-1?'s':x===0?'w':x===b.w-1?'e':null;}
+
+export function finishFrontages(m, plans) {
+    const { store, ctx } = m;
+    for (const b of m.buildings) {
+        const plan = plans.find(p => p.id === b.id);
+        if (!plan?.curvedFrontage && !b.curvedFrontage) continue;
+        for (const dx of [1, -1]) for (const dy of [1, -1]) {
+            const x = b.x0 + (dx > 0 ? 0 : b.w - 1), y = b.y0 + (dy > 0 ? 0 : b.d - 1);
+            const mask = (dx > 0 ? 1 : 4) | (dy > 0 ? 2 : 8);
+            if (b.doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) <= 1)) continue;
+            if (m.buildings.some(other => other !== b && x >= other.x0 - 1 && x <= other.x0 + other.w &&
+                y >= other.y0 - 1 && y <= other.y0 + other.d)) continue;
+            const floors = Array.from({length: b.storeys}, (_, i) => b.baseZ + i * STOREY);
+            if (floors.some(z => [1, 2].some(h => store.get(x, y, z + h) !== MAT[b.wall] ||
+                wallMask(store, x, y, z + h) !== mask))) continue;
+            store.squareCorners.delete(key(x, y));
+            for (const z of floors) {
+                const twoPanes = h => store.get(x + dx, y, z + h) === MAT.glass && store.get(x, y + dy, z + h) === MAT.glass;
+                if (!twoPanes(2)) continue;
+                const full = twoPanes(1);
+                for (const h of full ? [1, 2] : [2]) {
+                    store.set(x, y, z + h, MAT.glass);
+                    ctx.hints[`${x},${y},${z + h}`] = { windowStyle: 'curtain' };
+                }
+                b.windows.push({ x, y, z: z + 2, storey: (z - b.baseZ) / STOREY, kind: full ? 'glazing' : 'band', curved: true });
+            }
+        }
+    }
+}
 
 export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)}={}) {
     const {store,ctx}=m,{x0,y0,w,d,storeys}=b,G=b.baseZ??m.G,top=G+STOREY*storeys;
@@ -75,7 +105,12 @@ export function compileBuilding(m,b,{roomById=id=>m.ctx.rooms.find(r=>r.id===id)
             const x=x0+panel.x,y=y0+panel.y;
             const windowStyle={window:buildingWindow,band:'ribbon',storefront:'curtain',glazing:'curtain'}[panel.kind];
             if(windowStyle)for(const h of ['storefront','glazing'].includes(panel.kind)?[1,2]:[2])ctx.hints[`${x},${y},${fz+h}`]={windowStyle};
-            if(panel.kind==='window'||panel.kind==='band'){store.set(x,y,fz+2,MAT.glass);out.windows.push({x,y,z:fz+2,storey:f.floor,kind:panel.kind});}
+            if(panel.kind==='window'||panel.kind==='band'){
+                store.set(x,y,fz+2,MAT.glass);
+                const side=perimeterSide(b,panel.x,panel.y);
+                store.windowOpenings.set(`${x},${y},${fz}`,side==='n'||side==='s'?'y':'x');
+                out.windows.push({x,y,z:fz+2,storey:f.floor,kind:panel.kind});
+            }
             else if(panel.kind==='storefront'||panel.kind==='glazing'){for(const h of [1,2])store.set(x,y,fz+h,MAT.glass);out.windows.push({x,y,z:fz+2,storey:f.floor,kind:panel.kind});}
             else if(panel.kind==='sign'||panel.kind==='vent'){const side=perimeterSide(b,panel.x,panel.y);if(side)ctx.decor.push({kind:panel.kind==='sign'?'wall_sign':'wall_vent',x:x+SIDE_OUT[side][0]*0.55,y:y+SIDE_OUT[side][1]*0.55,z:fz+(panel.kind==='sign'?2:1),yaw:Math.atan2(SIDE_OUT[side][0],SIDE_OUT[side][1]),side,free:true,...(panel.kind==='sign'&&b.accent?{tint:b.accent}:{})});}
         }

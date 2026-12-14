@@ -59,6 +59,12 @@ test('the world ring continues the city past the edge under a smooth shroud, wit
     const mesh = buildWorldRing(w, { ground: o.mission.meta.streetDatum, store: o.mission.store });
     assert.ok(mesh.userData.worldRing && mesh.userData.stats.triangles > 1000);
     assert.equal(mesh.castShadow, false);
+    const skirt = mesh.getObjectByName('ring-skirt').geometry;
+    skirt.computeBoundingBox();
+    assert.ok(skirt.boundingBox.max.y < 0, 'backdrop stays below recessed roads, craters and downhill lots');
+    const road = mesh.getObjectByName('ring-ground:asphalt').geometry;
+    road.computeBoundingBox();
+    assert.ok(Math.abs(road.boundingBox.max.y - (w.datum + 1 - RENDER.asphalt.drop)) < 1e-5);
     assert.ok(mesh.userData.stats.boxes > 0, 'continuation blocks stand beyond the edge');
     const field = mesh.userData.shroud;
     assert.ok(field.tex.isDataTexture && field.tex.magFilter === THREE.LinearFilter, 'darkness is one smooth filtered field');

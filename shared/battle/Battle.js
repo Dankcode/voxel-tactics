@@ -1,6 +1,6 @@
 import { reserveAmmo, consumeAmmo, inventoryMove, equipCargo, grantTestArsenal, itemCount, consumeItem, syncItems, storageOf } from '../inventory/Equipment.js';
 import { INVENTORY_ITEMS, normalizeInventory } from '../inventory/Inventory.js';
-import { FIRE_MODE_SPREAD, fireMode, fireModes, roundsFor, weaponBuild, projectileDamage } from './FireControl.js';
+import { shotRange, traceDistance, FIRE_MODE_SPREAD, fireMode, fireModes, roundsFor, weaponBuild, projectileDamage } from './FireControl.js';
 import { validateMark, putMark, settleMarks } from './Markers.js';
 import { WALKERS, occupiedCells, walkerReach, walkerFits, fitWalkerSpawn } from './Walker.js';
 import { validateIntel, executeIntel, intelSpread, refreshDrones } from './IntelOps.js';
@@ -208,8 +208,20 @@ export class Battle {
     apForCost(u, cost) { return cost <= 0 ? 0 : Math.ceil(cost / this.mobility(u) - 1e-9); }
 
     spreadFor(shooter, weapon, aimPoint, { reaction = false, breach = false, target = null, fireMode: requestedMode = null, suppress = false } = {}) {
-        if(this.intelMode)return intelSpread(shooter,weaponBuild(shooter,weapon),this,target);
+
         weapon=weaponBuild(shooter,weapon);
+        const aimDist = Math.hypot(aimPoint.x - (shooter.x + 0.5), aimPoint.y - (shooter.y + 0.5));
+        const dist = target ? Math.min(aimDist, Math.hypot(target.x - shooter.x, target.y - shooter.y)) : aimDist;
+        const beyond = Math.max(0, dist / weapon.range - 1);
+        const rangeFactor = 1 + B.rangeFalloff * (weapon.softRange ? Math.log1p(beyond) : beyond);
+        if (this.intelMode) {
+            const intel = intelSpread(shooter, weapon, this, target);
+            if (weapon.softRange && rangeFactor > 1) {
+                intel.spread *= rangeFactor;
+                intel.mods.push(['range', +rangeFactor.toFixed(2)]);
+            }
+            return intel;
+        }
         const mods = [];
         let s = weapon.spread / Math.max(0.2, accuracyMult(shooter));
         mods.push(['accuracy', +(1 / Math.max(0.2, accuracyMult(shooter))).toFixed(2)]);
@@ -219,9 +231,7 @@ export class Battle {
             if (fmK !== 1) { s *= fmK; mods.push([fm, fmK]); }
         }
         if (suppress) { s *= 1.7; mods.push(['suppress', 1.7]); }
-        const aimDist = Math.hypot(aimPoint.x - (shooter.x + 0.5), aimPoint.y - (shooter.y + 0.5));
-        const dist = target ? Math.min(aimDist, Math.hypot(target.x - shooter.x, target.y - shooter.y)) : aimDist;
-        if (dist > weapon.range) { const k = 1 + (dist - weapon.range) / weapon.range * B.rangeFalloff; s *= k; mods.push(['range', +k.toFixed(2)]); }
+        if (rangeFactor > 1) { s *= rangeFactor; mods.push(['range', +rangeFactor.toFixed(2)]); }
         if (reaction) { const k = this.formations.reactionSpreadMult(shooter) ?? B.reactionSpreadMult; s *= k; mods.push(['reaction', k]); }
         if (breach) { const k = 1 / (B.breachAccuracyMult * this.formations.breachAccuracyMult(shooter)); s *= k; mods.push(['breach', +k.toFixed(2)]); }
         if (shooter.buffs.deadeye) { s *= 0.5; mods.push(['deadeye', 0.5]); }
@@ -347,7 +357,7 @@ export class Battle {
                 if (intent.from && !isPeekCell(this, u, intent.from)) return 'invalid_peek';
                 const p = aimPointOf(this, intent.aim), o = intent.from || u;
                 if(!p||![p.x,p.y,p.h].every(Number.isFinite))return 'invalid_target';
-                if (Math.hypot(p.x - o.x - 0.5, p.y - o.y - 0.5) > weaponBuild(u,w).maxRange + 0.6) return 'out_of_range';
+                if (Math.hypot(p.x - o.x - 0.5, p.y - o.y - 0.5) > shotRange(weaponBuild(u,w)) + 0.6) return 'out_of_range';
                 return null;
             }
             case 'melee': {
@@ -438,7 +448,7 @@ export class Battle {
                     const target = this.unit(intent.targetId);
                     if (!target || !alive(target) || !this.visibleTo(u.side).has(target.id)) return 'no_target';
                     if ((u.ammo[supW.id] ?? 0) < 1) return 'no_ammo';
-                    if (Math.hypot(target.x - u.x, target.y - u.y) > supW.maxRange) return 'out_of_range';
+                    if (Math.hypot(target.x - u.x, target.y - u.y) > shotRange(supW)) return 'out_of_range';
                 }
                 if (a.id === 'mark_target') {
                     const target = this.unit(intent.targetId);
@@ -894,7 +904,7 @@ export class Battle {
         const dv = [aimPoint.x - muzzle.x, aimPoint.y - muzzle.y, aimPoint.h - muzzle.h];
         const dist = Math.hypot(...dv) || 1;
         const dir = dv.map(c => c / dist);
-        const maxDist = w.maxRange;
+        const maxDist = traceDistance(w, this.store);
         const projectiles = [];
         const ws = this.weaponStats(w.id);
         ws.shots++; ws.projectiles += count; ws.ap += reaction ? 0 : this.shotAp(u, w);

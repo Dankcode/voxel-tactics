@@ -415,6 +415,38 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
 
             const stairs = [], rails = [], ladders = [], landings = [];
             if (highLot.road || lowLot.road) {
+                if (zHigh - zLow === 2) {
+                    for (const t of [3, 4, 2, 5, 1]) {
+                        const flight = [];
+                        for (const i of [t, t + 1]) {
+                            const hx = axis === 'x' ? highLot.x0 + (ux > 0 ? 0 : 7) : highLot.x0 + i;
+                            const hy = axis === 'y' ? highLot.y0 + (uy > 0 ? 0 : 7) : highLot.y0 + i;
+                            const road = highLot.road ? highLot : lowLot;
+                            const rx = highLot.road ? hx : hx - ux, ry = highLot.road ? hy : hy - uy;
+                            if (isAsphaltCell(road.road, rx - road.x0, ry - road.y0)) break;
+                            const start = highLot.road ? -2 : 0;
+                            for (let j = -1; j <= 2; j++) {
+                                const x = hx + (start + j) * ux, y = hy + (start + j) * uy;
+                                const k = `${x},${y}`, cell = x + y * W;
+                                const step = j === 0 || j === 1;
+                                if (nearBuilding(x, y, 0) || layerBlocked(x, y, 1) || stairSolid.has(k) ||
+                                    stairApproach.has(k) || climbTops.has(k) || climbFeet.has(k) || slopeMask[cell] ||
+                                    ground?.cls?.[cell] === 'driveway' || (step && roadMask[cell])) break;
+                                flight.push({x, y, k, step, dz: zLow + j + 1});
+                            }
+                        }
+                        if (flight.length !== 8) continue;
+                        for (const {x, y, k, step, dz} of flight) {
+                            if (step) {
+                                stairs.push({x, y, dz, yaw});
+                                stairSolid.add(k);
+                                markSlope(x, y);
+                            } else stairApproach.add(k);
+                            markProtect(x, y);
+                        }
+                        break;
+                    }
+                }
                 if (zHigh - zLow >= 2) {
                     for (const t of [2, 5, 1, 6]) {
                         const edgeX = axis === 'x' ? (ux > 0 ? highLot.x0 : highLot.x0 + 7) : highLot.x0 + t;
@@ -424,7 +456,8 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
                         if (nearBuilding(edgeX, edgeY, 0) || nearBuilding(lx2, ly2, 0) || layerBlocked(lx2, ly2, 1)) continue;
                         if (highLot.road && isAsphaltCell(highLot.road, edgeX - highLot.x0, edgeY - highLot.y0)) continue;
                         if (lowLot.road && isAsphaltCell(lowLot.road, lx2 - lowLot.x0, ly2 - lowLot.y0)) continue;
-                        if (climbTops.has(`${edgeX},${edgeY}`) || climbFeet.has(`${lx2},${ly2}`)) continue;
+                        if (climbTops.has(`${edgeX},${edgeY}`) || climbFeet.has(`${lx2},${ly2}`) ||
+                            [`${edgeX},${edgeY}`, `${lx2},${ly2}`].some(k => stairSolid.has(k) || stairApproach.has(k))) continue;
                         ladders.push({ x: lx2, y: ly2, backX: edgeX, backY: edgeY, dzLow: zLow, dzHigh: zHigh });
                         climbTops.add(`${edgeX},${edgeY}`);
                         climbFeet.add(`${lx2},${ly2}`);
@@ -442,7 +475,7 @@ export function planTerrainFeatures({ plot, ground, buildings, layers = null, pl
                         rails.push({ x: edgeX, y: edgeY, dz: zHigh });
                     }
                 }
-                if (rails.length || ladders.length) {
+                if (stairs.length || rails.length || ladders.length) {
                     features.push({ kind: 'terrace_edge', zLow, zHigh, yaw, stairs, rails, ladders, landings });
                 }
                 continue;

@@ -1,7 +1,7 @@
 import { DIRS4, COVER, coverAgainst } from '../voxel/Cover.js';
 import { materialById, coverWeight } from '../voxel/Materials.js';
 import { evaluateBallisticShot } from './Ballistics.js';
-import { FIRE_MODES, fireModes } from './FireControl.js';
+import { FIRE_MODES, fireModes, shotRange } from './FireControl.js';
 import { chooseMuzzle, occupiedBy, traceProjectile } from './Ballistics.js';
 import { WEAPONS } from '../content/weapons.js';
 import { alive } from './Units.js';
@@ -50,7 +50,7 @@ export function flushShot(battle, u, w, threats, { T = { flush: 1 } } = {}) {
         const at = t.ghost ? { x: t.x, y: t.y, z: t.z } : { x: e.x, y: e.y, z: e.z };
         const range = dist2(at, u);
 
-        if (range <= 1.5 || range > (w.maxRange ?? w.range)) continue;
+        if (range <= 1.5 || range > shotRange(w)) continue;
         const cover = coverAgainst(store, at.x, at.y, at.z, u.x, u.y, u.z);
         if (cover === COVER.NONE) continue;
 
@@ -72,7 +72,7 @@ export function flushShot(battle, u, w, threats, { T = { flush: 1 } } = {}) {
 
             const follow = mates.some(o => {
                 const g = (o.weapons || []).map(id => WEAPONS[id]).find(x => x?.kind === 'ballistic' && (o.ammo[x.id] || 0) > 0);
-                return g && o.ap >= battle.shotAp(o, g) && dist2(o, at) <= (g.maxRange ?? g.range) && dist2(o, at) <= 18;
+                return g && o.ap >= battle.shotAp(o, g) && dist2(o, at) <= shotRange(g) && dist2(o, at) <= 18;
             });
             const faceHp = vox.filter(q => q.face === v.face).reduce((s, q) => s + q.hp, 0);
             let score = (breaksNow ? 2 : Math.min(1, perAction / v.hp)) * (cover === COVER.FULL ? 1.3 : 1) * (follow ? 1.5 : 1) * (T.flush ?? 1) * (T.coverBreakPriority ?? 1);

@@ -1,6 +1,6 @@
 import { WALKERS, occupiedCells } from './Walker.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
-import { FIRE_MODES, fireModes } from './FireControl.js';
+import { FIRE_MODES, fireModes, shotRange } from './FireControl.js';
 import { ABILITIES } from '../content/units.js';
 import { coverAgainst, hardCoverAgainst, COVER } from '../voxel/Cover.js';
 import { alive, hasStatus } from './Units.js';
@@ -200,7 +200,7 @@ export function bestEnemyShot(battle, u, w, known, T = DEFAULT_TUNING) {
     for (const t of known) {
         const e = t.u;
         const d = dist2(e, u);
-        if (d > w.maxRange) continue;
+        if (d > shotRange(w)) continue;
         if (!battle.sees(u, e)) continue;
         for (const m of modes) {
             const need = FIRE_MODES[m] || 1;
@@ -306,10 +306,10 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
             const los = d <= B.sightRange && battle.sightLine(tEye, chest);
             if (los) {
                 seenBy++;
-                if (ew && d <= ew.maxRange) danger += evaluateBallisticShot(battle, t.u, u, ew, { from: t, at: n, samples: 10 }).effectiveHitRate * (t.ghost ? 0.6 : 1);
+                if (ew && d <= shotRange(ew)) danger += evaluateBallisticShot(battle, t.u, u, ew, { from: t, at: n, samples: 10 }).effectiveHitRate * (t.ghost ? 0.6 : 1);
                 else if (d <= 2) danger += 0.8;
             }
-            if (ammoOk && !t.ghost && d <= w.maxRange && battle.sees(nUnit, t.u))
+            if (ammoOk && !t.ghost && d <= shotRange(w) && battle.sees(nUnit, t.u))
                 offense = Math.max(offense, evaluateBallisticShot(battle, u, t.u, w, { from: n, samples: 10 }).effectiveHitRate);
         }
         c.s += offense * (hide ? 6 : hasKnown ? 42 : 26) - danger * 28 * T.flankGuard * (role === 'flanker' ? 0.75 : 1);
@@ -464,7 +464,7 @@ export function gadget(battle, u, known, T = DEFAULT_TUNING, role = 'anchor') {
     if (u.abilities?.includes('suppress') && !u.suppressing && u.ap >= ABILITIES.suppress.ap && u.will >= ABILITIES.suppress.wp) {
         const supW = u.weapons.includes('lmg') ? WEAPONS.lmg : u.weapons.includes('repeater') ? WEAPONS.repeater : null;
         if (supW && (u.ammo[supW.id] ?? 0) >= 1) {
-            const dugTarget = known.filter(k => !hasStatus(k.u, 'suppressed') && dist2(k, u) <= supW.maxRange
+            const dugTarget = known.filter(k => !hasStatus(k.u, 'suppressed') && dist2(k, u) <= shotRange(supW)
                 && coverAgainst(battle.store, k.x, k.y, k.z, u.x, u.y, u.z) !== COVER.NONE)[0]?.u;
             if (dugTarget) plays.push({ score: 2.8, intent: { type: 'ability', unitId: u.id, abilityId: 'suppress', targetId: dugTarget.id } });
         }

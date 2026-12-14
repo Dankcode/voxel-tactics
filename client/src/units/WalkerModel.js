@@ -15,8 +15,7 @@ export class WalkerModel {
         this.legs=this.spec.legs.map(()=>{
             const upper=new THREE.Mesh(new THREE.CylinderGeometry(.075,.13,1,8),armor),lower=new THREE.Mesh(new THREE.CylinderGeometry(.045,.075,1,8),dark);
             const joint=new THREE.Mesh(new THREE.SphereGeometry(.14,10,8),glow),toe=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),dark);
-            const tile=new THREE.Mesh(new THREE.RingGeometry(.33,.39,20).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xff6655,transparent:true,opacity:.55,side:THREE.DoubleSide,clippingPlanes:clipping}));
-            this.root.add(upper,lower,joint,toe,tile);return {upper,lower,joint,toe,tile};
+            this.root.add(upper,lower,joint,toe);return {upper,lower,joint,toe};
         });
         this.root.traverse(o=>{o.userData.unitId=unit.id;if(o.isMesh)o.castShadow=true;});
     }
@@ -41,7 +40,6 @@ export class WalkerModel {
             const local=p=>p.map((v,j)=>v-origin[j]);
             const hip=local(pose.hip),knee=local(pose.knee),tip=local(pose.foot),leg=this.legs[i];
             this.segment(leg.upper,hip,knee);this.segment(leg.lower,knee,tip);leg.joint.position.copy(point(knee));leg.toe.position.copy(point(tip));
-            leg.tile.position.copy(point(local([target.x,target.y,target.h+.015])));leg.tile.visible=target.kind!=='wall';
             const disabled=this.unit.parts.legs.disabled;leg.lower.visible=!disabled;
         });
         this.last=pos.clone();

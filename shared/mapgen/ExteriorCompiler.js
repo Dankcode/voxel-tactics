@@ -3,7 +3,7 @@ import { streetClearance } from '../world/RoadMarkingFormula.js';
 import { carveAtriums, addBalconies, addColonnades } from './Atriums.js';
 import { createMap } from '../mission/modern/MapKit.js';
 import { MAT } from '../voxel/Materials.js';
-import { compileBuilding } from './StoreyCompiler.js';
+import { compileBuilding, finishFrontages } from './StoreyCompiler.js';
 import { compileUnderground } from './UndergroundCompiler.js';
 import { checkGeneratedGates, evaluateGeneratedGates, secureStreetDrops } from './Gates.js';
 import { designSlate } from './DesignSlate.js';
@@ -302,7 +302,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     if (family !== 'sewer_works' && family !== 'metro_line' && !customMeta) {
         roundRoadCorners(m.store, {
             z: G,
-            allLevels: false,
+            allLevels: !!layout.terrain?.baseDz?.some(dz => dz !== 0),
             blocked: (x, y) => layout.buildings.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d)
                 || m.keep.has(`${x},${y}`)
                 || aprons.has(`${x},${y}`)
@@ -331,6 +331,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const colonnades = designedComplex ? [] : addColonnades(m.store, layout.buildings, { hints: m.ctx.hints, G });
     const railings = designedComplex && !customMeta?.lab ? { placed: 0, skipped: 0 } : guardDrops(m.store, { minZ: G + 1, hints: m.ctx.hints, keepOpen: customMeta?.lab ? [...customMeta.lab.hatch, ...customMeta.lab.roofStair, ...customMeta.lab.stairs.flat()] : [] });
 
+    finishFrontages(m, layout.buildings);
     const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
     if (placementRules.length) runPlacementPass(m, { layout, mats, ruleIds: placementRules, seed });
 
@@ -435,8 +436,10 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         : kind === 'hold'
             ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : layout.plot?.metro === 'station' ? 'Capture and hold the central island platform.' : layout.plot?.rooftop ? 'Hold the executive east helipad for extraction.' : layout.plot?.prison ? 'Seize and hold the central prison sector.' : (layout.plot?.lab ? 'Reach the bottom of the shaft and hold the lab core.' : 'Capture and hold the central sewer junction.') }
             : kind === 'extract'
-                ? { kind, zone, needed: 3, text: layout.plot?.lab ? 'Reach the lab core rendezvous with three soldiers.' : zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the upper rendezvous with three soldiers.' }
+                ? { kind, zone, needed: 3, text: layout.plot?.lab ? 'Reach the lab core rendezvous with three soldiers.' : zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the rendezvous with three soldiers.' }
                 : { kind, text: layout.plot?.lab ? 'Descend through the lab and clear the Syndicate garrison down to the core.' : layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : layout.plot?.metro === 'station' ? 'Clear the Syndicate garrison from Metro Central Station.' : layout.plot?.prison ? 'Clear Black-Site Prison and seize the Panopticon compound.' : layout.plot?.rooftop ? 'Clear the Syndicate assault team on the skyscraper rooftop.' : 'Clear the Syndicate from the block.' };
+    const padGoal = (kind === 'extract' || kind === 'hold') && objective.zone && (objective.zone === lowerZone || objective.zone === highZone);
+    const lanesGoal = customMeta?.lanesGoal ?? (padGoal ? 'objective' : null);
     const flow = layout.flow;
     const storeysMax = Math.max(1, ...layout.buildings.map(b => b.storeys));
     const topCutMax = Math.max(G + (layout.plot?.sewer ? 6 : 0), layout.plot?.metro === 'station' ? G + 6 : 0, overpassMeta ? overpassMeta.deckZ + 3 : 0, metroMeta ? (metroMeta.mezzZ ?? metroMeta.platZ ?? metroMeta.trackZ) + 3 : 0, ...layout.buildings.map(b => (b.baseZ ?? G) + 3 * b.storeys));
@@ -460,7 +463,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         objective,
         meta: {
             theme: site.theme || 'Downtown', lighting: design.mission.timeOfDay || site.timeOfDay, timeOfDay: design.mission.timeOfDay || site.timeOfDay, defaultCut: customMeta?.defaultCut ?? G + 3, streetDatum: G,
-            cutLevels, ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), ...(customMeta?.lanesGoal ? { lanesGoal: customMeta.lanesGoal } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
+            cutLevels, ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), ...(lanesGoal ? { lanesGoal } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
             flow, briefing: design.mission.briefing, storyBeats: design.beats, congruence: layout.congruence, repairs: layout.repairs, packageId: manifest?.id, concepts: manifest?.concepts || [],
             interiorOnly: !!((layout.plot?.sewer && !layout.plot?.lab) || layout.plot?.metro === 'station'),
             objectiveBuilding: layout.objective?.building, plot: layout.plot ? { family: layout.plot.family, seed: layout.plot.seed, picture: layout.plot.picture } : null,

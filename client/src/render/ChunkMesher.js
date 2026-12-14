@@ -5,7 +5,7 @@ import { CHUNK } from '../../../shared/voxel/VoxelStore.js';
 import { renderFor, KIND_GROUP } from './RenderTable.js';
 import { straightCells } from '../../../shared/mission/BuildingEra.js';
 import { isBuildingSlab, slabWallInfo } from './kit/KitView.js';
-import { WALL_THICKNESS } from '../../../shared/voxel/ConnectedShapes.js';
+import { WALL_THICKNESS, curvedCornerFootprint } from '../../../shared/voxel/ConnectedShapes.js';
 import { ensureMapSurface } from '../../../shared/world/MapSurface.js';
 
 const SLAB_THICK = 0.2;
@@ -537,6 +537,29 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
         const key = m.key, r0 = base, scale = r0.scale || 1, faceUv = r0.uv === 'face';
         const buf = bufFor(key, r0);
         const uvTop = p => (faceUv ? [p[0] - x, p[1] - y] : [p[0] / scale, p[1] / scale]);
+
+        const arc = sw && !sw.square && (insetW || insetE) && (insetN || insetS)
+            ? curvedCornerFootprint(sw.mask, 1 - 2 * slabInset) : null;
+        if (arc) {
+            const cx = x + (sw.mask & 1 ? 1 : 0), cy = y + (sw.mask & 2 ? 1 : 0);
+            const edge = arc.slice(0, arc.length / 2).map(([u, v]) => [x + u, y + v]);
+            const top = !hides(x, y, z + 1), bottom = z > 0 && !hides(x, y, z - 1);
+            for (let i = 1; i < edge.length; i++) {
+                const a = edge[i - 1], b = edge[i];
+                const dx = a[0] + b[0] - 2 * cx, dy = a[1] + b[1] - 2 * cy, len = Math.hypot(dx, dy);
+                const side = [[...a, B], [...b, B], [...b, T], [...a, T]];
+                quad(buf, side, [dx / len, dy / len, 0], side.map(([u, v, h]) => [(u + v) / scale, h / scale]), side.map(() => var0), t);
+                if (top) {
+                    const pts = [[cx, cy, T], [...a, T], [...b, T]];
+                    quad(buf, pts, [0, 0, 1], pts.map(uvTop), pts.map(() => var0), t);
+                }
+                if (bottom) {
+                    const pts = [[cx, cy, B], [...a, B], [...b, B]];
+                    quad(buf, pts, [0, 0, -1], pts.map(uvTop), pts.map(() => var0 * 0.72), t);
+                }
+            }
+            return;
+        }
 
         if (!hides(x, y, z + 1)) {
             const elev = 1 + Math.min(0.2, 0.025 * Math.max(0, z - 1));

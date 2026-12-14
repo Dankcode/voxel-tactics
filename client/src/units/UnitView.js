@@ -5,10 +5,9 @@ import { createCharacterModel } from './CharacterModel.js';
 import { WALKERS } from '../../../shared/battle/Walker.js';
 
 import * as THREE from 'three';
-import { dropAt, surfaceHeightAt } from '../render/Ground.js';
+import { surfaceHeightAt } from '../render/Ground.js';
 import { SpriteAnimator } from '../anim/SpriteAnimator.js';
 import { FACING_VEC } from '../../../shared/battle/Units.js';
-import { ENEMIES } from '../../../shared/content/units.js';
 import { characterArtId } from './CharacterArt.js';
 
 const loader = new THREE.TextureLoader();
@@ -75,17 +74,6 @@ export class UnitView {
         this.xray = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, Math.max(0.4, h - 0.75), 4, 10), new THREE.MeshBasicMaterial({ color: unit.side === 'player' ? 0x5ff2d6 : 0xff5a4a, transparent: true, opacity: 0.42, depthWrite: false, depthFunc: THREE.GreaterDepth, toneMapped: false, clippingPlanes: scene.clipping }));
         this.xray.position.y = h / 2 - 0.05; this.xray.renderOrder = 30; this.xray.userData.xray = true; this.xray.userData.noAO = true;
         this.group.add(this.xray);
-        this.blob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, opacity: 0.55, clippingPlanes: scene.clipping }));
-        this.blob.rotation.x = -Math.PI / 2; this.blob.position.y = 0.02;
-        this.group.add(this.blob);
-        const ringColor = unit.side === 'player' ? 0x4fd3ff : (ENEMIES[unit.type]?.visual?.ringColor ?? 0xff5a4a);
-        this.ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.42, 32), new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, clippingPlanes: scene.clipping, toneMapped: false }));
-        this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.03;
-        this.group.add(this.ring);
-        this.selRing = new THREE.Mesh(new THREE.RingGeometry(0.47, 0.55, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
-        this.selRing.rotation.x = -Math.PI / 2; this.selRing.position.y = 0.04; this.selRing.visible = false;
-        this.group.add(this.selRing);
-
         this.beacon = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0x5ff2d6, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
         this.beacon.renderOrder = 11; this.beacon.visible = false; this.group.add(this.beacon);
         this.barCanvas = document.createElement('canvas'); this.barCanvas.width = 256; this.barCanvas.height = 128;
@@ -95,13 +83,6 @@ export class UnitView {
         this.bar.scale.set(1.3, 0.65, 1); this.bar.position.y = h + 0.25; this.bar.renderOrder = 10;
         this.group.add(this.bar);
 
-        const lineMat = new THREE.LineDashedMaterial({ color: unit.side === 'player' ? 0x4fd3ff : 0xff5a4a, dashSize: 0.18, gapSize: 0.12, transparent: true, opacity: 0.85, depthTest: false, toneMapped: false });
-        this.dropLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]), lineMat);
-        this.dropRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: lineMat.color, transparent: true, opacity: 0.8, depthTest: false, side: THREE.DoubleSide, toneMapped: false }));
-        this.dropLine.renderOrder = this.dropRing.renderOrder = 9;
-        this.dropLine.visible = this.dropRing.visible = false;
-        this.group.add(this.dropLine, this.dropRing);
-        this.dropHeight = 0;
         this.activeActor = null; this.activeActionLabel = null; this.stridePhase = 0; this.actionPulse = null;
         this.pos = new THREE.Vector3();
         this.facingVec = [...(FACING_VEC[unit.facing] || [0, 1])];
@@ -135,7 +116,7 @@ export class UnitView {
         for(let i=0;i<segs;i++){const filled=(i+1)/segs<=frac+1e-6||(i/segs<frac);c.fillStyle=filled?hpColor:'rgba(255,255,255,0.12)';c.fillRect(bx+i*sw+1,by,sw-2,6);}
 
         const mode=this.tagMode||'selected',player=u.side==='player'&&!u.dead;
-        const tag=player&&(mode==='always'||(mode==='selected'&&this.selected));
+        const tag=player&&(this.hovered||mode==='always'||(mode==='selected'&&this.selected));
         const card=player&&this.detailUntil&&performance.now()<this.detailUntil;
         const enemyTag=u.side==='enemy'&&!u.dead&&!!this.activeActor;
         if(enemyTag){
@@ -222,21 +203,6 @@ export class UnitView {
 
         this.pulseT=(this.pulseT||0)+dt;
         if(this.beacon.visible){this.beacon.position.set(0,this.spriteHeight+1.0+Math.sin(this.pulseT*4)*0.07,0);}
-        if(this.selected||this.activeActor){
-            const k=1+Math.sin(this.pulseT*(this.activeActor?8:5))*(this.activeActor?0.1:0.06);
-            this.selRing.scale.set(k,k,k);
-        }
-    }
-
-    updateDrop(groundY) {
-        const h = this.pos.y - groundY;
-        const show = h >= 1.9 && !this.unit.dead && this.group.visible;
-        this.dropLine.visible = this.dropRing.visible = show;
-        if (!show || Math.abs(h - this.dropHeight) < 1e-3) return;
-        this.dropHeight = h;
-        this.dropLine.geometry.setFromPoints([new THREE.Vector3(0, 0.02, 0), new THREE.Vector3(0, -h + 0.03, 0)]);
-        this.dropLine.computeLineDistances();
-        this.dropRing.position.y = -h + 0.03;
     }
 
     setActiveActor(mode = null, label = null) {
@@ -245,10 +211,6 @@ export class UnitView {
         if (this.unit.side === 'enemy') {
             const active = !!this.activeActor && !this.unit.dead;
             const col = this.activeActor === 'shoot' || this.activeActor === 'attack' ? 0xff5a4a : 0xffb347;
-            this.selRing.material.color.setHex(active ? col : 0xffffff);
-            this.selRing.material.opacity = active ? 0.95 : 0.6;
-            this.selRing.visible = active || !!this.selected || !!this.hovered;
-            if (!active) this.selRing.scale.set(1, 1, 1);
             this.beacon.material.color.setHex(active ? col : 0x5ff2d6);
             this.beacon.visible = active || (!!this.selected && !this.unit.dead);
         }
@@ -263,9 +225,13 @@ export class UnitView {
     setCoverStance(level, leanSide, aiming) { this.model?.setCoverStance?.(level, leanSide, aiming); }
     setOpacity(alpha) { this.model?.setOpacity?.(alpha); }
     getMuzzleWorldPos() { return this.model?.getMuzzleWorldPos?.() || null; }
-    setSelected(on) { this.selected = !!on; this.selRing.visible = on || !!this.hovered; this.beacon.visible = !!on && !this.unit.dead; this.xray.material.opacity = on ? 0.62 : 0.32; this.xray.visible = !this.unit.dead && !this.unit.down; this.drawBar(); }
+    setSelected(on) { this.selected = !!on; this.beacon.visible = !!on && !this.unit.dead; this.xray.material.opacity = on ? 0.62 : 0.32; this.xray.visible = !this.unit.dead && !this.unit.down; this.drawBar(); }
 
-    setHovered(on) { this.hovered = !!on; this.selRing.visible = this.selected || this.hovered; this.selRing.material.opacity = this.selected ? 0.95 : 0.6; }
+    setHovered(on) {
+        if (this.hovered === on) return;
+        this.hovered = on;
+        this.drawBar();
+    }
     setVisible(on) { this.visibilityRequested = on; this.group.visible = on && this.inVisibleFloor(); }
     dispose() {
         this.model?.dispose();
@@ -274,15 +240,4 @@ export class UnitView {
         this.scene.scene.remove(this.group);
         this.texture?.dispose(); this.normal?.dispose(); this.lighting?.dispose(); this.material?.dispose(); this.barTex.dispose();
     }
-}
-
-let blobTex = null;
-function blobTexture() {
-    if (blobTex) return blobTex;
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const g = c.getContext('2d'), grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(0,0,0,0.85)'); grad.addColorStop(0.6, 'rgba(0,0,0,0.35)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-    blobTex = new THREE.CanvasTexture(c);
-    return blobTex;
 }

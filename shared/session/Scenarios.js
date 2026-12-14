@@ -7,7 +7,6 @@ import { PLOT_FAMILIES } from '../mapgen/PlotCatalogue.js';
 import { SQUADS, CALLSIGNS, CLASSES } from '../content/units.js';
 import { Battle } from '../battle/Battle.js';
 import { generateOperation, operationOptions } from '../mapgen/Generator.js';
-import { compileV3Map } from '../mapgen/ExteriorCompiler.js';
 import { profileForDesc } from './Playstyle.js';
 import { sanitizeTest, applyTestGround } from './TestGround.js';
 
@@ -27,10 +26,16 @@ export function playerLabel(id) {
 
 export function scenarioId(id) { return id === OPERATION_ID || mapById(id) ? id : OPERATION_ID; }
 
+export function scenarioSeed(value, fallback = 1) {
+    if (value == null || typeof value === 'boolean' || String(value).trim() === '') return fallback;
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 0 && n <= 0xffffffff ? n : fallback;
+}
+
 export function sanitizeDesc(d = {}) {
     const scenario = scenarioId(d.scenario);
-    const seed = Number.isInteger(Number(d.seed)) && Number(d.seed) >= 0 && Number(d.seed) <= 0xffffffff ? Number(d.seed) : 1;
-    const out = { scenario, seed: seed || 1, squad: d.squad || 'standard', debug: d.debug === true, intel: d.intel === true, tutorial: d.tutorial === true, asyncCoop: d.asyncCoop === true, support: d.support === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' };
+    const seed = scenarioSeed(d.seed);
+    const out = { scenario, seed, squad: d.squad || 'standard', debug: d.debug === true, intel: d.intel === true, tutorial: d.tutorial === true, asyncCoop: d.asyncCoop === true, support: d.support === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' };
     if (d.turnTimeLimit !== undefined && d.turnTimeLimit !== null) {
         const ttl = Number(d.turnTimeLimit);
         if (ttl === 0) out.turnTimeLimit = 0;
@@ -87,7 +92,7 @@ export function cloneMission(m) {
 
 export function operationFor(desc) {
     const key = operationKey(desc);
-    if (!operationCache.has(key)) {
+    if (!hasOperation(desc)) {
         const { site, layout, design, mission } = generateOperation({ ...operationOptions(desc.operation), seed: desc.seed ?? 1 });
         setLru(operationCache, key, { site, layout, design });
         if (mission) setLru(missionCache, missionKey({ ...desc, scenario: OPERATION_ID }), mission);
@@ -107,10 +112,9 @@ export function primeOperation(desc, op, mission) {
 export function buildMission(desc) {
     const key = missionKey(desc);
     if (!missionCache.has(key)) {
-        const built = scenarioId(desc.scenario) === OPERATION_ID
-            ? compileV3Map(structuredClone(operationFor(desc)), { seed: desc.seed ?? 1 })
-            : mapById(scenarioId(desc.scenario)).build({ ...desc.district, seed: desc.seed ?? 1 });
-        setLru(missionCache, key, built);
+        const id = scenarioId(desc.scenario);
+        if (id === OPERATION_ID) operationFor(desc);
+        else setLru(missionCache, key, mapById(id).build({ ...desc.district, seed: desc.seed ?? 1 }));
     }
     return cloneMission(missionCache.get(key));
 }

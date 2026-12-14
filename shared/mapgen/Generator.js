@@ -25,7 +25,7 @@ import { planSewerComplex } from './SewerComplex.js';
 
 export { OPERATION_FLOWS };
 
-export const GENERATOR_VERSION = '4.4.0';
+export const GENERATOR_VERSION = '4.5.0';
 const unit = s => (hashString(s) >>> 0) / 4294967296;
 const SIDES = ['n', 'e', 's', 'w'];
 const k2 = (x, y) => `${x},${y}`;
@@ -402,13 +402,18 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         let core = null;
         if (b.storeys >= 2) {
 
-            try { core = placeCore(b, { seed, avoid: [...exitBays, ...escapeBays] }); }
-            catch (e) { if (b.exits.length < 2) throw e; b.exits = b.exits.slice(0, 1); repairs.push({ kind: 'drop-back-door', id: b.id }); core = placeCore(b, { seed, avoid: [inwardBay(b, b.exits[0]), ...escapeBays] }); }
+            const openPlan = plot.operation && programmes.every(p => p.rooms.length <= 2);
+            try { core = placeCore(b, { seed, openPlan, avoid: [...exitBays, ...escapeBays] }); }
+            catch (e) { if (b.exits.length < 2) throw e; b.exits = b.exits.slice(0, 1); repairs.push({ kind: 'drop-back-door', id: b.id }); core = placeCore(b, { seed, openPlan, avoid: [inwardBay(b, b.exits[0]), ...escapeBays] }); }
         }
         b.floors = programmes.map(p => solveInteriorPlan(b, p, { seed, core, keepGameplay: [...(p.floor === 0 ? exitBays : []), ...(p.floor > 0 ? escapeBays : [])],
             prior: floorSpecs.find(f => f.building === b.id && f.floor === p.floor) || null }));
         if (!b.archetype && ['shop', 'office', 'diner', 'pharmacy', 'corner_store', 'clinic'].includes(b.program) && unit(`${seed}:${b.id}:archetype`) < 0.55) b.archetype = 'glass_front';
         if (!b.archetype && ['library', 'police_precinct', 'civic_hall'].includes(b.program)) b.archetype = 'colonnade';
+        if (plot.operation && b.roof !== 'pitched' && b.district !== 'historic') {
+            b.curvedFrontage = b.objective || b.archetype === 'glass_front' ||
+                ['office', 'shop', 'library', 'clinic', 'pharmacy', 'diner'].includes(b.program);
+        }
         b.facade = solveFacadeV3(b, b.floors, { seed, exits: b.exits, blank: slots });
 
         if (b.access?.module === 'fire_escape') for (let s = 1; s < b.storeys; s++) b.access.doors[s] = landingEnd(s) ? 4 : 0;

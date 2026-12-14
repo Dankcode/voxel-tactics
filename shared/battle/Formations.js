@@ -1,3 +1,4 @@
+import { shotRange } from './FireControl.js';
 import { WEAPONS } from '../content/weapons.js';
 import { coverAt } from '../voxel/Cover.js';
 import { FORMATIONS, FORMATION_RULES as R } from '../content/formations.js';
@@ -109,7 +110,7 @@ export class Formations {
     groupBudget(u){const f=this.of(u);if(!f||f.assembling||f.leaderId!==u.id)return null;return Math.min(...this.members(f).map(m=>(m.ap+m.moveOnlyAp)*this.battle.mobility(m)));}
     onIncomingFire(target,shooter,wasVisible){
         const f=this.of(target),tpl=f&&FORMATIONS[f.template],b=this.battle;if(!f||!this.tier(f))return;
-        if(tpl.bonus.counterattack){for(const u of this.members(f)){const w=WEAPONS[u.weapon];if(!alive(shooter))break;if(w?.kind==='ballistic'&&u.ammo[w.id]>0&&b.sees(u,shooter)&&b.distance(u,shooter)<=w.maxRange){b.stats.reactions++;b.emit({t:'reaction',watcherId:u.id,targetId:shooter.id,formation:true});b.fireWeapon(u,w,{unitId:shooter.id,part:'torso'},{reaction:true});}}}
+        if(tpl.bonus.counterattack){for(const u of this.members(f)){const w=WEAPONS[u.weapon];if(!alive(shooter))break;if(w?.kind==='ballistic'&&u.ammo[w.id]>0&&b.sees(u,shooter)&&b.distance(u,shooter)<=shotRange(w)){b.stats.reactions++;b.emit({t:'reaction',watcherId:u.id,targetId:shooter.id,formation:true});b.fireWeapon(u,w,{unitId:shooter.id,part:'torso'},{reaction:true});}}}
         if(tpl.bonus.repositionOnAmbush&&!wasVisible){for(const u of this.members(f)){if(u.ap<1)continue;const search=b.reach(u,b.mobility(u));
             const score=p=>{const c=coverAt(b.store,p.x,p.y,p.z);return Math.max(c.n,c.e,c.s,c.w)*10+b.distance(p,shooter);};
             const candidates=[...search.nodes.values()].filter(p=>!b.occupant(p.x,p.y,p.z)&&b.distance(p,u)<=2).sort((a,c)=>score(c)-score(a));

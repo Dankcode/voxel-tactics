@@ -1,3 +1,4 @@
+import { inZone } from '../battle/Objectives.js';
 import { MAT } from '../voxel/Materials.js';
 import { measureMission } from '../mission/MissionMetrics.js';
 import { castRay, blocksSight } from '../voxel/Raycast.js';
@@ -8,6 +9,17 @@ import { footprintIoU } from './SiteSolver.js';
 import { checkAccess } from './AccessModules.js';
 import { BAY_PIECES, CLUTTER_BASES } from './LotCatalogue.js';
 
+export function objectiveZoneReachable(objective, search) {
+    const zone = objective?.zone;
+    if (!zone) return true;
+    const needed = objective.kind === 'hold' || objective.kind === 'extract' ? objective.needed ?? 1 : 1;
+    let count = 0;
+    for (const p of search.nodes.values()) {
+        if (inZone(zone, p) && ++count >= needed) return true;
+    }
+    return false;
+}
+
 export function checkGeneratedGates(mission,ctx) {
     const checks=evaluateGeneratedGates(mission,ctx);
     const failures=Object.entries(checks).filter(([,ok])=>!ok).map(([name])=>name);
@@ -17,7 +29,7 @@ export function checkGeneratedGates(mission,ctx) {
 
 export function evaluateGeneratedGates(mission,{site,layout,design}) {
     const search=fullSearch(mission.store,mission.spawns.player[0]);
-    const stairs=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{ladders:false,jump:false});
+    const stairs=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{ladders:false,jump:false,vault:false});
     const escapes=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{jump:false,blocked:p=>mission.buildings.some(b=>b.stairs.some(r=>r.cells.some(c=>c.x===p.x&&c.y===p.y&&c.z===p.z)))});
     const reaches=(r,s=search)=>r?.cells.some(([x,y])=>s.costs.has(nodeKey({x,y,z:r.floorZ})));
     const room=(p)=>mission.rooms.find(r=>r.buildingId===p.building&&r.storey===p.floor&&r.name===p.room)||mission.rooms.find(r=>r.buildingId===p.building&&r.storey===p.floor&&r.kind===p.room);
@@ -36,13 +48,17 @@ export function evaluateGeneratedGates(mission,{site,layout,design}) {
         closedRooms:mission.rooms.filter(r=>!r.gameplay).every(r=>!reaches(r)),
         storyBeats:!design.mission.target?.building || design.beats.every(p=>reaches(room(p))),
         objectiveReachable:!design.mission.target?.building || reaches(room(design.mission.target)),
-        objectiveZoneReachable:!mission.objective?.zone||(()=>{const z=mission.objective.zone;for(let y=z.y0;y<=z.y1;y++)for(let x=z.x0;x<=z.x1;x++)if(mission.store.surfaces(x,y).some(s=>(z.z==null||Math.abs(s.z-z.z)<=(z.dz??1))&&search.costs.has(nodeKey(s))))return true;return false;})(),
+        objectiveZoneReachable:objectiveZoneReachable(mission.objective, search),
         windowLines:mission.buildings.every(b=>Array.from({length:b.storeys},(_,s)=>b.windows.some(w=>w.storey===s)).every(Boolean)),
         firstContact:mission.metrics.firstContact>=12,
         heightBudget:mission.store.height<=18&&mission.store.width<=(site.maxDimension??64)&&mission.store.depth<=(site.maxDimension??64),
         enemiesReachable:mission.spawns.enemy.length===design.encounters.reduce((n,e)=>n+e.types.length,0)+(mission.meta.underground?1:0)&&mission.spawns.enemy.every(e=>search.costs.has(nodeKey(e.pos)))
     };
 
+    const terraced = layout.terrain?.lotDz?.some(dz => dz !== 0);
+    if (site?.generated && layout.id === 'operation' && design.mission.target?.building && !terraced) {
+        checks.objectiveWalkable = reaches(room(design.mission.target), stairs);
+    }
     if(site?.generated)Object.assign(checks,checkInteriorGates(mission,search));
 
     if(site?.generated)checks.advanceCover=(mission.metrics.advanceExposure??0)<=7;

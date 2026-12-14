@@ -1,4 +1,3 @@
-// Positions on the regional operations chart, in percent of its drawing area.
 export const THEATER_SITES = {
     'OP-01': [32, 74], 'OP-02': [25, 32], 'OP-03': [52, 63], 'OP-04': [48, 48],
     'OP-05': [69, 72], 'OP-06': [16, 19], 'OP-07': [35, 17], 'OP-08': [80, 55],
@@ -19,7 +18,6 @@ export function drawTheaterMap(canvas) {
         g.lineWidth = width;
         g.stroke();
     };
-    // Survey contours follow the uplands in the northwest.
     for (let r = 12; r < 390; r += 9) {
         const points = [];
         for (let i = 0; i <= 120; i++) {
@@ -29,7 +27,6 @@ export function drawTheaterMap(canvas) {
         }
         line(points, '#36504b', 0.9);
     }
-    // Street blocks and rail sidings trace the two built-up parts of the valley.
     g.fillStyle = '#344747';
     for (let x = 215; x < 480; x += 15) for (let y = 127; y < 280; y += 11) {
         if (Math.hypot((x - 340) / 1.6, y - 200) < 85) g.fillRect(x, y, 11, 7);

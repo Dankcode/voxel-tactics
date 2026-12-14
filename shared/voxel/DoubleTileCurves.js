@@ -31,7 +31,7 @@ export function stampDoubleCurve(store,{x,y,z,turn=0,height=2,wall='concrete_wal
     if(!store.inBounds(x,y,z)||!store.inBounds(x+1,y+1,z+height))throw Error('Double-tile curve outside map');
     for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)for(let h=0;h<=height;h++){
         const kind=h===0?'floor':'wall',material=h===0&&preserveFloor?(store.get(x+dx,y+dy,z)||MAT[floor]):MAT[h===0?floor:wall],spec={turn,dx,dy,kind,material};
-        if(h===0&&z===(store.datum??1))spec.underlay=underlay??store.curveCells.get(`${x+dx},${y+dy},${z}`)?.underlay??store.get(x+dx,y+dy,z)??MAT.concrete;
+        if(h===0&&(z===(store.datum??1)||underlay!=null))spec.underlay=underlay??store.curveCells.get(`${x+dx},${y+dy},${z}`)?.underlay??store.get(x+dx,y+dy,z)??MAT.concrete;
         const key=`${x+dx},${y+dy},${z+h}`,poly=doubleCurveFootprint(spec);
         store.set(x+dx,y+dy,z+h,poly.length>=3?material:AIR);
         if(poly.length>=3)store.curveCells.set(key,spec);else store.curveCells.delete(key);
@@ -77,13 +77,13 @@ export function roundRoadCorners(store,{z=store.datum??1,blocked=()=>false,allLe
   for(let y=1;y<store.depth-1;y++)for(let x=1;x<store.width-1;x++){
    for(let zz=1;zz<store.height-1;zz++){
     const id=store.get(x,y,zz);
-    if((id===MAT.asphalt||id===MAT.road_mark)&&!store.isSolid(x,y,zz+1)){levels.add(zz);break;}
+    if((id===MAT.asphalt||id===MAT.road_mark||id===MAT.cobble||id===MAT.road)&&!store.isSolid(x,y,zz+1))levels.add(zz);
    }
   }
  }
  let count=0;
  const ROAD_IDS = [MAT.asphalt, MAT.road_mark, MAT.road, MAT.cobble];
- const CURB_IDS = [MAT.concrete, MAT.paving, MAT.sand, MAT.lawn, MAT.grass];
+ const CURB_IDS = [MAT.concrete, MAT.paving, MAT.stone_floor, MAT.sand, MAT.lawn, MAT.grass];
  for(const lz of levels){
   const road=(x,y)=>ROAD_IDS.includes(store.get(x,y,lz))&&!store.isSolid(x,y,lz+1);
   const paved=(x,y)=>CURB_IDS.includes(store.get(x,y,lz))&&!store.isSolid(x,y,lz+1);
@@ -96,7 +96,7 @@ export function roundRoadCorners(store,{z=store.datum??1,blocked=()=>false,allLe
     const floor=MATERIALS[store.get(x,y,lz)]?.key||'concrete';
     const roadId=store.get(west?x-1:x+2,y,lz);
     const underlay=roadId===MAT.road_mark?MAT.asphalt:(ROAD_IDS.includes(roadId)?roadId:MAT.asphalt);
-    stampDoubleCurve(store,{x,y,z:lz,turn,height:0,floor,underlay});
+    stampDoubleCurve(store,{x,y,z:lz,turn,height:0,floor,underlay,preserveFloor:true});
     for(let i=0;i<4;i++)used.add(`${x+i%2},${y+(i>>1)}`);count++;break;
    }
   }

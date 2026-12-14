@@ -18,8 +18,8 @@ import { saveReport } from './ui/TestGroundStore.js';
 import { recordLocalMatch } from './net/AiCache.js';
 import { recordTheaterOutcome } from './net/CampaignStore.js';
 import { watchWeapon, watchSector } from '../../shared/battle/WatchSector.js';
-import { weaponBuild, fireMode } from '../../shared/battle/FireControl.js';
-import { peekCells, peekExposure, atCell } from '../../shared/battle/Peek.js';
+import { weaponBuild, fireMode, shotRange, traceDistance } from '../../shared/battle/FireControl.js';
+import { peekCells, peekExposure, atCell, isPeekCell } from '../../shared/battle/Peek.js';
 import { toolTeardown, autoEndReady, peekStep, migrateSettings } from './ui/ToolState.js';
 
 import * as THREE from 'three';
@@ -70,6 +70,12 @@ export function wearTint(mission) {
         const i = x + y * W, src = built[i] && z > G ? walls : z <= G ? ground : null;
         return src ? [src[i * 3], src[i * 3 + 1], src[i * 3 + 2]] : null;
     };
+}
+
+function canSelectFromMap(game, unit, current) {
+    return unit && alive(unit) && (game.mode.kind === 'move' || !current)
+        && (!current || unit.side === current.side)
+        && (unit.side === 'player' || game.controllable(unit));
 }
 
 export class Game {
@@ -372,11 +378,6 @@ export class Game {
             }
             v.sprite.visible = !hideInAim;
             if (v.beacon) v.beacon.visible = !cine && !v.unit.dead && (!!v.selected || !!v.activeActor);
-            if (v.selRing) v.selRing.visible = !cine && (!!v.selected || !!v.hovered || (!!v.activeActor && !v.unit.dead));
-            if (v.ring) v.ring.visible = !hideInAim;
-            if (v.blob) v.blob.visible = !hideInAim;
-            const ground = this.battle?.store.surfaces(Math.floor(v.pos.x), Math.floor(v.pos.z))[0];
-            v.updateDrop(cine ? Infinity : ground ? ground.z + 1 : 0);
         }
 
         const mk = this.overlays.marker;
@@ -443,6 +444,7 @@ export class Game {
         const u = this.battle.unit(id);
         if (!u || !alive(u) || !(u.side === 'player' || this.controllable(u))) return;
         for (const v of this.views.values()) v.setSelected(false);
+        this.hud.cursorTip?.(null);
         this.selected = id;
         this.peek = null; this.peekVisible = null; this.peekSide = null;
         this.audio.play('uiSelect',{volume:.22});
@@ -673,11 +675,12 @@ export class Game {
         if (!u || this.mode.kind !== 'move' || !this.controllable(u) || (this.session.local && !this.player.idle()) || this.battle.outcome) { this.overlays.clearRange(); this.search = null; this.zones = null; return; }
         this.search = this.battle.reach(u);
         const datum = this.battle.mission?.meta?.streetDatum ?? 1;
-        const b = this.buildingView?.buildingAt(u.x, u.y);
-        const bFloor = b ? this.buildingView.active.get(b) : null;
-        const viewZ = Number.isFinite(this.cutLevel)
-            ? (bFloor != null ? bFloor : (this.cutLevel <= datum ? Math.min(u.z, this.cutLevel - 1) : this.cutLevel - 3))
-            : u.z;
+        let viewZ = u.z;
+        if (this.levelSource === 'manual' && Number.isFinite(this.cutLevel)) {
+            const building = this.buildingView?.buildingAt(u.x, u.y);
+            const floor = building && this.buildingView.active.get(building);
+            viewZ = floor ?? (this.cutLevel <= datum ? Math.min(u.z, this.cutLevel - 1) : this.cutLevel - 3);
+        }
         const inBuilding = (x, y) => !!this.buildingView?.buildingAt(x, y);
         const uInBld = inBuilding(u.x, u.y);
         const multiFloor = Number.isFinite(this.cutLevel) || uInBld || this.battle.mission?.buildings?.length > 0;
@@ -808,7 +811,7 @@ export class Game {
         if (!u || !this.battle?.enemiesOf) return [];
         const s = this.shooterOf(u);
         const w = weaponBuild(u, WEAPONS[this.mode?.weaponId || u.weapon] || WEAPONS[u.weapon]);
-        const maxRange = w?.maxRange || 40;
+        const maxRange = shotRange(w);
         const origin = this.aimOrigin(u);
         return this.battle.enemiesOf(u)
             .filter(t => alive(t) && this.isVisible(t))
@@ -846,7 +849,7 @@ export class Game {
             this.freeAimManual = false;
         } else {
             const muzzle = this.aimMuzzle(u, fallback);
-            p = this.battle?.store ? resolveAimPoint(this.battle, u, muzzle, fallback, w?.maxRange || 32) : fallback;
+            p = this.battle?.store ? resolveAimPoint(this.battle, u, muzzle, fallback, traceDistance(w, this.battle.store)) : fallback;
             this.freeAimManual = true;
         }
         this.freeAim = { ...p };
@@ -938,7 +941,7 @@ export class Game {
             const built = weaponBuild(u, w);
             let aimPoint = { ...this.freeAim };
             const horiz = Math.hypot(aimPoint.x - (ref.x + 0.5), aimPoint.y - (ref.y + 0.5));
-            if (horiz > (built.maxRange || 40) + 0.6) {
+            if (horiz > shotRange(built) + 0.6) {
                 const tel = this.aimTelemetry?.();
                 if (tel?.focusUnit && (tel.hit ?? 0) > 0) {
                     const origin = this.aimOrigin(u);
@@ -982,6 +985,12 @@ export class Game {
             if (partial.type === 'reload' && u) this.views.get(u.id)?.flashStatus?.();
             if(['inventoryMove','equipCargo','setFireMode','mark','formation_plan'].includes(partial.type)){this.refreshRange();this.hud.refresh();return r;}
             if (this.battle.outcome) return r;
+            const current = this.selectedUnit();
+            if (current && current.id !== u?.id) {
+                this.refreshRange();
+                this.hud.refresh();
+                return r;
+            }
             const continuousAim=this.cameraDirector.phase==='prepare'&&this.cameraDirector.aimContinuity&&this.cameraDirector.aimUnitId===u?.id;
             if (partial.type === 'shoot') { this.peek = null; this.peekVisible = null; this.peekSide = null; }
             const shootW = WEAPONS[this.mode.weaponId];
@@ -1000,7 +1009,7 @@ export class Game {
             } else this.setMode({ kind: 'move' });
             await this.afterUnitAction(u);
             return r;
-        } finally { this.actionPending=false; }
+        } finally { this.actionPending = false; }
     }
 
     async afterUnitAction(u) {
@@ -1010,6 +1019,8 @@ export class Game {
         const ready = this.readyUnits();
         if (ready.length) {
             await wait(160);
+            const current = this.selectedUnit();
+            if (current && current.id !== u?.id) return;
             const next = ready.sort((a, b) => Math.hypot(a.x - (u?.x ?? 0), a.y - (u?.y ?? 0)) - Math.hypot(b.x - (u?.x ?? 0), b.y - (u?.y ?? 0)))[0];
             this.select(next.id);
             return;
@@ -1460,11 +1471,20 @@ export class Game {
         if (!seg) return null;
         const { from, to } = seg;
         const freePick = this.mode?.kind !== 'move';
-        const hit=pickVisibleTile(store,from,to,{cutZ:renderTop,buildingView:this.buildingView,preferredFloor:!freePick&&Number.isFinite(renderTop)?renderTop-3:null,reachable:freePick?null:this.search?.costs,origin:this.selectedUnit()});
+        const origin = this.selectedUnit();
+        const preferredFloor = this.levelSource === 'manual' ? top - 3 : origin?.z;
+        const hit = pickVisibleTile(store, from, to, {
+            cutZ: renderTop, buildingView: this.buildingView, origin,
+            preferredFloor: freePick || !Number.isFinite(renderTop) ? null : preferredFloor,
+            reachable: freePick ? null : this.search?.costs
+        });
 
-        if(this.mode.kind==='move'&&this.zones?.size&&!(hit?.cell&&this.zones.has(nodeKey(hit.cell)))){
-            const through=pickReachableAlongRay(store,from,to,this.zones,{cutZ:renderTop});
-            if(through)return through;
+        if (!freePick && this.zones?.size && !(hit?.cell && this.zones.has(nodeKey(hit.cell)))) {
+            const c = hit?.cell;
+            const occupant = c && this.battle.occupant?.(c.x, c.y, c.z);
+            if (occupant?.side === 'player' && this.views?.get(occupant.id)?.group.visible) return hit;
+            const through = pickReachableAlongRay(store, from, to, this.zones, { cutZ: renderTop });
+            if (through) return through;
         }
         return hit;
     }
@@ -1496,7 +1516,7 @@ export class Game {
         const visibleViews = [...this.views.values()].filter(v =>
             v.group.visible && alive(v.unit) && v.unit.z < renderTop
             && !this.buildingView?.hiddenAt?.(v.unit.x, v.unit.y, v.unit.z)
-            && (this.mode?.kind !== 'move' || !this.levelLocked || !Number.isFinite(this.cutLevel) || v.unit.z >= this.cutLevel - 3)
+            && (this.mode?.kind !== 'move' || this.levelSource !== 'manual' || !Number.isFinite(this.cutLevel) || v.unit.z >= this.cutLevel - 3)
         );
         if (ray.ray && this.battle?.store) {
             const oVoxel = { x: ray.ray.origin.x, y: ray.ray.origin.z, h: ray.ray.origin.y };
@@ -1510,6 +1530,27 @@ export class Game {
             if (pickHint?.cell && this.battle?.occupant) {
                 const occ = this.battle.occupant(pickHint.cell.x, pickHint.cell.y, pickHint.cell.z);
                 if (occ && alive(occ) && visibleViews.some(v => v.unit === occ)) return occ;
+            }
+            if (this.mode.kind === 'move' && !this.debug?.tool) {
+                const cursor = new THREE.Ray(ray.ray.origin, ray.ray.direction);
+                const cell = pickHint?.cell;
+                if (cell && this.zones?.has(nodeKey(cell))) {
+                    const center = new THREE.Vector3(cell.x + 0.5, cell.z + 1, cell.y + 0.5);
+                    if (cursor.distanceSqToPoint(center) < 0.22 ** 2) return null;
+                }
+                let nearest = 0.42 ** 2;
+                for (const v of visibleViews) {
+                    const u = v.unit;
+                    if (u.side !== 'player' || u.drone || WALKERS[u.type]) continue;
+                    const feet = v.pos || new THREE.Vector3(u.x + 0.5, u.z + 1, u.y + 0.5);
+                    const lower = feet.clone();
+                    lower.y += 0.28;
+                    const upper = feet.clone();
+                    upper.y += 1.54;
+                    const distance = cursor.distanceSqToSegment(lower, upper);
+                    if (distance < nearest) { best = u; nearest = distance; }
+                }
+                return best;
             }
             return null;
         }
@@ -1535,27 +1576,32 @@ export class Game {
         if (ab && (ab.support || ab.commander)) this.hoverCell = this.strikeCell(e.clientX, e.clientY) || this.hoverCell;
         this.hoverPick = p;
         this.hoverUnit = unit;
+        const u = this.selectedUnit();
+        const selecting = !this.debug.tool && canSelectFromMap(this, unit, u);
+        if (selecting) this.hoverCell = null;
         const hoverZone = this.mode.kind === 'move' && this.hoverCell && this.zones?.get?.(nodeKey(this.hoverCell));
         const hoverCol = hoverZone === 'blue' ? 0x7ee2ff : hoverZone === 'yellow' ? 0xffdc78 : 0xffffff;
         this.overlays.setHover(this.hoverCell, hoverCol);
         this.debug.onHover(p, unit);
         if (this.debug.tool) { this.hud.cursorTip(null); return; }
-        const u = this.selectedUnit();
+        const hoverId = selecting && unit.id !== u?.id ? unit.id : null;
+        if (this._hoverAllyId !== hoverId) {
+            this.views?.get(this._hoverAllyId)?.setHovered?.(false);
+            this._hoverAllyId = hoverId;
+            this.views?.get(hoverId)?.setHovered?.(true);
+        }
+        if (hoverId) {
+            this.overlays.clearPath();
+            this.overlays.showCover(this.battle.store, null);
+            this.hud.cursorTip(e.clientX, e.clientY, `${unit.name} · ${unit.ap} AP · Click to select`);
+            return;
+        }
         if (!u || !this.canAct() || !this.controllable(u)) { this.overlays.clearPath(); this.hud.cursorTip(null); return; }
         switch (this.mode.kind) {
             case 'move': {
                 const c = this.hoverCell;
                 const k = c && nodeKey(c);
                 const canMoveHere = !!(c && this.zones?.has(k));
-                const hoverAlly = !canMoveHere && unit && unit.id !== u.id && (unit.side === 'player' || this.controllable(unit)) && alive(unit) && unit.side === u.side;
-                if (this._hoverAllyId && this._hoverAllyId !== (hoverAlly ? unit.id : null)) {
-                    this.views?.get?.(this._hoverAllyId)?.setHovered?.(false);
-                    this._hoverAllyId = null;
-                }
-                if (hoverAlly) {
-                    this._hoverAllyId = unit.id;
-                    this.views?.get?.(unit.id)?.setHovered?.(true);
-                }
                 if (canMoveHere) {
                     const zone = this.zones.get(k);
                     const pv = this.battle.preview({ type: 'move', unitId: u.id, to: c, by: '*' });
@@ -1572,9 +1618,7 @@ export class Game {
                     this.hud.cursorTip(e.clientX, e.clientY, `<b class="${zone}">${pv.ap ?? '?'} AP</b>${zone === 'yellow' ? ' · DASH' : ''}${threats.length ? ' · <b class="flank">! OVERWATCH</b>' : ''}${height}${this.battle.mission.meta.imageGenerated&&this.battle.light.dark(c.x,c.y,c.z)?' · ☾ DARK':''}<br><span>${flanked ? '<i class="flank">FLANKED</i>' : coverText}</span>`);
                 } else {
                     this.overlays.clearPath(); this.overlays.showCover(this.battle.store, c);
-                    if (hoverAlly) {
-                        this.hud.cursorTip(e.clientX, e.clientY, `${unit.name} · click to select`);
-                    } else if (unit && unit.side !== u.side && alive(unit) && this.isVisible(unit)) {
+                    if (unit && unit.side !== u.side && alive(unit) && this.isVisible(unit)) {
                         const bw = WEAPONS[u.weapon]?.kind === 'ballistic' ? WEAPONS[u.weapon] : u.weapons.map(id => WEAPONS[id]).find(w => w?.kind === 'ballistic');
                         const mw = u.weapons.map(id => WEAPONS[id]).find(w => w?.kind === 'melee');
                         const adj = Math.max(Math.abs(unit.x - u.x), Math.abs(unit.y - u.y)) <= 1 && Math.abs(unit.z - u.z) <= 1;
@@ -1671,7 +1715,7 @@ export class Game {
         const focusUnit = validTraj || validNear;
         const dist = Math.hypot(p.x - origin.x, p.y - origin.y, p.h - origin.h);
         const blocked = this.aimTrace?.kind === 'voxel' && (est.hit ?? 0) < 0.05;
-        const outOfRange = !(validTraj && (est.hit ?? 0) > 0) && dist > (built.maxRange || 40) + 0.05;
+        const outOfRange = !(validTraj && (est.hit ?? 0) > 0) && dist > shotRange(built) + 0.05;
         const value = { ...est, mods, fireMode: fm, weapon: built, blocked, outOfRange, focusUnit };
         this.aimTelemetryCache = { key, value };
         return value;
@@ -1870,7 +1914,7 @@ export class Game {
         }
         const c = p?.cell;
         const canMoveHere = !!(this.mode.kind === 'move' && u && this.canAct() && this.controllable(u) && c && this.zones?.has(nodeKey(c)));
-        if (!canMoveHere && unit && (unit.side === 'player' || this.controllable(unit)) && alive(unit) && unit.side === (u?.side ?? unit.side) && (this.mode.kind === 'move' || !u)) { this.select(unit.id); return; }
+        if (canSelectFromMap(this, unit, u)) { this.select(unit.id); return; }
         if (!u || !this.canAct() || !this.controllable(u)) return;
         switch (this.mode.kind) {
             case 'move': {

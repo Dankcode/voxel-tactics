@@ -33,9 +33,8 @@ const ORDINAL = ['ground', 'first', 'second', 'third'];
 
 export function roomsFor(b) {
     const { nbx, nby } = bayGridOf(b.w, b.d), core = b.storeys >= 2 ? 6 : 0, rest = nbx * nby - core;
-    const corridor = rest > 12 ? Math.max(nbx, nby) - 1 : 0;
-    const maxRooms = nbx * nby >= 36 ? 3 : 2;
-    return Math.max(1, Math.min(maxRooms, Math.ceil((rest - corridor) / 9)));
+    const baysPerRoom = ['warehouse', 'library', 'shop', 'office', 'clinic'].includes(b.program) ? 14 : 11;
+    return Math.max(1, Math.min(3, Math.floor(rest / baysPerRoom)));
 }
 
 const FORCE_PODS = Object.freeze({
@@ -82,7 +81,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
             const rooms = kinds.map((k, i) => {
                 const kind = k.replace('*', ''), n = (seen.get(kind) || 0) + 1; seen.set(kind, n);
 
-                return { id: n > 1 ? `${kind}-${n}` : kind, kind, areaShare: i === 0 ? 0.4 : 0.6 / Math.max(1, kinds.length - 1), gameplay: true, service: k.endsWith('*') };
+                return { id: n > 1 ? `${kind}-${n}` : kind, kind, areaShare: kinds.length === 1 ? 1 : i === 0 ? 0.55 : 0.45 / (kinds.length - 1), gameplay: true, service: k.endsWith('*') };
             });
             programs.push({ building: b.id, floor, rooms, adjacencies: [] });
         }
@@ -90,7 +89,10 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
     const top = target ? target.storeys - 1 : 0;
     const kinds = !target ? ['eliminate', 'hold'] : ['recover', 'recover', 'recover', 'extract', 'hold', 'hold', 'eliminate'];
     const kind = plot.lab && objectiveKind === 'recover' ? 'eliminate' : objectiveKind || pick(kinds, `${plot.family}:${seed}:objective`);
-    const targetFloor = verticalFlow === 'top_to_bottom' ? 0 : top;
+    const streetMission = plot.operation && verticalFlow === 'auto';
+    const targetFloor = verticalFlow === 'top_to_bottom' || verticalFlow === 'high_to_low' ? 0
+        : !streetMission ? top
+        : kind === 'extract' || (kind === 'hold' && unit(`${seed}:${plot.family}:floor`) >= 0.5) ? 0 : Math.min(1, top);
     const topRooms = target ? programs.find(p => p.building === target.id && p.floor === targetFloor).rooms.filter(r => r.gameplay) : [];
     const code = `Operation ${pick(CODE_A, `${seed}:code-a`)} ${pick(CODE_B, `${seed}:code-b:${plot.family}`)}`;
     const where = {
@@ -138,7 +140,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         programs,
         beats: target ? [
             { id: 'approach', text: 'Reach the cover outside the objective.', building: target.id, floor: 0, room: 'hall' },
-            { id: 'escalation', text: 'Push past the guarded stair core.', building: target.id, floor: Math.min(1, top), room: 'hall' },
+            { id: 'escalation', text: targetFloor ? 'Push past the guarded stair core.' : 'Secure the entrance hall.', building: target.id, floor: Math.min(1, targetFloor), room: 'hall' },
             { id: 'climax', text: kind === 'eliminate' ? 'Break the cell holding the objective.' : 'Secure the command room.', building: target.id, floor: targetFloor, room: topRooms[0].id }
         ] : isMetro ? [
             { id: 'approach', text: 'Advance past the ticket hall and fare gates.', building: null, floor: 0, room: 'junction' },
@@ -175,8 +177,8 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
     design.forceLevel = fl;
     if (target) {
         design.encounters.push({ group: group++, building: target.id, floor: 0, room: 'hall', types: groundTypes });
-        if (top >= 2 && !spread) design.encounters.push({ group: group++, building: target.id, floor: Math.min(2, top - 1), room: 'hall', types: midTypes });
-        design.encounters.push({ group: group++, building: target.id, floor: top, room: topRooms[0].id, types: topTypes });
+        if (targetFloor >= 2 && !spread) design.encounters.push({ group: group++, building: target.id, floor: Math.min(2, top - 1), room: 'hall', types: midTypes });
+        design.encounters.push({ group: group++, building: target.id, floor: targetFloor, room: topRooms[0].id, types: topTypes });
 
         const others = spread ? [] : buildings.filter(b => b !== target).sort((a, c) => Math.hypot(a.x0 - target.x0, a.y0 - target.y0) - Math.hypot(c.x0 - target.x0, c.y0 - target.y0)).slice(0, 1);
         for (const b of others) {

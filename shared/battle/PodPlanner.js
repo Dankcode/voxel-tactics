@@ -1,6 +1,6 @@
 import { WALKERS } from './Walker.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
-import { projectileDamage, roundsFor } from './FireControl.js';
+import { projectileDamage, roundsFor, shotRange } from './FireControl.js';
 import { alive, hasStatus } from './Units.js';
 import { evaluateBallisticShot } from './Ballistics.js';
 import { enemyThreats } from './EnemyAi.js';
@@ -28,7 +28,7 @@ export function podPlan(battle, group) {
         let value = 0;
         for (const m of members) {
             const w = ballistic(m); if (!w) continue;
-            const d = Math.hypot(t.x - m.x, t.y - m.y); if (d > w.maxRange) continue;
+            const d = Math.hypot(t.x - m.x, t.y - m.y); if (d > shotRange(w)) continue;
             if (!t.ghost) {
                 value += evaluateBallisticShot(battle, m, t.u, w, { samples: 10 }).expectedDamage;
             } else {

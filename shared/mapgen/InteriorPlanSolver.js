@@ -6,7 +6,7 @@ const k2 = (x, y) => `${x},${y}`;
 export function bayGridOf(w, d) { return { nbx: (w - 1) / 2, nby: (d - 1) / 2 }; }
 export const bayCell = (i, j) => [1 + 2 * i, 1 + 2 * j];
 
-export function placeCore(b, { seed, avoid = [] } = {}) {
+export function placeCore(b, { seed, avoid = [], openPlan = false } = {}) {
     const { nbx, nby } = bayGridOf(b.w, b.d);
     if (nbx < 3 || nby < 2) throw Error(`interior.core: ${b.id} (${b.w}×${b.d}) cannot fit the 3×2-bay stair core`);
     let best = null;
@@ -15,8 +15,11 @@ export function placeCore(b, { seed, avoid = [] } = {}) {
         if (bays.some(([i, j]) => avoid.some(([a, c]) => a === i && c === j))) continue;
         const margins = [ci, nbx - (ci + 3), cj, nby - (cj + 2)];
         const pinch = margins.filter(m => m === 1).length;
+        const interiorEdges = margins.filter(m => m > 0).length;
         const centre = Math.hypot(ci + 1 - (nbx - 1) / 2, cj + 0.5 - (nby - 1) / 2);
-        const score = pinch * 0.15 + centre * 0.15 + 3.0 * unit(`${seed}:${b.id}:core:${ci},${cj}`);
+        const variation = unit(`${seed}:${b.id}:core:${ci},${cj}`);
+        const score = openPlan ? pinch * 4 + interiorEdges * 1.5 + variation
+            : pinch * 0.15 + centre * 0.15 + 3 * variation;
         if (!best || score < best.score) best = { ci, cj, score };
     }
     if (!best) throw Error(`interior.core: ${b.id} (${b.w}×${b.d}) has no core position clear of its exits ${JSON.stringify(avoid)}`);

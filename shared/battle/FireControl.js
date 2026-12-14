@@ -18,6 +18,15 @@ export function weaponBuild(u,w){
     return built;
 }
 
+export function shotRange(w) {
+    return w?.softRange ? Infinity : w?.maxRange ?? 40;
+}
+
+export function traceDistance(w, store) {
+    const limit = shotRange(w);
+    return Number.isFinite(limit) ? limit : Math.hypot(store.width, store.depth, store.height) + 2;
+}
+
 export function projectileDamage(w,distance,index=0){
     const pellets=w.pellets||1;
     const bulletBase=w.shellDamage??((w.damage??0)*pellets);
@@ -25,7 +34,8 @@ export function projectileDamage(w,distance,index=0){
     const range=w.range||18, maxRange=Math.max(range+1,w.maxRange||range*1.8);
     const minMult=w.minRangeMult??(pellets>1?0.45:0.65);
     const over=distance<=range?0:Math.min(1,(distance-range)/(maxRange-range));
-    const total=Math.max(pellets,Math.round(bulletBase*gunMult*(1-(1-minMult)*over)));
+    const tail = w.softRange ? Math.max(0, distance - maxRange) / maxRange : 0;
+    const total=Math.max(pellets,Math.round(bulletBase*gunMult*(1-(1-minMult)*over)/(1+tail)));
     return Math.floor((index%pellets+1)*total/pellets)-Math.floor((index%pellets)*total/pellets);
 }
 

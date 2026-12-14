@@ -15,7 +15,6 @@ export const PLOT_FAMILIES = Object.freeze({
             const cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
             for (let ly = 0; ly < row; ly++) cells.push([col, ly]);
-            // A staggered junction breaks the long sightline across the shopping street.
             const southCol = full ? rng.pick([col, col > LW / 2 ? col - 2 : col + 2]) : col;
             if (full) for (let ly = row + 1; ly < LD; ly++) cells.push([southCol, ly]);
             return { cells, exits: [['w', row], ['e', row], ['n', col], ...(full ? [['s', southCol]] : [])], main: row };
@@ -31,7 +30,6 @@ export const PLOT_FAMILIES = Object.freeze({
             const col = variant === 1 ? Math.floor(LW / 2) : rng.pick([1, LW - 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
             if (variant === 2) {
-                // Trucks can circle a freight block and rejoin the access road.
                 const left = 1, right = LW - 2, rear = LD - 2;
                 for (let ly = row + 1; ly <= rear; ly++) cells.push([left, ly], [right, ly]);
                 for (let lx = left + 1; lx < right; lx++) cells.push([lx, rear]);

@@ -9,7 +9,7 @@ import { OnlineSession } from './net/OnlineSession.js';
 import { getViewerId, notifyLobbyLeave } from './net/CoopTransport.js';
 import { SOLO_ONLY } from './net/Hosting.js';
 import { SQUADS, CLASSES } from '../../shared/content/units.js';
-import { SCENARIOS, OPERATION_ID, operationFor, hasOperation, plotForMap, sanitizeDesc } from '../../shared/session/Scenarios.js';
+import { scenarioSeed, SCENARIOS, OPERATION_ID, operationFor, hasOperation, plotForMap, sanitizeDesc } from '../../shared/session/Scenarios.js';
 import { PLOT_FAMILIES, PLOT_IDS } from '../../shared/mapgen/PlotCatalogue.js';
 import { OPERATION_OBJECTIVES, OPERATION_TIMES, OPERATION_FLOWS } from '../../shared/mapgen/Generator.js';
 import { FLOW_LABELS } from '../../shared/mapgen/TerrainFeatures.js';
@@ -172,7 +172,7 @@ async function showMenu(opts = {}) {
     const debugInit = !!(opts.desc?.debug ?? !!params.get('debug'));
     const arsenalInit = !!opts.desc?.test;
     const advancedOpen = debugInit || arsenalInit || intelInit;
-    const seedInit = Number(opts.desc?.seed ?? params.get('seed')) || 1 + Math.floor(Math.random() * 99999);
+    const seedInit = scenarioSeed(opts.desc?.seed ?? params.get('seed'), 1 + Math.floor(Math.random() * 99999));
 
     const savedSquad = loadSavedSquad();
     const initialSquad = opts.desc?.squad && SQUADS[opts.desc.squad] ? opts.desc.squad : (savedSquad?.squad || 'standard');
@@ -424,7 +424,7 @@ async function showMenu(opts = {}) {
     });
     const desc = () => ({
         scenario,
-        seed: Number($('#m-seed').value) || 1,
+        seed: scenarioSeed($('#m-seed').value),
         squad: $('#m-squad').value,
         debug: $('#m-debug').checked,
         intel: $('#m-intel').checked,
@@ -456,7 +456,11 @@ async function showMenu(opts = {}) {
             $('#m-op-info').innerHTML = `<b>${esc(design.mission.title)}</b> · ${esc(design.mission.kind)} · ${esc(design.mission.timeOfDay)}<br>${esc(design.mission.briefing)}<br>
                 <span>${bCount} buildings · ${feats.length ? `terrain: ${esc([...new Set(feats)].join(', '))} · ` : ''}flow: ${esc(layout.terrain?.flow || 'auto')} · ${design.encounters.reduce((n, e) => n + e.types.length, 0)} hostiles${critic ? ` · critic ${critic.total}` : ''} · ${Math.round(performance.now() - t)} ms</span>`;
             status('');
-        } catch (err) { console.error(err); status(`Generation failed: ${err.message}`); }
+        } catch (err) {
+            if (myReq !== skirmishReq) return;
+            console.error(err);
+            status(`Generation failed: ${err.message}`);
+        }
     };
 
     menu.querySelectorAll('[data-plot]').forEach(b => b.onclick = () => {
@@ -466,7 +470,12 @@ async function showMenu(opts = {}) {
     $('#m-flow').onchange = e => { op.verticalFlow = e.target.value; select(); preview(); };
     $('#m-threat').onchange = e => { op.forceLevel = Number(e.target.value) || 0; select(); preview(); };
     $('#m-time').onchange = e => { op.timeOfDay = e.target.value; select(); preview(); };
-    $('#m-dice').onclick = () => { $('#m-seed').value = 1 + Math.floor(Math.random() * 99999); select(); preview(); };
+    $('#m-dice').onclick = () => {
+        const input = $('#m-seed');
+        const roll = 1 + Math.floor(Math.random() * 99999);
+        input.value = roll === Number(input.value) ? roll % 99999 + 1 : roll;
+        preview();
+    };
     menu.querySelectorAll('[data-seed-preset]').forEach(b => b.onclick = () => { $('#m-seed').value = b.dataset.seedPreset; select(); preview(); });
     $('#m-preview').onclick = preview;
 
@@ -638,7 +647,7 @@ if (isTutorialLink) {
         briefing: 'Learn recon, enemy deduction, movement, cover, destruction, breaching, and squad skills.'
     }).then(() => LocalSession.create({
         scenario: 'tutorial-grounds',
-        seed: Number(params.get('seed')) || 1,
+        seed: scenarioSeed(params.get('seed')),
         squad: params.get('squad') || 'standard',
         tutorial: true,
         debug: !!params.get('debug')
@@ -659,15 +668,15 @@ if (isTutorialLink) {
     if (setup) startBattle(() => LocalSession.create(setup.desc), { generating: setup.desc.scenario === OPERATION_ID, debug: !!setup.desc.debug, autopilot: !!setup.client?.autopilot || !!params.get('auto'), skipReview: !params.has('brief') });
     else showMenu();
 } else if (playId && params.has('brief')) {
-    showMenu().then(() => startBattle(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, operation: playOperation(), seed: Number(params.get('seed')) || 1, debug: !!params.get('debug') }), { generating: !fixture, skipReview: false }));
+    showMenu().then(() => startBattle(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, operation: playOperation(), seed: scenarioSeed(params.get('seed')), debug: !!params.get('debug') }), { generating: !fixture, skipReview: false }));
 } else if (playId) {
     const operation = playOperation();
     const loadingBadges = fixture ? ['Curated Fixture'] : [PLOT_FAMILIES[operation?.plot]?.name || operation?.plot || 'Operation', FLOW_LABELS[operation?.verticalFlow] || null].filter(Boolean);
     loadMark('start', true);
 
-    if (!fixture) prefetchOperation({ scenario: OPERATION_ID, seed: Number(params.get('seed')) || 1, operation });
+    if (!fixture) prefetchOperation({ scenario: OPERATION_ID, seed: scenarioSeed(params.get('seed')), operation });
     ensureGame();
-    loading.show('generate', { title: PLOT_FAMILIES[operation?.plot]?.name || playId, badges: loadingBadges }).then(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, seed: Number(params.get('seed')) || 1, squad: params.get('squad') || 'standard', debug: !!params.get('debug'), operation, ...(params.get('intel') ? { intel: true, asyncCoop: true, support: params.get('support') === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' } : {}) }).then(async session => {
+    loading.show('generate', { title: PLOT_FAMILIES[operation?.plot]?.name || playId, badges: loadingBadges }).then(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, seed: scenarioSeed(params.get('seed')), squad: params.get('squad') || 'standard', debug: !!params.get('debug'), operation, ...(params.get('intel') ? { intel: true, asyncCoop: true, support: params.get('support') === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' } : {}) }).then(async session => {
         loadMark('generated');
         activePrep?.dispose?.(); activePrep = null;
         menu.classList.add('hidden');

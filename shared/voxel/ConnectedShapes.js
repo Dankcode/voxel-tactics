@@ -172,6 +172,10 @@ export function bandFootprint(mask, thickness, radius = 0.12) {
     wallCache.set(cacheKey, poly); return poly;
 }
 export function openingAxis(store, x, y, z) {
+    if (keyAt(store, x, y, z) === 'glass') {
+        const normal = store.windowOpenings?.get(`${x},${y},${z - 2}`);
+        if (normal) return normal === 'x' ? 'y' : 'x';
+    }
     for (const dz of [0, -1, 1]) {
         const mask = wallMask(store, x, y, z + dz);
         if (!mask) continue;

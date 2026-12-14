@@ -43,12 +43,16 @@ export class EventPlayer {
                 if(!resume||!camera.resumeAim())camera.end();
             }
             this.game.discoveryVisible.clear();
-            if (!this.deferSettle) this.game.settleViews();
         } finally {
-            this.setActiveEnemy(null);
             this.busy = false;
-            const w = this.idleWaiters; this.idleWaiters = [];
-            w.forEach(r => r());
+            try {
+                this.setActiveEnemy(null);
+                if (!this.deferSettle) this.game.settleViews();
+            } finally {
+                const waiters = this.idleWaiters;
+                this.idleWaiters = [];
+                waiters.forEach(resolve => resolve());
+            }
         }
     }
     d(s) { return wait(s / this.speed); }

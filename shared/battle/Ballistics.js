@@ -7,7 +7,7 @@ import { materialById, MAT } from '../voxel/Materials.js';
 import { coverAgainst, COVER } from '../voxel/Cover.js';
 import { createRng, hashString } from '../util/Rng.js';
 import { FACING_VEC, alive, hasStatus, partArmor, SHOULDER } from './Units.js';
-import { projectileDamage, bulletDamageSummary, roundsFor, weaponBuild, fireMode as resolveFireMode } from './FireControl.js';
+import { traceDistance, projectileDamage, bulletDamageSummary, roundsFor, weaponBuild, fireMode as resolveFireMode } from './FireControl.js';
 import { B } from '../content/balance.js';
 
 export const HITBOX = Object.freeze({
@@ -595,7 +595,7 @@ export function traceCenterTrajectory(battle, shooter, muzzle, aimPoint, weapon,
         const rl = Math.hypot(rx, ry, rz) || 1;
         dir = [rx / rl, ry / rl, rz / rl];
     }
-    const res = traceProjectile(battle, muzzle, dir, built.maxRange ?? 40, {
+    const res = traceProjectile(battle, muzzle, dir, traceDistance(built, battle.store), {
         ignore: shooter?.id ?? null,
         energy: built.energy || 0,
         velocity: built.velocity || 0,
@@ -612,7 +612,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
     const dist = Math.hypot(...dv) || 1;
     const dir = dv.map(c => c / dist);
     const fm = resolveFireMode(shooter, built, requestedMode);
-    const maxDist = built.maxRange ?? 40;
+    const maxDist = traceDistance(built, battle.store);
     const pellets = built.pellets || 1;
     const roundsCount = Math.max(1, rounds ?? (shooter.ammo ? Math.max(1, roundsFor(shooter, built, fm)) : 1));
     const perRoundProj = pellets > 1 ? pellets : (built.projectiles || 1);

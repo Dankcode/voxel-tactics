@@ -1,7 +1,7 @@
 import { WALKERS } from './Walker.js';
 
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
-import { FIRE_MODES, fireModes } from './FireControl.js';
+import { FIRE_MODES, fireModes, shotRange } from './FireControl.js';
 import { coverAgainst, hardCoverAgainst, COVER } from '../voxel/Cover.js';
 import { estimateShot, evaluateBallisticShot } from './Ballistics.js';
 import { flushShot } from './FlushAi.js';
@@ -215,7 +215,7 @@ function bestShot(battle, u, w, known, policy) {
     const preferMode = policy.doctrine?.preferMode || policy.preferMode || null;
     for (const e of known) {
         const d = Math.hypot(e.x - u.x, e.y - u.y);
-        if (d > w.maxRange) continue;
+        if (d > shotRange(w)) continue;
         for (const fm of modes) {
             const need = FIRE_MODES[fm] || 1;
             if (fm !== modes[0] && ammo < need) continue;
@@ -298,12 +298,12 @@ function bestTile(battle, u, w, threats, budgetAp, goal = null, policy = DEFAULT
 
     for (const c of scored.slice(0, 14)) {
         const n = c.n, eye = { x: n.x + 0.5, y: n.y + 0.5, h: n.z + 2.4 }, chest = { x: n.x + 0.5, y: n.y + 0.5, h: n.z + 2.05 };
-        if (threats.some(e => Math.hypot(e.x - n.x, e.y - n.y) <= w.maxRange && battle.sightLine(eye, battle.chest(e)))) c.s += 16;
+        if (threats.some(e => Math.hypot(e.x - n.x, e.y - n.y) <= shotRange(w) && battle.sightLine(eye, battle.chest(e)))) c.s += 16;
         let danger = 0;
         for (const e of threats) {
             const ew = WEAPONS[e.weapon];
             const d = Math.hypot(e.x - n.x, e.y - n.y);
-            if (!ew || ew.kind !== 'ballistic' || d > ew.maxRange) continue;
+            if (!ew || ew.kind !== 'ballistic' || d > shotRange(ew)) continue;
             const eEye = { x: e.x + 0.5, y: e.y + 0.5, h: e.z + 2.55 };
             if (battle.sightLine(eEye, chest)) danger += evaluateBallisticShot(battle, e, u, ew, { from: e, at: n, samples: 8 }).effectiveHitRate;
         }

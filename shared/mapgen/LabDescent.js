@@ -10,8 +10,8 @@ export function planLabDescent(plot, seed = 1) {
     const cx = Math.floor(W / 2), cy = Math.floor(D / 2);
     const fx = x => (mirrorX ? W - 1 - x : x), fy = y => (mirrorY ? D - 1 - y : y);
     const foot = { x0: 3, y0: 2, x1: W - 4, y1: D - 3 };
-    const roofStair = { x: fx(foot.x0 + 4), y: fy(foot.y0 + 4), dir: mirrorY ? -1 : 1 };
-    const hatch = { x: cx - 1, y: fy(cy - 7) - (mirrorY ? 0 : 0) };
+    const roofStair = { x: fx(cx + 8), y: fy(cy - 8), dir: mirrorY ? -1 : 1 };
+    const hatch = { x: cx - 1, y: cy + (mirrorY ? 6 : -6) };
     const stairAngles = rng.pick([[0, Math.PI], [Math.PI / 2, -Math.PI / 2], [Math.PI, 0]]);
     const insertion = { x: fx(foot.x1 - 4), y: fy(foot.y1 - 3), side: mirrorX ? 'w' : 'e', z: LAB_LEVELS.roof };
     const goal = { x: cx, y: cy };
@@ -50,6 +50,7 @@ export function compileLabDescent(m, lab, layout, design) {
             s.set(x, y, z, shaft ? AIR : (r < RING ? MAT.grate : MAT.tile_dark ?? MAT.concrete));
             if (lip) s.set(x, y, z + 1, MAT.railing), (m.ctx.hints[`${x},${y},${z + 1}`] = { railType: 'transit' });
             const wall = onEdge(x, y) || (r >= RING + 0.4 && r < ROOMWALL + 0.4);
+            if (wall && !onEdge(x, y)) s.squareCorners.delete(`${x},${y}`);
             if (wall && !lip) for (let h = 1; h <= 2; h++) s.set(x, y, z + h, onEdge(x, y) ? MAT.concrete_wall : MAT.glass);
             if (!onEdge(x, y) && r >= ROOMWALL + 0.4 && (x === cx || y === cy)) for (let h = 1; h <= 2; h++) s.set(x, y, z + h, MAT.concrete_wall);
         });
@@ -58,7 +59,14 @@ export function compileLabDescent(m, lab, layout, design) {
         if (onEdge(x, y)) { for (let z = L.hall + 1; z < L.roof; z++) s.set(x, y, z, MAT.brick); s.set(x, y, L.roof + 1, MAT.brick); }
         s.set(x, y, L.roof, MAT.concrete);
     }
-    for (const z of L.labs.slice(0, -1).concat(L.labs.at(-1))) for (const a of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) {
+    for (const z of L.labs) for (const side of [-1, 1]) {
+        for (const distance of [11, 12]) {
+            for (const [x, y] of [[cx + side * distance, cy], [cx, cy + side * distance]]) {
+                for (let h = 1; h <= 2; h++) s.set(x, y, z + h, AIR);
+            }
+        }
+    }
+    for (const z of L.labs) for (const a of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) {
         for (let t = RING; t <= ROOMWALL + 0.8; t += 0.5) for (const off of [-0.5, 0.5]) {
             const x = Math.round(cx + Math.cos(a) * t - Math.sin(a) * off), y = Math.round(cy + Math.sin(a) * t + Math.cos(a) * off);
             for (let h = 1; h <= 2; h++) if (s.get(x, y, z + h) === MAT.glass) s.set(x, y, z + h, AIR);
@@ -75,11 +83,10 @@ export function compileLabDescent(m, lab, layout, design) {
     const rs = lab.roofStair, rsCells = [0, 1, 2].map(i => [rs.x, rs.y + rs.dir * i]);
     stairRun(s, rsCells, L.hall);
     for (const [x, y] of rsCells) { s.set(x + 1, y, L.roof + 1, MAT.brick); s.set(x - 1, y, L.roof + 1, MAT.brick); }
-    const hx = lab.hatch.x, hy = Math.round(cy - 6);
-    const hatch = [[hx, hy], [hx + 1, hy], [hx, hy - 1], [hx + 1, hy - 1]];
+    const hx = lab.hatch.x, hy = lab.hatch.y, outerY = hy + (lab.mirrorY ? 1 : -1);
+    const hatch = [[hx, hy], [hx + 1, hy], [hx, outerY], [hx + 1, outerY]];
     for (const [x, y] of hatch) for (let z = L.labs[0] + 1; z <= L.hall; z++) s.set(x, y, z, AIR);
-    for (const [x, y] of [[hx - 1, hy], [hx + 2, hy - 1]]) s.set(x, y, L.hall + 1, MAT.rubble);
-    // Validate the entire footprint before stamping a bench or equipment bank.
+    for (const [x, y] of [[hx - 1, hy], [hx + 2, outerY]]) s.set(x, y, L.hall + 1, MAT.rubble);
     const floors = new Set([MAT.tile_dark, MAT.grate, MAT.concrete]);
     const station = (cells, z, key, height = 1) => {
         for (const [x, y] of cells) {
@@ -88,7 +95,6 @@ export function compileLabDescent(m, lab, layout, design) {
         }
         for (const [x, y] of cells) for (let h = 1; h <= height; h++) s.set(x, y, z + h, MAT[key]);
     };
-    // Pair the air handlers along the parapet, leaving the landing and stair approach clear.
     for (const x of [cx - 5, cx, cx + 5]) for (const y of [foot.y0 + 3, foot.y1 - 3]) {
         station([[x, y], [x + 1, y]], L.roof, 'appliance', 2);
     }
@@ -102,7 +108,6 @@ export function compileLabDescent(m, lab, layout, design) {
             for (const [i, z] of L.labs.entries()) {
                 station([[x, y], [x, y + end]], z, i === 1 ? 'cabinet' : 'desk');
                 station([[x + side * 3, y]], z, i === 0 ? 'cabinet' : 'appliance', 2);
-                // Mount lights on the inner face of the outer concrete wall.
                 const wy = end < 0 ? foot.y0 + 1 : foot.y1 - 1;
                 m.decorAt('wall_sconce', x, wy, { z: z + 2, yaw: end < 0 ? 0 : Math.PI, mounted: true });
             }

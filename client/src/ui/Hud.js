@@ -671,6 +671,7 @@ export class Hud {
         const badges=[];
         if(g.mode.suppress)badges.push('<span class="badge-warn">SUPPRESSIVE FIRE</span>');
         if(tel?.outOfRange)badges.push(`<span class="badge-warn">OUT OF RANGE (${tel.distance.toFixed(1)}/${tel.weapon.maxRange}m)</span>`);
+        if(tel?.weapon?.softRange && tel.distance > tel.weapon.range) badges.push('<span class="badge-warn">REDUCED DAMAGE & ACCURACY</span>');
         if(tel?.blocked)badges.push('<span class="badge-warn">✕ COVER BLOCKED</span>');
         if((tel?.friendly??0)>0.05)badges.push(`<span class="badge-warn">ALLY IN LINE (${Math.round(tel.friendly*100)}%)</span>`);
         if((tel?.throughCover??0)>0.1&&(tel?.hit??0)>0)badges.push('<span class="badge-crit">PIERCING COVER</span>');

@@ -46,7 +46,6 @@ export function solveDistricts(plot, fields, seed) {
         nodes.push({ id, neighbors: SIDES.map(s => `${qx + SIDE_VEC[s][0]},${qy + SIDE_VEC[s][1]}`).filter(n => ids.has(n)).map(n => ({ id: n, direction: 'adj' })) });
     }
     const tiles = Object.entries(plot.districts).map(([id, w]) => ({ id, weight: w }));
-    // Bias land use by street frontage so adjoining parcels describe a neighborhood.
     const frontageUses = {
         downtown: ['commercial', 'residential'],
         suburb: ['commercial', 'park'],

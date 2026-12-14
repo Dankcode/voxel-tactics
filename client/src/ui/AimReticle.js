@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WEAPONS } from '../../../shared/content/weapons.js';
 import { INNER_RING_RATIO } from '../../../shared/battle/Ballistics.js';
-import { weaponBuild, fireMode } from '../../../shared/battle/FireControl.js';
+import { weaponBuild, fireMode, shotRange } from '../../../shared/battle/FireControl.js';
 
 export function reticleRadius(px) { return Math.max(1.5, Math.min(260, px)); }
 
@@ -43,7 +43,7 @@ export function updateReticle(g) {
 
     const tel = g.aimTelemetry?.();
     const blocked = tel ? !!tel.blocked : (g.aimTrace?.kind === 'voxel');
-    const outOfRange = tel ? !!tel.outOfRange : (!!w?.maxRange && dist > w.maxRange + 0.05);
+    const outOfRange = tel ? !!tel.outOfRange : dist > shotRange(w) + 0.05;
     el.classList.toggle('blocked', !!blocked);
     el.classList.toggle('out-of-range', outOfRange);
 

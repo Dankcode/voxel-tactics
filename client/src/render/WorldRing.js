@@ -179,7 +179,14 @@ export function buildWorldRing(world, { margin = 3, ground = null, store = null,
     const keyAt = new Map();
     for (let y = z0; y < z1; y++) {
         let run = null;
-        const flush = () => { if (!run) return; const tint = (library ? renderFor : () => null)(run.key)?.tex ? [1, 1, 1] : (BASE_COLOR[run.key] || BASE_COLOR.paving); B(`ground:${run.key}`).slab(run.x, y, run.e, y + 1, floor, tint); run = null; };
+        const flush = () => {
+            if (!run) return;
+            const surface = renderFor(run.key);
+            const tint = library && surface.tex ? [1, 1, 1] : (BASE_COLOR[run.key] || BASE_COLOR.paving);
+            const height = surface.drop ? floor + 0.02 - surface.drop : floor;
+            B(`ground:${run.key}`).slab(run.x, y, run.e, y + 1, height, tint);
+            run = null;
+        };
         for (let x = x0; x < x1; x++) {
             let key = null;
             if (!(x >= 0 && y >= 0 && x < W && y < D && playTile(x, y)) && field.at(x + 0.5, y + 0.5) <= 0.995) {
@@ -235,7 +242,7 @@ export function buildWorldRing(world, { margin = 3, ground = null, store = null,
         blocks++;
     }
     const ext = margin * L + 160;
-    B('skirt').slab(-ext, -ext, W + ext, D + ext, floor - 0.08, SHROUD_RGB);
+    B('skirt').slab(-ext, -ext, W + ext, D + ext, Math.min(0, floor) - 0.08, SHROUD_RGB);
     let segments = 0;
     const lights = [];
     if (kind) for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) {

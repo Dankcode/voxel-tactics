@@ -199,6 +199,7 @@ export function compileSewerComplex(m, sewer, layout, design) {
             for (let z = 1; z < G; z++) s.set(x, y, z, MAT.concrete);
             s.set(x, y, G, MAT.stone_floor);
             if (onWall) {
+                if ((x === c.x0 || x === x1) && (y === c.y0 || y === y1)) s.squareCorners.delete(`${x},${y}`);
                 const wMat = cornerOrRib ? MAT.concrete_wall : MAT.brick;
                 for (let z = G + 1; z < roofZ; z++) s.set(x, y, z, wMat);
             }

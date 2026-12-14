@@ -127,8 +127,8 @@ test('frameAim keeps staticPose shooter hidden and Game.frame hides obstructing 
  const cam=new CameraDirector({aspect:16/9});
  const mkView=(unit,pos,selected=false)=>({
   id:unit.id,unit,pos,selected,hovered:false,spriteHeight:2.4,group:{visible:true},
-  sprite:{visible:true},ring:{visible:true},blob:{visible:true},beacon:{visible:selected},selRing:{visible:selected},bar:{visible:true},
-  update(){},updateDrop(){},drawBar(){}
+  sprite:{visible:true},beacon:{visible:selected},bar:{visible:true},
+  update(){},drawBar(){}
  });
  const views=new Map([
   ['p0',mkView(shooter,new THREE.Vector3(5.5,2,5.5),true)],
@@ -160,10 +160,7 @@ test('frameAim keeps staticPose shooter hidden and Game.frame hides obstructing 
  cam.update(1);
  Game.prototype.frame.call(g,16);
  assert.equal(views.get('p0').sprite.visible,false);
- assert.equal(views.get('p0').ring.visible,false);
- assert.equal(views.get('p0').blob.visible,false);
  assert.equal(views.get('p0').beacon.visible,false);
- assert.equal(views.get('p0').selRing.visible,false);
  assert.equal(views.get('p1').sprite.visible,false,'obstructing ally clears aiming view');
  assert.equal(views.get('p2').sprite.visible,true,'distant flank ally stays visible');
  assert.equal(views.get('e0').sprite.visible,true,'enemy targets remain visible');

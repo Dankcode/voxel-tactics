@@ -23,7 +23,7 @@ const ELEMENT_NAME = Object.fromEntries(Object.entries(ELEMENTS).map(([k, v]) =>
 const SECTIONS = {
     weapons() {
         const rows = Object.values(WEAPONS).filter(w => w.kind === 'ballistic').map(w => [
-            `\`${w.id}\``, w.name, w.caliber ? CALIBERS[w.caliber].name : '— (fuel)', w.ap, w.projectiles, w.damage, w.pierce, w.shred || '—', `${w.spread}°`, w.range, w.maxRange,
+            `\`${w.id}\``, w.name, w.caliber ? CALIBERS[w.caliber].name : '— (fuel)', w.ap, w.projectiles, w.damage, w.pierce, w.shred || '—', `${w.spread}°`, w.range, w.softRange ? 'falloff' : w.maxRange,
             `${w.ammo} (${w.perShot}/shot)`, w.reloadAp, w.voxel, w.noise, w.element || '—']);
         return table(['id', 'name', 'round', 'AP', 'proj.', 'dmg/proj.', 'pierce', 'shred', 'spread', 'range', 'max range', 'ammo', 'reload AP', 'voxel dmg', 'noise', 'element'], rows);
     },

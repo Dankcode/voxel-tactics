@@ -157,7 +157,7 @@ Per projectile that hits a part:
 
 There are **no crits, grazes or dodges**. Debug god mode sets damage to 0.
 
-Human characters have 30 HP (`UNIT_HP`); constructs can have more. Within five tiles, AR rounds do 10 damage, high-caliber rounds 30, and a shotgun shell distributes 30 total across its pellets. Beyond five tiles the respective values are 5, 10, and 5. Armor and penetration apply after this selection. For example (PLAN-15 table), a close 5.56 hit against plate torso armour 3 with pierce 2 deals 9 damage (braced: 7); a 12-gauge pellet (4) against plate still deals 2; a close .338 hit deals 30. Helmet equipment supplies head protection separately from body armor.
+Human characters have 30 HP (`UNIT_HP`); constructs can have more. Damage falls with distance according to each weapon's range. The Combat Shotgun and Auto Shotgun distribute up to 30 damage across eight pellets. Beyond their effective ranges of 7 and 8 cells respectively, spread increases and damage falls. Pellets can still hit past 15 cells. Each pellet that connects retains at least one point of base damage. Armor and penetration apply after this selection. For example (PLAN-15 table), a close 5.56 hit against plate torso armour 3 with pierce 2 deals 9 damage (braced: 7); a 12-gauge pellet (4) against plate still deals 2; a close .338 hit deals 30. Helmet equipment supplies head protection separately from body armor.
 
 ## Overwatch
 
@@ -199,7 +199,8 @@ Single spends 1 round, burst 3, auto at most 5; each bullet traces independently
 | id | name | round | AP | proj. | dmg/proj. | pierce | shred | spread | range | max range | ammo | reload AP | voxel dmg | noise | element |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `repeater` | Assault Rifle | 5.56×45 mm NATO | 2 | 1 | 10 | 2 | — | 1° | 18 | 34 | 30 (1/shot) | 1 | 2 | 14 | — |
-| `blunderbuss` | Combat Shotgun | 12-gauge 00 buckshot | 2 | 8 | 3.75 | 0 | — | 4° | 7 | 14 | 8 (1/shot) | 1 | 1 | 14 | — |
+| `blunderbuss` | Combat Shotgun | 12-gauge 00 buckshot | 2 | 8 | 3.75 | 0 | 1 | 3.7° | 7 | falloff | 8 (1/shot) | 1 | 1 | 14 | — |
+| `auto_shotgun` | Auto Shotgun | 12-gauge 00 buckshot | 2 | 8 | 3.75 | 0 | 2 | 4° | 8 | falloff | 12 (1/shot) | 1 | 1 | 15 | — |
 | `longrifle` | Sniper Rifle | .338 Lapua Magnum | 3 | 1 | 30 | 5 | — | 0.3° | 30 | 48 | 1 (1/shot) | 1 | 6 | 18 | — |
 | `handcannon` | Sidearm | 9×19 mm | 1 | 1 | 10 | 0 | — | 1.4° | 12 | 22 | 12 (1/shot) | 1 | 2 | 12 | — |
 | `crossbow` | Suppressed Carbine | .300 BLK subsonic | 2 | 1 | 10 | 2 | — | 0.8° | 20 | 32 | 30 (1/shot) | 1 | 2 | 2 | — |
@@ -304,8 +305,7 @@ Overwatch reactions (both sides) and every NPC shot now roll an XCOM 2-style per
   tiles along the soldier's facing rather than selecting a spotted enemy. Tracers and muzzle flashes start at the
   rendered barrel tip and finish at the authoritative projectile impact; they do not alter collision resolution.
 - **Shotgun reticle**: one angular accuracy circle uses the live perspective field of view, so zooming changes its
-  projected radius in exact proportion to magnification. The shotgun's base spread is 4°; range and status modifiers
-  still apply. Only the distance readout accompanies it.
+  projected radius in exact proportion to magnification. The ring reflects range and status modifiers. The HUD flags reduced damage and accuracy beyond effective range.
 - **Aim camera** (`CameraDirector.track`): shooting renders the complete map without hiding foreground or target-cover
   voxels. Wall tests always run from the current shooter (home or peek); the shoulder pulls in continuously and then
   tries 0.6 tiles higher or moves to another clear position.

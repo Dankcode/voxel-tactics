@@ -1,0 +1,451 @@
+From 876f9aeb60d9dda473165b48066a4e7ff165ec42 Mon Sep 17 00:00:00 2001
+From: Dankcode <68758786+Dankcode@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 03:44:11 +0800
+Subject: [PATCH] update
+
+---
+ client/src/main.js                         | 20 +++++++-
+ client/src/render/kit/KitView.js           |  5 +-
+ client/src/render/kit/architecture.test.js | 16 +++++++
+ client/src/styles/game.css                 |  7 +++
+ client/src/ui/TheaterMap.js                | 54 ++++++++++++++++++++++
+ shared/mapgen/ExteriorCompiler.js          |  4 +-
+ shared/mapgen/ExteriorSolver.js            | 10 +++-
+ shared/mapgen/Generator.js                 |  2 +-
+ shared/mapgen/LabDescent.js                | 40 ++++++++++++----
+ shared/mapgen/OperationDesigner.js         | 11 ++++-
+ shared/mapgen/PlotCatalogue.js             | 29 +++++++++---
+ shared/mapgen/plan19.test.js               | 21 +++++++++
+ shared/session/ContentContract.js          |  2 +-
+ 13 files changed, 196 insertions(+), 25 deletions(-)
+ create mode 100644 client/src/ui/TheaterMap.js
+
+diff --git a/client/src/main.js b/client/src/main.js
+index 64bce7a..0d03951 100644
+--- a/client/src/main.js
++++ b/client/src/main.js
+@@ -1,3 +1,4 @@
++import { drawTheaterMap, THEATER_SITES } from './ui/TheaterMap.js';
+ import { reviewDispatch } from './ui/DispatchScreen.js';
+ import { InventoryPrep } from './ui/InventoryPrep.js';
+ import { TestGroundPanel } from './ui/TestGroundPanel.js';
+@@ -214,7 +215,16 @@ async function showMenu(opts = {}) {
+ 
+           <div class="theater-grid">
+             <div class="theater-list">
+-              <h4 class="op-section-title">Designated Campaign Operations</h4>
++              <h4 class="op-section-title">Regional operations map</h4>
++              <div class="theater-chart" role="group" aria-label="Campaign operation locations">
++                <canvas id="m-region-chart" width="1200" height="800" aria-hidden="true"></canvas>
++                ${catalog.filter(c => THEATER_SITES[c.code]).map(c => {
++                    const [x, y] = THEATER_SITES[c.code];
++                    const label = esc(`${c.code} · ${c.region} · ${c.name} · ${c.status}`);
++                    return `<button class="chart-pin ${c.status} ${c.id === activeOp.id ? 'on' : ''}" style="left:${x}%;top:${y}%" data-op-id="${esc(c.id)}" title="${label}" aria-label="${label}" aria-pressed="${c.id === activeOp.id}" ${c.unlocked ? '' : 'disabled'}>${esc(c.code.slice(3))}</button>`;
++                }).join('')}
++              </div>
++              <details class="theater-index"><summary>Operation directory</summary>
+               <div class="op-track" id="m-op-track">
+                 ${catalog.map(c => `
+                   <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}" ${c.unlocked ? '' : 'disabled'} title="${esc(`${c.code} · ${c.name} · ${PLOT_FAMILIES[c.plot]?.name || c.plot} · ${c.objective.toUpperCase()} · ${FLOW_LABELS[c.verticalFlow] || c.verticalFlow}`)}">
+@@ -224,6 +234,7 @@ async function showMenu(opts = {}) {
+                   </button>`).join('')}
+               </div>
+ 
++              </details>
+               <h4 class="op-section-title">Regional Contracts · Day ${theaterState.day}</h4>
+               <div class="contracts-row" id="m-contracts-track">
+                 ${contracts.map(c => `
+@@ -372,13 +383,18 @@ async function showMenu(opts = {}) {
+         }, 0));
+     };
+ 
++    drawTheaterMap($('#m-region-chart'));
+     menu.querySelectorAll('[data-op-id]').forEach(btn => btn.onclick = () => {
+         const picked = findTheaterOp(btn.dataset.opId, theaterState);
+         if (!picked) return;
+         activeOp = picked;
+         setActiveTheaterOp(picked.id);
+         if ($('#m-th-seed')) $('#m-th-seed').value = picked.seed;
+-        menu.querySelectorAll('[data-op-id]').forEach(b => b.classList.toggle('on', b === btn));
++        menu.querySelectorAll('[data-op-id]').forEach(b => {
++            const selected = b.dataset.opId === picked.id;
++            b.classList.toggle('on', selected);
++            b.setAttribute('aria-pressed', String(selected));
++        });
+         renderTheaterDetail();
+     });
+     if ($('#m-th-seed')) $('#m-th-seed').onchange = renderTheaterDetail;
+diff --git a/client/src/render/kit/KitView.js b/client/src/render/kit/KitView.js
+index 287b5ef..2751e57 100644
+--- a/client/src/render/kit/KitView.js
++++ b/client/src/render/kit/KitView.js
+@@ -247,7 +247,10 @@ export class KitView {
+                 add('wall_art', x, y, d.z, yawToward(wx, wy), 'stone', { dx: wx * 0.3, dy: wy * 0.3 });
+                 continue;
+             }
+-            if (!store.isSolid(x, y, d.z - 1)) continue;
++            if (d.mounted && d.kind === 'wall_sconce') {
++                const wx = x - Math.round(Math.sin(d.yaw)), wy = y - Math.round(Math.cos(d.yaw));
++                if (!WALLS.has(keyOf(get(wx, wy, d.z)))) continue;
++            } else if (!store.isSolid(x, y, d.z - 1)) continue;
+             add(d.kind, d.x, d.y, d.z, d.yaw || 0, 'stone', { sx: d.w || 1, sz: d.d || 1, dz: flushDz, ...accent });
+         }
+         const out = [];
+diff --git a/client/src/render/kit/architecture.test.js b/client/src/render/kit/architecture.test.js
+index 77318c9..88d883c 100644
+--- a/client/src/render/kit/architecture.test.js
++++ b/client/src/render/kit/architecture.test.js
+@@ -45,3 +45,19 @@ test('complete ground under curves does not bevel adjacent terrain into cut-outs
+  }
+  assert.ok(checked>0);
+ });
++
++test('lab sconces follow the wall and disappear with its floor cut or destruction', () => {
++    const store = new VoxelStore(8, 8, 8);
++    store.set(3, 2, 4, MAT.concrete_wall);
++    const kit = { piece: key => pieces.get(key), material: () => new THREE.MeshBasicMaterial() };
++    const view = new KitView(kit, []);
++    view.setVisual({ decor: [{ kind: 'wall_sconce', x: 3, y: 3, z: 4, yaw: 0, mounted: true }] });
++    const geometry = pieces.get('wall_sconce')[0].geometry;
++    const visible = cutZ => view.buildChunk(store, 0, 0, 0, { cutZ }).some(mesh => mesh.geometry === geometry);
++    assert.equal(visible(5), true);
++    assert.equal(visible(4), false);
++    store.set(3, 2, 4, MAT.glass);
++    assert.equal(visible(5), false);
++    store.set(3, 2, 4, MAT.air);
++    assert.equal(visible(5), false);
++});
+diff --git a/client/src/styles/game.css b/client/src/styles/game.css
+index 952700c..e27ab12 100644
+--- a/client/src/styles/game.css
++++ b/client/src/styles/game.css
+@@ -849,3 +849,10 @@ body.cutin-active #hud{visibility:hidden}
+ @media(pointer:coarse){#hud .slots .slot{min-height:56px}#hud .camera-nav button{width:44px;height:44px}}
+ #hud .camera-nav,#hud .targets{background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+ #hud .camera-nav button{box-shadow:0 6px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)}
++
++#menu .theater-chart{position:relative;aspect-ratio:3/2;border:1px solid #49625e;border-radius:7px;overflow:hidden}
++#menu .theater-chart canvas{display:block;width:100%;height:100%}
++#menu .theater-chart .chart-pin{position:absolute;transform:translate(-50%,-50%);min-width:24px;min-height:24px;padding:2px 4px;border:1px solid #97b6aa;border-radius:50%;background:#1d3134;color:#edf4e9;font:600 11px monospace;box-shadow:0 1px 3px #15242b}
++#menu .theater-chart .chart-pin.completed{border-color:#69d4aa;color:#8ff0c1}
++#menu .theater-chart .chart-pin.on,#menu .theater-chart .chart-pin:focus-visible{z-index:1;background:#ffda8a;color:#212b28;outline:2px solid #ffd88a;outline-offset:2px}
++#menu .theater-index summary{cursor:pointer;color:#bbcec8;font-size:12px;padding:6px 0}
+diff --git a/client/src/ui/TheaterMap.js b/client/src/ui/TheaterMap.js
+new file mode 100644
+index 0000000..39cc35e
+--- /dev/null
++++ b/client/src/ui/TheaterMap.js
+@@ -0,0 +1,54 @@
++// Positions on the regional operations chart, in percent of its drawing area.
++export const THEATER_SITES = {
++    'OP-01': [32, 74], 'OP-02': [25, 32], 'OP-03': [52, 63], 'OP-04': [48, 48],
++    'OP-05': [69, 72], 'OP-06': [16, 19], 'OP-07': [35, 17], 'OP-08': [80, 55],
++    'OP-09': [38, 57], 'OP-10': [71, 43], 'OP-11': [36, 39], 'OP-12': [67, 27],
++    'OP-13': [51, 32], 'OP-14': [83, 32], 'OP-15': [75, 14], 'OP-16': [15, 42],
++    'OP-17': [12, 79], 'OP-18': [16, 60], 'OP-19': [85, 83], 'OP-20': [58, 81]
++};
++
++export function drawTheaterMap(canvas) {
++    const g = canvas.getContext('2d');
++    g.scale(canvas.width / 600, canvas.height / 400);
++    g.fillStyle = '#1d3437';
++    g.fillRect(0, 0, 600, 400);
++    const line = (points, color, width) => {
++        g.beginPath();
++        points.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
++        g.strokeStyle = color;
++        g.lineWidth = width;
++        g.stroke();
++    };
++    // Survey contours follow the uplands in the northwest.
++    for (let r = 12; r < 390; r += 9) {
++        const points = [];
++        for (let i = 0; i <= 120; i++) {
++            const a = i * Math.PI / 60;
++            const d = r * (1 + 0.12 * Math.sin(3 * a + r / 85) + 0.05 * Math.cos(7 * a));
++            points.push([40 + d * Math.cos(a), 34 + d * Math.sin(a) * 0.75]);
++        }
++        line(points, '#36504b', 0.9);
++    }
++    // Street blocks and rail sidings trace the two built-up parts of the valley.
++    g.fillStyle = '#344747';
++    for (let x = 215; x < 480; x += 15) for (let y = 127; y < 280; y += 11) {
++        if (Math.hypot((x - 340) / 1.6, y - 200) < 85) g.fillRect(x, y, 11, 7);
++    }
++    for (let i = 0; i < 6; i++) line([[393, 109 + i * 4], [437, 91 + i * 4], [543, 91 + i * 4]], '#53605b', 1.4);
++    const river = [[-10, 213], [70, 235], [135, 229], [189, 278], [223, 305], [315, 297], [389, 335], [493, 346], [610, 389]];
++    line(river, '#4a6a69', 14);
++    line(river, '#274f57', 10);
++    for (const path of [
++        [[-5, 340], [140, 236], [227, 226], [314, 252], [408, 190], [605, 191]],
++        [[91, -5], [145, 128], [218, 155], [286, 192], [314, 252], [354, 324], [423, 407]],
++        [[613, 45], [448, 56], [400, 108], [408, 190], [416, 287], [515, 332], [605, 332]]
++    ]) {
++        line(path, '#192e32', 5);
++        line(path, '#859080', 2);
++    }
++    g.font = 'bold 9px monospace';
++    g.fillStyle = '#aec8ba';
++    g.fillText('HIGHLANDS', 28, 39);
++    g.fillText('CENTRAL DISTRICT', 219, 181);
++    g.fillText('FREIGHT VALLEY', 445, 263);
++}
+diff --git a/shared/mapgen/ExteriorCompiler.js b/shared/mapgen/ExteriorCompiler.js
+index 3825677..d1485e2 100644
+--- a/shared/mapgen/ExteriorCompiler.js
++++ b/shared/mapgen/ExteriorCompiler.js
+@@ -263,7 +263,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
+     const pieceOrder = p => (EDGE_BACK_KEYS.has(p.base) ? 0 : 1);
+     const orderedPieces = layout.pieces.slice().sort((a, b) => pieceOrder(a) - pieceOrder(b));
+     const compiledPieces = [];
+-    if (family !== 'metro_line' && family !== 'sewer_works' && family !== 'prison_complex' && family !== 'skyscraper_rooftop') {
++    if (!layout.plot?.lab && family !== 'metro_line' && family !== 'sewer_works' && family !== 'prison_complex' && family !== 'skyscraper_rooftop') {
+         for (const p of orderedPieces) {
+             if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(p); continue; }
+             if (!p.junctionBlocked) continue;
+@@ -435,7 +435,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
+         : kind === 'hold'
+             ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : layout.plot?.metro === 'station' ? 'Capture and hold the central island platform.' : layout.plot?.rooftop ? 'Hold the executive east helipad for extraction.' : layout.plot?.prison ? 'Seize and hold the central prison sector.' : (layout.plot?.lab ? 'Reach the bottom of the shaft and hold the lab core.' : 'Capture and hold the central sewer junction.') }
+             : kind === 'extract'
+-                ? { kind, zone, needed: 3, text: zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the upper rendezvous with three soldiers.' }
++                ? { kind, zone, needed: 3, text: layout.plot?.lab ? 'Reach the lab core rendezvous with three soldiers.' : zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the upper rendezvous with three soldiers.' }
+                 : { kind, text: layout.plot?.lab ? 'Descend through the lab and clear the Syndicate garrison down to the core.' : layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : layout.plot?.metro === 'station' ? 'Clear the Syndicate garrison from Metro Central Station.' : layout.plot?.prison ? 'Clear Black-Site Prison and seize the Panopticon compound.' : layout.plot?.rooftop ? 'Clear the Syndicate assault team on the skyscraper rooftop.' : 'Clear the Syndicate from the block.' };
+     const flow = layout.flow;
+     const storeysMax = Math.max(1, ...layout.buildings.map(b => b.storeys));
+diff --git a/shared/mapgen/ExteriorSolver.js b/shared/mapgen/ExteriorSolver.js
+index 55ee11e..6e0fa82 100644
+--- a/shared/mapgen/ExteriorSolver.js
++++ b/shared/mapgen/ExteriorSolver.js
+@@ -46,12 +46,20 @@ export function solveDistricts(plot, fields, seed) {
+         nodes.push({ id, neighbors: SIDES.map(s => `${qx + SIDE_VEC[s][0]},${qy + SIDE_VEC[s][1]}`).filter(n => ids.has(n)).map(n => ({ id: n, direction: 'adj' })) });
+     }
+     const tiles = Object.entries(plot.districts).map(([id, w]) => ({ id, weight: w }));
++    // Bias land use by street frontage so adjoining parcels describe a neighborhood.
++    const frontageUses = {
++        downtown: ['commercial', 'residential'],
++        suburb: ['commercial', 'park'],
++        industrial: ['yard', 'industrial']
++    }[plot.family];
+     const weights = (nodeId, tile) => {
+         const [qx, qy] = nodeId.split(',').map(Number), x0 = qx * 16, y0 = qy * 16;
+         const built = fields.prior.building.mean(x0, y0, x0 + 15, y0 + 15), green = fields.prior.green.mean(x0, y0, x0 + 15, y0 + 15);
+         const open = tile === 'park' || tile === 'plaza' || tile === 'yard';
+         const prior = open ? 0.55 + green - 0.4 * built : 0.7 + built;
+-        return plot.districts[tile] * Math.max(0.05, prior) * noisePref(`district:${tile}`, noiseAt(seed, 'district', x0 + 8, y0 + 8));
++        const onMain = plot.mainRow >= qy * 2 && plot.mainRow < qy * 2 + 2;
++        const frontage = frontageUses && tile === frontageUses[onMain ? 0 : 1] ? 2.2 : 1;
++        return frontage * plot.districts[tile] * Math.max(0.05, prior) * noisePref(`district:${tile}`, noiseAt(seed, 'district', x0 + 8, y0 + 8));
+     };
+     let solved;
+     for (let attempt = 0; attempt < 6 && !solved; attempt++) {
+diff --git a/shared/mapgen/Generator.js b/shared/mapgen/Generator.js
+index 6ed66af..b7f008b 100644
+--- a/shared/mapgen/Generator.js
++++ b/shared/mapgen/Generator.js
+@@ -25,7 +25,7 @@ import { planSewerComplex } from './SewerComplex.js';
+ 
+ export { OPERATION_FLOWS };
+ 
+-export const GENERATOR_VERSION = '4.3.0';
++export const GENERATOR_VERSION = '4.4.0';
+ const unit = s => (hashString(s) >>> 0) / 4294967296;
+ const SIDES = ['n', 'e', 's', 'w'];
+ const k2 = (x, y) => `${x},${y}`;
+diff --git a/shared/mapgen/LabDescent.js b/shared/mapgen/LabDescent.js
+index 380350f..2de6c8b 100644
+--- a/shared/mapgen/LabDescent.js
++++ b/shared/mapgen/LabDescent.js
+@@ -31,7 +31,6 @@ function stairRun(s, cells, zLo) {
+ 
+ export function compileLabDescent(m, lab, layout, design) {
+     const s = m.store, W = lab.W, D = lab.D, { cx, cy, foot } = lab, L = LAB_LEVELS;
+-    const rng = createRng(hashString(`lab:${lab.seed}:compile`));
+     m.buildings.length = 0; m.ctx.rooms.length = 0; m.ctx.decor.length = 0;
+     for (const k of Object.keys(m.ctx.hints)) delete m.ctx.hints[k];
+     m.keep.clear();
+@@ -80,15 +79,36 @@ export function compileLabDescent(m, lab, layout, design) {
+     const hatch = [[hx, hy], [hx + 1, hy], [hx, hy - 1], [hx + 1, hy - 1]];
+     for (const [x, y] of hatch) for (let z = L.labs[0] + 1; z <= L.hall; z++) s.set(x, y, z, AIR);
+     for (const [x, y] of [[hx - 1, hy], [hx + 2, hy - 1]]) s.set(x, y, L.hall + 1, MAT.rubble);
+-    const put = (x, y, z, key, h = 1) => { for (let k = 1; k <= h; k++) if (s.get(x, y, z + k) === AIR) s.set(x, y, z + k, MAT[key] ?? MAT.crate); };
+-    for (let i = 0; i < 7; i++) { const x = foot.x0 + 3 + rng.int(0, foot.x1 - foot.x0 - 6), y = foot.y0 + 3 + rng.int(0, foot.y1 - foot.y0 - 6); if (Math.hypot(x - lab.insertion.x, y - lab.insertion.y) > 4 && Math.hypot(x - rs.x, y - rs.y) > 3) { put(x, y, L.roof, 'appliance', 2); put(x + 1, y, L.roof, 'appliance', 2); } }
+-    for (let i = 0; i < 10; i++) { const x = foot.x0 + 3 + rng.int(0, foot.x1 - foot.x0 - 6), y = foot.y0 + 3 + rng.int(0, foot.y1 - foot.y0 - 6); if (hatch.every(([a, b]) => Math.abs(a - x) + Math.abs(b - y) > 2) && Math.hypot(x - rs.x, y - rs.y) > 3) put(x, y, L.hall, 'desk'); }
+-    for (const z of L.labs) for (let i = 0; i < 9; i++) {
+-        const a = rng.next() * Math.PI * 2, t = ROOMWALL + 2 + rng.next() * 4, x = Math.round(cx + Math.cos(a) * t), y = Math.round(cy + Math.sin(a) * t);
+-        if (inFoot(x, y) && !onEdge(x, y) && x !== cx && y !== cy && s.isSolid(x, y, z) && s.get(x, y, z + 1) === AIR) put(x, y, z, i % 3 ? 'desk' : 'appliance', i % 3 ? 1 : 2);
++    // Validate the entire footprint before stamping a bench or equipment bank.
++    const floors = new Set([MAT.tile_dark, MAT.grate, MAT.concrete]);
++    const station = (cells, z, key, height = 1) => {
++        for (const [x, y] of cells) {
++            if (!inFoot(x, y) || onEdge(x, y) || !floors.has(s.get(x, y, z))) return;
++            for (let h = 1; h <= height; h++) if (s.get(x, y, z + h) !== AIR) return;
++        }
++        for (const [x, y] of cells) for (let h = 1; h <= height; h++) s.set(x, y, z + h, MAT[key]);
++    };
++    // Pair the air handlers along the parapet, leaving the landing and stair approach clear.
++    for (const x of [cx - 5, cx, cx + 5]) for (const y of [foot.y0 + 3, foot.y1 - 3]) {
++        station([[x, y], [x + 1, y]], L.roof, 'appliance', 2);
++    }
++    for (const side of [-1, 1]) {
++        for (const y of [cy - 4, cy + 4]) {
++            const x = cx + side * 10;
++            station([[x, y], [x + side, y], [x + side * 2, y]], L.hall, 'desk');
++        }
++        for (const end of [-1, 1]) {
++            const x = cx + side * 12, y = cy + end * 6;
++            for (const [i, z] of L.labs.entries()) {
++                station([[x, y], [x, y + end]], z, i === 1 ? 'cabinet' : 'desk');
++                station([[x + side * 3, y]], z, i === 0 ? 'cabinet' : 'appliance', 2);
++                // Mount lights on the inner face of the outer concrete wall.
++                const wy = end < 0 ? foot.y0 + 1 : foot.y1 - 1;
++                m.decorAt('wall_sconce', x, wy, { z: z + 2, yaw: end < 0 ? 0 : Math.PI, mounted: true });
++            }
++            station([[cx + side * 2, cy + end * 2]], L.labs.at(-1), 'appliance', 2);
++        }
+     }
+-    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(cx + dx * 2, cy + dy * 2, L.labs.at(-1), 'appliance', 2);
+-    for (const z of L.labs) for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) m.decorAt('wall_sconce', cx + Math.cos(a) * 8.3, cy + Math.sin(a) * 8.3, { z: z + 2, yaw: a + Math.PI / 2, free: true });
+ 
+     const player = [];
+     for (let i = 0; i < 6; i++) player.push({ x: lab.insertion.x + (lab.mirrorX ? 1 : -1) * (i % 3), y: lab.insertion.y + (lab.mirrorY ? 1 : -1) * Math.floor(i / 3), z: L.roof });
+@@ -108,7 +128,7 @@ export function compileLabDescent(m, lab, layout, design) {
+         objectiveZone: { x0: cx - 3, y0: cy - 3, x1: cx + 3, y1: cy + 3, z: bottom, dz: 0 },
+         tunnels: [], dz: new Array(W * D).fill(0), bridges: [], culvertBridges: [], ladders: [],
+         cutLevels: [bottom, L.labs[1], L.labs[0], L.hall, L.roof, Infinity],
+-        floorNames: { [bottom]: 'Lab L3 · Core', [L.labs[1]]: 'Lab L2', [L.labs[0]]: 'Lab L1', [L.hall]: 'Ground hall', [L.roof]: 'Roof' },
++        floorNames: { [bottom]: 'Lab L3 · Core', [L.labs[1]]: 'Lab L2 · Sample storage', [L.labs[0]]: 'Lab L1 · Analysis', [L.hall]: 'Reception hall', [L.roof]: 'Roof' },
+         defaultCut: Infinity,
+         lab: { hatch, stairs, roofStair: rsCells, oneWay: { from: L.hall, to: L.labs[0] } }
+     };
+diff --git a/shared/mapgen/OperationDesigner.js b/shared/mapgen/OperationDesigner.js
+index 916a61c..76a32ae 100644
+--- a/shared/mapgen/OperationDesigner.js
++++ b/shared/mapgen/OperationDesigner.js
+@@ -89,7 +89,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind
+     }
+     const top = target ? target.storeys - 1 : 0;
+     const kinds = !target ? ['eliminate', 'hold'] : ['recover', 'recover', 'recover', 'extract', 'hold', 'hold', 'eliminate'];
+-    const kind = objectiveKind || pick(kinds, `${plot.family}:${seed}:objective`);
++    const kind = plot.lab && objectiveKind === 'recover' ? 'eliminate' : objectiveKind || pick(kinds, `${plot.family}:${seed}:objective`);
+     const targetFloor = verticalFlow === 'top_to_bottom' ? 0 : top;
+     const topRooms = target ? programs.find(p => p.building === target.id && p.floor === targetFloor).rooms.filter(r => r.gameplay) : [];
+     const code = `Operation ${pick(CODE_A, `${seed}:code-a`)} ${pick(CODE_B, `${seed}:code-b:${plot.family}`)}`;
+@@ -155,6 +155,15 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind
+         ],
+         encounters: []
+     };
++    if (plot.lab) {
++        const task = { hold: 'Hold the core at the foot of the shaft.', extract: 'Bring three soldiers to the core rendezvous.', eliminate: 'Clear the garrison on the descent.' }[kind];
++        design.mission.briefing = `Halberd moved its samples below the analysis floor. Enter from the roof, cross reception and drop through the freight hatch. The ring stairs lead down through sample storage. ${task}`;
++        design.beats = [
++            { id: 'approach', text: 'Cross reception to the freight hatch.', building: null, floor: 0, room: 'junction' },
++            { id: 'escalation', text: 'Descend the ring stairs past the sample banks.', building: null, floor: 0, room: 'junction' },
++            { id: 'climax', text: task, building: null, floor: 0, room: 'junction' }
++        ];
++    }
+     let group = 0;
+     const roomOn = (b, floor, prefer) => { const p = programs.find(q => q.building === b.id && q.floor === floor); const g = p.rooms.filter(r => r.gameplay); return prefer && g.find(r => r.id === prefer) ? prefer : g[Math.floor(unit(`${seed}:${b.id}:${floor}:pod`) * g.length)]?.id || 'hall'; };
+ 
+diff --git a/shared/mapgen/PlotCatalogue.js b/shared/mapgen/PlotCatalogue.js
+index 6484837..703b3cd 100644
+--- a/shared/mapgen/PlotCatalogue.js
++++ b/shared/mapgen/PlotCatalogue.js
+@@ -14,8 +14,11 @@ export const PLOT_FAMILIES = Object.freeze({
+             const row = rng.pick([LD - 2, LD - 3]), col = rng.int(2, LW - 3), full = rng.next() < 0.5;
+             const cells = [];
+             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+-            for (let ly = 0; ly < (full ? LD : row); ly++) if (ly !== row) cells.push([col, ly]);
+-            return { cells, exits: [['w', row], ['e', row], ['n', col], ...(full ? [['s', col]] : [])], main: row };
++            for (let ly = 0; ly < row; ly++) cells.push([col, ly]);
++            // A staggered junction breaks the long sightline across the shopping street.
++            const southCol = full ? rng.pick([col, col > LW / 2 ? col - 2 : col + 2]) : col;
++            if (full) for (let ly = row + 1; ly < LD; ly++) cells.push([southCol, ly]);
++            return { cells, exits: [['w', row], ['e', row], ['n', col], ...(full ? [['s', southCol]] : [])], main: row };
+         }
+     },
+     industrial: {
+@@ -27,6 +30,13 @@ export const PLOT_FAMILIES = Object.freeze({
+             const row = variant === 2 ? 1 : rng.pick([LD - 2, LD - 3]);
+             const col = variant === 1 ? Math.floor(LW / 2) : rng.pick([1, LW - 2]), cells = [];
+             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
++            if (variant === 2) {
++                // Trucks can circle a freight block and rejoin the access road.
++                const left = 1, right = LW - 2, rear = LD - 2;
++                for (let ly = row + 1; ly <= rear; ly++) cells.push([left, ly], [right, ly]);
++                for (let lx = left + 1; lx < right; lx++) cells.push([lx, rear]);
++                return { cells, exits: [['w', row], ['e', row]], main: row };
++            }
+             for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
+             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
+         }
+@@ -39,7 +49,11 @@ export const PLOT_FAMILIES = Object.freeze({
+             const row = rng.pick([LD - 2, LD - 3]), col = rng.int(2, LW - 3), cells = [];
+             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
+             for (let ly = 1; ly < row; ly++) cells.push([col, ly]);
+-            cells.push([col < LW - 2 ? col + 1 : col - 1, 1]);
++            const end = col <= LW / 2 ? col + 2 : col - 2;
++            cells.push([(col + end) / 2, 1], [end, 1]);
++            if (rng.next() < 0.5) {
++                for (let ly = 2; ly < row; ly++) cells.push([end, ly]);
++            }
+             return { cells, exits: [['w', row], ['e', row]], main: row };
+         }
+     },
+@@ -436,9 +450,12 @@ export function createPlot(family, seed = 1, { size = null, ...options } = {}) {
+     }
+     const lotAt = (lx, ly) => (lx >= 0 && ly >= 0 && lx < LW && ly < LD ? lots[lx + ly * LW] : null);
+ 
+-    const fromWest = typeof forcedWest === 'boolean' ? forcedWest : rng.next() < 0.5, iy = main * LOT + 3;
+-    const insertion = { x: fromWest ? 3 : W - 4, y: iy, side: fromWest ? 'w' : 'e' };
+-    const insLx = fromWest ? 0 : LW - 1, insLy = main;
++    const fromWest = typeof forcedWest === 'boolean' ? forcedWest : rng.next() < 0.5;
++    const entrySide = fromWest ? 'w' : 'e';
++    const insLy = exits.find(([side, at]) => side === entrySide && at === main)?.[1]
++        ?? exits.find(([side]) => side === entrySide)?.[1] ?? main;
++    const insertion = { x: fromWest ? 3 : W - 4, y: insLy * LOT + 3, side: entrySide };
++    const insLx = fromWest ? 0 : LW - 1;
+ 
+     let objective = null;
+     for (let ly = 0; ly < LD - 1; ly++) for (let lx = 0; lx < LW - 1; lx++) {
+diff --git a/shared/mapgen/plan19.test.js b/shared/mapgen/plan19.test.js
+index 8ffd53f..4c755ad 100644
+--- a/shared/mapgen/plan19.test.js
++++ b/shared/mapgen/plan19.test.js
+@@ -134,6 +134,27 @@ test('Lab Descent: roof start, one-way hatch, every lab level reachable, objecti
+     assert.ok(s.height <= 18);
+ });
+ 
++test('lab sconces sit in clear space against concrete on each research floor', () => {
++    for (const seed of [1, 2, 1396]) {
++        const { mission: m } = op('lab_descent', seed);
++        const lamps = m.visual.decor.filter(d => d.kind === 'wall_sconce');
++        for (const z of LAB_LEVELS.labs) assert.equal(lamps.filter(d => d.z === z + 2).length, 4);
++        for (const d of lamps) {
++            const x = Math.round(d.x), y = Math.round(d.y);
++            assert.equal(m.store.get(x, y, d.z), MAT.air);
++            assert.equal(m.store.get(x, y - Math.round(Math.cos(d.yaw)), d.z), MAT.concrete_wall);
++        }
++    }
++});
++
++test('bending streets insert the squad on the open edge road', () => {
++    for (let seed = 1; seed <= 24; seed++) {
++        const p = createPlot('mountain_village', seed);
++        const row = Math.floor(p.insertion.y / 8);
++        assert.ok(p.roadExits.some(e => e.side === p.insertion.side && e.at === row));
++    }
++});
++
+ test('match log records moves and shot statistics in memory only', () => {
+     const log = new MatchLog({ seed: 1, plot: 'downtown' });
+     const battle = { unit: id => ({ p1: { side: 'player', type: 'ranger' }, e1: { side: 'enemy', type: 'cultist' } })[id], round: 1 };
+diff --git a/shared/session/ContentContract.js b/shared/session/ContentContract.js
+index e43bbc8..a51d7d2 100644
+--- a/shared/session/ContentContract.js
++++ b/shared/session/ContentContract.js
+@@ -1 +1 @@
+-export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '742722009dc55721bffcc98bda18bcca6829caa7ec3d72f932504ad7b3d9bbb9' });
++export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: 'd75fb34ef6fe8b90395d85346edf383442a145907655c54d5c5110c802608c64' });
+-- 
+2.34.1
+

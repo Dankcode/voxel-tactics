@@ -18,7 +18,7 @@ const CONFIG={
 export const WEAPONS = Object.freeze(Object.fromEntries(Object.entries({
     repeater: { name: 'Assault Rifle', kind: 'ballistic', caliber: '5.56', ap: 2, projectiles: 1, shred: 0,
         spread: 1.45, range: 20, maxRange: 34, ammo: 9, perShot: 3, reloadAp: 1, noise: 14, element: null, cutIn: 'burst' },
-    blunderbuss: { name: 'Combat Shotgun', kind: 'ballistic', caliber: '12g', ap: 2, projectiles: 8, shred: 1,
+    blunderbuss: { name: 'Combat Shotgun', kind: 'ballistic', caliber: '12g', softRange: true, ap: 2, projectiles: 8, shred: 1,
         spread: 3.7, range: 7, maxRange: 15, ammo: 4, perShot: 1, reloadAp: 1, noise: 14, element: null, cutIn: 'shot' },
     longrifle: { name: 'Sniper Rifle', kind: 'ballistic', caliber: '338', ap: 3, projectiles: 1, shred: 1,
         spread: 0.42, range: 30, maxRange: 48, ammo: 3, perShot: 1, reloadAp: 1, noise: 18, element: null, cutIn: 'heavy' },
@@ -41,7 +41,7 @@ export const WEAPONS = Object.freeze(Object.fromEntries(Object.entries({
         spread: 2.1, range: 14, maxRange: 24, ammo: 32, perShot: 1, reloadAp: 1, noise: 12, element: null, cutIn: 'burst' },
     lmg: { name: 'Light Machine Gun', kind: 'ballistic', caliber: '5.56', ap: 2, projectiles: 1, shred: 1,
         spread: 1.9, range: 22, maxRange: 36, ammo: 60, perShot: 1, reloadAp: 2, noise: 16, element: null, cutIn: 'burst' },
-    auto_shotgun: { name: 'Auto Shotgun', kind: 'ballistic', caliber: '12g', ap: 2, projectiles: 8, shred: 2,
+    auto_shotgun: { name: 'Auto Shotgun', kind: 'ballistic', caliber: '12g', softRange: true, ap: 2, projectiles: 8, shred: 2,
         spread: 4.0, range: 8, maxRange: 15, ammo: 12, perShot: 1, reloadAp: 1, noise: 15, element: null, cutIn: 'shot' },
     anti_materiel: { name: 'Anti-Materiel Rifle', kind: 'ballistic', caliber: '50bmg', ap: 3, projectiles: 1, shred: 3,
         spread: 0.36, range: 34, maxRange: 52, ammo: 1, perShot: 1, reloadAp: 1, noise: 22, element: null, cutIn: 'heavy' },
