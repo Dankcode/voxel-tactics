@@ -392,8 +392,8 @@ export function compileSewerComplex(m, sewer, layout, design) {
         culvertBridges,
         supportSettled: settleUnsupported(s).removed,
         lanesGoal: { x: goalCh.x0 + Math.floor(goalCh.w / 2), y: goalCh.y0 + Math.floor(goalCh.d / 2), z: G },
-        cutLevels: [G - 3, G, roofZ, Infinity],
-        floorNames: { [G - 3]: 'Channel', [G]: 'Chambers', [roofZ]: 'Vault Roof' },
+        cutLevels: [G, roofZ],
+        floorNames: { [G]: 'Channel', [roofZ]: 'Chambers' },
         defaultCut: roofZ,
         ladders
     };

@@ -101,7 +101,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         canal_district: 'sheer concrete drainage canal and bridges',
         hillside_avenue: 'terraced hillside avenue and valley viaduct',
         sewer_works: 'subterranean sewer channel, culvert arches, and pump station',
-        lab_descent: 'commercial rooftop, ground hall and a research lab spiralling down a central shaft',
+        lab_descent: 'embassy parking lot, reception and three circular research floors',
         retail_strip: 'arterial road past strip malls, parking lots and a megastore',
         construction_zone: 'fenced construction site with half-built blocks and a site office tower',
         campus: 'college quads, lecture halls and a central library',
@@ -158,11 +158,11 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
         encounters: []
     };
     if (plot.lab) {
-        const task = { hold: 'Hold the core at the foot of the shaft.', extract: 'Bring three soldiers to the core rendezvous.', eliminate: 'Clear the garrison on the descent.' }[kind];
-        design.mission.briefing = `Halberd moved its samples below the analysis floor. Enter from the roof, cross reception and drop through the freight hatch. The ring stairs lead down through sample storage. ${task}`;
+        const task = { hold: 'Hold the lower atrium.', extract: 'Bring three soldiers to the atrium.', eliminate: 'Clear the garrison on the descent.' }[kind];
+        design.mission.briefing = `Halberd moved its samples below the analysis floor. From the embassy parking lot, follow the crossing through reception and drop through the freight hatch. Take the east or west stairs through cold storage to the atrium. ${task}`;
         design.beats = [
-            { id: 'approach', text: 'Cross reception to the freight hatch.', building: null, floor: 0, room: 'junction' },
-            { id: 'escalation', text: 'Descend the ring stairs past the sample banks.', building: null, floor: 0, room: 'junction' },
+            { id: 'approach', text: 'Enter from the parking lot and cross reception to the freight hatch.', building: null, floor: 0, room: 'junction' },
+            { id: 'escalation', text: 'Choose either stairwell and descend past cold storage.', building: null, floor: 0, room: 'junction' },
             { id: 'climax', text: task, building: null, floor: 0, room: 'junction' }
         ];
     }

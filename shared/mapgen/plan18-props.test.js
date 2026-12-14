@@ -129,3 +129,13 @@ test('street_sign and traffic_signal use orthogonal directions and plaza fountai
     }
     assert.ok(fountainCount > 0, 'downtown seeds 1-4 should generate plaza fountains');
 });
+
+test('finished terrain leaves bollards at actual curbs and trees away from walls', async () => {
+    const { generateOperation } = await import('./Generator.js');
+    const { mission, layout } = generateOperation({
+        plot: 'border_crossing', seed: 647331234, objective: 'hold',
+        verticalFlow: 'high_to_low', forceLevel: 3, timeOfDay: 'overcast'
+    });
+    assert.ok(mission.metrics.pass);
+    assert.deepEqual(auditPieceRules(mission, layout.pieces).breaks, []);
+});

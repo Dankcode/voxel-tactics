@@ -104,3 +104,20 @@ test('left-drag pans camera and suppresses release click; no drag ever changes t
     assert.equal(rig.yaw,yaw0,'a right-drag never rotates the camera');
     assert.equal(rig.pitch(),pitch0,'a right-drag never tilts the camera');
 });
+
+test('lab zoom keeps the squad on its own floor and floor controls stop at the atrium', async () => {
+    const {unitCutLevel, navigationFloors} = await import('../FloorCutaway.js');
+    const mission = {meta: {lab: {}, lowestFloor: 1, streetDatum: 4, cutLevels: [1,4,7,10,Infinity], floorNames: {Infinity: 'Embassy'}}};
+    assert.equal(zoomCutLevel(mission, 10), Infinity);
+    assert.deepEqual([1,4,7,10].map(z => unitCutLevel(mission, {z})), [4,7,10,Infinity]);
+    assert.equal(navigationFloors(mission).at(-1).label, 'Embassy');
+    const g = Object.create(Game.prototype);
+    const cuts = [];
+    Object.assign(g, {battle: {mission}, cutLevel: Infinity, chooseFloor(cut) { cuts.push(cut); this.cutLevel = cut; }});
+    for (let i = 0; i < 7; i++) g.changeLevel(-1);
+    assert.deepEqual(cuts, [10,7,4]);
+    g.changeLevel(1);
+    assert.equal(g.cutLevel, 7);
+    assert.deepEqual(floorCutLevels({meta: {lowestFloor:4, cutLevels:[4,7,10,Infinity]}}), [7,10,Infinity]);
+    assert.deepEqual(floorCutLevels({meta: {lowestFloor:4, cutLevels:[4,7], interiorOnly:true}}), [7]);
+});

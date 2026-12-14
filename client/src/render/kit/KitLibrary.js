@@ -1,4 +1,5 @@
 import { usesNativeProp } from './NativeProps.js';
+import { LAB_PIECES, ringPiece } from './LabPieces.js';
 import {MODERN_PIECES} from './ModernPieces.js';
 import { CONNECTED_PIECES, RUNTIME_CONNECTED } from './ConnectedPieces.js';
 import { RAILING_PIECES } from './RailingPieces.js';
@@ -12,6 +13,7 @@ import { withSharpEdges } from './Geo.js';
 import { RENDER, FALLBACK } from '../RenderTable.js';
 
 export const SLOTS = {
+    lab_light: { color: 0x82f8ff, emissive: 0x38d6f3, emissiveIntensity: 1.6, rough: 0.26 },
     self: { tex: 'self', uv: 'world' },
     interior_wall: { tex: null, uv: 'world', color: 0xeee8dc, rough: 0.92 },
     interior_trim: { tex: null, color: 0xd2cabd, rough: 0.58 },
@@ -184,7 +186,7 @@ export class KitLibrary {
     piece(id) {
         if (id.endsWith('@sharp')) return this.sharpPiece(id.slice(0, -6));
         if (!this.pieces.has(id)) {
-            const def = MODERN_PIECES[id] || CONNECTED_PIECES[id] || PIECES[id];
+            const def = (id.startsWith('ring_') && ringPiece(id)) || LAB_PIECES[id] || MODERN_PIECES[id] || CONNECTED_PIECES[id] || PIECES[id];
             if (def) {
                 const parts = def.build();
                 for (const p of parts) p.geometry?.computeBoundingSphere();
@@ -225,9 +227,9 @@ export class KitLibrary {
             clippingPlanes: clipping
         });
         if (def.emissiveIntensity) { m.userData.lampBase = def.emissiveIntensity; this.lamps.add(m); }
-        if (r.brightness) m.color.multiplyScalar(r.brightness);
+        if (!continuous && r.brightness) m.color.multiplyScalar(r.brightness);
         if (def.uv === 'world') worldUv(m, def.scale ?? r.scale ?? 2);
-        if (continuous) surfaceFinish(m, finishKey);
+        if (continuous) surfaceFinish(m, finishKey, r.brightness);
         this.cache.set(key, m);
         return m;
     }

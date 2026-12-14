@@ -9,6 +9,8 @@ export const DECOR_LIGHT_SPEC = {
     park_lamp: { h: 2.8, arm: 0, range: 12, color: 0xffcb78, outdoor: true },
     bollard_light: { h: 0.85, arm: 0, range: 7.5, color: 0xffe2ad, outdoor: false },
     work_light: { h: 1.65, arm: 0.1, range: 13, color: 0xfff5e0, outdoor: true },
+    lab_core: { h: 1, arm: 0, range: 11, color: 0x49e3ff, outdoor: false },
+    lab_screen: { h: .45, arm: .75, range: 7, color: 0x91dfff, outdoor: false },
     wall_sconce: { h: 0.45, arm: 0.25, range: 8.5, color: 0xffcf88, outdoor: false },
     pendant_lamp: { h: 0.5, arm: 0, range: 9, color: 0xffe6bd, outdoor: false },
     floodlight: { h: 4.1, arm: 0, range: 17, color: 0xeaf4ff, outdoor: true },
@@ -96,7 +98,8 @@ export class LanternLights {
         this._lastKey = null;
     }
 
-    scan(store, decor = this.decor) {
+    scan(store, decor = this.decor, hints = this.hints) {
+        this.hints = hints;
         this.decor = decor || [];
         this.spots = [];
         for (const c of [...this.lenses.children]) { c.material.dispose(); this.lenses.remove(c); }
@@ -131,6 +134,14 @@ export class LanternLights {
             this.spots.push(p);
         }
 
+        if (hints) for (const [cell, {piece, yaw = 0}] of Object.entries(hints)) {
+            if (piece !== 'lab_core' && piece !== 'lab_screen') continue;
+            const [x, y, z] = cell.split(',').map(Number);
+            if (!store.get(x, y, z)) continue;
+            const spec = DECOR_LIGHT_SPEC[piece];
+            const p = new THREE.Vector3(x + .5 + Math.sin(yaw) * spec.arm, z + spec.h, y + .5 + Math.cos(yaw) * spec.arm);
+            this.spots.push(Object.assign(p, spec));
+        }
         const cx = (store?.width || 48) / 2;
         const cz = (store?.depth || 40) / 2;
         this.assigned = pickStaticSpots(this.spots, this.pool.length, cx, cz);

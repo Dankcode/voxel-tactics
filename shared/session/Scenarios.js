@@ -3,7 +3,7 @@ import { spreadInsertion } from './Insertion.js';
 import { normalizeInventory } from '../inventory/Inventory.js';
 
 import { MAPS, mapById, FIXTURE_IDS, plotForMap } from '../mission/Maps.js';
-import { PLOT_FAMILIES } from '../mapgen/PlotCatalogue.js';
+import { PLOT_FAMILIES, SKIRMISH_IDS } from '../mapgen/PlotCatalogue.js';
 import { SQUADS, CALLSIGNS, CLASSES } from '../content/units.js';
 import { Battle } from '../battle/Battle.js';
 import { generateOperation, operationOptions } from '../mapgen/Generator.js';
@@ -12,7 +12,7 @@ import { sanitizeTest, applyTestGround } from './TestGround.js';
 
 export const SCENARIOS = MAPS.map(({ id, name, theme, text }) => ({ id, name, theme, text }));
 
-export const THEMES = Object.freeze(Object.entries(PLOT_FAMILIES).map(([id, f]) => ({ id, name: f.theme || f.name, text: f.text })));
+export const THEMES = Object.freeze(SKIRMISH_IDS.map(id => ({ id, name: PLOT_FAMILIES[id].theme || PLOT_FAMILIES[id].name, text: PLOT_FAMILIES[id].text })));
 
 export const FIXTURES = Object.freeze(SCENARIOS.filter(s => FIXTURE_IDS.includes(s.id)));
 export { plotForMap };

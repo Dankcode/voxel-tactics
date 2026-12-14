@@ -110,3 +110,24 @@ test('building curves preserve the actual adjoining floor and roof materials per
  curveBuildingCorners(s,b,{wall:'glass',floor:'paving'});
  assert.equal(s.get(4,4,1),MAT.ceramic);assert.equal(s.get(3,3,4),MAT.oak_floor);
 });
+
+test('circular lab walls and floor slabs meet across voxel boundaries', async () => {
+    const {ringFootprint} = await import('./DoubleTileCurves.js');
+    const {containsPoint} = await import('./ConnectedShapes.js');
+    for (const radius of [6.5, 14.25]) {
+        for (let i = 0; i < 720; i++) {
+            const angle = (i + .3) * Math.PI / 360;
+            const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
+            const u = Math.round(x), v = Math.round(y);
+            const poly = ringFootprint(radius, u, v);
+            assert.ok(containsPoint(poly, x - u + .5, y - v + .5));
+            assert.ok(poly.every(([a,b]) => a >= 0 && b >= 0 && a <= 1 && b <= 1));
+            if (radius === 6.5) {
+                const slab = ringFootprint(radius, u, v, true);
+                for (const [a,b] of [[.01,.01],[.99,.01],[.01,.99],[.99,.99]]) {
+                    if (Math.hypot(u+a-.5,v+b-.5) > radius) assert.ok(containsPoint(slab,a,b));
+                }
+            }
+        }
+    }
+});

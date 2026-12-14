@@ -1,5 +1,5 @@
 export const CONTINUOUS_SURFACES = new Set(['lawn','grass','concrete','paving','asphalt','oak_floor','ceramic','carpet','tile_dark','deck','stucco','city_wall','plaster']);
-export function surfaceFinish(material, key='concrete') {
+export function surfaceFinish(material, key='concrete', brightness=1) {
     const tiles=['ceramic','tile_dark'].includes(key),wood=['oak_floor','deck'].includes(key);
     const masonry=['stucco','city_wall'].includes(key),vegetation=['lawn','grass'].includes(key);
     const detail=tiles?`
@@ -82,10 +82,10 @@ export function surfaceFinish(material, key='concrete') {
             float hiFade=1.0-smoothstep(0.035,0.18,max(length(dFdx(finishUv)),length(dFdy(finishUv))));
             float macro=surfaceGrain(finishUv*0.23)*0.7+surfaceGrain(finishUv*0.71)*0.3;
             float grain=surfaceGrain(finishUv*3.17);
-            diffuseColor.rgb *= 0.96 + grain*0.08*hiFade;
+            diffuseColor.rgb *= ${brightness.toFixed(3)} * (0.96 + grain*0.08*hiFade);
             ${detail}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
             float finishMicro=(grain-0.5)*0.05*hiFade;
             roughnessFactor=clamp(roughnessFactor+(macro-0.5)*0.12+finishMicro,0.18,1.0);`);
     };
-    material.customProgramCacheKey=()=> 'continuous-surface-v5-'+key;
+    material.customProgramCacheKey=()=> 'continuous-surface-v6-'+key+'-'+brightness;
 }

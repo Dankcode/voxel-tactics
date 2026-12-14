@@ -158,7 +158,11 @@ export class Hud {
         const g = this.game, b = g?.battle;
         const el = this.el?.('.floor-label');
         if (!el || !b) return;
-        const label = navigationFloors(b.mission).find(f => f.cut === g.cutLevel)?.label || 'Roof';
+        const levels = navigationFloors(b.mission);
+        const label = levels.find(f => f.cut === g.cutLevel)?.label || 'Roof';
+        const up = this.el('.nav-up'), down = this.el('.nav-down');
+        if (up) up.disabled = !levels.some(f => f.cut > g.cutLevel);
+        if (down) down.disabled = !levels.some(f => f.cut < g.cutLevel);
         if (el.textContent !== label) el.textContent = label;
     }
     updateSpeedButtons() {

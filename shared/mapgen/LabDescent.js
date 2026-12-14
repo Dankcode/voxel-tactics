@@ -1,140 +1,220 @@
+import { ringFootprint } from '../voxel/DoubleTileCurves.js';
 import { MAT, AIR } from '../voxel/Materials.js';
 import { createRng, hashString } from '../util/Rng.js';
 
-export const LAB_LEVELS = Object.freeze({ roof: 13, hall: 10, labs: [7, 4, 1] });
+export const LAB_LEVELS = Object.freeze({ hall: 10, labs: [7, 4, 1] });
+const RADIUS = 14.25, WELL = 6.5;
 
 export function planLabDescent(plot, seed = 1) {
-    const W = plot.W || 48, D = plot.D || 40;
+    const W = plot.W || 32, D = plot.D || 32;
     const rng = createRng(hashString(`lab_descent:${seed}`));
     const mirrorX = rng.next() < 0.5, mirrorY = rng.next() < 0.5;
     const cx = Math.floor(W / 2), cy = Math.floor(D / 2);
-    const fx = x => (mirrorX ? W - 1 - x : x), fy = y => (mirrorY ? D - 1 - y : y);
-    const foot = { x0: 3, y0: 2, x1: W - 4, y1: D - 3 };
-    const roofStair = { x: fx(cx + 8), y: fy(cy - 8), dir: mirrorY ? -1 : 1 };
-    const hatch = { x: cx - 1, y: cy + (mirrorY ? 6 : -6) };
-    const stairAngles = rng.pick([[0, Math.PI], [Math.PI / 2, -Math.PI / 2], [Math.PI, 0]]);
-    const insertion = { x: fx(foot.x1 - 4), y: fy(foot.y1 - 3), side: mirrorX ? 'w' : 'e', z: LAB_LEVELS.roof };
-    const goal = { x: cx, y: cy };
-    const inFoot = (x, y) => x > foot.x0 && y > foot.y0 && x < foot.x1 && y < foot.y1;
-    return { kind: 'lab_descent', seed, W, D, mirrorX, mirrorY, cx, cy, foot, roofStair, hatch, stairAngles, insertion, goal,
-        chambers: [], connectors: [], passable: (x, y) => inFoot(x, y) };
+    const foot = { x0: cx - 12, y0: cy - 12, x1: cx + 12, y1: cy + 3 };
+    const parking = { x0: cx - 13, x1: cx + 13, y0: foot.y1 + 3, y1: D - 2 };
+    const insertion = { x: cx, y: parking.y0 + 4, side: 's', z: LAB_LEVELS.hall };
+    const hatch = { x: cx - 1, y: cy - 9 };
+    const spaces = [-1, 1].flatMap(side => {
+        const empty = rng.pick([0, 1, 2]);
+        return [0, 1, 2].map(i => ({
+            x: cx + side * (5 + i * 3) - (side < 0 ? 1 : 0), y: parking.y0,
+            occupied: empty !== i, dir: rng.pick([-1, 1])
+        }));
+    });
+    const suites = Array.from({length: 3}, () => ({split: rng.pick([4, 5, 6]), island: rng.pick([9, 10]), bank: rng.next() < 0.5 ? -1 : 1}));
+    return { kind: 'lab_descent', seed, W, D, mirrorX, mirrorY, cx, cy, foot, parking, spaces, hatch, suites, insertion,
+        goal: { x: cx, y: cy }, chambers: [], connectors: [],
+        passable: (x, y) => x > foot.x0 && x < foot.x1 && y > foot.y0 &&
+            (y !== foot.y1 || Math.abs(x - cx) <= 1) &&
+            !spaces.some(p => p.occupied && x >= p.x && x < p.x + 2 && y >= p.y && y < p.y + 4) };
 }
 
-const radius = (x, y, cx, cy) => Math.hypot(x + 0.5 - (cx + 0.5), y + 0.5 - (cy + 0.5));
-
-function stairRun(s, cells, zLo) {
-    cells.forEach(([x, y], i) => { for (let z = zLo + 1; z <= zLo + 1 + i; z++) s.set(x, y, z, MAT.stairs_stone); });
-    const before = [2 * cells[0][0] - cells[1][0], 2 * cells[0][1] - cells[1][1]];
-    for (const [x, y] of [before, ...cells.slice(0, 2)]) for (let z = zLo + 3; z <= zLo + 5; z++) if (s.get(x, y, z) !== MAT.stairs_stone) s.set(x, y, z, AIR);
-    return before;
+function stairRun(m, cells, zLo) {
+    const s = m.store;
+    const dir = cells[1][1] - cells[0][1];
+    cells.forEach(([x, y], i) => {
+        for (let z = zLo + 1; z <= zLo + 1 + i; z++) {
+            s.set(x, y, z, MAT.stairs_stone);
+            m.ctx.hints[`${x},${y},${z}`] = { stairYaw: -dir * Math.PI / 2 };
+        }
+    });
+    const before = [cells[0][0], cells[0][1] - dir];
+    for (const [x, y] of [before, ...cells.slice(0, 2)]) {
+        for (let z = zLo + 3; z <= zLo + 5; z++) s.set(x, y, z, AIR);
+    }
 }
 
 export function compileLabDescent(m, lab, layout, design) {
-    const s = m.store, W = lab.W, D = lab.D, { cx, cy, foot } = lab, L = LAB_LEVELS;
+    const s = m.store, { W, D, cx, cy, foot, parking, spaces, suites } = lab, L = LAB_LEVELS;
+    const [analysis, storage, bottom] = L.labs;
+    const sx = lab.mirrorX ? -1 : 1, sy = lab.mirrorY ? -1 : 1;
     m.buildings.length = 0; m.ctx.rooms.length = 0; m.ctx.decor.length = 0;
     for (const k of Object.keys(m.ctx.hints)) delete m.ctx.hints[k];
     m.keep.clear();
-    for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) { s.squareCorners.add(`${x},${y}`); for (let z = 0; z < s.height; z++) s.set(x, y, z, AIR); }
-
-    const inFoot = (x, y) => x >= foot.x0 && y >= foot.y0 && x <= foot.x1 && y <= foot.y1;
-    const onEdge = (x, y) => x === foot.x0 || y === foot.y0 || x === foot.x1 || y === foot.y1;
-    const SHAFT = 3.6, LIP = 4.6, RING = 7.6, ROOMWALL = 8.6;
-
+    const wall = (x, y, z, material) => {
+        if (material === MAT.glass) s.set(x, y, z, MAT.concrete_wall);
+        for (const h of [1, 2]) s.set(x, y, z + h, material);
+    };
+    const ring = (x, y, z, radius, material) => {
+        wall(x, y, z, material);
+        for (let h = 0; h <= 2; h++) {
+            if (h === 0 && material !== MAT.glass) continue;
+            s.curveCells.set(`${x},${y},${z + h}`, {
+                kind: 'ring', radius, dx: x - cx, dy: y - cy, material: s.get(x, y, z + h), h
+            });
+        }
+    };
+    const preview = [], surface = [];
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
-        s.set(x, y, 0, MAT.bedrock);
-        if (!inFoot(x, y)) { for (let z = 1; z <= L.hall; z++) s.set(x, y, z, MAT.concrete); continue; }
-        const r = radius(x, y, cx, cy);
-        L.labs.forEach((z, li) => {
-            const bottom = li === L.labs.length - 1;
-            const shaft = r < SHAFT && !bottom, lip = r >= SHAFT && r < LIP && !bottom;
-            s.set(x, y, z, shaft ? AIR : (r < RING ? MAT.grate : MAT.tile_dark ?? MAT.concrete));
-            if (lip) s.set(x, y, z + 1, MAT.railing), (m.ctx.hints[`${x},${y},${z + 1}`] = { railType: 'transit' });
-            const wall = onEdge(x, y) || (r >= RING + 0.4 && r < ROOMWALL + 0.4);
-            if (wall && !onEdge(x, y)) s.squareCorners.delete(`${x},${y}`);
-            if (wall && !lip) for (let h = 1; h <= 2; h++) s.set(x, y, z + h, onEdge(x, y) ? MAT.concrete_wall : MAT.glass);
-            if (!onEdge(x, y) && r >= ROOMWALL + 0.4 && (x === cx || y === cy)) for (let h = 1; h <= 2; h++) s.set(x, y, z + h, MAT.concrete_wall);
-        });
-        s.set(x, y, L.hall, MAT.tile_dark ?? MAT.concrete);
-        for (let z = L.labs[0] + 3; z < L.hall; z++) s.set(x, y, z, MAT.concrete);
-        if (onEdge(x, y)) { for (let z = L.hall + 1; z < L.roof; z++) s.set(x, y, z, MAT.brick); s.set(x, y, L.roof + 1, MAT.brick); }
-        s.set(x, y, L.roof, MAT.concrete);
-    }
-    for (const z of L.labs) for (const side of [-1, 1]) {
-        for (const distance of [11, 12]) {
-            for (const [x, y] of [[cx + side * distance, cy], [cx, cy + side * distance]]) {
-                for (let h = 1; h <= 2; h++) s.set(x, y, z + h, AIR);
+        const u = x - cx, v = y - cy, a = Math.abs(u), b = Math.abs(v), r = Math.hypot(u, v);
+        s.squareCorners.add(`${x},${y}`);
+        for (let z = 0; z < s.height; z++) s.set(x, y, z, z === 0 ? MAT.bedrock : AIR);
+        const outer = ringFootprint(RADIUS, u, v).length >= 3, inner = ringFootprint(WELL, u, v).length >= 3;
+        if (outer || inner) s.squareCorners.delete(`${x},${y}`);
+        for (const [i, z] of L.labs.entries()) {
+            if (r > RADIUS && !outer) {
+                for (let h = 0; h < 3; h++) s.set(x, y, z + h, MAT.tile_dark);
+                continue;
+            }
+            if (r <= WELL && !inner && z !== bottom) continue;
+            const lobby = b <= suites[i].split && a >= WELL;
+            const border = r < WELL + 1 || lobby;
+            const floor = z === bottom && r < WELL ? (r < 2 || r > 5 ? MAT.tile_dark : MAT.stone_floor)
+                : border ? MAT.tile_dark : i === 1 ? MAT.concrete : MAT.ceramic;
+            s.set(x, y, z, floor);
+            if (outer) ring(x, y, z, RADIUS, MAT.concrete_wall);
+            else if (inner && z !== bottom) ring(x, y, z, WELL, MAT.glass);
+            else if (b === suites[i].split && a >= 10 && a <= 12) {
+                wall(x, y, z, a === 10 ? MAT.concrete_wall : MAT.glass);
+            } else if (a === 0 && b >= 12) {
+                wall(x, y, z, b === 13 ? MAT.glass : MAT.concrete_wall);
             }
         }
-    }
-    for (const z of L.labs) for (const a of [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4]) {
-        for (let t = RING; t <= ROOMWALL + 0.8; t += 0.5) for (const off of [-0.5, 0.5]) {
-            const x = Math.round(cx + Math.cos(a) * t - Math.sin(a) * off), y = Math.round(cy + Math.sin(a) * t + Math.cos(a) * off);
-            for (let h = 1; h <= 2; h++) if (s.get(x, y, z + h) === MAT.glass) s.set(x, y, z + h, AIR);
+        const outside = x < foot.x0 || x > foot.x1 || y < foot.y0 || y > foot.y1;
+        if (outside) {
+            const drive = y >= parking.y0 && (y <= parking.y1 || a <= 2);
+            const border = y < foot.y1 && (a >= 14 || y < foot.y0 - 1);
+            if (drive) s.squareCorners.delete(`${x},${y}`);
+            s.set(x, y, L.hall, drive ? MAT.asphalt : border ? MAT.lawn : MAT.paving);
+            if (border && (a === 14 || y === foot.y0 - 2)) s.set(x, y, L.hall + 1, MAT.hedge);
+            continue;
+        }
+        s.set(x, y, L.hall, a < 5 ? MAT.stone_floor : MAT.oak_floor);
+        const front = y === foot.y1;
+        if (front && a <= 1) continue;
+        if (front || y === foot.y0 || a === 12) {
+            const window = a === 12 ? b % 4 >= 2 && !front : a >= 3 && a < 11 && a % 4 !== 1;
+            wall(x, y, L.hall, window ? MAT.glass : MAT.brick);
+        } else if ((a === 5 && (v < -4 || v >= -1)) || (v === -6 && a < 5 && a > 1)) {
+            wall(x, y, L.hall, b % 4 === 0 || v === 2 ? MAT.concrete_wall : MAT.glass);
         }
     }
-    const runAt = (angle, zLo) => {
-        const rx = Math.round(cx + Math.cos(angle) * 6), ry = Math.round(cy + Math.sin(angle) * 6);
-        const tx = Math.round(-Math.sin(angle)), ty = Math.round(Math.cos(angle));
-        const cells = [0, 1, 2].map(i => [rx + tx * (i - 1), ry + ty * (i - 1)]);
-        stairRun(s, cells, zLo);
-        return cells;
-    };
-    const stairs = [runAt(lab.stairAngles[0], L.labs[1]), runAt(lab.stairAngles[1], L.labs[2])];
-    const rs = lab.roofStair, rsCells = [0, 1, 2].map(i => [rs.x, rs.y + rs.dir * i]);
-    stairRun(s, rsCells, L.hall);
-    for (const [x, y] of rsCells) { s.set(x + 1, y, L.roof + 1, MAT.brick); s.set(x - 1, y, L.roof + 1, MAT.brick); }
-    const hx = lab.hatch.x, hy = lab.hatch.y, outerY = hy + (lab.mirrorY ? 1 : -1);
-    const hatch = [[hx, hy], [hx + 1, hy], [hx, outerY], [hx + 1, outerY]];
-    for (const [x, y] of hatch) for (let z = L.labs[0] + 1; z <= L.hall; z++) s.set(x, y, z, AIR);
-    for (const [x, y] of [[hx - 1, hy], [hx + 2, outerY]]) s.set(x, y, L.hall + 1, MAT.rubble);
-    const floors = new Set([MAT.tile_dark, MAT.grate, MAT.concrete]);
-    const station = (cells, z, key, height = 1) => {
-        for (const [x, y] of cells) {
-            if (!inFoot(x, y) || onEdge(x, y) || !floors.has(s.get(x, y, z))) return;
-            for (let h = 1; h <= height; h++) if (s.get(x, y, z + h) !== AIR) return;
-        }
-        for (const [x, y] of cells) for (let h = 1; h <= height; h++) s.set(x, y, z + h, MAT[key]);
-    };
-    for (const x of [cx - 5, cx, cx + 5]) for (const y of [foot.y0 + 3, foot.y1 - 3]) {
-        station([[x, y], [x + 1, y]], L.roof, 'appliance', 2);
+
+    for (const bay of spaces) {
+        if (bay.occupied) m.car(bay.x, bay.y, 'y', bay.dir, null, L.hall);
+        m.decorAt('lab_parking_bay', bay.x + .5, bay.y + 4, { z: L.hall + 1 });
+    }
+    for (let i = 0; i < 4; i++) {
+        m.decorAt('lab_crossing', cx, parking.y0 + i, { z: L.hall + 1 });
     }
     for (const side of [-1, 1]) {
-        for (const y of [cy - 4, cy + 4]) {
-            const x = cx + side * 10;
-            station([[x, y], [x + side, y], [x + side * 2, y]], L.hall, 'desk');
-        }
-        for (const end of [-1, 1]) {
-            const x = cx + side * 12, y = cy + end * 6;
-            for (const [i, z] of L.labs.entries()) {
-                station([[x, y], [x, y + end]], z, i === 1 ? 'cabinet' : 'desk');
-                station([[x + side * 3, y]], z, i === 0 ? 'cabinet' : 'appliance', 2);
-                const wy = end < 0 ? foot.y0 + 1 : foot.y1 - 1;
-                m.decorAt('wall_sconce', x, wy, { z: z + 2, yaw: end < 0 ? 0 : Math.PI, mounted: true });
+        const post = cx + side * 2;
+        s.set(post, foot.y1 + 1, L.hall + 1, MAT.steel_post);
+        m.ctx.hints[`${post},${foot.y1 + 1},${L.hall + 1}`] = {piece: 'bollard'};
+        for (let i = 6; i <= 9; i++) s.set(cx + side * i, foot.y1 + 1, L.hall + 1, MAT.planter);
+        for (const offset of [3, 11]) m.decorAt('bollard_light', cx + side * offset, foot.y1 + 2, {z: L.hall + 1});
+    }
+
+    const stairs = [], previewSteps = new Set();
+    for (const side of [-1, 1]) {
+        for (const [lo, offset, dir] of [[storage, 10, sy], [bottom, 12, -sy]]) {
+            for (const lane of [0, 1]) {
+                const cells = [-1, 0, 1].map(d => [cx + side * (offset + lane), cy + dir * d]);
+                stairRun(m, cells, lo);
+                stairs.push(cells);
+                m.decorAt('lab_threshold', cells[2][0], cy + dir * 2, {z: lo + 4, yaw: dir === 1 ? Math.PI : 0});
+                if (lo === storage) for (const [x, y] of cells) previewSteps.add(`${x},${y}`);
             }
-            station([[cx + side * 2, cy + end * 2]], L.labs.at(-1), 'appliance', 2);
         }
     }
-
-    const player = [];
-    for (let i = 0; i < 6; i++) player.push({ x: lab.insertion.x + (lab.mirrorX ? 1 : -1) * (i % 3), y: lab.insertion.y + (lab.mirrorY ? 1 : -1) * Math.floor(i / 3), z: L.roof });
-    const pool = [];
-    for (const z of [L.hall, ...L.labs]) for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2 + 0.3, t = z === L.hall ? 12 : ROOMWALL + 3, x = Math.round(cx + Math.cos(a) * t), y = Math.round(cy + Math.sin(a) * t);
-        if (inFoot(x, y) && s.isSolid(x, y, z) && !s.isSolid(x, y, z + 1) && !s.isSolid(x, y, z + 2)) pool.push({ x, y, z });
+    const hatch = [];
+    for (const x of [lab.hatch.x, lab.hatch.x + 1]) for (const y of [lab.hatch.y, lab.hatch.y - 1]) {
+        hatch.push([x, y]);
+        s.set(x, y, L.hall, AIR);
     }
-    const enemy = [];
-    let ai = 3;
-    for (const e of design?.encounters || []) for (const type of e.types) { enemy.push({ type, group: e.group, at: { ...pool[ai % Math.max(1, pool.length)] } }); ai += 3; }
-    if (!enemy.length) ['officer', 'breacher', 'cultist', 'cultist'].forEach((type, i) => enemy.push({ type, group: i >> 1, at: { ...pool[(i * 5 + 3) % pool.length] } }));
 
-    const bottom = L.labs.at(-1);
+    for (const x of [lab.hatch.x, lab.hatch.x + 1]) {
+        m.decorAt('lab_threshold', x, lab.hatch.y + 1, {z: L.hall + 1, yaw: Math.PI});
+    }
+
+    const station = (x, y, z, material, pieces, yaw = 0) => {
+        if (![MAT.tile_dark, MAT.ceramic, MAT.concrete, MAT.oak_floor, MAT.stone_floor].includes(s.get(x, y, z))) return;
+        if (s.get(x, y, z + 1) !== AIR || s.get(x, y, z + 2) !== AIR) return;
+        pieces.forEach((piece, i) => {
+            s.set(x, y, z + i + 1, material);
+            m.ctx.hints[`${x},${y},${z + i + 1}`] = {piece, yaw};
+        });
+    };
+    for (const side of [-1, 1]) {
+        for (const t of [0, 1, 2]) {
+            station(cx + side * (2 + t), cy - 2, L.hall, MAT.desk, [t === 1 ? 'lab_terminal' : 'lab_counter']);
+            for (const row of [-8, -1]) {
+                station(cx + side * (7 + t), cy + row, L.hall, MAT.desk, [t === 1 ? 'lab_terminal' : 'lab_counter'], row === -1 ? Math.PI : 0);
+            }
+        }
+        station(cx + side * 2, lab.hatch.y, L.hall, MAT.cabinet, ['lab_console', 'lab_screen'], -side * Math.PI / 2);
+        for (const end of [-1, 1]) {
+            const yaw = end > 0 ? Math.PI : 0;
+            for (const [i, z] of L.labs.entries()) {
+                const plan = suites[i], bank = side === plan.bank;
+                const bench = z === storage ? ['lab_counter', 'lab_reader', 'lab_counter'] : ['lab_sink', 'lab_counter', 'lab_terminal'];
+                for (const [j, piece] of bench.entries()) station(cx + side * (4 + j), cy + end * plan.island, z, MAT.desk, [piece], yaw);
+                for (const t of [3, 4, 5]) {
+                    const cold = z === storage || (bank && z === analysis);
+                    station(cx + side * t, cy + end * 12, z, MAT.cabinet, cold ? ['lab_chiller', 'lab_chiller_top'] : ['lab_drawers', 'lab_shelf'], yaw);
+                }
+                for (const t of [8, 9]) station(cx + side * 9, cy + end * t, z, MAT.appliance,
+                    bank ? ['lab_console', 'lab_screen'] : ['lab_drawers', 'lab_shelf'], -side * Math.PI / 2);
+                m.decorAt('wall_sconce', cx + side * 2, cy + end * 13, { z: z + 2, yaw, mounted: true });
+            }
+        }
+    }
+    station(cx, cy, bottom, MAT.appliance, ['lab_core', 'lab_crown']);
+    for (const side of [-1, 1]) for (const t of [-1, 0, 1]) {
+        station(cx + t, cy + side * 5, bottom, MAT.desk, [t ? 'lab_counter' : 'lab_terminal'], side > 0 ? Math.PI : 0);
+    }
+    for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
+        const ground = s.get(x, y, L.hall), fixture = s.get(x, y, L.hall + 1);
+        if (ground !== MAT.asphalt && ground !== MAT.paving && ground !== MAT.lawn) {
+            surface.push([x, y, fixture === MAT.glass ? 'glass' :
+                fixture === MAT.brick || fixture === MAT.concrete_wall ? 'wall' : fixture === AIR ? 'floor' : 'equipment']);
+        }
+        const base = s.get(x, y, analysis), above = s.get(x, y, analysis + 1);
+        if (previewSteps.has(`${x},${y}`)) preview.push([x, y, 'stair']);
+        else if ((Math.hypot(x - cx, y - cy) <= RADIUS || above === MAT.concrete_wall) && base !== AIR) preview.push([x, y, above === MAT.glass ? 'glass' :
+            above === MAT.concrete_wall ? 'wall' : above !== AIR ? 'equipment' : 'floor']);
+    }
+    lab.preview = preview;
+    lab.surface = surface;
+    const player = Array.from({length: 6}, (_, i) => ({x: lab.insertion.x + sx * [0, -3, 3][i % 3], y: lab.insertion.y + 3 * Math.floor(i / 3), z: L.hall}));
+    const enemy = [];
+    const spawns = [[-9, 7], [9, 7], [-8, -8], [8, -8], [3, 11], [-3, 11], [9, 0], [-9, 0], [2, 9], [-2, 9]];
+    const floors = [bottom, storage, analysis];
+    const used = new Set();
+    for (const e of design.encounters) for (const type of e.types) {
+        const z = floors[enemy.length % floors.length];
+        const offset = enemy.length % spawns.length;
+        const at = [...spawns.slice(offset), ...spawns.slice(0, offset)].map(([x, y]) => ({x: cx + sx * x, y: cy + sy * y, z})).find(p =>
+            !used.has(`${p.x},${p.y},${p.z}`) && s.get(p.x, p.y, z + 1) === AIR && s.get(p.x, p.y, z + 2) === AIR);
+        if (!at) throw Error('lab.spawn: insufficient clear floor space');
+        used.add(`${at.x},${at.y},${at.z}`);
+        enemy.push({type, group: e.group, at});
+    }
     return {
-        spawns: { player, enemy },
-        objectiveZone: { x0: cx - 3, y0: cy - 3, x1: cx + 3, y1: cy + 3, z: bottom, dz: 0 },
+        spawns: {player, enemy}, objectiveZone: {x0: cx - 3, y0: cy - 3, x1: cx + 3, y1: cy + 3, z: bottom, dz: 0},
         tunnels: [], dz: new Array(W * D).fill(0), bridges: [], culvertBridges: [], ladders: [],
-        cutLevels: [bottom, L.labs[1], L.labs[0], L.hall, L.roof, Infinity],
-        floorNames: { [bottom]: 'Lab L3 · Core', [L.labs[1]]: 'Lab L2 · Sample storage', [L.labs[0]]: 'Lab L1 · Analysis', [L.hall]: 'Reception hall', [L.roof]: 'Roof' },
-        defaultCut: Infinity,
-        lab: { hatch, stairs, roofStair: rsCells, oneWay: { from: L.hall, to: L.labs[0] } }
+        cutLevels: [storage, analysis, L.hall, Infinity],
+        floorNames: { [storage]: 'L3 · Atrium', [analysis]: 'L2 · Cold storage', [L.hall]: 'L1 · Analysis', Infinity: 'Embassy' },
+        defaultCut: Infinity, lab: {hatch, stairs, parking, oneWay: {from: L.hall, to: analysis}}
     };
 }

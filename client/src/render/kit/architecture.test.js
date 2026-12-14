@@ -61,3 +61,19 @@ test('lab sconces follow the wall and disappear with its floor cut or destructio
     store.set(3, 2, 4, MAT.air);
     assert.equal(visible(5), false);
 });
+
+test('lab fixtures and glazed ring sections resolve with finite meshes and registered surfaces', async () => {
+    const { KitLibrary, SLOTS } = await import('./KitLibrary.js');
+    const { LAB_PIECES } = await import('./LabPieces.js');
+    const kit = new KitLibrary();
+    for (const id of [...Object.keys(LAB_PIECES), 'ring_glass_6.5_5_4_1', 'ring_glass_6.5_5_4_2',
+        'ring_concrete_wall_6.5_5_4_0', 'ring_concrete_wall_14.25_14_2_2']) {
+        const parts = kit.piece(id + '@sharp');
+        assert.ok(parts?.length, id);
+        for (const {geometry,slot} of parts) {
+            assert.ok(SLOTS[slot], id + ' ' + slot);
+            assert.ok(geometry.boundingSphere.radius > 0, id);
+            assert.ok(geometry.attributes.position.array.every(Number.isFinite), id);
+        }
+    }
+});

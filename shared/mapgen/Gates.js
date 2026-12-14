@@ -29,6 +29,11 @@ export function checkGeneratedGates(mission,ctx) {
 
 export function evaluateGeneratedGates(mission,{site,layout,design}) {
     const search=fullSearch(mission.store,mission.spawns.player[0]);
+    if (site.generated && layout.id === 'operation') {
+        let lowest = Infinity;
+        for (const p of search.nodes.values()) lowest = Math.min(lowest, p.z);
+        mission.meta.lowestFloor = lowest;
+    }
     const stairs=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{ladders:false,jump:false,vault:false});
     const escapes=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{jump:false,blocked:p=>mission.buildings.some(b=>b.stairs.some(r=>r.cells.some(c=>c.x===p.x&&c.y===p.y&&c.z===p.z)))});
     const reaches=(r,s=search)=>r?.cells.some(([x,y])=>s.costs.has(nodeKey({x,y,z:r.floorZ})));

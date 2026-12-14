@@ -1,6 +1,9 @@
 import { MAT } from '../voxel/Materials.js';
 const key=(x,y)=>`${x},${y}`;
-const ROAD=new Set([MAT.asphalt,MAT.road_mark]);
+const ROAD=new Set([MAT.asphalt,MAT.road_mark,MAT.road]);
+const PEDESTRIAN = new Set(['downtown', 'campus', 'old_quarter', 'medical_district', 'retail_strip', 'suburb', 'embassy', 'mountain_village']);
+const FURNITURE = new Set([MAT.planter, MAT.bench]);
+const PAVEMENT = new Set([MAT.paving, MAT.concrete, MAT.stone_floor, MAT.cobble]);
 const DIRS=[[1,0],[0,1],[-1,0],[0,-1]];
 const STREET_LIGHT_KINDS = ['streetlight', 'streetlight_double', 'park_lamp', 'sodium_mast'];
 
@@ -17,11 +20,25 @@ export function planStreetLighting(store,buildings=[],{roads=[],datum=store.datu
     const poleKind = kind || streetLightKindFor(family);
     const lights=[],inside=(x,y)=>buildings.some(b=>x>=b.x0&&y>=b.y0&&x<b.x0+b.w&&y<b.y0+b.d);
     const doorNear=(x,y)=>buildings.some(b=>(b.exits||b.doors||[]).some(d=>d.exterior!==false&&Math.hypot(d.x-x,d.y-y)<3.5));
-    const clear=(x,y)=>store.inBounds(x,y,datum)&&store.isSolid(x,y,datum)&&!ROAD.has(store.get(x,y,datum))&&!store.curveCells?.has(`${x},${y},${datum}`)&&!inside(x,y)&&!doorNear(x,y)&&[1,2,3,4].every(h=>!store.isSolid(x,y,datum+h));
-    const add=(x,y,dx,dy,route,station)=>{
+    const clear=(x,y)=>store.inBounds(x,y,datum)&&store.isSolid(x,y,datum)&&!ROAD.has(store.get(x,y,datum))&&!store.curveCells?.has(`${x},${y},${datum}`)&&!inside(x,y)&&!doorNear(x,y)&&[1,2,3,4].every(h=>store.get(x,y,datum+h) === MAT.air);
+    const add=(x,y,dx,dy,route,station,fixture=poleKind)=>{
         if(!clear(x,y)||lights.some(l=>Math.hypot(l.x-x,l.y-y)<minSpacing))return false;
-        lights.push({kind:poleKind,x,y,z:datum+1,yaw:Math.atan2(dx,dy),route,station,planned:true});return true;
+        lights.push({kind:fixture,x,y,z:datum+1,yaw:Math.atan2(dx,dy),route,station,planned:true});return true;
     };
+    if (PEDESTRIAN.has(family)) {
+        for (let y = 1; y < store.depth - 1; y++) for (let x = 1; x < store.width - 1; x++) {
+            if (!FURNITURE.has(store.get(x, y, datum + 1))) continue;
+            for (const [dx, dy] of DIRS) {
+                const px = x + dx, py = y + dy;
+                if (!PAVEMENT.has(store.get(px, py, datum))) continue;
+                const edge = DIRS.find(([u,v]) => ROAD.has(store.get(px + u, py + v, datum)) ||
+                    [MAT.grass, MAT.lawn].includes(store.get(px + u, py + v, datum)));
+                if (!edge) continue;
+                const fixture = ROAD.has(store.get(px + edge[0], py + edge[1], datum)) ? poleKind : 'park_lamp';
+                if (add(px, py, ...edge, 'furniture', 0, fixture)) break;
+            }
+        }
+    }
     if(roads.length) {
         for(const road of roads) {
             let distance=0,next=[spacing*.35,spacing*.85];

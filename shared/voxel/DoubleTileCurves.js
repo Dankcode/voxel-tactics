@@ -9,7 +9,32 @@ function clip(poly,axis,limit,keepGreater){
     }
     return out;
 }
-export function doubleCurveFootprint({turn=0,dx=0,dy=0,kind='wall'}){
+export function ringFootprint(radius, dx, dy, slab = false) {
+    const key = `ring:${radius}:${dx}:${dy}:${slab}`;
+    if (cache.has(key)) return cache.get(key);
+    const nearest = Math.hypot(Math.max(0, Math.abs(dx) - .5), Math.max(0, Math.abs(dy) - .5));
+    const farthest = Math.hypot(Math.abs(dx) + .5, Math.abs(dy) + .5);
+    if (nearest >= radius + .2 || farthest <= radius - .2) return [];
+    const step = Math.PI / 96, middle = Math.round(Math.atan2(dy, dx) / step);
+    const span = Math.ceil(1 / (radius * step)) + 1;
+    let poly = [];
+    for (const side of [1, -1]) {
+        const r = radius + (slab && side > 0 ? 2 : side * .2);
+        for (let i = -span; i <= span; i++) {
+            const angle = (middle + i * side) * step;
+            poly.push([.5 + r * Math.cos(angle) - dx, .5 + r * Math.sin(angle) - dy]);
+        }
+    }
+    for (const axis of [0, 1]) poly = clip(clip(poly, axis, 0, true), axis, 1, false);
+    poly = poly.filter(([x, y], i) => {
+        const prev = poly[(i + poly.length - 1) % poly.length];
+        return Math.hypot(x - prev[0], y - prev[1]) > 1e-7;
+    });
+    cache.set(key, poly);
+    return poly;
+}
+export function doubleCurveFootprint({turn=0,dx=0,dy=0,kind='wall',radius:ringRadius,h}){
+    if (kind === 'ring') return ringFootprint(ringRadius, dx, dy, h === 0);
     const key=`${turn}:${dx}:${dy}:${kind}`;if(cache.has(key))return cache.get(key);
     const points=[],radius=['floor','apron'].includes(kind)?2:1.7;
     for(let i=0;i<=32;i++){const a=Math.PI+i*Math.PI/64;points.push([2+radius*Math.cos(a),2+radius*Math.sin(a)]);}

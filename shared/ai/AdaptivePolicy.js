@@ -30,7 +30,7 @@ export const BIOME_DOCTRINE_NOTES = Object.freeze({
     mountain_village: 'Mountain Village: hostiles hide in farmhouses and fire across the open garden plots.',
     airfield: 'Airfield: hostiles cross the open apron in bounds between hangars and hold the tower.',
     embassy: 'Embassy Quarter: hostiles hold the compound walls and the chancery stairwells.',
-    lab_descent: 'Lab Descent: hostiles hold the stairs at each turn of the spiral and fire across the shaft from the ring walkways.',
+    lab_descent: 'Lab Descent: hostiles guard both stairwells and the lower atrium.',
     tunnel_pass: 'Mountain Tunnel Pass: hostiles hold retaining cuts, tunnel portals, and elevated scaffold approaches.',
     prison_complex: 'Black-Site Prison: hostiles hold cellblock tiers, enclosed skybridges, central Panopticon overwatch, and Warden offices.',
     skyscraper_rooftop: 'Skyscraper Rooftop: hostiles defend penthouse glass rooms, rooftop helipad approaches, and the lower maintenance ledge.'

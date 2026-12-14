@@ -355,7 +355,14 @@ export class KitView {
             add(`joined_${k}_${m2}_${full ? 'full' : 'top'}`, x, y, z, 0, k, { dz: groundDzAt(x + 0.5, y + 0.5, z) });
         };
         if(h==='curve'){
-            const spec=curveCell(store,x,y,z),piece=curvePiece(spec);
+            const spec = curveCell(store, x, y, z);
+            if (spec.kind === 'ring') {
+                let { dx, dy } = spec, turn = 0;
+                while (turn < 3 && (dx <= 0 || dy < 0)) { [dx, dy] = [dy, -dx]; turn++; }
+                add(`ring_${k}_${spec.radius}_${dx}_${dy}_${spec.h}`, x, y, z, -turn * Math.PI / 2, k);
+                return;
+            }
+            const piece = curvePiece(spec);
             if(spec.underlay!=null){
                 const base=keyOf(spec.underlay)||'concrete',drop=key=>renderFor(key).drop || 0;
                 add('double_curve_ground_base',x,y,z,0,base);
@@ -521,7 +528,7 @@ export class KitView {
                     case 'privacy_fence': add(below ? 'privacy_fence_top' : 'privacy_fence', x, y, z, lineYaw(sameKey), k, { dz: pdz }); break;
                     case 'railing': emitRailing(x, y, z); break;
                     case 'chainlink': add(below ? 'chainlink_top' : 'chainlink', x, y, z, lineYaw(sameKey), k, { dz: pdz }); break;
-                    case 'bench': add('bench', x, y, z, lineYaw(sameKey) + (hash(x >> 1, y >> 1, 5) < 0.5 ? 0 : Math.PI), k, { dz: pdz }); break;
+                    case 'bench': add('bench', x, y, z, hint?.yaw ?? lineYaw(sameKey) + (hash(x >> 1, y >> 1, 5) < 0.5 ? 0 : Math.PI), k, { dz: pdz }); break;
                     case 'bin': add('bin', x, y, z, (hash(x, y, z) - 0.5) * 0.6 + (hash(x, y, 9) < 0.5 ? 0 : Math.PI), k, { dz: pdz }); break;
                     case 'pump': add('pump', x, y, z, lineYaw(sameKey), k, { dz: pdz }); break;
                     case 'planter': grouped(); if (keyOf(get(x, y, z + 1)) !== 'planter') add('planter_plants', x, y, z, hash(x, y, z) < 0.5 ? 0 : Math.PI, k, { dz: pdz }); break;

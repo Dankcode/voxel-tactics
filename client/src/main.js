@@ -10,7 +10,7 @@ import { getViewerId, notifyLobbyLeave } from './net/CoopTransport.js';
 import { SOLO_ONLY } from './net/Hosting.js';
 import { SQUADS, CLASSES } from '../../shared/content/units.js';
 import { scenarioSeed, SCENARIOS, OPERATION_ID, operationFor, hasOperation, plotForMap, sanitizeDesc } from '../../shared/session/Scenarios.js';
-import { PLOT_FAMILIES, PLOT_IDS } from '../../shared/mapgen/PlotCatalogue.js';
+import { PLOT_FAMILIES, SKIRMISH_IDS } from '../../shared/mapgen/PlotCatalogue.js';
 import { OPERATION_OBJECTIVES, OPERATION_TIMES, OPERATION_FLOWS } from '../../shared/mapgen/Generator.js';
 import { FLOW_LABELS } from '../../shared/mapgen/TerrainFeatures.js';
 import { THEATER_OPERATIONS, theaterCatalog, regionalContracts, findTheaterOp, nextRecommendedOp, buildLaunchDescriptor } from '../../shared/campaign/OperationsTheater.js';
@@ -49,7 +49,7 @@ const PLOT_TAGS = {
     canal_district: 'Drainage · Steep Railed Drops',
     hillside_avenue: 'Hillside · Viaduct & Cutouts',
     sewer_works: 'Sewer · Vaulted Culverts',
-    lab_descent: 'Facility · Rooftop to Spiral Lab',
+    lab_descent: 'Facility · Atrium Lab',
     retail_strip: 'Retail · Strip Malls & Parking',
     construction_zone: 'Construction · Site Cabins & Fencing',
     campus: 'Campus · Quads & Library',
@@ -151,12 +151,13 @@ async function showMenu(opts = {}) {
     const linked = opts.desc?.scenario || params.get('map');
     const pick = OPERATION_ID;
     const op = {
-        plot: PLOT_IDS.includes(opts.desc?.operation?.plot) ? opts.desc.operation.plot : PLOT_IDS.includes(params.get('plot')) ? params.get('plot') : linked && linked !== OPERATION_ID ? plotForMap(linked) : 'downtown',
+        plot: SKIRMISH_IDS.includes(opts.desc?.operation?.plot) ? opts.desc.operation.plot : SKIRMISH_IDS.includes(params.get('plot')) ? params.get('plot') : linked && linked !== OPERATION_ID ? plotForMap(linked) : 'downtown',
         objective: OPERATION_OBJECTIVES.includes(params.get('objective')) ? params.get('objective') : (opts.desc?.operation?.objective || ''),
         verticalFlow: OPERATION_FLOWS.includes(params.get('flow')) ? params.get('flow') : (opts.desc?.operation?.verticalFlow || 'auto'),
         timeOfDay: OPERATION_TIMES.includes(params.get('time')) ? params.get('time') : (opts.desc?.operation?.timeOfDay || ''),
         forceLevel: Number(params.get('force')) || opts.desc?.operation?.forceLevel || 0
     };
+    if (!SKIRMISH_IDS.includes(op.plot)) op.plot = 'downtown';
     const validTabs = ['campaign', 'play', 'squad', 'test', ...(SOLO_ONLY ? [] : ['coop'])];
     const reqTab = opts.tab || params.get('tab');
     let tab = validTabs.includes(reqTab) ? reqTab : (opts.desc || params.get('plot') || linked ? 'play' : 'campaign');
@@ -194,7 +195,7 @@ async function showMenu(opts = {}) {
 
         <nav class="menu-tabs" role="tablist">
           <button data-tab="campaign" role="tab">Operations Theater <small>${theaterState.completedIds.length}/${THEATER_OPERATIONS.length}</small></button>
-          <button data-tab="play" role="tab">Skirmish <small>${PLOT_IDS.length} maps</small></button>
+          <button data-tab="play" role="tab">Skirmish <small>${SKIRMISH_IDS.length} maps</small></button>
           <button data-tab="squad" role="tab">Squad</button>
           <button data-tab="test" role="tab">Test Ground</button>
           ${SOLO_ONLY ? '' : '<button data-tab="coop" role="tab">Co-op</button>'}
@@ -264,8 +265,8 @@ async function showMenu(opts = {}) {
 
         <div data-tab-panel="play" role="tabpanel" hidden>
           <section class="operation on" id="m-op" data-map="${OPERATION_ID}">
-            <div class="op-head"><b>Operational Arena Pool</b><span>${PLOT_IDS.length} generated tactical biomes including prison skybridge complex, highrise rooftop, metro station, highway overpasses &amp; sheer drainage drops.</span></div>
-            <div class="plots">${PLOT_IDS.map(id => `<button class="plot ${id === op.plot ? 'on' : ''}" data-plot="${id}" title="${esc(PLOT_FAMILIES[id].text)}"><em class="ptag">${esc(PLOT_TAGS[id] || PLOT_FAMILIES[id].theme)}</em><b>${esc(PLOT_FAMILIES[id].name)}</b><span>${esc(PLOT_FAMILIES[id].text)}</span></button>`).join('')}</div>
+            <div class="op-head"><b>Operational Arena Pool</b><span>${SKIRMISH_IDS.length} procedural maps, from city streets and rooftop offices to the underground atrium.</span></div>
+            <div class="plots">${SKIRMISH_IDS.map(id => `<button class="plot ${id === op.plot ? 'on' : ''}" data-plot="${id}" title="${esc(PLOT_FAMILIES[id].text)}"><em class="ptag">${esc(PLOT_TAGS[id] || PLOT_FAMILIES[id].theme)}</em><b>${esc(PLOT_FAMILIES[id].name)}</b><span>${esc(PLOT_FAMILIES[id].text)}</span></button>`).join('')}</div>
             <div class="row">
               <label>Seed <input id="m-seed" type="number" value="${seedInit}" min="0" max="4294967295"></label>
               <button id="m-dice" title="Random seed" aria-label="Random seed">🎲</button>
@@ -408,8 +409,17 @@ async function showMenu(opts = {}) {
     $('#m-theater-reset').onclick = () => { resetTheater(); showMenu({ tab: 'campaign' }); };
 
     let scenario = pick;
+    const labSelected = () => !!PLOT_FAMILIES[op.plot]?.lab;
+    const labRoute = 'Parking lot → Reception → Analysis → Cold storage → Atrium';
+    const chosenObjective = () => labSelected() && op.objective === 'recover' ? '' : op.objective || '';
     const select = () => {
         scenario = OPERATION_ID;
+        const lab = labSelected(), flow = $('#m-flow'), objective = $('#m-objective');
+        flow.disabled = lab;
+        flow.value = lab ? 'auto' : op.verticalFlow || 'auto';
+        flow.querySelector('[value="auto"]').textContent = lab ? 'Parking lot → Atrium' : FLOW_LABELS.auto;
+        objective.querySelector('[value="recover"]').disabled = lab;
+        objective.value = chosenObjective();
         menu.querySelectorAll('[data-map]').forEach(o => o.classList.toggle('on', o.dataset.map === OPERATION_ID));
         menu.querySelectorAll('[data-plot]').forEach(o => o.classList.toggle('on', o.dataset.plot === op.plot));
     };
@@ -417,8 +427,8 @@ async function showMenu(opts = {}) {
 
     const operation = () => ({
         plot: op.plot,
-        objective: op.objective || null,
-        verticalFlow: op.verticalFlow || 'auto',
+        objective: chosenObjective() || null,
+        verticalFlow: labSelected() ? 'auto' : op.verticalFlow || 'auto',
         timeOfDay: op.timeOfDay || null,
         ...(op.forceLevel ? { forceLevel: Number(op.forceLevel) } : {})
     });
@@ -453,8 +463,9 @@ async function showMenu(opts = {}) {
             if (layout.terrain?.prison) feats.push('prison_complex');
             if (layout.terrain?.rooftop) feats.push('skyscraper_rooftop');
             const bCount = layout.buildings.length || (layout.terrain?.prison?.wings?.length ?? layout.terrain?.rooftop?.buildings?.length ?? 0);
+            const route = labSelected() ? labRoute : `${bCount} buildings · ${feats.length ? `terrain: ${[...new Set(feats)].join(', ')} · ` : ''}flow: ${layout.terrain?.flow || 'auto'}`;
             $('#m-op-info').innerHTML = `<b>${esc(design.mission.title)}</b> · ${esc(design.mission.kind)} · ${esc(design.mission.timeOfDay)}<br>${esc(design.mission.briefing)}<br>
-                <span>${bCount} buildings · ${feats.length ? `terrain: ${esc([...new Set(feats)].join(', '))} · ` : ''}flow: ${esc(layout.terrain?.flow || 'auto')} · ${design.encounters.reduce((n, e) => n + e.types.length, 0)} hostiles${critic ? ` · critic ${critic.total}` : ''} · ${Math.round(performance.now() - t)} ms</span>`;
+                <span>${esc(route)} · ${design.encounters.reduce((n, e) => n + e.types.length, 0)} hostiles${critic ? ` · critic ${critic.total}` : ''} · ${Math.round(performance.now() - t)} ms</span>`;
             status('');
         } catch (err) {
             if (myReq !== skirmishReq) return;
@@ -557,7 +568,7 @@ async function showMenu(opts = {}) {
         return launch(() => LocalSession.create(d), {
             generating: d.scenario === OPERATION_ID,
             skipReview: true,
-            loadingInfo: { title: PLOT_FAMILIES[op.plot]?.name || op.plot, badges: [PLOT_FAMILIES[op.plot]?.theme, op.objective || 'Auto', FLOW_LABELS[op.verticalFlow] || op.verticalFlow] }
+            loadingInfo: { title: PLOT_FAMILIES[op.plot]?.name || op.plot, badges: [PLOT_FAMILIES[op.plot]?.theme, chosenObjective() || 'Auto', labSelected() ? 'Parking lot → Atrium' : FLOW_LABELS[op.verticalFlow] || op.verticalFlow] }
         });
     };
     $('#m-brief').onclick = () => {

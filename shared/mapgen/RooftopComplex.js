@@ -453,8 +453,8 @@ export function compileSkyscraperRooftop(m, rooftop, layout, design) {
         spawns,
         objectiveZone,
         objectiveRoom,
-        cutLevels: [lowZ, G + 3, G + 6, Infinity],
-        floorNames: { [lowZ]: 'Ledge', [G + 3]: 'Roof Deck', [G + 6]: 'Penthouse F2' },
+        cutLevels: [G, G + 3, G + 6, Infinity],
+        floorNames: { [G]: 'Ledge', [G + 3]: 'Roof Deck', [G + 6]: 'Penthouse F2' },
         defaultCut: G + 3,
         ladders
     };

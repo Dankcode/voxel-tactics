@@ -241,6 +241,17 @@ export function buildWithRepair(op, { seed = 1, budget = Math.min(28,8*Math.ceil
     let last = null;
     for (let i = 0; i <= budget; i++) {
         const { m, failures } = compileEvaluated(op, seed);
+        const misplaced = m.visual?.props?.pieces?.breaks;
+        if (!failures.length && misplaced?.length && op.layout.id === 'operation' && !op.layout.plot?.picture) {
+            const key = p => `${p.base}:${p.x},${p.y}`;
+            const rejected = new Set(misplaced.map(key));
+            const kept = op.layout.pieces.filter(p => !rejected.has(key(p)));
+            last = ['streetFurniture'];
+            if (kept.length === op.layout.pieces.length) break;
+            op.layout.pieces = kept;
+            op.layout.repairs.push({ kind: 'remove-misplaced-props', pieces: misplaced });
+            continue;
+        }
         if (!failures.length) { m.visual.slate = designSlate(m); m.visual.wear = wearOf(op.layout); op.layout.critic = m.meta.critic; return m; }
         last = failures;
         if (globalThis.MAPGEN_TRACE) console.log('repair', i, failures.join(','),JSON.stringify({gap:m.metrics.coverGap,worst:worstGapCells(m).slice(0,2)}));

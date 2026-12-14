@@ -220,7 +220,7 @@ export const THEATER_OPERATIONS = Object.freeze([
         timeOfDay: 'noir',
         threat: 'Critical',
         forceLevel: 4,
-        briefing: 'Drop from the Halberd tower roof through the freight hatch and hold the lab core at the bottom of the shaft.',
+        briefing: 'Enter the embassy from its parking lot. Drop through the freight hatch behind reception and take either stairwell down to hold the atrium.',
         reward: { materials: 20, intel: 10, supplies: 140 }
     },
     {

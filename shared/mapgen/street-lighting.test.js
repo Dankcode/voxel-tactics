@@ -33,3 +33,11 @@ test('the finish pass replaces scattered lamps instead of retaining duplicates',
     const m=createMap({id:'light-test',width:56,depth:32});m.ground(0,12,55,18,'asphalt');m.decorAt('streetlight',5,5);m.decorAt('streetlight',6,6);
     const lights=organizeStreetLights(m);assert.deepEqual(m.ctx.decor,lights);assert.ok(!lights.some(l=>l.y===5||l.y===6));
 });
+test('curb furniture anchors a planned light while a glass pane blocks placement', () => {
+    const s = street();
+    s.setKey(12,11,2,'planter');
+    s.setKey(13,11,3,'glass');
+    const lights = planStreetLighting(s, [], {family:'downtown'});
+    assert.ok(lights.some(l => l.x === 11 && l.y === 11 && l.route === 'furniture'));
+    assert.ok(!lights.some(l => l.x === 13 && l.y === 11));
+});

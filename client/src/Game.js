@@ -206,7 +206,7 @@ export class Game {
         this.voxelView.cutZ = rc; this.scene.setCut(rc);
         this.refreshBuildingView({ rebuild: false });
         const ringLights = this.placeRingLights();
-        this.lanterns.scan(store, [...(this.battle.mission?.visual?.decor || []), ...ringLights]);
+        this.lanterns.scan(store, [...(this.battle.mission?.visual?.decor || []), ...ringLights], this.battle.mission.meta?.lab ? this.battle.mission.visual?.hints : null);
         const roadMarkOpts = { streetDatum: this.battle.mission.meta?.streetDatum ?? 1, overpass: this.battle.mission.meta?.terrain?.overpassBuilt || this.battle.mission.meta?.terrain?.overpass || this.battle.mission.meta?.backdrop?.overpass || null, parkingLots: this.battle.mission.meta?.backdrop?.parkingLots || null };
         this.roadMarks.setCut(rc); this.roadMarks.build(store, this.battle.mission?.visual?.roadPaint, roadMarkOpts);
         this.cameraDirector.store = store;
@@ -679,7 +679,7 @@ export class Game {
         if (this.levelSource === 'manual' && Number.isFinite(this.cutLevel)) {
             const building = this.buildingView?.buildingAt(u.x, u.y);
             const floor = building && this.buildingView.active.get(building);
-            viewZ = floor ?? (this.cutLevel <= datum ? Math.min(u.z, this.cutLevel - 1) : this.cutLevel - 3);
+            viewZ = floor ?? (this.cutLevel <= datum && !this.battle.mission.meta?.lab ? Math.min(u.z, this.cutLevel - 1) : this.cutLevel - 3);
         }
         const inBuilding = (x, y) => !!this.buildingView?.buildingAt(x, y);
         const uInBld = inBuilding(u.x, u.y);
@@ -721,7 +721,7 @@ export class Game {
         this.cutLevel=top;this.scene.setCut(rc);if(this.cameraDirector)this.cameraDirector.cutZ=rc;this.roadMarks?.setCut(rc);
         const datum = this.battle.mission.meta?.streetDatum ?? 1;
         this.scene.rig.minLayerHeight = top <= datum ? 1 : 2;
-        if(top===datum){
+        if(top===datum && !this.battle.mission.meta?.lab){
             const u=this.selectedUnit(),route=this.battle.mission.meta.underground?.route,p=u&&u.z<top?u:route?.[Math.floor(route.length/2)];
             this.scene.glide=null;if(p)this.scene.rig.target.set(p.x+.5,2,p.y+.5);else this.scene.rig.target.y=2;
         }
@@ -748,7 +748,9 @@ export class Game {
     applyZoomCut() {
         if(!this.battle)return;
         this.levelLocked=false;this.levelSource=null;
-        const next=this.options.buildingView==='exterior'?Infinity:zoomCutLevel(this.battle.mission,this.scene.rig.distanceTarget);
+        const mission = this.battle.mission;
+        const next = this.options.buildingView === 'exterior' ? Infinity : mission.meta?.lab && this.selectedUnit()
+            ? unitCutLevel(mission, this.selectedUnit()) : zoomCutLevel(mission, this.scene.rig.distanceTarget);
         this.setLevel(next);
         const rig=this.scene?.rig,store=this.battle.store;
         if(rig?.target){
@@ -762,7 +764,7 @@ export class Game {
 
     zoomMap(factor, anchor = null) {
         this.scene.zoom(factor, anchor);
-        if (this.options.buildingView === 'exterior') return;
+        if (this.options.buildingView === 'exterior' || this.battle?.mission?.meta?.lab) return;
         if (this.levelLocked && this.levelSource === 'manual') return;
         const u = this.selectedUnit();
         if (this.levelLocked && this.levelSource === 'unit' && u && Number.isFinite(this.cutLevel)) {
@@ -788,17 +790,22 @@ export class Game {
         if(changed){if(rebuild){if(this.voxelView.rebuildBoxes&&this.buildingView.lastChanged?.length)this.voxelView.rebuildBoxes(this.buildingView.lastChanged);else this.voxelView.rebuildAll();}this.refreshRange();}
     }
     changeLevel(d) {
-        this.levelLocked = true;
-        if(this.options.buildingView==='exterior')this.options.buildingView='auto';
         const levels = floorCutLevels(this.battle.mission);
-        let i = levels.indexOf(this.cutLevel); if (i < 0) i = levels.findIndex(l => l > this.cutLevel);
-        i = Math.max(0, Math.min(levels.length - 1, i + d));
-        this.chooseFloor(levels[i]);
+        const next = d < 0 ? levels.findLast(l => l < this.cutLevel) : levels.find(l => l > this.cutLevel);
+        if (next !== undefined) this.chooseFloor(next);
     }
     chooseFloor(top) {
+        if (!floorCutLevels(this.battle.mission).includes(top)) return;
         this.levelLocked=true;this.levelSource='manual';
         if(this.options.buildingView==='exterior')this.options.buildingView='auto';
-        if(Number.isFinite(top)){const rig=this.scene.rig;rig.glide=null;if(rig.glideYTo)rig.glideYTo(Math.max(1,top-2));else rig.target.y=Math.max(1,top-2);}
+        const meta = this.battle.mission.meta;
+        const height = Number.isFinite(top) ? Math.max(1, top - 2) : meta?.lab ? meta.cutLevels.at(-2) + 1 : null;
+        if (height != null) {
+            const rig = this.scene.rig;
+            rig.glide = null;
+            if (rig.glideYTo) rig.glideYTo(height);
+            else rig.target.y = height;
+        }
         this.setLevel(top);this.refreshRange();this.hoverPick=null;this.hoverCell=null;
         this.hud?.tutorial?.onUiAction?.('changeFloor', top);
     }

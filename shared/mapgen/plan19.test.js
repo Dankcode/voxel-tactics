@@ -7,7 +7,7 @@ import { BAY_PIECES, enclosureCorner } from './LotCatalogue.js';
 import { pruneLoneEnclosures } from './ParcelTemplates.js';
 import { largestRect } from './Atriums.js';
 import { MAT } from '../voxel/Materials.js';
-import { reachable, canJumpDown } from '../world/PathSearch.js';
+import { reachable, canJumpDown, nodeKey, pathTo } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { MatchLog } from '../session/MatchLog.js';
 import { LAB_LEVELS } from './LabDescent.js';
@@ -122,16 +122,73 @@ test('sewer: 48 × 40, vaulted ceiling, no windows, every chamber on the route',
     assert.equal(plan.connectors[0].walkOffsets.length, 3, 'culverts are 3 cells wide');
 });
 
-test('Lab Descent: roof start, one-way hatch, every lab level reachable, objective at the bottom', () => {
+test('Lab Descent: ground-level parking start, one-way hatch and reachable atrium', () => {
     const o = op('lab_descent', 1), m = o.mission, s = m.store;
-    assert.ok(m.spawns.player.every(p => p.z === LAB_LEVELS.roof), 'squad starts on the roof');
+    assert.deepEqual([s.width, s.depth], [32, 32]);
+    assert.deepEqual(m.meta.cutLevels, [4,7,10,Infinity]);
     const search = reachable(s, m.spawns.player[0], Infinity, AGENT_PROFILES.player);
     const levels = new Set([...search.nodes.values()].map(n => n.z));
     for (const z of [LAB_LEVELS.hall, ...LAB_LEVELS.labs]) assert.ok(levels.has(z), `level ${z} reachable`);
-    const back = reachable(s, { x: o.layout.terrain.sewer.cx + 6, y: o.layout.terrain.sewer.cy, z: LAB_LEVELS.labs[0] }, Infinity, AGENT_PROFILES.player);
+    const back = reachable(s, { ...o.layout.terrain.sewer.hatch, z: LAB_LEVELS.labs[0] }, Infinity, AGENT_PROFILES.player);
     assert.ok(![...back.nodes.values()].some(n => n.z >= LAB_LEVELS.hall), 'no way back up');
-    assert.equal(m.meta.floorNames[LAB_LEVELS.roof], 'Roof');
+    assert.equal(m.meta.floorNames[Infinity], 'Embassy');
+    assert.equal(m.meta.floorNames[4], 'L3 · Atrium');
     assert.ok(s.height <= 18);
+});
+
+test('embassy parking has clear deployment spots and a direct walk through reception', () => {
+    for (const seed of [1,2,1396]) {
+        const {mission: m, layout} = op('lab_descent', seed);
+        const {cx, foot, parking, spaces, hatch} = layout.terrain.sewer;
+        assert.equal(spaces.filter(b => b.occupied).length, 4);
+        assert.equal(Object.values(m.visual.hints).filter(h => h.piece === 'car').length, 4);
+        assert.deepEqual(auditVehicleAccess(m.store, m.visual.hints), []);
+        assert.equal(m.spawns.player.length, 6);
+        const search = reachable(m.store, m.spawns.player[0], Infinity, AGENT_PROFILES.player,
+            {ladders: false, jump: false, vault: false});
+        for (const p of m.spawns.player) {
+            assert.equal(p.z, LAB_LEVELS.hall);
+            assert.ok(p.y >= parking.y0 && p.y <= parking.y1 && p.y > foot.y1);
+            assert.equal(m.store.get(p.x,p.y,p.z), MAT.asphalt);
+            assert.ok(search.costs.has(nodeKey(p)));
+        }
+        const path = pathTo(search, nodeKey({x: cx, y: hatch.y + 1, z: LAB_LEVELS.hall}));
+        assert.ok(path.length <= 19 && path.every(p => p.z === LAB_LEVELS.hall));
+        assert.ok(path.some(p => p.y === foot.y1 && Math.abs(p.x - cx) <= 1));
+        assert.ok(![...search.nodes.values()].some(p => p.z > LAB_LEVELS.hall));
+    }
+});
+
+test('both lab stairs independently reach the atrium and the glass encloses an empty well', () => {
+    const variants = new Set();
+    for (const seed of [1, 2, 1396]) {
+        const { mission: m, layout } = op('lab_descent', seed);
+        const { cx, cy, hatch, preview, suites } = layout.terrain.sewer;
+        const [analysis, storage, bottom] = LAB_LEVELS.labs;
+        variants.add(JSON.stringify(suites));
+        assert.equal(m.meta.lowestFloor, bottom);
+        assert.equal(preview.filter(c => c[2] === 'stair').length, 12);
+        for (let x = -5; x <= 5; x++) for (let y = -5; y <= 5; y++) {
+            if (Math.hypot(x, y) > 5) continue;
+            for (let z = storage; z < LAB_LEVELS.hall; z++) assert.equal(m.store.get(cx+x, cy+y, z), MAT.air);
+        }
+        for (const side of [-1, 1]) {
+            const route = reachable(m.store, {x: cx, y: hatch.y, z: analysis}, Infinity, AGENT_PROFILES.player, {
+                ladders: false, jump: false, vault: false, blocked: p => side * (p.x - cx) < 0
+            });
+            const path = pathTo(route, nodeKey({x: cx + side * 2, y: cy, z: bottom}));
+            assert.ok(path?.some(p => p.z === storage), `seed ${seed}, side ${side}`);
+            assert.ok(path.some(p => m.store.get(p.x, p.y, p.z) === MAT.stairs_stone));
+        }
+        const search = reachable(m.store, m.spawns.player[0], Infinity, AGENT_PROFILES.player);
+        for (const {pos} of m.spawns.enemy) assert.ok(search.costs.has(nodeKey(pos)));
+        for (const [k, hint] of Object.entries(m.visual.hints)) {
+            if (!hint.piece?.startsWith('lab_')) continue;
+            const [x,y,z] = k.split(',').map(Number);
+            assert.ok(![MAT.glass, MAT.air].includes(m.store.get(x, y, z-1)), k);
+        }
+    }
+    assert.ok(variants.size > 1);
 });
 
 test('lab sconces sit in clear space against concrete on each research floor', () => {

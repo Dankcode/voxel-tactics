@@ -75,6 +75,10 @@ function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
         const cG = zAt(x, y);
         stack.forEach((key, k) => {
             s.set(x, y, cG + 1 + k, MAT[key]);
+            if (key === 'bench' && FACE_DIR[p.facing]) {
+                const [dx, dy] = FACE_DIR[p.facing];
+                m.ctx.hints[`${x},${y},${cG + 1}`] = {piece: 'bench', yaw: Math.atan2(dx, dy)};
+            }
             if (p.base === 'bollard' && k === 0 && key === 'steel_post') {
                 m.ctx.hints[`${x},${y},${cG + 1}`] = { piece: 'bollard', yaw: p.run === 'y' ? Math.PI / 2 : 0 };
             }
@@ -329,7 +333,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const atriums = designedComplex ? [] : carveAtriums(m.store, m.ctx.rooms, m.buildings, { hints: m.ctx.hints, decor: m.ctx.decor });
     const balconies = designedComplex ? [] : addBalconies(m.store, layout.buildings, { hints: m.ctx.hints, G });
     const colonnades = designedComplex ? [] : addColonnades(m.store, layout.buildings, { hints: m.ctx.hints, G });
-    const railings = designedComplex && !customMeta?.lab ? { placed: 0, skipped: 0 } : guardDrops(m.store, { minZ: G + 1, hints: m.ctx.hints, keepOpen: customMeta?.lab ? [...customMeta.lab.hatch, ...customMeta.lab.roofStair, ...customMeta.lab.stairs.flat()] : [] });
+    const railings = designedComplex && !customMeta?.lab ? { placed: 0, skipped: 0 } : guardDrops(m.store, { minZ: G + 1, hints: m.ctx.hints, keepOpen: customMeta?.lab ? [...customMeta.lab.hatch, ...customMeta.lab.stairs.flat()] : [] });
 
     finishFrontages(m, layout.buildings);
     const placementRules = themeProfile(layout.plot?.family, site.theme).placement || [];
@@ -434,9 +438,9 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             ? { kind, item, zone: recoverZone, text: 'Recover the intelligence from the post, then extract at the lower extraction zone.' }
             : { kind, item, text: design.mission.briefing ? 'Recover the intelligence from the command room.' : 'Recover the intelligence.' })
         : kind === 'hold'
-            ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : layout.plot?.metro === 'station' ? 'Capture and hold the central island platform.' : layout.plot?.rooftop ? 'Hold the executive east helipad for extraction.' : layout.plot?.prison ? 'Seize and hold the central prison sector.' : (layout.plot?.lab ? 'Reach the bottom of the shaft and hold the lab core.' : 'Capture and hold the central sewer junction.') }
+            ? { kind, zone, rounds: 3, needed: 2, text: zone === lowerZone ? 'Push down and hold the lower basin.' : zone === highZone ? 'Capture and hold the elevated crest.' : targetRoom ? 'Take and hold the command room.' : layout.plot?.metro === 'station' ? 'Capture and hold the central island platform.' : layout.plot?.rooftop ? 'Hold the executive east helipad for extraction.' : layout.plot?.prison ? 'Seize and hold the central prison sector.' : (layout.plot?.lab ? 'Hold the lower atrium.' : 'Capture and hold the central sewer junction.') }
             : kind === 'extract'
-                ? { kind, zone, needed: 3, text: layout.plot?.lab ? 'Reach the lab core rendezvous with three soldiers.' : zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the rendezvous with three soldiers.' }
+                ? { kind, zone, needed: 3, text: layout.plot?.lab ? 'Reach the lower atrium with three soldiers.' : zone === lowerZone ? 'Fight downhill to the lower extraction field with three soldiers.' : 'Reach the rendezvous with three soldiers.' }
                 : { kind, text: layout.plot?.lab ? 'Descend through the lab and clear the Syndicate garrison down to the core.' : layout.plot?.sewer ? 'Clear the Syndicate garrison from the sewer complex.' : layout.plot?.metro === 'station' ? 'Clear the Syndicate garrison from Metro Central Station.' : layout.plot?.prison ? 'Clear Black-Site Prison and seize the Panopticon compound.' : layout.plot?.rooftop ? 'Clear the Syndicate assault team on the skyscraper rooftop.' : 'Clear the Syndicate from the block.' };
     const padGoal = (kind === 'extract' || kind === 'hold') && objective.zone && (objective.zone === lowerZone || objective.zone === highZone);
     const lanesGoal = customMeta?.lanesGoal ?? (padGoal ? 'objective' : null);
@@ -463,7 +467,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         objective,
         meta: {
             theme: site.theme || 'Downtown', lighting: design.mission.timeOfDay || site.timeOfDay, timeOfDay: design.mission.timeOfDay || site.timeOfDay, defaultCut: customMeta?.defaultCut ?? G + 3, streetDatum: G,
-            cutLevels, ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), ...(lanesGoal ? { lanesGoal } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
+            cutLevels, ...(customMeta?.lab ? {lab: customMeta.lab} : {}), ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), ...(lanesGoal ? { lanesGoal } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
             flow, briefing: design.mission.briefing, storyBeats: design.beats, congruence: layout.congruence, repairs: layout.repairs, packageId: manifest?.id, concepts: manifest?.concepts || [],
             interiorOnly: !!((layout.plot?.sewer && !layout.plot?.lab) || layout.plot?.metro === 'station'),
             objectiveBuilding: layout.objective?.building, plot: layout.plot ? { family: layout.plot.family, seed: layout.plot.seed, picture: layout.plot.picture } : null,

@@ -7,12 +7,55 @@ const EDGE = { barricade: '#f2c94c', facade: '#7d868b', wall: '#9b5a45', chainli
 
 export function drawOperationPreview(canvas, op) {
     const { layout } = op, W = layout.width, D = layout.depth;
-    const dpr = Math.min(2, globalThis.devicePixelRatio || 1), cssW = canvas.clientWidth || 320, s = cssW / W;
-    canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(D * s * dpr);
-    canvas.style.height = `${D * s}px`;
+    const lab = layout.terrain?.sewer?.kind === 'lab_descent' && layout.terrain.sewer.surface ? layout.terrain.sewer : null;
+    const viewWidth = lab ? 2 * W + 5 : W, viewHeight = lab ? D + 8 : D;
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1), cssW = canvas.clientWidth || 320, s = cssW / viewWidth;
+    canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(viewHeight * s * dpr);
+    canvas.style.height = `${viewHeight * s}px`;
     const g = canvas.getContext('2d'); g.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);
     const mats = decodeGround(layout.ground.mat);
     const t = layout.terrain;
+    if (lab) {
+        const {surface, preview, cx, cy, hatch, spaces, insertion, parking} = lab;
+        const palette = {wall: '#859dab', floor: '#304654', glass: '#70d9e6', equipment: '#ccd7da', stair: '#edb45a'};
+        g.fillStyle = '#0e1921';
+        g.fillRect(0, 0, viewWidth, viewHeight);
+        g.textAlign = 'center';
+        const plan = (cells, label) => {
+            for (const [x, y, kind] of cells) {
+                g.fillStyle = palette[kind];
+                g.fillRect(x, y, 1.02, 1.02);
+            }
+            g.fillStyle = '#edb45a';
+            g.fillRect(hatch.x, hatch.y - 1, 2, 2);
+            g.fillStyle = '#d8ecf6';
+            g.font = 'bold 2.35px system-ui';
+            g.fillText(label, W / 2, D + 3.75);
+        };
+        g.translate(1, 2);
+        plan(surface, 'EMBASSY');
+        g.fillStyle = '#263441';
+        g.fillRect(0, parking.y0, W, D - parking.y0);
+        for (const bay of spaces) {
+            g.fillStyle = '#7e94a2';
+            g.fillRect(bay.x - .5, bay.y, 3, 4.5);
+            g.fillStyle = '#253340';
+            g.fillRect(bay.x - .3, bay.y + .25, 2.6, 4.25);
+            if (bay.occupied) {
+                g.fillStyle = '#b0c6d4';
+                g.fillRect(bay.x, bay.y + .45, 2, 3.6);
+            }
+        }
+        g.fillStyle = '#90e8d0';
+        for (let y = insertion.y - 1; y > hatch.y + 1; y -= 2) g.fillRect(cx + .15, y, .65, 1);
+        g.font = 'bold 2.25px system-ui';
+        g.fillText('START', cx + .5, insertion.y + 3);
+        g.translate(W + 3, 0);
+        plan(preview, 'L1  /  ANALYSIS');
+        g.font = 'bold 2px system-ui';
+        g.fillText('ATRIUM', cx + .5, cy + 1);
+        return;
+    }
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
         g.fillStyle = GROUND[mats[x + y * W]] || '#c9cdc7';
         g.fillRect(x, y, 1.02, 1.02);

@@ -291,9 +291,9 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     lab_descent: {
-        name: 'Lab Descent', theme: 'Facility', size: [48, 40], sewer: true, lab: true, openEdges: false, times: ['noir', 'night-ops', 'night', 'dusk'],
+        name: 'Lab Descent', theme: 'Facility', size: [32, 32], sewer: true, lab: true, openEdges: false, times: ['noir', 'night-ops', 'night', 'dusk'],
         districts: { commercial: 3, industrial: 1 },
-        text: 'Roof of a commercial block, down through its hall and a one-way freight hatch into a research lab spiralling down a central shaft.',
+        text: 'Enter from the embassy parking lot and descend through the freight shaft. Twin stairwells flank glass labs above a sunken atrium.',
         roads(rng, LW, LD) {
             const row = Math.floor(LD / 2), col = 1, cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -325,6 +325,8 @@ export const PLOT_FAMILIES = Object.freeze({
     }
 });
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
+const LARGE_COMPLEXES = new Set(['highway_overpass', 'highway_viaduct', 'prison_complex', 'canal_district']);
+export const SKIRMISH_IDS = Object.freeze(PLOT_IDS.filter(id => !LARGE_COMPLEXES.has(id)));
 
 export const BAND_FAMILIES = new Set(['downtown', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor', 'retail_strip', 'construction_zone', 'campus', 'rail_yard', 'medical_district', 'military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield', 'embassy']);
 const MIN_PLAYABLE_SHARE = 0.5, MAX_PLAYABLE_SHARE = 0.72;

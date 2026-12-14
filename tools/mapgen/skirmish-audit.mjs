@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { LAB_LEVELS } from '../../shared/mapgen/LabDescent.js';
 import { PLOT_IDS } from '../../shared/mapgen/PlotCatalogue.js';
 import { OPERATION_FLOWS, OPERATION_OBJECTIVES, OPERATION_TIMES, generateOperation } from '../../shared/mapgen/Generator.js';
 import { createRng } from '../../shared/util/Rng.js';
@@ -29,6 +30,21 @@ for (let round = 0; round < rounds; round++) {
             if (!m.metrics.pass || failed.length) throw Error(failed.join(', '));
             const starts = [...m.spawns.player, ...m.spawns.enemy.map(e => e.pos)];
             if (new Set(starts.map(nodeKey)).size !== starts.length) throw Error('Overlapping spawns');
+            const misplaced = m.visual?.props?.pieces?.breaks || [];
+            if (misplaced.length) throw Error(`Invalid street furniture ${JSON.stringify(misplaced)}`);
+            if (m.meta.lab) {
+                const {cx, cy} = layout.terrain.sewer;
+                const [, storage, atrium] = LAB_LEVELS.labs;
+                if (m.meta.lowestFloor !== atrium) throw Error('Unexpected floor below atrium');
+                for (let z = storage; z < LAB_LEVELS.hall; z++) {
+                    if (m.store.get(cx, cy, z) !== MAT.air) throw Error(`Blocked atrium at height ${z}`);
+                }
+                for (const base of [atrium, storage]) for (const side of [-1, 1]) {
+                    const lanes = m.meta.lab.stairs.filter(run => side * (run[0][0] - cx) > 0 &&
+                        run.every(([x,y], i) => m.store.get(x, y, base + 1 + i) === MAT.stairs_stone));
+                    if (lanes.length !== 2) throw Error(`Incomplete stairwell at ${base} on side ${side}`);
+                }
+            }
             for (const b of m.buildings) for (const w of b.windows) {
                 if (!w.curved) continue;
                 if (m.store.get(w.x, w.y, w.z) !== MAT.glass || !CURVED_WALL_MASKS.has(wallMask(m.store, w.x, w.y, w.z)))
