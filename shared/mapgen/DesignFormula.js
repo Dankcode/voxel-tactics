@@ -6,8 +6,8 @@ export const FORMULA = Object.freeze({
     F1: { name: 'Flow first', text: 'Plan the insertion → objective main line and 1–2 flanks before parcels; place parcels by distance to these lines.' },
     F2: { name: 'Playable band', text: 'Playable lots are those within `band` cells of a play line; the rest is the closed-off world ring.', band: 9 },
     F3: { name: 'Storeys', text: 'Objective/HQ buildings have 3–4 floors; every other building has at most 2. Basements do not count.', objective: [3, 4], other: [1, 2] },
-    F4: { name: 'Big parcels', text: 'Fewer, larger buildings; at least one interior per map with a double-height space (atrium, hall or gallery).' },
-    F5: { name: 'Interior archetypes', text: 'Large buildings follow a named real-world archetype with a lobby, void or catwalk where it has one.' },
+    F4: { name: 'Big parcels & galleries', text: 'Fewer, larger buildings with perimeter stair cores, interior atrium galleries overlooking lower floors, and accessible exterior balconies.' },
+    F5: { name: 'Multi-access play spaces', text: 'Large buildings feature balconies, extension terraces, and exterior catwalks reachable via interior doors and exterior steel stairs.' },
     F6: { name: 'Openings', text: 'One opening cell holds one thing: a door, a window or nothing. Windows face out of their own wall.' },
     F7: { name: 'Edges', text: 'Every drop of 2+ voxels from a walkable deck has a continuous railing, wall or parapet, except at stairs, ladders and doors.' },
     F8: { name: 'Roads first', text: 'Roads and driveways are final before vehicles; every parked vehicle can drive out to a road. Wrecks are exempt.' },
@@ -106,11 +106,12 @@ export function auditEnclosures(store, { minRun = 4 } = {}) {
     return { runs, short: runs.filter(r => r.cells < minRun).map(r => ({ rule: 'F9', ...r })) };
 }
 
-const GUARD = new Set(['railing', 'ladder', 'stair', 'glass_railing', 'parapet'].map(k => MAT[k]).filter(v => v != null));
+const GUARD = new Set(['railing', 'ladder', 'stair', 'glass_railing', 'parapet', 'glass'].map(k => MAT[k]).filter(v => v != null));
 export function auditRailings(store, { minDrop = 2, minZ = null, ignore = () => false } = {}) {
     const W = store.width, D = store.depth, H = store.height, out = [];
     const top = (x, y, below) => { for (let z = below; z >= 0; z--) if (store.isSolid(x, y, z)) return z; return -1; };
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) for (let z = (minZ ?? 1); z < H - 2; z++) {
+        if (OWN_GUARD.has(store.get(x, y, z))) continue;
         const m = store.material(x, y, z);
         if (!m.solid || !m.walkable || store.isSolid(x, y, z + 1) || store.isSolid(x, y, z + 2)) continue;
         if (ignore(x, y, z)) continue;

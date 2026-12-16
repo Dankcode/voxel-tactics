@@ -59,22 +59,22 @@ export const PARCEL_VARIANTS = Object.freeze({
     ],
     construction_site: [
         PARCEL_LAYOUTS.construction_site,
-        [[0, 0, 'chainlink', 'front'], [3, 0, 'chainlink', 'front'], [0, 2, 'jersey', 'front'], [2, 2, 'jersey', 'front'], [3, 3, 'tree', null]]
+        [[0, 0, 'chainlink', 'front'], [1, 0, 'chainlink', 'front'], [2, 0, 'chainlink', 'front'], [3, 0, 'chainlink', 'front'], [0, 2, 'jersey', 'front'], [2, 2, 'jersey', 'front'], [3, 3, 'tree', null]]
     ],
     depot_yard: [
         PARCEL_LAYOUTS.depot_yard,
-        [[0, 1, 'bollard', 'left'], [0, 2, 'low_wall', 'left'], [1, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back'], { vehicle: 'truck', u: 1, v: 2, dir: 'front' }],
-        [[0, 1, 'chainlink', 'left'], [3, 1, 'chainlink', 'right'], [0, 3, 'low_wall', 'back'], [3, 3, 'low_wall', 'back'], { vehicle: 'abandoned_car', u: 1, v: 2, dir: 'front' }]
+        [[0, 1, 'bollard', 'left'], [0, 2, 'low_wall', 'left'], [2, 3, 'chainlink', 'back'], [3, 3, 'chainlink', 'back'], { vehicle: 'truck', u: 1, v: 2, dir: 'front' }],
+        [[0, 1, 'bollard', 'left'], [3, 1, 'bollard', 'right'], [0, 3, 'low_wall', 'back'], [3, 3, 'low_wall', 'back'], { vehicle: 'abandoned_car', u: 1, v: 2, dir: 'front' }]
     ],
     parking_lot: [
         PARCEL_LAYOUTS.parking_lot,
-        [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [0, 2, 'tree', null], [3, 3, 'low_wall', 'back']],
-        [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 3, 'planter', 'back'], [3, 3, 'planter', 'back']]
+        [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 3, 'low_wall', 'back'], [3, 3, 'low_wall', 'back'], [1, 1, 'jersey', 'front']],
+        [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [0, 3, 'jersey', 'back'], [3, 3, 'jersey', 'back'], [2, 1, 'bollard', 'front']]
     ],
     plaza: [
         PARCEL_LAYOUTS.plaza,
-        [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'tree', null], [2, 1, 'tree', null], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
-        [[0, 0, 'tree', null], [3, 0, 'tree', null], [1, 1, 'cafe_patio', 'front'], [2, 1, 'cafe_patio', 'front'], [0, 3, 'planter', 'back'], [3, 3, 'planter', 'back']]
+        [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'low_wall', 'front'], [2, 1, 'low_wall', 'front'], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']],
+        [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 1, 'cafe_patio', 'front'], [2, 1, 'cafe_patio', 'front'], [0, 3, 'low_wall', 'back'], [3, 3, 'low_wall', 'back']]
     ],
     subway_plaza: [
         PARCEL_LAYOUTS.subway_plaza,
@@ -95,16 +95,16 @@ export const PARCEL_VARIANTS = Object.freeze({
         [[0, 0, 'market_stall', 'left'], [0, 3, 'tree', null], [3, 3, 'market_stall', 'back']]
     ],
     civic_plaza: [
-        [[0, 0, 'tall_planter', 'front'], [3, 0, 'tall_planter', 'front'], [2, 2, 'tree', null], [0, 3, 'bench', 'back'], [3, 3, 'bench', 'back']],
-        [[0, 0, 'planter', 'front'], [3, 0, 'tree', null], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']]
+        [[0, 0, 'tall_planter', 'front'], [3, 0, 'tall_planter', 'front'], [1, 1, 'low_wall', 'front'], [2, 2, 'tree', null], [0, 3, 'bench', 'back'], [3, 3, 'bench', 'back']],
+        [[0, 0, 'planter', 'front'], [3, 0, 'planter', 'front'], [1, 2, 'bench', 'front'], [2, 2, 'bench', 'front'], [0, 3, 'tall_planter', 'back'], [3, 3, 'tall_planter', 'back']]
     ],
     transit_bay: [
         [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [1, 3, 'bench', 'back'], [2, 3, 'bench', 'back'], { vehicle: 'bus', u: 0, v: 2, dir: 'front' }],
         [[0, 3, 'planter', 'back'], [3, 3, 'planter', 'back'], { vehicle: 'abandoned_car', u: 1, v: 2, dir: 'front' }]
     ],
     container_depot: [
-        [[0, 1, 'bollard', 'left'], [3, 3, 'chainlink', 'back'], { vehicle: 'truck', u: 0, v: 2, dir: 'front' }],
-        [[0, 0, 'chainlink', 'front'], [3, 0, 'chainlink', 'front'], { vehicle: 'container', u: 0, v: 2, dir: 'front' }]
+        [[0, 1, 'bollard', 'left'], [2, 3, 'low_wall', 'back'], [3, 3, 'low_wall', 'back'], { vehicle: 'truck', u: 0, v: 2, dir: 'front' }],
+        [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], { vehicle: 'container', u: 0, v: 2, dir: 'front' }]
     ],
     fuel_forecourt: [
         [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [1, 1, 'fuel_pump', 'front'], [2, 1, 'fuel_pump', 'front'], [0, 3, 'planter', 'back'], [3, 3, 'planter', 'back']],
@@ -128,7 +128,7 @@ export const PARCEL_VARIANTS = Object.freeze({
     ],
     loading_yard: [
         PARCEL_LAYOUTS.loading_yard,
-        [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [1, 3, 'chainlink', 'back'], { vehicle: 'truck', u: 0, v: 2, dir: 'front' }]
+        [[0, 0, 'bollard', 'front'], [3, 0, 'bollard', 'front'], [1, 3, 'low_wall', 'back'], [2, 3, 'low_wall', 'back'], { vehicle: 'truck', u: 0, v: 2, dir: 'front' }]
     ],
     motor_pool: [
         PARCEL_LAYOUTS.motor_pool,
@@ -273,6 +273,40 @@ export function planStreetTrees(bayGrid) {
         if (nbs.some(n => !n || n.blocked)) continue;
         if (nbs.filter(isRoad).length > 1) continue;
         pins.set(`${b.bx},${b.by}`, 'tree');
+    }
+    return pins;
+}
+
+export function planRoadsideCover(plot, bayGrid, buildings = [], seed = 1) {
+    const pins = new Map();
+    if (!plot || plot.sewer || plot.rooftop || plot.prison || plot.lab || plot.metro === 'station') return pins;
+    const isRoad = b => b && (b.cls === 'carriageway' || b.cls.startsWith('lane_'));
+    const aprons = new Set();
+    for (const b of buildings) for (const d of b.exits || []) {
+        const out = SIDE_VEC[d.side];
+        if (!out) continue;
+        const sv = [out[1], out[0]];
+        for (let depth = 1; depth <= 2; depth++) for (let sd = -1; sd <= 1; sd++) {
+            aprons.add(`${b.x0 + d.x + out[0] * depth + sv[0] * sd},${b.y0 + d.y + out[1] * depth + sv[1] * sd}`);
+        }
+    }
+    const bases = ['planter', 'bollard', 'low_wall', 'tall_planter'];
+    for (const b of bayGrid.bays) {
+        if (b.blocked || b.cls !== 'sidewalk' || b.protected.length) continue;
+        const lot = plotLot(plot, b.bx >> 2, b.by >> 2);
+        if (!lot?.road || (lot.road.n && (lot.road.e || lot.road.w)) || (lot.road.s && (lot.road.e || lot.road.w))) continue;
+        const dirs = Object.entries(SIDE_VEC).filter(([, [ox, oy]]) => isRoad(bayGrid.at(b.bx + ox, b.by + oy)));
+        if (dirs.length !== 1) continue;
+        const [side] = dirs[0];
+        const phase = (b.bx + b.by + hashString(`${plot.family}:${seed}:${b.bx >> 2},${b.by >> 2}`)) % 3;
+        if (phase !== 0) continue;
+        const cells = [[b.x, b.y], [b.x + 1, b.y], [b.x, b.y + 1], [b.x + 1, b.y + 1]];
+        if (cells.some(([x, y]) => aprons.has(`${x},${y}`))) continue;
+        const nbs = Object.values(SIDE_VEC).map(([ox, oy]) => bayGrid.at(b.bx + ox, b.by + oy));
+        if (nbs.some(nb => nb && pins.has(`${nb.bx},${nb.by}`))) continue;
+        const base = bases[hashString(`${seed}:kerb:${b.bx},${b.by}`) % bases.length];
+        const id = `${base}_${side}`;
+        if (BAY_PIECES[id]) pins.set(`${b.bx},${b.by}`, id);
     }
     return pins;
 }

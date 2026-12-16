@@ -22,6 +22,8 @@ import { SightingMarks } from '../SightingMarks.js';
 import { Overlays, ZONE } from '../Overlays.js';
 import { LightField } from '../../../../shared/lighting/LightField.js';
 import { unitCutLevel } from '../FloorCutaway.js';
+import { updateReticle } from '../../ui/AimReticle.js';
+import { pickReachableAlongRay } from '../TilePicking.js';
 
 function droneArena() {
     const store = new VoxelStore(28, 28, 12);
@@ -1373,4 +1375,96 @@ test('Game.refreshRange scopes active floor zone cleanly using search.parents an
     Game.prototype.refreshRange.call(g);
     assert.ok(g.zones instanceof Map && g.zones.size > 0);
     assert.ok(capturedPortals.every(p => p.z === upZ || p.z <= u.z - 3));
+});
+
+test('refreshRange excludes hidden second-floor tiles and pickReachableAlongRay rejects invisible cells', () => {
+    const store = new VoxelStore(20, 20, 12);
+    store.fill(0, 0, 0, 19, 19, 0, 'bedrock');
+    store.fill(0, 0, 1, 19, 19, 1, 'concrete');
+    for (let y = 4; y <= 12; y++) for (let x = 4; x <= 12; x++) {
+        store.set(x, y, 4, MAT.oak_floor);
+        if (x === 4 || x === 12 || y === 4 || y === 12) for (let z = 2; z <= 3; z++) store.set(x, y, z, MAT.brick);
+    }
+    store.set(8, 12, 2, MAT.door_open); store.set(8, 12, 3, MAT.door_open);
+    store.set(8, 6, 2, MAT.stairs_stone);
+    store.set(8, 7, 3, MAT.stairs_stone);
+    store.set(8, 8, 4, MAT.stairs_stone);
+    const bld = { id: 'b0', x0: 4, y0: 4, w: 9, d: 9, baseZ: 1, storeys: 2, top: 7 };
+    const b = new Battle({
+        mission: { id: 'range-hide', store, rooms: [], buildings: [bld], meta: { streetDatum: 1 }, spawns: { player: [{ x: 8, y: 10, z: 1 }], enemy: [{ type: 'cultist', pos: { x: 18, y: 18, z: 1 }, group: 0 }] } },
+        squad: [{ type: 'grenadier' }],
+        seed: 1
+    });
+    const bv = new BuildingView(b.mission);
+    const u = b.unit('p0');
+    bv.update({ unit: u, units: [u], cutZ: 4, mode: 'auto', zoomFloor: 1 });
+    let capturedPortals = [];
+    const g = {
+        battle: b,
+        mode: { kind: 'move' },
+        selected: u.id,
+        cutLevel: 4,
+        levelSource: 'manual',
+        buildingView: bv,
+        session: { local: true },
+        player: { idle: () => true },
+        overlays: { clearRange() {}, showZones(nodes, zones, portals) { capturedPortals = portals; } },
+        selectedUnit: () => u,
+        controllable: unit => unit?.side === 'player',
+        minActionAp: Game.prototype.minActionAp
+    };
+    Game.prototype.refreshRange.call(g);
+    assert.ok(g.zones.size > 0);
+    for (const k of g.zones.keys()) {
+        const z = Number(k.split(',')[2]);
+        assert.ok(z < 4, `tile ${k} on hidden 2nd floor must not be highlighted`);
+    }
+    assert.ok(capturedPortals.every(p => p.z < 4 && !bv.hiddenAt(p.x, p.y, p.z)), 'portal marker stays on visible lower stair cell');
+    const rayPick = pickReachableAlongRay(store, { x: 8.5, y: 9.5, h: 10 }, { x: 8.5, y: 9.5, h: 0 }, new Set(['8,9,4', '8,9,1']), { cutZ: Infinity, buildingView: bv });
+    assert.equal(rayPick.cell.z, 1, 'picker skips hidden 2nd-floor cell and picks visible ground cell');
+});
+
+test('teardownCombatUi and updateReticle hide aiming reticle and combat overlays when match ends', () => {
+    const cls = init => {
+        const set = new Set(init);
+        return { add: (...a) => a.forEach(x => set.add(x)), remove: (...a) => a.forEach(x => set.delete(x)), toggle: (x, f) => (f === undefined ? (set.has(x) ? set.delete(x) : set.add(x)) : f ? set.add(x) : set.delete(x)), contains: x => set.has(x) };
+    };
+    const reticle = { classList: cls([]), style: {}, querySelector: () => ({ textContent: '' }) };
+    const coverMark = { classList: cls([]), style: {} };
+    const targetEl = { classList: cls([]) };
+    const hudRoot = { classList: cls(['shooter-mode']), querySelector: s => (s === '.aim-cover-mark' ? coverMark : null) };
+    let clearedAim = false, clearedRange = false, released = false, enabled = true, camEnded = false;
+    const g = {
+        battle: { outcome: { winner: 'player', reason: 'eliminated' }, store: new VoxelStore(8, 8, 6) },
+        mode: { kind: 'shoot', weaponId: 'repeater' },
+        freeAim: { x: 4, y: 4, h: 2 },
+        selected: 'p0',
+        selectedUnit: () => ({ id: 'p0', side: 'player', dead: false, hp: 30 }),
+        aimPointer: { release() { released = true; }, setEnabled(v) { enabled = v; } },
+        cameraDirector: { end() { camEnded = true; } },
+        aim: { clear() {} },
+        scene: { renderer: { domElement: { classList: cls(['aiming']) } }, rig: { setPanIntent() {} } },
+        overlays: { clearAim() { clearedAim = true; }, clearRange() { clearedRange = true; }, clearPath() {}, setHover() {}, showCover() {}, clearTutorialSpot() {} },
+        hud: {
+            root: hudRoot,
+            equipment: { open: false },
+            el: s => (s === '.aim-reticle' ? reticle : s === '.target' ? targetEl : null),
+            hidePanel() {}, cursorTip() {}
+        },
+        keys: new Set(['w'])
+    };
+    updateReticle(g);
+    assert.ok(reticle.classList.contains('hidden'), 'updateReticle hides reticle once battle outcome is set');
+    assert.ok(coverMark.classList.contains('hidden'), 'updateReticle hides cover mark once battle outcome is set');
+    Game.prototype.teardownCombatUi.call(g);
+    assert.equal(g.mode.kind, 'move');
+    assert.equal(g.freeAim, null);
+    assert.equal(released, true);
+    assert.equal(enabled, false);
+    assert.equal(camEnded, true);
+    assert.equal(clearedAim, true);
+    assert.equal(clearedRange, true);
+    assert.ok(reticle.classList.contains('hidden'));
+    assert.ok(targetEl.classList.contains('hidden'));
+    assert.ok(!g.scene.renderer.domElement.classList.contains('aiming'));
 });

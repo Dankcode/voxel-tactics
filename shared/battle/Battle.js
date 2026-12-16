@@ -15,7 +15,7 @@ import { reachable, pathTo, nodeKey, stepKind, isWindowVault } from '../world/Pa
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { MAT, AIR, materialById, isSolidWallMaterial } from '../voxel/Materials.js';
 import { castRay, fitArc, blocksSight } from '../voxel/Raycast.js';
-import { damageVoxel, explodeVoxels, settleUnsupported, groundFloorLevels, scorchBlast } from '../voxel/Destruction.js';
+import { damageVoxel, destroyVoxel, explodeVoxels, settleUnsupported, groundFloorLevels, scorchBlast, isProtectedFloor } from '../voxel/Destruction.js';
 import { coverAgainst, coverAt, COVER } from '../voxel/Cover.js';
 import { ElementField, elementStatusesFor, STATUS_DEFS } from '../elements/Elements.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
@@ -921,6 +921,7 @@ export class Battle {
         const changes = this.store.record(() => {
             let roundDir = dir, roundSpread = spread, firstRay = dir;
             const shredded = new Set();
+            const knockedBack = new Set();
             for (let i = 0; i < count; i++) {
                 if (i % pellets === 0) {
                     shredded.clear();
@@ -940,7 +941,7 @@ export class Battle {
                     ws.pierced = (ws.pierced || 0) + 1;
                     for (const q of res.pierced) {
                         const mat = materialById(this.store.get(q.x, q.y, q.z));
-                        if (mat.id === AIR || (!w.blast && isSolidWallMaterial(mat.key))) continue;
+                        if (mat.id === AIR || (!w.blast && isSolidWallMaterial(mat.key)) || isProtectedFloor(this.store, q.x, q.y, q.z, this.grenadeGroundLevels)) continue;
                         const r = damageVoxel(this.store, q.x, q.y, q.z, (w.voxel || 0) * mult, { element: w.element });
                         if (r.destroyed) { this.stats.voxelsDestroyed++; ws.voxels = (ws.voxels || 0) + 1; }
                         if (r.explosion) this.explode({ ...r.explosion, by: u.id });
@@ -964,11 +965,16 @@ export class Battle {
                     ws.hits++; ws.damage += dealt; u.stats.hits++; u.stats.damage += dealt;
                     if (target && res.unit.id === target.id) targetHit = true;
                     if (w.element) this.elementImpact(w.element, res.point, 0.6);
+                    const kbTiles = w.blast?.knockback || (w.knockback && (w.id === 'anti_materiel' || res.t <= 6) ? w.knockback : 0);
+                    if (kbTiles && alive(res.unit) && !knockedBack.has(res.unit.id)) {
+                        knockedBack.add(res.unit.id);
+                        this.knockback(res.unit, res.unit.x - u.x, res.unit.y - u.y, kbTiles);
+                    }
                 } else if (res.kind === 'voxel') {
                     const v = res.voxel;
                     p.voxel = v; p.material = this.store.get(v.x, v.y, v.z);
                     const hitMat = materialById(p.material);
-                    if (w.blast || !isSolidWallMaterial(hitMat.key)) {
+                    if ((w.blast || !isSolidWallMaterial(hitMat.key)) && !isProtectedFloor(this.store, v.x, v.y, v.z, this.grenadeGroundLevels)) {
                         const r = damageVoxel(this.store, v.x, v.y, v.z, (w.voxel || 0) * mult, { element: w.element });
                         if (r.destroyed) { this.stats.voxelsDestroyed++; ws.voxels = (ws.voxels || 0) + 1; p.destroyed = true; }
                         if (r.explosion) this.explode({ ...r.explosion, by: u.id });
@@ -992,7 +998,7 @@ export class Battle {
         if (u.side === 'player' && !reaction && this.squadConcealed && ((w.noise ?? 12) >= 6 || this.unitsOf('enemy').some(e => this.sees(e, u)))) {
             this.breakConcealment(u, 'gunfire');
         }
-        if (changes.some(c => materialById(c[3]).structural)) this.settle();
+        if (changes.some(c => materialById(c[3]).structural)) this.settle({ preserveFloors: true });
         this.checkFalls();
         for(const t of threatened.values())if(alive(t.unit))this.formations.onIncomingFire(t.unit,u,t.visible);
     }
@@ -1146,10 +1152,10 @@ export class Battle {
         this.noise(Math.floor(centre.x), Math.floor(centre.y), Math.floor(centre.h), t.noise ?? 14, by);
     }
     explode(b) {
-        const item = THROWABLES[b.item];
-        const canDamage = b.canDamage || (item && !item.placed
-            ? (x, y, z) => z > this.grenadeGroundLevels[x + y * this.store.width]
-            : null);
+        const floorGuard = (x, y, z) => !isProtectedFloor(this.store, x, y, z, this.grenadeGroundLevels);
+        const canDamage = b.allowFloorBreach
+            ? b.canDamage || null
+            : (b.canDamage ? (x, y, z) => floorGuard(x, y, z) && b.canDamage(x, y, z) : floorGuard);
         const changes = this.store.record(() => {
             const { destroyed, explosions } = b.power > 0 ? explodeVoxels(this.store, b, { canDamage }) : { destroyed: [], explosions: [b] };
             this.stats.voxelsDestroyed += destroyed.length;
@@ -1160,7 +1166,7 @@ export class Battle {
                 this.blastUnits(e, b.by, b.item);
                 if (e.element) this.elementImpact(e.element, e, e.radius);
             }
-            if (destroyed.length) this.settle();
+            if (destroyed.length) this.settle({ preserveFloors: !b.allowFloorBreach });
         });
         if (changes.length) this.emit({ t: 'voxels', changes });
         this.checkFalls();
@@ -1228,24 +1234,122 @@ export class Battle {
         if (changes.length) this.emit({ t: 'voxels', changes });
     }
     knockback(u, dx, dy, tiles) {
-        if(WALKERS[u.type])return;
-        const len = Math.hypot(dx, dy) || 1, sx = Math.round(dx / len), sy = Math.round(dy / len);
+        if (WALKERS[u.type] || !alive(u)) return;
+        let vx = dx, vy = dy;
+        let len = Math.hypot(vx, vy);
+        if (len < 1e-6) {
+            for (const [cx, cy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                const dropSurf = this.store.surfaces(u.x + cx, u.y + cy).filter(s => s.z <= u.z - 2 && s.headroom >= 2).at(-1);
+                if (dropSurf) { vx = cx; vy = cy; len = 1; break; }
+            }
+            if (len < 1e-6) {
+                const fv = FACING_VEC[u.facing] || [0, 1];
+                vx = -fv[0]; vy = -fv[1];
+                len = Math.hypot(vx, vy) || 1;
+            }
+        }
+        const sx = Math.round(vx / len), sy = Math.round(vy / len);
+        if (!sx && !sy) return;
         const path = [{ x: u.x, y: u.y, z: u.z }];
+        let emitted = false;
+        const findLandingAt = (lx, ly, belowZ, prevZ) => {
+            const occ = this.occupant(lx, ly, belowZ);
+            if (!occ || occ === u) return { x: lx, y: ly, z: belowZ, hitUnit: null };
+            if (prevZ - belowZ >= 2) {
+                for (const [ox, oy] of [[sx, sy], [-sy, sx], [sy, -sx], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                    const ax = lx + ox, ay = ly + oy;
+                    if (!this.store.inBounds(ax, ay, belowZ)) continue;
+                    const s = this.store.surfaces(ax, ay).find(q => q.z === belowZ && q.headroom >= 2);
+                    if (s && !this.occupant(ax, ay, belowZ)) return { x: ax, y: ay, z: belowZ, hitUnit: occ };
+                }
+            }
+            return { blockedByUnit: true, hitUnit: occ };
+        };
+        const clearGlass = (gx, gy, gz) => {
+            const changes = this.store.record(() => {
+                for (const zOff of [1, 2]) {
+                    if (this.store.get(gx, gy, gz + zOff) === MAT.glass) {
+                        destroyVoxel(this.store, gx, gy, gz + zOff);
+                        this.stats.voxelsDestroyed++;
+                    }
+                }
+            });
+            if (changes.length) this.emit({ t: 'voxels', changes });
+        };
         for (let i = 0; i < tiles; i++) {
             const nx = u.x + sx, ny = u.y + sy;
-            if (this.store.isSolid(nx, ny, u.z + 1) || this.store.isSolid(nx, ny, u.z + 2) || this.occupant(nx, ny, u.z)) { this.dealDamage(u, 'torso', B.impactDamage, { pierce: 99, source: 'impact' }); break; }
+            if (!this.store.inBounds(nx, ny, 0)) break;
+            clearGlass(nx, ny, u.z);
+            const m1 = this.store.material(nx, ny, u.z + 1);
+            const m2 = this.store.material(nx, ny, u.z + 2);
+            const b1 = m1.solid && m1.id !== MAT.glass;
+            const b2 = m2.solid && m2.id !== MAT.glass;
+            const occHere = this.occupant(nx, ny, u.z);
+            if (b1 && !b2 && m1.key !== 'door_locked' && !occHere) {
+                const lx = nx + sx, ly = ny + sy;
+                if (this.store.inBounds(lx, ly, 0)) {
+                    clearGlass(lx, ly, u.z);
+                    const lb1 = this.store.material(lx, ly, u.z + 1);
+                    const lb2 = this.store.material(lx, ly, u.z + 2);
+                    const dropBelow = this.store.surfaces(lx, ly).filter(s => s.z <= u.z && s.headroom >= 2).at(-1);
+                    if (dropBelow && u.z - dropBelow.z >= 2 && !(lb1.solid && lb1.id !== MAT.glass) && !(lb2.solid && lb2.id !== MAT.glass)) {
+                        const land = findLandingAt(lx, ly, dropBelow.z, u.z);
+                        if (!land.blockedByUnit) {
+                            const prevZ = u.z, drop = prevZ - land.z;
+                            u.x = land.x; u.y = land.y; u.z = land.z;
+                            path.push({ x: nx, y: ny, z: prevZ, overLedge: true }, { x: land.x, y: land.y, z: land.z, fell: true });
+                            this.emit({ t: 'knockback', unitId: u.id, path });
+                            emitted = true;
+                            const fallDmg = (drop - 1) * B.fallDamagePerLevel;
+                            this.emit({ t: 'fall', unitId: u.id, from: prevZ, to: land.z, damage: fallDmg });
+                            this.dealDamage(u, 'legs', fallDmg, { pierce: 99, source: 'fall' });
+                            if (land.hitUnit && alive(land.hitUnit)) this.dealDamage(land.hitUnit, 'torso', B.impactDamage, { pierce: 99, source: 'impact' });
+                            if (alive(u)) this.addStress(u, 8, 'fell');
+                            break;
+                        }
+                    }
+                }
+                this.dealDamage(u, 'torso', B.impactDamage, { pierce: 99, source: 'impact' });
+                break;
+            }
+            if (b1 || b2 || occHere) {
+                this.dealDamage(u, 'torso', B.impactDamage, { pierce: 99, source: 'impact' });
+                break;
+            }
             const below = this.store.surfaces(nx, ny).filter(s => s.z <= u.z && s.headroom >= 2).at(-1);
             if (!below) break;
-            u.x = nx; u.y = ny;
-            const drop = u.z - below.z; u.z = below.z;
+            const drop = u.z - below.z;
+            if (drop > 1) {
+                const land = findLandingAt(nx, ny, below.z, u.z);
+                if (land.blockedByUnit) {
+                    this.dealDamage(u, 'torso', B.impactDamage, { pierce: 99, source: 'impact' });
+                    break;
+                }
+                const prevZ = u.z;
+                u.x = land.x; u.y = land.y; u.z = land.z;
+                path.push({ x: u.x, y: u.y, z: u.z, fell: true });
+                this.emit({ t: 'knockback', unitId: u.id, path });
+                emitted = true;
+                const fallDmg = (drop - 1) * B.fallDamagePerLevel;
+                this.emit({ t: 'fall', unitId: u.id, from: prevZ, to: u.z, damage: fallDmg });
+                this.dealDamage(u, 'legs', fallDmg, { pierce: 99, source: 'fall' });
+                if (land.hitUnit && alive(land.hitUnit)) this.dealDamage(land.hitUnit, 'torso', B.impactDamage, { pierce: 99, source: 'impact' });
+                if (alive(u)) this.addStress(u, 8, 'fell');
+                break;
+            }
+            const sameOcc = this.occupant(nx, ny, below.z);
+            if (sameOcc && sameOcc !== u) {
+                this.dealDamage(u, 'torso', B.impactDamage, { pierce: 99, source: 'impact' });
+                break;
+            }
+            u.x = nx; u.y = ny; u.z = below.z;
             path.push({ x: u.x, y: u.y, z: u.z });
-            if (drop > 1) { this.dealDamage(u, 'legs', (drop - 1) * B.fallDamagePerLevel, { pierce: 99, source: 'fall' }); break; }
         }
-        if (path.length > 1) this.emit({ t: 'knockback', unitId: u.id, path });
+        if (!emitted && path.length > 1) this.emit({ t: 'knockback', unitId: u.id, path });
     }
 
-    settle() {
-        const { fallen, removed } = settleUnsupported(this.store);
+    settle(opts = {}) {
+        const { fallen, removed } = settleUnsupported(this.store, opts);
         if (removed) { this.stats.voxelsDestroyed += removed; this.emit({ t: 'collapse', fallen, removed }); }
     }
     checkFalls() {

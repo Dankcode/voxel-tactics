@@ -75,6 +75,13 @@ export function groundFloorLevels(mission) {
     return levels;
 }
 
+export function isProtectedFloor(store, x, y, z, groundLevels = null) {
+    if (z <= 0) return true;
+    if (groundLevels && store.inBounds?.(x, y, z) && z <= groundLevels[x + y * store.width]) return true;
+    const m = store.material(x, y, z);
+    return !!(m.solid && !m.liquid && m.walkable !== false && m.structural !== false);
+}
+
 export function explodeVoxels(store, blast, { maxChain = 8, maxVoxels = 900, canDamage = null } = {}) {
     const queue = [blast], explosions = [], destroyed = [];
     let chain = 0;
@@ -105,7 +112,7 @@ export function explodeVoxels(store, blast, { maxChain = 8, maxVoxels = 900, can
     return { destroyed, explosions };
 }
 
-export function settleUnsupported(store) {
+export function settleUnsupported(store, { preserveFloors = false } = {}) {
     let standRemoved=0;
 
     for(const group of store.supportGroups||[]) {
@@ -125,6 +132,17 @@ export function settleUnsupported(store) {
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
         const i = store.index(x, y, 0);
         if (attached(store.mat[i])) { seen[i] = 1; stack.push(i); }
+    }
+    if (preserveFloors) {
+        for (let i = 0; i < store.mat.length; i++) {
+            const id = store.mat[i];
+            if (!attached(id)) continue;
+            const m = MATERIALS[id];
+            if (m.solid && m.walkable !== false && m.structural !== false) {
+                seen[i] = 1;
+                stack.push(i);
+            }
+        }
     }
 
     for (const group of store.supportGroups || []) for (const p of [...group.members, ...(group.columns || []).flat()]) {

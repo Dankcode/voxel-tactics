@@ -39,8 +39,8 @@ export class EventPlayer {
             }
             const camera=this.game.cameraDirector;
             if (camera.phase === 'action') {
-                const resume=this.game.mode.kind==='shoot'&&this.game.selected===camera.aimUnitId;
-                if(!resume||!camera.resumeAim())camera.end();
+                const resume = !this.game.battle?.outcome && this.game.mode.kind === 'shoot' && this.game.selected === camera.aimUnitId;
+                if (!resume || !camera.resumeAim()) camera.end();
             }
             this.game.discoveryVisible.clear();
         } finally {
@@ -367,7 +367,9 @@ export class EventPlayer {
                         const seg = segs[curIdx];
                         const k = Math.max(0, Math.min(1, (dist - seg.start) / seg.len));
                         let px = seg.a.x + (seg.b.x - seg.a.x) * k, py = seg.a.y + (seg.b.y - seg.a.y) * k, pz = seg.a.z + (seg.b.z - seg.a.z) * k;
-                        if (seg.kind === 'vault') {
+                        if (e.t === 'knockback' && seg.b.z < seg.a.z - 0.5) {
+                            pz = seg.a.z + (seg.b.z - seg.a.z) * (k * k) + Math.sin(k * Math.PI) * 0.45;
+                        } else if (seg.kind === 'vault') {
                             pz += Math.sin(k * Math.PI) * (seg.windowVault ? 1 : 1.1);
                             if (seg.windowVault) v.group.scale.y = 1 - 0.5 * Math.sin(k * Math.PI);
                         } else if (seg.kind === 'jump') {
@@ -733,7 +735,29 @@ export class EventPlayer {
             }
             case 'vision': g.onVision(e.cells);break;
             case 'reveal': g.onReveal(e.roomId); break;
-            case 'fall': { const v = this.view(e.unitId); if (hiddenEnemy(v)) { if (e.to >= 0) v.setCell(v.unit.x, v.unit.y, e.to); break; } if (v) { v.animator?.play('hit', { restart: true }); g.audio?.play?.('fall', { at: v.unit }); if (e.to >= 0) v.setCell(v.unit.x, v.unit.y, e.to); } await this.d(0.2); break; }
+            case 'fall': {
+                const v = this.view(e.unitId);
+                if (hiddenEnemy(v)) { if (e.to >= 0) v.setCell(v.unit.x, v.unit.y, e.to); break; }
+                if (v) {
+                    v.animator?.play('hit', { restart: true });
+                    g.audio?.play?.('fall', { at: v.unit });
+                    if (e.to >= 0 && Math.abs((v.pos?.y ?? e.from + 1) - (e.to + 1)) > 0.25) {
+                        const startZ = (v.pos?.y ?? e.from + 1) - 1;
+                        await this.animate(0.24 / this.speed, k => {
+                            v.setCell(v.unit.x, v.unit.y, startZ + (e.to - startZ) * (k * k));
+                        });
+                    } else if (e.to >= 0) {
+                        v.setCell(v.unit.x, v.unit.y, e.to);
+                    }
+                    if (e.to >= 0 && fx) {
+                        fx.debris({ x: v.unit.x + 0.5, y: v.unit.y + 0.5, h: e.to + 1.05 }, materialById(g.battle.store.get(v.unit.x, v.unit.y, e.to)));
+                        if (e.damage > 0) fx.float(v.worldPosition(), `FALL -${e.damage}`, '#ffb74d', 17);
+                    }
+                    g.scene.shake = Math.max(g.scene.shake || 0, 0.16);
+                }
+                await this.d(0.16);
+                break;
+            }
             case 'breach': g.audio?.play?.('breachCharge'); fx.float(this.view(e.unitIds[0])?.worldPosition() || new THREE.Vector3(), 'BREACH!', '#ffd54f', 24); break;
             case 'overwatch': {
                 const v = this.view(e.unitId);

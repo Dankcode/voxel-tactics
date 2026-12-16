@@ -90,12 +90,11 @@ test('PLAN-12: three bombs fall together inside the rectangle, apart, determinis
         if (dx * dx + dy * dy <= s.bombRadius ** 2) assert.ok(cells.has(`${Math.floor(e.x) + dx},${Math.floor(e.y) + dy}`), 'every blast stays inside the highlight');
     for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(Math.hypot(blasts[i].x - blasts[j].x, blasts[i].y - blasts[j].y) >= s.minSeparation);
     assert.deepEqual(run().blasts.map(e => [e.x, e.y]), blasts.map(e => [e.x, e.y]), 'same seed, same bombs');
-    let craters = 0;
     for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
-        assert.notEqual(b.store.get(x, y, 1), AIR, `never deeper than one level (${x},${y})`);
-        if (b.store.get(x, y, 2) === AIR) { craters++; assert.ok(cells.has(`${x},${y}`), 'damage stays in the square'); }
+        assert.notEqual(b.store.get(x, y, 1), AIR, `bedrock intact (${x},${y})`);
+        assert.notEqual(b.store.get(x, y, 2), AIR, `ground floor never destroyed by strike (${x},${y})`);
     }
-    assert.ok(craters > 20, `craters ${craters}`);
+    assert.ok(b.store.scorch.size > 0, 'strikes scorch the intact floor');
 });
 
 test('PLAN-10: the highlight drapes onto the floor in view under the storey cut', async () => {

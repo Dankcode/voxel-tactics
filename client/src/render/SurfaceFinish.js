@@ -1,7 +1,7 @@
-export const CONTINUOUS_SURFACES = new Set(['stone_floor','lawn','grass','concrete','paving','asphalt','oak_floor','ceramic','carpet','tile_dark','deck','stucco','city_wall','plaster']);
+export const CONTINUOUS_SURFACES = new Set(['stone_floor','lawn','grass','forest_floor','soil','sand','snow','gravel','concrete','paving','asphalt','road','cobble','oak_floor','ceramic','carpet','tile_dark','deck','stucco','city_wall','plaster','roof_metal']);
 export function surfaceFinish(material, key='concrete', brightness=1, terrain=false) {
     const tiles=['ceramic','tile_dark'].includes(key),wood=['oak_floor','deck'].includes(key);
-    const masonry=['stucco','city_wall'].includes(key),vegetation=['lawn','grass'].includes(key);
+    const masonry=['stucco','city_wall'].includes(key),vegetation=['lawn','grass','forest_floor'].includes(key);
     const garden = terrain && (vegetation || ['paving','concrete','stone_floor'].includes(key));
     const border = garden ? `
             if (finishNormal.y > .65 && ${vegetation ? 'true' : 'vLawn > .001'}) {
@@ -26,14 +26,42 @@ export function surfaceFinish(material, key='concrete', brightness=1, terrain=fa
             diffuseColor.rgb *= 0.84+woodGrain*0.15+boardTone*0.12;
             diffuseColor.rgb *= 1.0-seam*0.22;`
         :key==='paving'?`
-            vec2 panel=finishUv*vec2(0.38,0.72);
+            vec2 panel=finishUv*vec2(0.19,0.24);
             vec2 edge=min(fract(panel),1.0-fract(panel));
-            float seam=1.0-smoothstep(0.006,0.006+max(fwidth(panel.x),fwidth(panel.y)),min(edge.x,edge.y));
+            float seam=1.0-smoothstep(0.004,0.005+max(fwidth(panel.x),fwidth(panel.y)),min(edge.x,edge.y));
             float slab=surfaceHash(floor(panel));
-            float edgeWear=smoothstep(0.72,0.95,surfaceGrain(finishUv*3.7));
-            diffuseColor.rgb *= 0.92+slab*0.08+macro*0.08;
-            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.78,0.80,0.77),edgeWear*0.18*hiFade);
-            diffuseColor.rgb *= 1.0-seam*0.14;`
+            float edgeWear=smoothstep(0.68,0.95,surfaceGrain(finishUv*2.9));
+            diffuseColor.rgb *= 0.94+slab*0.045+macro*0.08;
+            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.84,0.85,0.83),edgeWear*0.14*hiFade);
+            diffuseColor.rgb *= 1.0-seam*0.045;`
+        :key==='cobble'?`
+            float row=floor(finishUv.y*1.4);
+            vec2 stoneUv=vec2(finishUv.x*1.1+mod(row,2.0)*0.5+surfaceGrain(finishUv*1.3)*0.12,finishUv.y*1.4);
+            vec2 cEdge=min(fract(stoneUv),1.0-fract(stoneUv));
+            float mortar=1.0-smoothstep(0.03,0.09+max(fwidth(stoneUv.x),fwidth(stoneUv.y)),min(cEdge.x,cEdge.y));
+            float stoneTone=surfaceHash(floor(stoneUv));
+            diffuseColor.rgb *= (0.86+stoneTone*0.16+macro*0.10)*(1.0-mortar*0.16);`
+        :key==='gravel'||key==='soil'?`
+            float pebble=surfaceGrain(finishUv*14.0)*0.55+surfaceGrain(finishUv*33.0)*0.45;
+            float patchTone=smoothstep(0.45,0.82,macro);
+            diffuseColor.rgb *= 0.80+macro*0.22+pebble*0.16*hiFade;
+            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.92,0.89,0.85),patchTone*0.18);`
+        :key==='sand'?`
+            float dune=sin(finishUv.x*0.9+finishUv.y*0.4+surfaceGrain(finishUv*0.35)*3.2)*0.5+0.5;
+            float sparkle=smoothstep(0.75,0.96,surfaceGrain(finishUv*29.0))*hiFade;
+            diffuseColor.rgb *= 0.86+dune*0.10+macro*0.10+sparkle*0.06;`
+        :key==='snow'?`
+            float drift=surfaceGrain(finishUv*0.42)*0.6+surfaceGrain(finishUv*1.2)*0.4;
+            float glint=smoothstep(0.82,0.98,surfaceGrain(finishUv*24.0))*hiFade;
+            diffuseColor.rgb *= 0.90+drift*0.09+glint*0.07;`
+        :key==='road'?`
+            float grit=surfaceGrain(finishUv*19.0);
+            float track=smoothstep(0.55,0.85,surfaceGrain(finishUv*0.28));
+            diffuseColor.rgb *= 0.84+macro*0.16+grit*0.12*hiFade;
+            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.9,0.87,0.82),track*0.16);`
+        :key==='roof_metal'?`
+            float rib=abs(sin(finishUv.x*10.47));
+            diffuseColor.rgb *= 0.84+macro*0.12+rib*0.14;`
         :key==='concrete'?`
             float pores=smoothstep(0.82,0.98,surfaceGrain(finishUv*31.0));
             diffuseColor.rgb *= 0.91+macro*0.16-pores*0.08*hiFade;`

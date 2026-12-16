@@ -1,5 +1,5 @@
 import { AIR } from '../voxel/Materials.js';
-import { scorchBlast } from '../voxel/Destruction.js';
+import { scorchBlast, isProtectedFloor } from '../voxel/Destruction.js';
 import { occupiedCells } from './Walker.js';
 import { alive } from './Units.js';
 
@@ -82,28 +82,19 @@ export function drapeFootprint(store, cells, cutZ = Infinity) {
     return out;
 }
 
-function carveColumn(b, x, y, { structure = STRUCTURE_DEPTH, crater = 1 } = {}) {
+function carveColumn(b, x, y, { structure = STRUCTURE_DEPTH } = {}) {
     const st = b.store, W = st.width;
     if (!st.inBounds(x, y, 0)) return;
     const ground = b.grenadeGroundLevels?.[x + y * W] ?? 0;
     const top = st.topSolid(x, y);
-    if (top < 0) return;
+    if (top <= ground) return;
     const kill = z => {
+        if (isProtectedFloor(st, x, y, z, b.grenadeGroundLevels)) return;
         const m = st.material(x, y, z);
         if (m.id !== AIR && Number.isFinite(m.hp) && !m.liquid) { st.set(x, y, z, AIR); b.stats.voxelsDestroyed++; }
     };
-    let low = ground + 1;
-    if (top > ground) {
-
-        low = Math.max(ground + 1, top - structure + 1);
-        for (let z = top; z >= low; z--) kill(z);
-    }
-
-    if (crater > 0 && low <= ground + 1 && ground >= 1) {
-        let solidAbove = false;
-        for (let z = ground + 1; z <= top; z++) if (st.isSolid(x, y, z)) { solidAbove = true; break; }
-        if (!solidAbove) for (let z = ground; z > ground - crater && z >= 1; z--) kill(z);
-    }
+    const low = Math.max(ground + 1, top - structure + 1);
+    for (let z = top; z >= low; z--) kill(z);
 }
 
 export function executeStrike(b, u, id, to, dir = null) {
@@ -144,10 +135,21 @@ export function executeStrike(b, u, id, to, dir = null) {
             }
             for (const e of b.units.filter(alive)) if (inside(e, (x, y) => cells.some(c => c.x === x && c.y === y))) hurt(e, s.damage);
         }
-        b.settle();
+        b.settle({ preserveFloors: true });
     });
     b.emit({ t: 'voxels', changes });
-    for (const [uid, dmg] of hit) { const e = b.unit(uid); if (e && alive(e)) b.dealDamage(e, 'torso', dmg, { pierce: 99, source: id, applyStatuses: false }); }
+    let hitCenters = [];
+    if (s.bombs) hitCenters = airstrikeBombs(b, to, u, id, dir);
+    else hitCenters = [to];
+    for (const [uid, dmg] of hit) {
+        const e = b.unit(uid);
+        if (!e || !alive(e)) continue;
+        b.dealDamage(e, 'torso', dmg, { pierce: 99, source: id, applyStatuses: false });
+        if (alive(e)) {
+            const origin = hitCenters.slice().sort((a, c) => Math.hypot(e.x - a.x, e.y - a.y) - Math.hypot(e.x - c.x, e.y - c.y))[0] || to;
+            b.knockback(e, e.x - origin.x, e.y - origin.y, 2);
+        }
+    }
     return cells;
 }
 

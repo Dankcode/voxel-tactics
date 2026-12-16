@@ -96,7 +96,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
         for (const ddx of ox !== null ? [ox] : [sx, sx + 1]) for (const ddy of oy !== null ? [oy] : [sy, sy + 1]) for (const ddz of oz !== null ? [oz] : [sz, sz + 1]) {
             if (opaque(cxw + ddx, cyw + ddy, czw + ddz)) occ++;
         }
-        return 1 - Math.min(3, Math.max(0, occ - 1)) * 0.2;
+        return 1 - Math.min(3, Math.max(0, occ - 1)) * (f === 0 ? 0.11 : 0.18);
     };
 
     const quad = (buf, pts, n, uvs, ks, t, rim = [0, 0, 0, 0], grid = 0) => {
@@ -205,7 +205,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
             && Math.abs(cNormals[1][2] - 1) < 1e-4
             && Math.abs(cNormals[2][2] - 1) < 1e-4
             && Math.abs(cNormals[3][2] - 1) < 1e-4;
-        const exposedSide = live && !brokenNear(x, y, z) && SIDE.some(({ d: [dx, dy] }) => (!inMap(x + dx, y + dy) ? !apron : !hides(x + dx, y + dy, z)));
+        const exposedSide = live && SIDE.some(({ d: [dx, dy] }) => (!inMap(x + dx, y + dy) ? !apron : !hides(x + dx, y + dy, z)));
         if (flat && exposedSide) { emitRounded(x, y, z, m, base, var0, t); return; }
         const cornerK = (dx, dy, h) => {
             const elev = capped ? 0.55 : (1 + Math.min(0.2, 0.025 * Math.max(0, h - 2)));
@@ -407,7 +407,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
         const live = topDrawn && !capped;
         const my = live ? dropOf(m.key) : 0;
         const T = z + 1 - my;
-        const R = Math.min(MAX_BEVEL, r0.bevel ?? DEFAULT_BEVEL);
+        const R = Math.min(MAX_BEVEL, r0.bevel ?? Math.max(DEFAULT_BEVEL, 0.12));
         const rT = live ? R : 0;
         const ex = [false, false, false, false], curb = [0, 0, 0, 0];
         SIDE.forEach(({ d: [dx, dy] }, i) => {
@@ -627,7 +627,7 @@ export function meshChunk(store, cx, cy, cz, options = {}) {
                 }
                 if (g === 0 && isBuildingSlab(store, x, y, z, id)) { emitThinSlab(x, y, z, m, base, jitter * macro, t); continue; }
                 if (g === 0 && options.rounded !== false && !straight(x, y) && surface.isTerrainCell(x, y, z)) { emitContouredTerrain(x, y, z, m, base, jitter * macro, t); continue; }
-                if (g === 0 && options.rounded !== false && !straight(x, y) && (!brokenNear(x, y, z) || options.roundBreaks !== false)) { emitRounded(x, y, z, m, base, jitter * macro, t); continue; }
+                if (g === 0 && options.rounded !== false && !straight(x, y)) { emitRounded(x, y, z, m, base, jitter * macro, t); continue; }
                 for (let f = 0; f < 6; f++) {
                     const face = FACES[f];
                     const nx = x + face.n[0], ny = y + face.n[1], nz = z + face.n[2];

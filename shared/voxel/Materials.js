@@ -65,7 +65,7 @@ def('furniture', { label: 'Furniture', color: 0x8c5a33, hp: 3, flammable: true, 
 def('shelf', { label: 'Shelf', color: 0x6e4a2b, hp: 4, flammable: true, burnTo: 'ash', family: 'wood', structural: false , walkable: false});
 def('crate', { label: 'Crate', color: 0xb98a4e, hp: 3, flammable: true, burnTo: 'ash', family: 'wood', structural: false , walkable: false});
 def('barrel_powder', { label: 'Fuel drum', color: 0x8a2d1c, hp: 1, flammable: true, family: 'wood', structural: false,
-    explosive: { radius: 2.6, power: 9, damage: 5, element: 'pyro' } , walkable: false});
+    explosive: { radius: 2.6, power: 9, damage: 5, knockback: 2, element: 'pyro' } , walkable: false});
 def('barrel_water', { label: 'Water drum', color: 0x3c6e8f, hp: 2, family: 'wood', structural: false,
     explosive: { radius: 1.8, power: 0, damage: 0, element: 'hydro' } , walkable: false});
 def('metal', { label: 'Iron', color: 0x5b6168, hp: 16, family: 'metal' , walkable: false});
@@ -97,7 +97,7 @@ def('desk', { label: 'Desk', color: 0xb99870, hp: 3, family: 'wood', flammable: 
 def('planter', { label: 'Concrete planter', color: 0xafb7b1, hp: 8, family: 'stone', debris: 'rubble', structural: false, walkable: false });
 def('privacy_fence', { label: 'Privacy fence', color: 0x9a795b, hp: 4, family: 'wood', flammable: true, structural: false, walkable: false });
 def('car_body', { label: 'Parked car', color: 0xaabcc1, hp: 18, family: 'metal', structural: false, walkable: false,
-    explosive: { radius: 3.2, power: 9, damage: 8, element: 'pyro', knockback: 1 } });
+    explosive: { radius: 3.2, power: 9, damage: 8, element: 'pyro', knockback: 2 } });
 def('appliance', { label: 'Appliance', color: 0xd5dad7, hp: 7, family: 'metal', structural: false, walkable: false });
 def('road_mark', { label: 'Road marking', color: 0xe1dfcb, hp: 8, family: 'stone' });
 
@@ -115,7 +115,7 @@ def('jersey', { label: 'Concrete barrier', color: 0xbcbcb4, hp: 14, family: 'sto
 def('bench', { label: 'Bench', color: 0x8a6a48, hp: 3, flammable: true, burnTo: 'ash', family: 'wood', structural: false, walkable: false });
 def('bin', { label: 'Wheelie bin', color: 0x3d4a52, hp: 2, family: 'wood', flammable: true, structural: false, walkable: false });
 def('pump', { label: 'Fuel pump', color: 0xc8c8c0, hp: 4, family: 'metal', structural: false,
-    explosive: { radius: 2.8, power: 8, damage: 6, element: 'pyro' }, walkable: false });
+    explosive: { radius: 2.8, power: 8, damage: 6, knockback: 2, element: 'pyro' }, walkable: false });
 def('pallet', { label: 'Pallet stack', color: 0xb08a5c, hp: 3, flammable: true, burnTo: 'ash', family: 'wood', structural: false, walkable: false });
 def('shelving', { label: 'Store shelving', color: 0x9aa3a8, hp: 5, family: 'metal', structural: false, walkable: false });
 def('chainlink', { label: 'Chain-link fence', color: 0x8f989c, hp: 2, solid: true, opaque: false, projectile: 'pass', family: 'metal', structural: false, walkable: false });

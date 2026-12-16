@@ -7,6 +7,7 @@ import { BAY_PIECES, enclosureCorner } from './LotCatalogue.js';
 import { pruneLoneEnclosures } from './ParcelTemplates.js';
 import { largestRect } from './Atriums.js';
 import { MAT } from '../voxel/Materials.js';
+import { settleUnsupported } from '../voxel/Destruction.js';
 import { reachable, canJumpDown, nodeKey, pathTo } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { MatchLog } from '../session/MatchLog.js';
@@ -228,4 +229,21 @@ test('match log records moves and shot statistics in memory only', () => {
     assert.equal(s.totals.player.damage, 7);
     assert.equal(log.persist, false);
     assert.ok(JSON.stringify(s).length < 5000);
+});
+
+test('reworked multi-storey buildings provide balconies, interior galleries, extension terraces, and zero floating parts', () => {
+    let galleries = 0, balconies = 0, stairBalconies = 0, terraces = 0, catwalks = 0;
+    for (const [plot, seed] of [['downtown', 1], ['suburb', 1], ['industrial', 1], ['downtown', 2], ['old_quarter', 1]]) {
+        const { mission: m } = op(plot, seed);
+        const bd = m.meta.backdrop;
+        galleries += bd.atriums?.length || 0;
+        balconies += bd.balconies?.length || 0;
+        stairBalconies += (bd.balconies || []).filter(b => b.exteriorStair).length;
+        terraces += bd.terraces?.length || 0;
+        catwalks += bd.catwalks?.length || 0;
+        assert.equal(settleUnsupported(m.store.clone()).removed, 0, `${plot}:${seed} has zero floating voxels`);
+    }
+    assert.ok(galleries >= 2, `galleries ${galleries}`);
+    assert.ok(balconies >= 4, `balconies ${balconies}`);
+    assert.ok(stairBalconies >= 2 || terraces >= 1 || catwalks >= 1, `exterior multi-access routes: stairs=${stairBalconies} terraces=${terraces} catwalks=${catwalks}`);
 });

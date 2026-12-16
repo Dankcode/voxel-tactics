@@ -82,3 +82,20 @@ test('PLAN-12: a hole shot above the storey cut leaves no marks on the floor in 
     const cut = d.collect(s, 0, 0, 0, { cutZ: 4 });
     assert.equal(cut.filter(x => x.matrix.elements[13] > 3.9).length, 0, 'nothing on the cut cap or above it');
 });
+
+test('roadblocks, crates, planters, and furniture emit zero plain-block damage decals even next to blasts and scars', () => {
+    const s = room(), d = new DamageDecals();
+    s.set(4, 5, 1, MAT.jersey);
+    s.set(5, 5, 1, MAT.jersey);
+    s.set(7, 5, 1, MAT.planter);
+    s.set(9, 5, 1, MAT.crate);
+    s.set(11, 5, 1, MAT.desk);
+    s.set(13, 5, 1, MAT.sandbag);
+    destroyVoxel(s, 6, 5, 1);
+    scorchBlast(s, { x: 8.5, y: 5.5, h: 1.5, radius: 5 });
+    const out = d.collect(s, 0, 0, 0);
+    const vertical = out.filter(x => x.kind === 'soot' || x.kind === 'edge' || x.kind === 'fray');
+    assert.equal(vertical.length, 0, 'no cube face soot/edge/fray decals on roadblocks, planters, crates, desks, or sandbags');
+    const aboveProps = out.filter(x => x.kind === 'rubble' && x.matrix.elements[13] > 1.2);
+    assert.equal(aboveProps.length, 0, 'no rubble decal blocks floating on top of props or roadblocks');
+});

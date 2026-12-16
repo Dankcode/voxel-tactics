@@ -42,8 +42,9 @@ test('quiet cut opens wall without alerting a guard facing away',()=>{
 test('support validates choice (no detection gate), carves deterministic terrain and recharges on personal turns',()=>{
     const a=arena(),b=arena();const intent={type:'ability',unitId:'p0',abilityId:'orbital_laser',to:{x:22,y:20,z:1}};
     for(const battle of [a,b]){
+        battle.store.set(22,20,2,MAT.stone);battle.store.set(22,20,3,MAT.stone);
         battle.supportChoices.P1='orbital_laser';assert.equal(battle.detected,false,'ready before detection (PLAN-07)');
-        assert.ok(battle.apply(intent).ok);assert.equal(battle.store.get(22,20,1),AIR);assert.equal(battle.store.get(22,20,0),MAT.bedrock);
+        assert.ok(battle.apply(intent).ok);assert.equal(battle.store.get(22,20,2),AIR);assert.equal(battle.store.get(22,20,1),MAT.grass);assert.equal(battle.store.get(22,20,0),MAT.bedrock);
         assert.equal(battle.apply(intent).reason,'support_cooldown');
         battle.personalTurns.P1=9;assert.equal(battle.apply(intent).reason,'support_cooldown');battle.personalTurns.P1=10;assert.ok(battle.apply(intent).ok);
     }

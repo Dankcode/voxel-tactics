@@ -674,7 +674,9 @@ export class Game {
         const u = this.selectedUnit();
         if (!u || this.mode.kind !== 'move' || !this.controllable(u) || (this.session.local && !this.player.idle()) || this.battle.outcome) { this.overlays.clearRange(); this.search = null; this.zones = null; return; }
         this.search = this.battle.reach(u);
+        const store = this.battle.store;
         const datum = this.battle.mission?.meta?.streetDatum ?? 1;
+        const renderTop = this.renderCut ? this.renderCut(this.cutLevel) : this.cutLevel;
         let viewZ = u.z;
         if (this.levelSource === 'manual' && Number.isFinite(this.cutLevel)) {
             const building = this.buildingView?.buildingAt(u.x, u.y);
@@ -684,21 +686,43 @@ export class Game {
         const inBuilding = (x, y) => !!this.buildingView?.buildingAt(x, y);
         const uInBld = inBuilding(u.x, u.y);
         const multiFloor = Number.isFinite(this.cutLevel) || uInBld || this.battle.mission?.buildings?.length > 0;
-        const minAct = this.minActionAp(u), zones = new Map(), portals = [];
+        const isPlayableVisibleCell = (x, y, z) => {
+            if (z >= renderTop) return false;
+            if (this.buildingView?.hiddenAt?.(x, y, z)) return false;
+            const b = this.buildingView?.buildingAt?.(x, y);
+            if (b && !this.buildingView.active.has(b) && z < (b.top ?? Infinity) && renderTop > (b.top ?? Infinity) && store.roomAt(x, y, z + 1) >= 0) return false;
+            if (!store.isSolid(x, y, z)) return false;
+            return store.surfaces(x, y).some(s => s.z === z && s.headroom >= 2 && s.info?.walkable !== false);
+        };
+        const minAct = this.minActionAp(u), zones = new Map(), portals = [], portalSeen = new Set();
+        const addPortal = (cell, dir) => {
+            if (!cell) return;
+            const pk = `${cell.x},${cell.y},${cell.z}:${dir}`;
+            if (portalSeen.has(pk)) return;
+            portalSeen.add(pk);
+            portals.push({ x: cell.x, y: cell.y, z: cell.z, dir });
+        };
         for (const [k, cost] of this.search.costs) {
             const ap = this.battle.apForCost(u, cost);
             if (ap < 1 || ap > u.ap + u.moveOnlyAp) continue;
             const n = this.search.nodes.get(k);
             if (!n) continue;
+            const pKey = this.search.parents?.get(k);
+            const p = pKey ? this.search.nodes.get(pKey) : null;
+            if (!isPlayableVisibleCell(n.x, n.y, n.z)) {
+                if (p && isPlayableVisibleCell(p.x, p.y, p.z) && Math.abs(n.z - p.z) >= 2) {
+                    addPortal(p, n.z > p.z ? 1 : -1);
+                }
+                continue;
+            }
             if (multiFloor) {
-                const pKey = this.search.parents?.get(k);
-                const p = pKey ? this.search.nodes.get(pKey) : null;
-                if (n.z >= viewZ + 3) {
-                    if (p && p.z >= viewZ + 3) continue;
-                    portals.push({ x: n.x, y: n.y, z: n.z, dir: 1 });
-                } else if (n.z <= viewZ - 3 && (uInBld || inBuilding(n.x, n.y) || viewZ > datum)) {
-                    if (p && p.z <= viewZ - 3) continue;
-                    portals.push({ x: n.x, y: n.y, z: n.z, dir: -1 });
+                if (n.z >= viewZ + 3 && (Number.isFinite(this.cutLevel) || uInBld || inBuilding(n.x, n.y))) {
+                    if (p && p.z < viewZ + 3 && isPlayableVisibleCell(p.x, p.y, p.z)) addPortal(p, 1);
+                    continue;
+                }
+                if (n.z <= viewZ - 3 && (uInBld || inBuilding(n.x, n.y) || viewZ > datum)) {
+                    if (p && p.z > viewZ - 3 && isPlayableVisibleCell(p.x, p.y, p.z)) addPortal(p, -1);
+                    continue;
                 }
             }
             const spentAp = Math.max(0, ap - u.moveOnlyAp);
@@ -716,6 +740,7 @@ export class Game {
         return top;
     }
     setLevel(top) {
+        const prevCut = this.cutLevel;
         const rc = this.renderCut ? this.renderCut(top) : top;
         const changed=rc!==this.voxelView?.cutZ;
         this.cutLevel=top;this.scene.setCut(rc);if(this.cameraDirector)this.cameraDirector.cutZ=rc;this.roadMarks?.setCut(rc);
@@ -731,6 +756,8 @@ export class Game {
         if (changed) {
             if (hasChunks) this.voxelView?.setCut(rc);
             else if (this.voxelView) this.voxelView.cutZ = rc;
+            this.refreshRange();
+        } else if (top !== prevCut) {
             this.refreshRange();
         }
         if (this.hud?.updateFloorLabel) this.hud.updateFloorLabel();
@@ -992,7 +1019,7 @@ export class Game {
             this.aimTelemetryCache = null; this.partChanceCache = null;
             if (partial.type === 'reload' && u) this.views.get(u.id)?.flashStatus?.();
             if(['inventoryMove','equipCargo','setFireMode','mark','formation_plan'].includes(partial.type)){this.refreshRange();this.hud.refresh();return r;}
-            if (this.battle.outcome) return r;
+            if (this.battle.outcome) { this.teardownCombatUi?.(); return r; }
             const current = this.selectedUnit();
             if (current && current.id !== u?.id) {
                 this.refreshRange();
@@ -1266,8 +1293,49 @@ export class Game {
         else this.hud.banner('ENEMY ACTIVITY', 'HOSTILE PHASE', 'enemy');
         this.hud.log(e.side === 'player' ? `Round ${e.round}` : 'Enemy activity…');
     }
+    teardownCombatUi() {
+        this.aimPointer?.release?.();
+        this.aimPointer?.setEnabled?.(false);
+        this.cameraDirector?.end?.();
+        this.mode = { kind: 'move' };
+        this.freeAim = null;
+        this.rawAim = null;
+        this.framedAimPoint = null;
+        this.aimPick = null;
+        this.aimStance = null;
+        this.aimDrag = null;
+        this.framedTargetId = null;
+        this.aimTelemetryCache = null;
+        this.partChanceCache = null;
+        this.peek = null;
+        this.peekVisible = null;
+        this.peekSide = null;
+        this.peekGlide = null;
+        this.moveConfirmation = null;
+        this.aim?.clear?.();
+        this.search = null;
+        this.zones = null;
+        this.hoverCell = null;
+        this.hoverPick = null;
+        this.hoverUnit = null;
+        this.scene?.renderer?.domElement?.classList?.remove('aiming');
+        this.overlays?.clearAim?.();
+        this.overlays?.clearRange?.();
+        this.overlays?.clearPath?.();
+        this.overlays?.setHover?.(null);
+        this.overlays?.showCover?.(this.battle?.store, null);
+        this.overlays?.clearTutorialSpot?.();
+        this.hud?.hidePanel?.();
+        this.hud?.cursorTip?.(null);
+        if (this.hud?.equipment?.open) this.hud.equipment.toggle();
+        this.hud?.el?.('.aim-reticle')?.classList?.add('hidden');
+        this.hud?.root?.querySelector?.('.aim-cover-mark')?.classList?.add('hidden');
+        this.hud?.el?.('.target')?.classList?.add('hidden');
+        this.keys?.clear?.();
+        this.scene?.rig?.setPanIntent?.(0, 0);
+    }
     onOutcome(e) {
-        this.aimPointer.setEnabled(false);
+        this.teardownCombatUi?.();
         this.hud.log(e.winner === 'player' ? 'Mission complete.' : 'Squad lost.');
 
         const report = battleReport(this.battle, this.session?.desc || {}, {
@@ -1388,6 +1456,7 @@ export class Game {
     }
 
     handleKeysHeld(dt) {
+        if (this.battle?.outcome) { this.scene?.rig?.setPanIntent?.(0, 0); return; }
         const k = this.keys;
 
         let x = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
@@ -1411,7 +1480,7 @@ export class Game {
         this.scene.rig.setPanIntent(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y)));
     }
     onKey(e) {
-        if (!this.battle || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+        if (!this.battle || this.battle.outcome || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
         const key = e.key.toLowerCase();
         if (this.hud.tutorial?.manualOpen && key === 'escape') { e.preventDefault(); this.hud.tutorial.closeManual(); return; }
         if(this.hud.equipment.open){
@@ -1486,15 +1555,16 @@ export class Game {
             preferredFloor: freePick || !Number.isFinite(renderTop) ? null : preferredFloor,
             reachable: freePick ? null : this.search?.costs
         });
+        const visibleHit = hit?.cell && !this.buildingView?.hiddenAt?.(hit.cell.x, hit.cell.y, hit.cell.z) ? hit : null;
 
-        if (!freePick && this.zones?.size && !(hit?.cell && this.zones.has(nodeKey(hit.cell)))) {
-            const c = hit?.cell;
+        if (!freePick && this.zones?.size && !(visibleHit?.cell && this.zones.has(nodeKey(visibleHit.cell)))) {
+            const c = visibleHit?.cell;
             const occupant = c && this.battle.occupant?.(c.x, c.y, c.z);
-            if (occupant?.side === 'player' && this.views?.get(occupant.id)?.group.visible) return hit;
-            const through = pickReachableAlongRay(store, from, to, this.zones, { cutZ: renderTop });
+            if (occupant?.side === 'player' && this.views?.get(occupant.id)?.group.visible) return visibleHit;
+            const through = pickReachableAlongRay(store, from, to, this.zones, { cutZ: renderTop, buildingView: this.buildingView });
             if (through) return through;
         }
-        return hit;
+        return freePick ? hit : visibleHit;
     }
 
     strikePlaneY() { const G = this.battle.mission.meta?.streetDatum ?? 1; return Number.isFinite(this.cutLevel) ? this.cutLevel - 2 : G + 1; }
@@ -1567,6 +1637,7 @@ export class Game {
         return hit ? this.battle.unit(hit.object.userData.unitId) : null;
     }
     onHover(e) {
+        if (this.battle?.outcome) return;
         if(this.mode.kind==='shoot'){
             if(this.canAct()&&!this.hud.equipment.open){
                 if(this.aimPointer.locked)this.moveAim(e.movementX,e.movementY);
@@ -1685,6 +1756,7 @@ export class Game {
     }
 
     stepAim(dt){
+        if (this.battle?.outcome) return;
         const u=this.selectedUnit();
         if(!u||this.mode.kind!=='shoot'||!this.aim.current||this.player?.busy)return;
         let origin=this.aimOrigin(u);
@@ -1891,7 +1963,7 @@ export class Game {
     onClick(e) {
         if (this._suppressClickUntil && performance.now() < this._suppressClickUntil) { this._suppressClickUntil = 0; return; }
         this._suppressClickUntil = 0;
-        if (!this.battle || this.dragging?.moved || this.hud.equipment.open) return;
+        if (!this.battle || this.battle.outcome || this.dragging?.moved || this.hud.equipment.open) return;
         if (this.hud?.tutorial?.isRestricted?.() && !this.hud.tutorial.allowsCanvas(this.mode.kind)) {
             this.hud.toast?.('Follow the highlighted step (or click Skip)', 'warn');
             return;

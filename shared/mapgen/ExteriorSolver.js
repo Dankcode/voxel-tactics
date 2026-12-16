@@ -309,17 +309,26 @@ export function bayCompatible(a, b, dir) {
     return pa.base === pb.base && pa.facing === pb.facing && pa.run === along;
 }
 
-export function classifyBays(W, D, ground, blocked, protectedCells) {
+const GROUND_ONLY = new Set(['paving', 'concrete', 'lawn', 'grass', 'stone_floor', 'gravel', 'cobble', 'sand', 'yard', 'dirt', 'soil']);
+
+export function classifyBays(W, D, ground, blocked, protectedCells, { openEdges = false } = {}) {
     const BW = W / BAY, BD = D / BAY, bays = [];
     for (let by = 0; by < BD; by++) for (let bx = 0; bx < BW; bx++) {
         const cells = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => [bx * BAY + a, by * BAY + b]);
-        const isBlocked = cells.some(([x, y]) => blocked(x, y) || x === 0 || y === 0 || x === W - 1 || y === D - 1);
+        const isBlocked = cells.some(([x, y]) => blocked(x, y) || (!openEdges && (x === 0 || y === 0 || x === W - 1 || y === D - 1)) || (openEdges && ground.mat[x + y * W] === 'air'));
         const classes = cells.map(([x, y]) => ground.cls[x + y * W]);
 
         const roadish = classes.every(c => c === 'lane_x' || c === 'asphalt') ? 'lane_x' : classes.every(c => c === 'lane_y' || c === 'asphalt') ? 'lane_y' : null;
+        const groundMix = classes.every(c => GROUND_ONLY.has(c))
+            ? (() => {
+                const counts = new Map();
+                for (const c of classes) counts.set(c, (counts.get(c) || 0) + 1);
+                return [...counts].sort((a, b) => b[1] - a[1] || (a[0] === 'paving' ? -1 : b[0] === 'paving' ? 1 : a[0] === 'concrete' ? -1 : b[0] === 'concrete' ? 1 : 0))[0][0];
+            })()
+            : null;
         const cls = classes.every(c => c === 'lane_x') ? 'lane_x' : classes.every(c => c === 'lane_y') ? 'lane_y'
             : classes.every(c => c === 'sidewalk') ? 'sidewalk' : classes.every(c => c === classes[0]) ? classes[0]
-            : roadish && classes.some(c => c.startsWith('lane')) ? roadish : 'mixed';
+            : roadish && classes.some(c => c.startsWith('lane')) ? roadish : groundMix || 'mixed';
         const prot = cells.map(([x, y], i) => protectedCells.has(`${x},${y}`) ? i : -1).filter(i => i >= 0).map(i => [i & 1, i >> 1]);
         bays.push({ bx, by, x: bx * BAY, y: by * BAY, blocked: isBlocked, cls, protected: prot });
     }

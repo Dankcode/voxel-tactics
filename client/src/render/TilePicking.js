@@ -42,11 +42,13 @@ export function pickVisibleTile(store,from,to,{cutZ=Infinity,buildingView=null,p
     return {cell,voxel:v,point:r.point,normal:r.normal};
 }
 
-export function pickReachableAlongRay(store, from, to, reachable, { cutZ = Infinity } = {}) {
+export function pickReachableAlongRay(store, from, to, reachable, { cutZ = Infinity, buildingView = null } = {}) {
     if (!reachable?.size) return null;
     let found = null;
     const take = (x, y, z, t) => {
         if (found || z >= cutZ || !reachable.has(`${x},${y},${z}`)) return;
+        if (buildingView?.hiddenAt?.(x, y, z)) return;
+        if (!store.surfaces(x, y).some(s => s.z === z && s.headroom >= 2)) return;
         found = { cell: { x, y, z }, voxel: { x, y, z }, t };
     };
 

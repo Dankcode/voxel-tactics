@@ -7,7 +7,7 @@ import { createPlot, familyForSite, PLOT_FAMILIES, plotLot, SIDE_VEC, OPPOSITE }
 import { LOT_KINDS, DISTRICT_WALLS, DISTRICT_PALETTE, lotKindsFor } from './LotCatalogue.js';
 import { Field, picturePrior, lineOfPlay, sightlineField, heightIntent, noiseField, gridPath, fbm, NOISE_LAYERS } from './Fields.js';
 import { roadLotCells, solveDistricts, solveLots, placeBuildings, classifyBays, solveBays, piecesFromBays, planPockets } from './ExteriorSolver.js';
-import { planParcelPins, planStreetTrees } from './ParcelTemplates.js';
+import { planParcelPins, planStreetTrees, planRoadsideCover } from './ParcelTemplates.js';
 import { placeCore, solveInteriorPlan, bayGridOf } from './InteriorPlanSolver.js';
 import { solveFacadeV3 } from './FacadeSolver.js';
 import { storeyRange } from './DesignFormula.js';
@@ -179,12 +179,12 @@ function canPlaceCore(b, avoid) {
 
 function planAccess(b, exits, W, D, seed = 1, allowClosedRoof = false) {
     if (b.storeys <= 2 && b.roof === 'pitched') return null;
-    if (allowClosedRoof && !b.objective && unit(`${seed}:${b.id}:closedRoof`) < 0.45) {
+    if (allowClosedRoof && !b.objective && unit(`${seed}:${b.id}:closedRoof`) < 0.25) {
         return { module: 'closed_roof' };
     }
     const sides = SIDES.filter(s => s !== b.front).sort((a, c) => b.margins[c] - b.margins[a] || (a === OPPOSITE[b.front] ? -1 : 1));
 
-    if (b.storeys >= 3 && !b.objective && unit(`${seed}:${b.id}:escape`) >= 0.35) return { module: 'roof_stair' };
+    if (b.storeys >= 3 && !b.objective && unit(`${seed}:${b.id}:escape`) >= 0.78) return { module: 'roof_stair' };
     if (b.storeys >= 3) {
         for (const side of sides) {
             if (b.margins[side] < FIRE_ESCAPE.out + FIRE_ESCAPE.lip + FIRE_ESCAPE.apron) continue;
@@ -431,7 +431,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         let core = null;
         if (b.storeys >= 2) {
 
-            const openPlan = plot.operation && programmes.every(p => p.rooms.length <= 2);
+            const openPlan = plot.operation && (b.storeys >= 2 || programmes.every(p => p.rooms.length <= 2));
             try { core = placeCore(b, { seed, openPlan, avoid: [...exitBays, ...escapeBays] }); }
             catch (e) { if (b.exits.length < 2) throw e; b.exits = b.exits.slice(0, 1); repairs.push({ kind: 'drop-back-door', id: b.id }); core = placeCore(b, { seed, openPlan, avoid: [inwardBay(b, b.exits[0]), ...escapeBays] }); }
         }
@@ -455,7 +455,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     if (!plot.picture) { markParking(plot, ground, lotKindAt); plot.parkingLots = carveDriveways(plot, ground, lotKindAt, protect); }
     const terrain = plot.picture ? null : planTerrainFeatures({ plot, ground, buildings, layers, play, flow: verticalFlow, seed, lotDz });
     for (const [px, py] of terrain?.protectedCoords || []) protect(px, py, 0);
-    let bayGrid = classifyBays(W, D, ground, blocked, protectedCells);
+    let bayGrid = classifyBays(W, D, ground, blocked, protectedCells, { openEdges: !!plot.openEdges && !plot.picture });
     const sight = sightlineField(W, D, (x, y) => !blocked(x, y));
     fields.sight = (x, y) => sight.get(x, y);
     const { pins, pockets } = planPockets(play.main.path, bayGrid, { seed: `${plot.family}:${seed}` });
@@ -485,7 +485,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         }
         if (best) layers.drop = { x: best.p.x, y: best.p.y };
         protect(layers.drop.x, layers.drop.y, 2);
-        bayGrid = classifyBays(W, D, ground, blocked, protectedCells);
+        bayGrid = classifyBays(W, D, ground, blocked, protectedCells, { openEdges: !!plot.openEdges && !plot.picture });
     }
     const lotPool = (lot, bay) => {
         if(bay.cls.startsWith('parking_'))return 'parking';
@@ -509,7 +509,8 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
                 if (by * 2 + 1 >= span.y0 - 1 && by * 2 <= span.y1 + 1) treePins.delete(id);
             }
         }
-        const layoutPins = new Map([...treePins, ...planParcelPins(plot, bayGrid, lotKindAt, kind => LOT_KINDS[kind]?.pool, { parcels, seed })]);
+        const roadPins = planRoadsideCover(plot, bayGrid, buildings, seed);
+        const layoutPins = new Map([...roadPins, ...treePins, ...planParcelPins(plot, bayGrid, lotKindAt, kind => LOT_KINDS[kind]?.pool, { parcels, seed })]);
         solveArgs.soft = new Set();
         for (const [id, piece] of layoutPins) if (!pins.has(id)) { pins.set(id, piece); solveArgs.soft.add(id); }
     }

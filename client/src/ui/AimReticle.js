@@ -16,7 +16,7 @@ export function projectedSpreadRadius(camera, height, spread, distance, width = 
 export function updateReticle(g) {
     const el = g.hud.el('.aim-reticle'), u = g.selectedUnit();
     const coverEl = g.hud.root?.querySelector?.('.aim-cover-mark') || null;
-    if (!u || g.mode.kind !== 'shoot' || !g.freeAim || g.hud.equipment?.open || g.player?.busy || g.cutins?.current) {
+    if (!u || g.battle?.outcome || g.mode.kind !== 'shoot' || !g.freeAim || g.hud.equipment?.open || g.player?.busy || g.cutins?.current) {
         el.classList.add('hidden');
         coverEl?.classList.add('hidden');
         return;

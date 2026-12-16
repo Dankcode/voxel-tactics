@@ -40,7 +40,7 @@ let activePrep = null;
 const PLOT_TAGS = {
     downtown: 'Urban · Multi-storey',
     industrial: 'Freight · Metal Roofs',
-    suburb: 'Pitched Roofs · Gardens',
+    suburb: 'Residential · Gardens & Yards',
     harbor: 'Waterfront · Docks & Yards',
     old_quarter: 'Historic · Cobblestone',
     highway_overpass: 'Bridge · Divided Overpass',

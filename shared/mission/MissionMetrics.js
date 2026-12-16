@@ -77,7 +77,7 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
     const goal = nodes.reduce((b, n) => (!b || dist(n, enemyCentre) < dist(b, enemyCentre) ? n : b), null);
     let lanes = 0, shortest = Infinity, advance = { run: 0, at: null };
     const blocked = new Set();
-    for (let attempt = 0; attempt < 4 && goal; attempt++) {
+    for (let attempt = 0; attempt < 4 && goal && lanes < Math.max(2, gates.lanes?.[0] ?? 2); attempt++) {
 
         const s = attempt === 0 && ownSearch ? search : reachable(store, start, Infinity, AGENT_PROFILES.player, {
             blocked: p => blocked.has(`${p.x},${p.y},${p.z}`), goal: p => p.x === goal.x && p.y === goal.y && p.z === goal.z

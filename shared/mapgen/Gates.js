@@ -35,7 +35,8 @@ export function evaluateGeneratedGates(mission,{site,layout,design}) {
         mission.meta.lowestFloor = lowest;
     }
     const stairs=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{ladders:false,jump:false,vault:false});
-    const escapes=reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{jump:false,blocked:p=>mission.buildings.some(b=>b.stairs.some(r=>r.cells.some(c=>c.x===p.x&&c.y===p.y&&c.z===p.z)))});
+    const needEscapes=mission.buildings.some(b=>b.escapes.length||b.access.some(r=>r.module==='fire_escape'))||mission.rooms.some(r=>r.kind==='hall');
+    const escapes=needEscapes?reachable(mission.store,mission.spawns.player[0],Infinity,AGENT_PROFILES.player,{jump:false,blocked:p=>mission.buildings.some(b=>b.stairs.some(r=>r.cells.some(c=>c.x===p.x&&c.y===p.y&&c.z===p.z)))}):{costs:new Map(),nodes:new Map()};
     const reaches=(r,s=search)=>r?.cells.some(([x,y])=>s.costs.has(nodeKey({x,y,z:r.floorZ})));
     const room=(p)=>mission.rooms.find(r=>r.buildingId===p.building&&r.storey===p.floor&&r.name===p.room)||mission.rooms.find(r=>r.buildingId===p.building&&r.storey===p.floor&&r.kind===p.room);
     const stability=settleUnsupported(mission.store.clone());
@@ -68,7 +69,7 @@ export function evaluateGeneratedGates(mission,{site,layout,design}) {
 
     if(site?.generated)checks.advanceCover=(mission.metrics.advanceExposure??0)<=7;
     if(mission.meta.underground)Object.assign(checks,checkLayerGates(mission));
-    if(layout?.version===3)Object.assign(checks,checkV3Gates(mission,layout,{checkClutter:!!site?.generated}));
+    if(layout?.version===3)Object.assign(checks,checkV3Gates(mission,layout,{checkClutter:!!site?.generated,search}));
     mission.metrics.hallEscapes=Object.fromEntries(mission.rooms.filter(r=>r.kind==='hall').map(r=>[`${r.buildingId}:${r.storey}`,!!reaches(r,escapes)]));
     mission.metrics.gates={...mission.metrics.gates,...checks};
     mission.metrics.pass=Object.values(mission.metrics.gates).every(Boolean);
@@ -101,13 +102,13 @@ export function checkInteriorGates(mission,search) {
     return {noSealedRooms:sealed===0,roomsReachable:unreached===0,roomWindows:blind===0,noDeadEnds:dead===0};
 }
 
-export function checkV3Gates(mission,layout,{checkClutter=true}={}) {
+export function checkV3Gates(mission,layout,{checkClutter=true,search=null}={}) {
     const {store}=mission,G=mission.meta.streetDatum,W=store.width,D=store.depth,dz=layout?.terrain?.dz;
     let open=0,border=0;
     const isBorderRoad = m => m === MAT.asphalt || m === MAT.road_mark || m === MAT.road || m === MAT.cobble;
     for(let x=0;x<W;x++)for(const y of [0,D-1]){const gz=G+(dz?dz[x+y*W]:0);if(!store.isSolid(x,y,gz)||isBorderRoad(store.get(x,y,gz)))continue;border++;if(!store.isSolid(x,y,gz+1)&&!mission.buildings.some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d))open++;}
     for(let y=1;y<D-1;y++)for(const x of [0,W-1]){const gz=G+(dz?dz[x+y*W]:0);if(!store.isSolid(x,y,gz)||isBorderRoad(store.get(x,y,gz)))continue;border++;if(!store.isSolid(x,y,gz+1)&&!mission.buildings.some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d))open++;}
-    const search=fullSearch(store,mission.spawns.player[0]);
+    search ||= fullSearch(store,mission.spawns.player[0]);
     const flanks=(layout.lineOfPlay?.flanks||[]).filter(f=>f.path.length);
     const cellReach=(x,y)=>search.costs.has(nodeKey({x,y,z:G}))||store.surfaces(x,y).some(s=>search.costs.has(nodeKey(s)));
     const railPassable=(x,y)=>{
@@ -127,7 +128,7 @@ export function checkV3Gates(mission,layout,{checkClutter=true}={}) {
 export function checkLayerGates(mission) {
  const {store,meta,spawns}=mission,u=meta.underground;
  const start=spawns.player[0],entrances=u.openings.filter(e=>e.kind!=='jump'),end=entrances.at(-1);
- const search=reachable(store,start,Infinity,AGENT_PROFILES.player),direct=reachable(store,start,Infinity,AGENT_PROFILES.player,{blocked:p=>p.z<4}).costs.get(nodeKey(end.from));
+ const search=fullSearch(store,start),direct=reachable(store,start,Infinity,AGENT_PROFILES.player,{blocked:p=>p.z<4}).costs.get(nodeKey(end.from));
  const below=reachable(store,entrances[0].to,Infinity,AGENT_PROFILES.player,{blocked:p=>p.z>1});
  const tunnelCost=below.costs.get(nodeKey(end.to)),approach=search.costs.get(nodeKey(entrances[0].to));
  const cost=approach+tunnelCost+4.5;

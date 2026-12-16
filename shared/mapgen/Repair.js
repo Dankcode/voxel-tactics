@@ -1,15 +1,14 @@
-import { compileV3Map } from './ExteriorCompiler.js';
+import { compileV3Map, computeFlowRoutes, wearOf } from './ExteriorCompiler.js';
 import { evaluateGeneratedGates } from './Gates.js';
 import { solveBays, piecesFromBays } from './ExteriorSolver.js';
 import { BAY_PIECES } from './LotCatalogue.js';
 import { castRay, blocksSight } from '../voxel/Raycast.js';
-import { reachable, nodeKey } from '../world/PathSearch.js';
+import { reachable, fullSearch, nodeKey } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { coverAt, COVER } from '../voxel/Cover.js';
 import { critiqueMission } from './Critic.js';
 import { DEFAULT_GATES } from '../mission/MissionMetrics.js';
 import { designSlate } from './DesignSlate.js';
-import { wearOf } from './ExteriorCompiler.js';
 
 const BAY = 2;
 const LAB_EXEMPT = ['flanksWalkable', 'pockets', 'lanes', 'worldEdges', 'firstContact'];
@@ -18,7 +17,6 @@ const OUTDOOR_GATES = new Set(['advanceCover', 'coverGap', 'killingField', 'outd
 export function compileEvaluated(op, seed) {
     const m = compileV3Map(op, { seed, gates: false });
     const gates = evaluateGeneratedGates(m, op);
-    m.meta.critic = critiqueMission(m, op.layout);
     if (op.layout?.plot?.lab) {
         for (const k of [...OUTDOOR_GATES, ...LAB_EXEMPT]) { delete gates[k]; delete m.metrics.gates?.[k]; }
         m.metrics.pass = Object.values(m.metrics.gates || {}).every(Boolean);
@@ -27,7 +25,7 @@ export function compileEvaluated(op, seed) {
 }
 
 function worstGapCells(m) {
-    const s = m.store, search = reachable(s, m.spawns.player[0], Infinity, AGENT_PROFILES.player);
+    const s = m.store, search = fullSearch(s, m.spawns.player[0]);
     const out = [...search.nodes.values()].filter(n => s.roomAt(n.x, n.y, n.z + 1) < 0);
     const k = n => `${n.x},${n.y},${n.z}`, gap = new Map(), q = [];
     for (const n of out) { const c = coverAt(s, n.x, n.y, n.z); if (Math.max(c.n, c.e, c.s, c.w) >= COVER.HALF) { gap.set(k(n), 0); q.push(n); } }
@@ -54,7 +52,7 @@ function pinCoverNear(op, cell, { full = false, destructible = false } = {}) {
     const ctx = op.context, obj = op.layout.objective.cell;
     const dx = obj.x - cell.x, dy = obj.y - cell.y, toward = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
 
-    const bases = destructible ? ['low_wall', 'planter', 'hedge', 'fence', 'bench'] : full ? ['tall_planter', 'fence', 'low_wall'] : ['low_wall', 'planter', 'hedge', 'bollard', 'bench'];
+    const bases = destructible ? ['low_wall', 'planter', 'hedge', 'fence', 'bench'] : full ? ['tall_planter', 'fence', 'low_wall'] : ['low_wall', 'planter', 'hedge', 'bollard', 'bench', 'jersey'];
     const bx0 = Math.floor(cell.x / BAY), by0 = Math.floor(cell.y / BAY);
     const isHardPin = k => ctx.pins.has(k) && ctx.pins.get(k) !== 'open' && !ctx.solveArgs?.soft?.has(k);
     const nearHardPin = (bx, by) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([px, py]) => isHardPin(`${bx + px},${by + py}`));
@@ -77,7 +75,7 @@ function pinCoverNear(op, cell, { full = false, destructible = false } = {}) {
             aprons.add(`${b.x0 + d.x + out[0] * depth + sideVec[0] * sd},${b.y0 + d.y + out[1] * depth + sideVec[1] * sd}`);
         }
     }
-    for (let r = 0; r <= 3; r++) for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
+    for (let r = 0; r <= 4; r++) for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
         if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
         const bay = ctx.bayGrid.at(bx0 + ox, by0 + oy);
         if (!bay || bay.blocked || ctx.pins.has(`${bay.bx},${bay.by}`) || nearHardPin(bay.bx, bay.by)) continue;
@@ -237,8 +235,8 @@ function movePod(op, m) {
     return true;
 }
 
-export function buildWithRepair(op, { seed = 1, budget = Math.min(28,8*Math.ceil(Math.max(op.layout.width,op.layout.depth)/64)) } = {}) {
-    let last = null;
+export function buildWithRepair(op, { seed = 1, budget = Math.min(28, 5 * Math.ceil(Math.max(op.layout.width, op.layout.depth) / 64)) } = {}) {
+    let last = null, prevGap = Infinity, prevAdv = Infinity, stale = 0;
     for (let i = 0; i <= budget; i++) {
         const { m, failures } = compileEvaluated(op, seed);
         const misplaced = m.visual?.props?.pieces?.breaks;
@@ -252,9 +250,26 @@ export function buildWithRepair(op, { seed = 1, budget = Math.min(28,8*Math.ceil
             op.layout.repairs.push({ kind: 'remove-misplaced-props', pieces: misplaced });
             continue;
         }
-        if (!failures.length) { m.visual.slate = designSlate(m); m.visual.wear = wearOf(op.layout); op.layout.critic = m.meta.critic; return m; }
+        if (!failures.length) {
+            computeFlowRoutes(m, op.layout.flow, m.meta.streetDatum ?? 4);
+            m.meta.critic = critiqueMission(m, op.layout);
+            m.visual.slate = designSlate(m);
+            m.visual.wear = wearOf(op.layout);
+            op.layout.critic = m.meta.critic;
+            return m;
+        }
         last = failures;
         if (globalThis.MAPGEN_TRACE) console.log('repair', i, failures.join(','),JSON.stringify({gap:m.metrics.coverGap,worst:worstGapCells(m).slice(0,2)}));
+        const curGap = m.metrics.coverGap ?? 99, curAdv = m.metrics.advanceExposure ?? 99;
+        if (i > 0) {
+            const needGap = failures.includes('coverGap') || failures.includes('killingField');
+            const needAdv = failures.includes('advanceCover');
+            if ((needGap || needAdv) && !(needGap && curGap < prevGap) && !(needAdv && curAdv < prevAdv)) {
+                if (++stale >= 2) break;
+            } else stale = 0;
+        }
+        prevGap = Math.min(prevGap, curGap);
+        prevAdv = Math.min(prevAdv, curAdv);
         let fixed = false;
         if (failures.includes('flankHidden')) fixed = moveGuard(op, m) || addBaffle(op) || fixed;
         if (failures.includes('dropSafe') || (failures.includes('flankHidden') && !fixed)) fixed = moveDrop(op, m) || (failures.includes('dropSafe') && ((m.spawns.enemy.every(e => e.pos.z <= m.meta.streetDatum) && shieldDrop(op, m)) || closeDrop(op))) || fixed;
@@ -267,13 +282,17 @@ export function buildWithRepair(op, { seed = 1, budget = Math.min(28,8*Math.ceil
             else {
                 let pins = null;
                 if (failures.includes('sightlineMedian') && !failures.some(f => f === 'coverGap' || f === 'destructibleCover')) pins = sightlinePins(op);
-                else {
+                else if (failures.includes('advanceCover') && !failures.includes('coverGap') && !failures.includes('killingField')) {
+                    const adv = m.metrics.advanceExposureAt;
+                    const spots = adv ? [adv, { ...adv, x: adv.x + 2 }, { ...adv, x: adv.x - 2 }, { ...adv, y: adv.y + 2 }, { ...adv, y: adv.y - 2 }] : [];
+                    for (const c of spots) { const p = pinCoverNear(op, c, { full: failures.includes('fullCoverShare'), destructible: failures.includes('destructibleCover') }); if (p) for (const [k, v] of p) (pins ||= new Map()).set(k, v); }
+                } else {
 
                     const cells = worstGapCells(m), spots = [];
 
                     if (failures.includes('advanceCover') && m.metrics.advanceExposureAt) spots.push({ ...m.metrics.advanceExposureAt, d: 9 });
                     const list = failures.includes('coverGap') || failures.includes('killingField') ? cells.filter(c => c.d >= 3) : cells.filter((_, k) => k % 11 === i % 11).slice(0, 30);
-                    for (const c of list) if (spots.length < 3 && spots.every(o => Math.hypot(o.x - c.x, o.y - c.y) > 6)) spots.push(c);
+                    for (const c of list) if (spots.length < 5 && spots.every(o => Math.hypot(o.x - c.x, o.y - c.y) > 5)) spots.push(c);
                     for (const c of spots) { const p = pinCoverNear(op, c, { full: failures.includes('fullCoverShare'), destructible: failures.includes('destructibleCover') }); if (p) for (const [k, v] of p) (pins ||= new Map()).set(k, v); }
                 }
                 if (globalThis.MAPGEN_TRACE) console.log('  pins', JSON.stringify(pins && [...pins]));

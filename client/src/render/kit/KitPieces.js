@@ -99,11 +99,19 @@ export const PIECES = {
         ]) }];
     } },
 
-    crate: { meta: { group: 'cover', text: 'Beveled strapped supply crate' }, build: () => [
-        { slot: 'crate', geometry: softBox(0.84, 0.84, 0.84, 0.06, 2).translate(0, 0.42, 0) },
+    crate: { meta: { group: 'cover', text: 'Sculpted strapped cargo case' }, build: () => [
+        { slot: 'crate', geometry: merge([
+            softBox(0.78, 0.08, 0.12, 0.02, 1).translate(0, 0.04, -0.22),
+            softBox(0.78, 0.08, 0.12, 0.02, 1).translate(0, 0.04, 0.22),
+            softBox(0.80, 0.44, 0.66, 0.06, 2).translate(0, 0.30, 0),
+            softBox(0.82, 0.18, 0.68, 0.05, 2).translate(0, 0.64, 0),
+            softBox(0.68, 0.05, 0.54, 0.03, 1).translate(0, 0.745, 0)
+        ]) },
         { slot: 'iron', geometry: merge([
-            box(0.86, 0.045, 0.06, 0, 0.78, 0.39), box(0.86, 0.045, 0.06, 0, 0.78, -0.39),
-            box(0.86, 0.045, 0.06, 0, 0.02, 0.39), box(0.86, 0.045, 0.06, 0, 0.02, -0.39)
+            box(0.84, 0.04, 0.055, 0, 0.53, 0.32), box(0.84, 0.04, 0.055, 0, 0.53, -0.32),
+            box(0.055, 0.58, 0.055, -0.37, 0.37, 0.30), box(0.055, 0.58, 0.055, 0.37, 0.37, 0.30),
+            box(0.055, 0.58, 0.055, -0.37, 0.37, -0.30), box(0.055, 0.58, 0.055, 0.37, 0.37, -0.30),
+            box(0.18, 0.05, 0.05, 0, 0.36, 0.335), box(0.18, 0.05, 0.05, 0, 0.36, -0.335)
         ]) }
     ] },
     barrel: { meta: { group: 'cover', text: 'Barrel (powder or water by material)' }, build: () => {

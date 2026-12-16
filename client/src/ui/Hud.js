@@ -175,6 +175,7 @@ export class Hud {
     reset() {
         this.report = null; this.equipment.open=false;this.equipment.nested=null;this.equipment.selected=null;
         this.openPanelKind=null;this._hoveredSlotIdx=null;
+        this.root.classList?.remove('match-over', 'shooter-mode');
         this.el('.outcome').classList.add('hidden'); this.hidePanel(); this.squadSpent(false);
         this.lines = [];
         const buildings = this.game?.battle?.mission ? buildingDirectory(this.game.battle.mission) : [];
@@ -756,6 +757,13 @@ export class Hud {
 
     showReport(report, { saved = true, canEdit = true, campaign = null } = {}) {
         this.report = report; this.reportOpts = { saved, canEdit, campaign, tab: this.reportOpts?.tab || 'squad' };
+        this.root.classList?.add('match-over');
+        this.root.classList?.remove('shooter-mode');
+        this.el?.('.aim-reticle')?.classList?.add('hidden');
+        this.root?.querySelector?.('.aim-cover-mark')?.classList?.add('hidden');
+        this.el?.('.target')?.classList?.add('hidden');
+        this.el?.('.cursortip')?.classList?.add('hidden');
+        this.hidePanel?.();
         const el = this.el('.outcome'); el.classList.remove('hidden');
         el.innerHTML = reportMarkup(report, this.reportOpts);
     }

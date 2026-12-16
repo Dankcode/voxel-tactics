@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { materialById } from '../../../shared/voxel/Materials.js';
-import { collisionFootprint } from '../../../shared/voxel/ConnectedShapes.js';
+import { collisionFootprint, WALL_KEYS } from '../../../shared/voxel/ConnectedShapes.js';
 import { CHUNK } from '../../../shared/voxel/VoxelStore.js';
 import { renderFor } from './RenderTable.js';
 
-const OBJECT_KEYS = new Set(['car_body', 'car_cabin', 'container', 'dumpster', 'pump', 'trunk', 'leaves', 'hedge']);
+const DECAL_WALL_KEYS = WALL_KEYS;
 const FAMILY_TINT = { stone: 0x8d857a, metal: 0x55595f, wood: 0xa07e55, earth: 0x6e5c47, glass: 0x9aa5ad, ice: 0xbcd6e4, plant: 0x5d6b3c };
+const isDecalWall = m => m.solid && !m.liquid && !m.shatters && DECAL_WALL_KEYS.has(m.key);
+const isDecalFloor = m => m.solid && !m.liquid && !m.shatters && m.walkable !== false && m.structural !== false && !m.part;
+const isDecalSurface = m => isDecalWall(m) || isDecalFloor(m);
 const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const EPS = 0.012;
 
@@ -290,7 +293,8 @@ export class DamageDecals {
         const scars = store.scars || new Set(), scorch = store.scorch || new Map();
         for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
             const m = materialById(store.get(x, y, z));
-            if (!m.solid || m.liquid || m.shatters || OBJECT_KEYS.has(m.key) || hidden(x, y, z)) continue;
+            if (!isDecalSurface(m) || hidden(x, y, z)) continue;
+            const isWall = isDecalWall(m);
             const soot = scorch.get(`${x},${y},${z}`) || 0;
 
             const seenScar = (sx, sy, sz) => sz < cutZ && scars.has(`${sx},${sy},${sz}`) && !store.isSolid(sx, sy, sz);
@@ -303,17 +307,20 @@ export class DamageDecals {
                 if (dz === 0 ? !open(store, x + dx, y + dy, z) : !open(store, x, y, z + dz)) continue;
                 if (dz < 0) continue;
                 if (dz > 0 && z + 1 >= cutZ) continue;
-                if (soot) out.push(dz > 0 ? { kind: 'scorch', tint: 0xffffff, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { scale: 1.08, spin: hashSpin(x, y, z), drop: renderFor(m.key).drop || 0 }) }
+                if (dz === 0 && !isWall) continue;
+                if (soot) out.push(dz > 0
+                    ? (!isWall ? { kind: 'scorch', tint: 0xffffff, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { scale: 1.08, spin: hashSpin(x, y, z), drop: renderFor(m.key).drop || 0 }) } : null)
                     : { kind: 'soot', tint: 0xffffff, opacity: [0, 0.45, 0.7, 0.9][soot], matrix: faceMatrix(box, z, d) });
+                if (out[out.length - 1] === null) out.pop();
 
-                if (soot && dz === 0) out.push({ kind: 'edge', tint, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { inset: -0.002 }) });
+                if (soot && dz === 0) out.push({ kind: 'edge', tint, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { inset: 0.02 }) });
                 if (nearScar) {
                     const toward = DIRS.find(([ax, ay, az]) => seenScar(x + ax, y + ay, z + az) && (ax !== dx || ay !== dy || az !== dz) && (ax !== -dx || ay !== -dy || az !== -dz));
-
-                    if (dz === 0 && m.structural === false) continue;
-                    if (seenScar(x + dx, y + dy, z + dz)) out.push({ kind: 'rubble', tint, opacity: 1, matrix: faceMatrix(box, z, d, dz > 0 ? { inset: 0.04, scale: 1.12, spin: hashSpin(x, y, z) } : { inset: 0.04 }) });
-
-                    else if (toward) out.push({ kind: 'fray', tint, opacity: 1, matrix: faceMatrix(box, z, d, { toward }) });
+                    if (seenScar(x + dx, y + dy, z + dz)) {
+                        if (dz === 0 || !isWall) out.push({ kind: 'rubble', tint, opacity: 1, matrix: faceMatrix(box, z, d, dz > 0 ? { inset: 0.04, scale: 1.12, spin: hashSpin(x, y, z) } : { inset: 0.02 }) });
+                    } else if (toward && isWall && dz === 0) {
+                        out.push({ kind: 'fray', tint, opacity: 1, matrix: faceMatrix(box, z, d, { toward, inset: 0.02 }) });
+                    }
                 }
             }
         }
@@ -327,7 +334,7 @@ export class DamageDecals {
         const wallAt = (x, y, z) => {
             if (z >= cutZ || hidden(x, y, z)) return null;
             const m = materialById(store.get(x, y, z));
-            return m.solid && !m.liquid && !m.shatters && !OBJECT_KEYS.has(m.key) ? m : null;
+            return isDecalSurface(m) ? m : null;
         };
         const AX = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
         for (const key of scars) {

@@ -103,13 +103,33 @@ function smooth(e0, e1, x) { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - 
 export function shroudField(world, margin, playable) {
     const L = world.lot, x0 = -margin * L, z0 = -margin * L, w = (world.LW + 2 * margin) * L, h = (world.LD + 2 * margin) * L;
     const nx = w * RES, nz = h * RES, raw = new Float32Array(nx * nz);
+    const grid = new Uint8Array(world.LW * world.LD);
+    for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) if (playable(lx, ly)) grid[lx + ly * world.LW] = 1;
     const rects = [];
-    for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) if (playable(lx, ly)) rects.push([lx * L, ly * L, lx * L + L, ly * L + L]);
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-        const x = x0 + (i + 0.5) / RES, z = z0 + (j + 0.5) / RES;
-        let d = Infinity;
-        for (const [a, b, c, e] of rects) d = Math.min(d, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - e)));
-        raw[i + j * nx] = smooth(0.25, FADE_TILES, d);
+    for (let ly = 0; ly < world.LD; ly++) for (let lx = 0; lx < world.LW; lx++) {
+        if (!grid[lx + ly * world.LW]) continue;
+        if (lx > 0 && ly > 0 && lx < world.LW - 1 && ly < world.LD - 1
+            && grid[lx - 1 + ly * world.LW] && grid[lx + 1 + ly * world.LW]
+            && grid[lx + (ly - 1) * world.LW] && grid[lx + (ly + 1) * world.LW]) continue;
+        rects.push([lx * L, ly * L, lx * L + L, ly * L + L]);
+    }
+    const maxW = world.LW * L, maxD = world.LD * L;
+    for (let j = 0; j < nz; j++) {
+        const z = z0 + (j + 0.5) / RES;
+        const inZ = z >= 0 && z < maxD, ly = inZ ? Math.floor(z / L) : -1;
+        for (let i = 0; i < nx; i++) {
+            const x = x0 + (i + 0.5) / RES;
+            if (inZ && x >= 0 && x < maxW && grid[Math.floor(x / L) + ly * world.LW]) continue;
+            let d2 = Infinity;
+            for (let k = 0; k < rects.length; k++) {
+                const r = rects[k];
+                const dx = x < r[0] ? r[0] - x : x > r[2] ? x - r[2] : 0;
+                const dz = z < r[1] ? r[1] - z : z > r[3] ? z - r[3] : 0;
+                const q = dx * dx + dz * dz;
+                if (q < d2) d2 = q;
+            }
+            raw[i + j * nx] = smooth(0.25, FADE_TILES, Math.sqrt(d2));
+        }
     }
     const tmp = new Float32Array(nx * nz), R = 2;
     for (let pass = 0; pass < 2; pass++) {

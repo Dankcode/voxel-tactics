@@ -10,6 +10,7 @@ import { wallMask, openingAxis, bandMask, BANDS, WALL_KEYS, CURVED_WALL_MASKS, C
 import { ensureMapSurface } from '../../../../shared/world/MapSurface.js';
 import { renderFor } from '../RenderTable.js';
 import { buildRoofGeometry } from './RoofBuilder.js';
+import { damageBand } from '../../../../shared/voxel/Destruction.js';
 
 export const MODERN_WALLS = new Set(['stucco', 'brick', 'concrete_wall', 'siding']);
 const WALLS = new Set(['stone', 'plaster', 'timber', 'city_wall', ...MODERN_WALLS]);
@@ -354,10 +355,20 @@ export class KitView {
             }
         };
 
+        const bandTintFor = (bx, by, bz) => {
+            const bm = MATERIALS[store.get(bx, by, bz)];
+            if (!bm) return { band: 0, tint: null };
+            const b = damageBand(bm, store.hpAt(bx, by, bz));
+            if (b === 1) return { band: 1, tint: [0.86, 0.84, 0.81] };
+            if (b === 2) return { band: 2, tint: [0.70, 0.67, 0.63] };
+            return { band: 0, tint: null };
+        };
         const grouped = () => {
             const m2 = bandMask(store, x, y, z, BANDS[k].family);
             const full = keyOf(get(x, y, z + 1)) === k;
-            add(`joined_${k}_${m2}_${full ? 'full' : 'top'}`, x, y, z, 0, k, { dz: groundDzAt(x + 0.5, y + 0.5, z) });
+            const { band, tint } = bandTintFor(x, y, z);
+            const chip = band === 2 && !full && !store.isSolid(x, y, z + 1) && ['jersey', 'planter', 'sandbag', 'drystone'].includes(k);
+            add(`joined_${k}_${m2}_${full ? 'full' : 'top'}`, x, y, z, 0, k, { dz: groundDzAt(x + 0.5, y + 0.5, z), ...(tint ? { tint } : {}), ...(chip ? { sy: 0.72 } : {}) });
         };
         if(h==='curve'){
             const spec = curveCell(store, x, y, z);
@@ -381,13 +392,17 @@ export class KitView {
                 const connections = wallMask(store, x, y, z);
                 const square=store.squareCorners?.has(`${x},${y}`);
                 const family = wallFamilyOf(k, square);
-                add(`${family}_${connections}`, x, y, z, 0, k);
+                const { band, tint } = bandTintFor(x, y, z);
+                const above = get(x, y, z + 1);
+                const chipWall = band === 2 && above === AIR && !store.isSolid(x, y, z + 1) && !WALL_LIKE.has(keyOf(above));
+                const wallSy = chipWall ? 0.62 : 1;
+                const capDz = chipWall ? -0.38 : 0;
+                add(`${family}_${connections}`, x, y, z, 0, k, { sy: wallSy, ...(tint ? { tint } : {}) });
                 if (k !== 'plaster') {
                     const base = !WALL_LIKE.has(keyOf(store.get(x, y, z - 1)));
-                    emitInteriorLiners(x, y, z, connections, z, base, 1);
+                    emitInteriorLiners(x, y, z, connections, z, base, wallSy);
                 }
-                const above = get(x, y, z + 1);
-                if (above === AIR || z + 1 >= cut || hidden?.(x, y, z + 1)) add(`${square?'square_cap':'joined_cap'}_${connections}`, x, y, z, 0, k);
+                if (above === AIR || z + 1 >= cut || hidden?.(x, y, z + 1)) add(`${square?'square_cap':'joined_cap'}_${connections}`, x, y, z, 0, k, { dz: capDz, ...(tint ? { tint } : {}) });
                 break;
             }
             case 'window': {
@@ -515,7 +530,8 @@ export class KitView {
                 break;
             }
             case 'furniture': {
-                if (hint?.piece && add(hint.piece, x, y, z, hint.yaw || 0, k)) break;
+                const { tint } = bandTintFor(x, y, z);
+                if (hint?.piece && add(hint.piece, x, y, z, hint.yaw || 0, k, tint ? { tint } : {})) break;
                 const below = keyOf(store.get(x, y, z - 1)), above = keyOf(store.get(x, y, z + 1));
                 const piece = {
                     sofa: 'sofa', bed: 'bed_foot', desk: 'desk_mid',
@@ -524,21 +540,26 @@ export class KitView {
                     shelving: below === 'shelving' ? 'store_shelf_upper' : 'store_shelf_lower',
                     pallet: below === 'pallet' ? 'pallet_top' : 'pallet'
                 }[k];
-                add(piece, x, y, z, furnitureYaw(store, x, y, z, k), k);
+                add(piece, x, y, z, furnitureYaw(store, x, y, z, k), k, tint ? { tint } : {});
                 break;
             }
             case 'prop': {
                 const below = keyOf(store.get(x, y, z - 1)) === k;
                 const pdz = below ? 0 : groundDzAt(x + 0.5, y + 0.5, z);
+                const { band, tint } = bandTintFor(x, y, z);
+                const propOpts = tint ? { dz: pdz, tint } : { dz: pdz };
                 switch (k) {
-                    case 'privacy_fence': add(below ? 'privacy_fence_top' : 'privacy_fence', x, y, z, lineYaw(sameKey), k, { dz: pdz }); break;
+                    case 'privacy_fence': add(below ? 'privacy_fence_top' : 'privacy_fence', x, y, z, lineYaw(sameKey), k, propOpts); break;
                     case 'railing': emitRailing(x, y, z); break;
-                    case 'chainlink': add(below ? 'chainlink_top' : 'chainlink', x, y, z, lineYaw(sameKey), k, { dz: pdz }); break;
-                    case 'bench': add(hint?.piece || 'bench', x, y, z, hint?.yaw ?? lineYaw(sameKey) + (hash(x >> 1, y >> 1, 5) < 0.5 ? 0 : Math.PI), k, { dz: pdz }); break;
-                    case 'bin': add('bin', x, y, z, (hash(x, y, z) - 0.5) * 0.6 + (hash(x, y, 9) < 0.5 ? 0 : Math.PI), k, { dz: pdz }); break;
-                    case 'pump': add('pump', x, y, z, lineYaw(sameKey), k, { dz: pdz }); break;
-                    case 'planter': grouped(); if (keyOf(get(x, y, z + 1)) !== 'planter') add('planter_plants', x, y, z, hash(x, y, z) < 0.5 ? 0 : Math.PI, k, { dz: pdz }); break;
-                    default: add(k, x, y, z, lineYaw(sameKey), k, { dz: pdz });
+                    case 'chainlink': add(below ? 'chainlink_top' : 'chainlink', x, y, z, lineYaw(sameKey), k, propOpts); break;
+                    case 'bench': add(hint?.piece || 'bench', x, y, z, hint?.yaw ?? lineYaw(sameKey) + (hash(x >> 1, y >> 1, 5) < 0.5 ? 0 : Math.PI), k, propOpts); break;
+                    case 'bin': add('bin', x, y, z, (hash(x, y, z) - 0.5) * 0.6 + (hash(x, y, 9) < 0.5 ? 0 : Math.PI), k, propOpts); break;
+                    case 'pump': add('pump', x, y, z, lineYaw(sameKey), k, propOpts); break;
+                    case 'planter': grouped(); if (keyOf(get(x, y, z + 1)) !== 'planter') add('planter_plants', x, y, z, hash(x, y, z) < 0.5 ? 0 : Math.PI, k, propOpts); break;
+                    default: {
+                        const chip = k === 'jersey' && band === 2 && !below && !store.isSolid(x, y, z + 1);
+                        add(k, x, y, z, lineYaw(sameKey), k, { ...propOpts, ...(chip ? { sy: 0.72 } : {}) });
+                    }
                 }
                 break;
             }
@@ -553,7 +574,11 @@ export class KitView {
                 });
                 break;
             }
-            case 'crate': add('crate', x, y, z, (hash(x, y, z) - 0.5) * (keyOf(get(x, y, z - 1)) === 'crate' ? 0.5 : 0.18), k, { dz: keyOf(store.get(x, y, z - 1)) === 'crate' ? 0 : groundDzAt(x + 0.5, y + 0.5, z) }); break;
+            case 'crate': {
+                const { tint } = bandTintFor(x, y, z);
+                add('crate', x, y, z, (hash(x, y, z) - 0.5) * (keyOf(get(x, y, z - 1)) === 'crate' ? 0.5 : 0.18), k, { dz: keyOf(store.get(x, y, z - 1)) === 'crate' ? 0 : groundDzAt(x + 0.5, y + 0.5, z), ...(tint ? { tint } : {}) });
+                break;
+            }
             case 'barrel': add('barrel', x, y, z, hash(x, y, z) * 6.28, k, { dz: groundDzAt(x + 0.5, y + 0.5, z) }); break;
             case 'sandbag': grouped(); break;
             case 'drystone': grouped(); break;

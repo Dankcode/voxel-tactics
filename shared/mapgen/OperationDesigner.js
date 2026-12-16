@@ -33,6 +33,7 @@ const ORDINAL = ['ground', 'first', 'second', 'third'];
 
 export function roomsFor(b) {
     const { nbx, nby } = bayGridOf(b.w, b.d), core = b.storeys >= 2 ? 6 : 0, rest = nbx * nby - core;
+    if (b.storeys >= 2) return Math.max(1, Math.min(2, Math.floor(rest / 14)));
     const baysPerRoom = ['warehouse', 'library', 'shop', 'office', 'clinic'].includes(b.program) ? 14 : 11;
     return Math.max(1, Math.min(3, Math.floor(rest / baysPerRoom)));
 }

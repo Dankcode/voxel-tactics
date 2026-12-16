@@ -1,6 +1,6 @@
 import { guardDrops } from './DesignFormula.js';
 import { streetClearance } from '../world/RoadMarkingFormula.js';
-import { carveAtriums, addBalconies, addColonnades } from './Atriums.js';
+import { carveAtriums, addBalconies, addColonnades, addExtensionTerraces, addExteriorCatwalks } from './Atriums.js';
 import { createMap } from '../mission/modern/MapKit.js';
 import { MAT } from '../voxel/Materials.js';
 import { compileBuilding, finishFrontages } from './StoreyCompiler.js';
@@ -207,6 +207,19 @@ export function compileEdges(m, edges, zAt = () => m.G, layout = null) {
     }
 }
 
+export function computeFlowRoutes(mission, flow = [], G = mission.meta?.streetDatum ?? 4) {
+    const routes = [];
+    for (let i = 1; i < flow.length; i++) {
+        const [x0, y0] = flow[i - 1], [x1, y1] = flow[i];
+        const start = { x: x0, y: y0, z: surfaceZAt(mission.store, x0, y0, G) }, goal = { x: x1, y: y1, z: surfaceZAt(mission.store, x1, y1, G) };
+        const search = reachable(mission.store, start, Infinity, AGENT_PROFILES.player, { vault: false, blocked: p => mission.store.roomAt(p.x, p.y, p.z + 1) >= 0, goal: p => nodeKey(p) === nodeKey(goal) });
+        const path = pathTo(search, goal);
+        if (path.length) routes.push(path);
+    }
+    mission.meta.flowRoutes = routes;
+    return routes;
+}
+
 export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gates = true, evaluateOnly = false } = {}) {
     const { width, depth, height } = layout;
     const m = createMap({ id: site.id, width, depth, height, seed, datum: layout.datum ?? 4, ground: 'concrete' });
@@ -231,7 +244,8 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     m.connectorPaths=new Set([...(layout.lineOfPlay?.main||[]),...(layout.lineOfPlay?.flanks||[]).flatMap(f=>f.path)].map(([x,y])=>`${x},${y}`));
     const underground = compileUnderground(m, layout.layers);
     const family = layout.plot?.family || 'downtown';
-    const district = (x, y) => layout.plot?.lots?.find(l => l.lx === x >> 3 && l.ly === y >> 3)?.district || 'commercial';
+    const lotDistrict = new Map((layout.plot?.lots || []).map(l => [`${l.lx},${l.ly}`, l.district]));
+    const district = (x, y) => lotDistrict.get(`${x >> 3},${y >> 3}`) || 'commercial';
     const aprons = new Set();
     for (const b of layout.buildings) for (const d of b.exits || []) {
         const out = FACE_DIR[d.side];
@@ -254,13 +268,13 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         for (const p of orderedPieces) {
             if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(p); continue; }
             if (!p.junctionBlocked) continue;
-            if (/^low_wall_[nsew]$/.test(p.piece || '') && BAY_PIECES[`bollard_${p.piece.slice(-1)}`]) {
-                const posts = { ...p, junctionBlocked: false, base: 'bollard', piece: `bollard_${p.piece.slice(-1)}`, cells: p.cells.map(([cx, cy]) => [cx, cy, ['steel_post']]) };
-                if (compilePiece(m, posts, district(posts.x, posts.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(posts); const i = layout.pieces.indexOf(p); if (i >= 0) layout.pieces[i] = posts; continue; }
-            }
             const route = new Set((layout.lineOfPlay?.main || []).map(([x, y]) => `${x},${y}`));
             const bays = new Map(), taken = new Set();
             for (const o of layout.pieces) if (o !== p) { for (const [k, t] of bayEntries(o)) bays.set(k, t); for (const [cx, cy] of o.cells || [[o.x, o.y]]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) taken.add(`${cx + dx},${cy + dy}`); }
+            if (/^low_wall_[nsew]$/.test(p.piece || '') && BAY_PIECES[`bollard_${p.piece.slice(-1)}`]) {
+                const posts = { ...p, junctionBlocked: false, base: 'bollard', piece: `bollard_${p.piece.slice(-1)}`, cells: p.cells.map(([cx, cy]) => [cx, cy, ['steel_post']]) };
+                if (baysFit(posts, bays) && compilePiece(m, posts, district(posts.x, posts.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(posts); const i = layout.pieces.indexOf(p); if (i >= 0) layout.pieces[i] = posts; continue; }
+            }
             for (const d of [2, -2, 4, -4]) {
                 const moved = [[d, 0], [0, d]].map(([dx, dy]) => ({ ...p, junctionBlocked: false, x: p.x + dx, y: p.y + dy, cells: p.cells?.map(([cx, cy, ...rest]) => [cx + dx, cy + dy, ...rest]) }))
                     .find(q => (q.cells || []).every(([cx, cy]) => !route.has(`${cx},${cy}`) && !taken.has(`${cx},${cy}`)) && baysFit(q, bays) && compilePiece(m, q, district(q.x, q.y), family, zAt, onSlope, pieceCtx));
@@ -268,7 +282,37 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
             }
         }
     }
-    if (!isPicture) layout.pieces = compiledPieces;
+    const shortEnclosures = new Set();
+    {
+        const encKeys = new Set(['privacy_fence', 'chainlink', 'hedge']);
+        const byCell = new Map();
+        for (const p of compiledPieces) for (const [x, y, stack] of p.cells || []) {
+            if (stack && encKeys.has(stack[0])) byCell.set(`${x},${y}`, { key: stack[0], stack, p });
+        }
+        const seen = new Set();
+        for (const [k, entry] of byCell) {
+            if (seen.has(k)) continue;
+            const q = [k]; seen.add(k);
+            for (let i = 0; i < q.length; i++) {
+                const [cx, cy] = q[i].split(',').map(Number);
+                for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                    const n = `${cx + dx},${cy + dy}`;
+                    if (!seen.has(n) && byCell.get(n)?.key === entry.key) { seen.add(n); q.push(n); }
+                }
+            }
+            if (q.length < 4) for (const ck of q) {
+                const c = byCell.get(ck);
+                shortEnclosures.add(c.p);
+                const [cx, cy] = ck.split(',').map(Number), baseG = zAt(cx, cy);
+                for (let h = 1; h <= c.stack.length; h++) {
+                    if (m.store.get(cx, cy, baseG + h) === MAT[c.key]) m.store.set(cx, cy, baseG + h, 0);
+                    delete m.ctx.hints[`${cx},${cy},${baseG + h}`];
+                }
+            }
+        }
+    }
+    const finalPieces = shortEnclosures.size ? compiledPieces.filter(p => !shortEnclosures.has(p)) : compiledPieces;
+    if (!isPicture) layout.pieces = finalPieces;
     compileEdges(m, layout.edges || [], zAt, layout);
     const terrainMeta = compileTerrainFeatures(m, layout.terrain, layout);
     m.terrainMeta = terrainMeta;
@@ -314,8 +358,10 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
 
     const designedComplex = !!(layout.plot?.rooftop || layout.plot?.prison || layout.plot?.sewer || layout.plot?.metro === 'station');
     const atriums = designedComplex ? [] : carveAtriums(m.store, m.ctx.rooms, m.buildings, { hints: m.ctx.hints, decor: m.ctx.decor });
-    const balconies = designedComplex ? [] : addBalconies(m.store, layout.buildings, { hints: m.ctx.hints, G });
     const colonnades = designedComplex ? [] : addColonnades(m.store, layout.buildings, { hints: m.ctx.hints, G });
+    const balconies = designedComplex ? [] : addBalconies(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
+    const terraces = designedComplex ? [] : addExtensionTerraces(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
+    const catwalks = designedComplex ? [] : addExteriorCatwalks(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
     const railings = designedComplex && !customMeta?.lab ? { placed: 0, skipped: 0 } : guardDrops(m.store, { minZ: G + 1, hints: m.ctx.hints, decor: m.ctx.decor, keepOpen: customMeta?.lab ? [...customMeta.lab.hatch, ...customMeta.lab.stairs.flat()] : [] });
 
     finishFrontages(m, layout.buildings);
@@ -474,7 +520,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
                 roadExits: openRoadExits,
                 parkingLots: layout.plot?.parkingLots || [],
                 world: worldRingMeta(layout, G),
-                atriums, balconies, colonnades, railings,
+                atriums, balconies, colonnades, terraces, catwalks, railings,
                 overpass: overpassMeta ? { y0: overpassMeta.y0, y1: overpassMeta.y1, deckZ: overpassMeta.deckZ, wide: !!overpassMeta.wide } : null,
                 metro: metroMeta && metroMeta.kind !== 'station' ? { y0: metroMeta.y0, y1: metroMeta.y1, trackZ: metroMeta.trackZ } : null
             }
@@ -482,23 +528,17 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     });
     secureStreetDrops(mission);
 
-    const routes = [];
-    for (let i = 1; i < flow.length; i++) {
-        const [x0, y0] = flow[i - 1], [x1, y1] = flow[i];
-        const start = { x: x0, y: y0, z: surfaceZAt(mission.store, x0, y0, G) }, goal = { x: x1, y: y1, z: surfaceZAt(mission.store, x1, y1, G) };
-        const search = reachable(mission.store, start, Infinity, AGENT_PROFILES.player, { vault: false, blocked: p => mission.store.roomAt(p.x, p.y, p.z + 1) >= 0, goal: p => nodeKey(p) === nodeKey(goal) });
-        const path = pathTo(search, goal);
-        if (path.length) routes.push(path);
-    }
-    mission.meta.flowRoutes = routes;
     mission.meta.flanks = (layout.lineOfPlay?.flanks || []).map(f => ({ side: f.side, cells: f.path }));
+    if (gates || evaluateOnly) computeFlowRoutes(mission, flow, G);
     if (gates) checkGeneratedGates(mission, { site, layout, design });
     else if (evaluateOnly) evaluateGeneratedGates(mission, { site, layout, design });
-    mission.meta.critic = critiqueMission(mission, layout);
-    mission.visual.slate = designSlate(mission);
-    mission.visual.wear = wearOf(layout);
+    if (gates || evaluateOnly) {
+        mission.meta.critic = critiqueMission(mission, layout);
+        mission.visual.slate = designSlate(mission);
+        mission.visual.wear = wearOf(layout);
+    }
 
-    if (mission.visual.props) mission.visual.props.pieces = auditPieceRules(mission, compiledPieces);
+    if (mission.visual.props) mission.visual.props.pieces = auditPieceRules(mission, finalPieces);
     return mission;
 }
 

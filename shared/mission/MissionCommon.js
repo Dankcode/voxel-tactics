@@ -1,6 +1,6 @@
 import {MAT} from '../voxel/Materials.js';
 
-import { reachable, nodeKey } from '../world/PathSearch.js';
+import { reachable, fullSearch, nodeKey } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { measureMission } from './MissionMetrics.js';
 import { castRay, blocksSight } from '../voxel/Raycast.js';
@@ -23,11 +23,12 @@ export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng
         occupied.add(key(pos));
         return pos;
     });
-    const search = reachable(store, player[0], Infinity, AGENT_PROFILES.player);
+    const search = fullSearch(store, player[0]);
+    const searchNodes = [...search.nodes.values()];
     const reach = p => search.costs.has(nodeKey(p));
     const nearestReachable = (p, ok = () => true, maxD = Infinity) => {
         let best = null, bd = Infinity;
-        for (const n of search.nodes.values()) {
+        for (const n of searchNodes) {
             if (occupied.has(key(n)) || !ok(n)) continue;
             const d = Math.hypot(n.x - p.x, n.y - p.y) + Math.abs(n.z - (p.z ?? n.z)) * 2;
             if (d < bd && d <= maxD) { bd = d; best = n; }
@@ -67,7 +68,7 @@ export function finalizeMission({ id, name, store, rooms, buildings, spawns, rng
             const s = store.surfaceNear(spec.at.x, spec.at.y, spec.at.z ?? Infinity);
             const anchor = s ? { x: spec.at.x, y: spec.at.y, z: s.z } : null;
             if (anchor) {
-                const cands = [...search.nodes.values()].filter(n =>
+                const cands = searchNodes.filter(n =>
                     Math.hypot(n.x - anchor.x, n.y - anchor.y) <= 4 && Math.abs(n.z - anchor.z) <= 2
                     && cellValid(n, spec.type) && spaced(n, spec.group)
                 ).sort((a, b) => roleScore(spec.type, b, anchor) - roleScore(spec.type, a, anchor) || a.z - b.z || a.y - b.y || a.x - b.x);

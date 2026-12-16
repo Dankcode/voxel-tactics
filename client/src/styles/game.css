@@ -330,7 +330,8 @@ button {text-transform:none;letter-spacing:0;border-radius:8px;}
 .rfoot span { font-size: 12px; color: #8a9a94; }
 @media (max-width: 600px) { .rcard { padding: 16px; } .rcard h2 { font-size: 24px; } .rdl { grid-template-columns: 1fr; } }
 .tg-modal[hidden], .tg-preview[hidden], #tab-test[hidden], #tab-play[hidden] { display: none; }
-.outcome { z-index: 12; }
+.outcome { z-index: 40; }
+#hud.match-over > :not(.outcome):not(.toast) { display: none !important; }
 
 .log { bottom: 98px; pointer-events: none; }
 .topbar .mission { min-width: 0; }

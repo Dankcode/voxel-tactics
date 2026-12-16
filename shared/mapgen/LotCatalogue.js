@@ -139,11 +139,11 @@ export function enclosureCorner(a, b) {
 const WALK = ['sidewalk', 'paving', 'concrete', 'yard', 'cobble', 'deck'], GREEN = ['lawn', 'yard', 'snow'], LOTS = ['asphalt', 'concrete', 'gravel', 'yard', 'sand', 'snow', 'cobble', 'deck'];
 export const BAY_PIECES = Object.freeze({
     open: { id: 'open', base: 'open', cells: [], cover: null, surfaces: null, w: 1 },
-    ...line('planter', ['planter'], { surfaces: [...WALK, 'gravel', 'sand', 'snow'], w: 1.2, decor: 'flowers' }),
+    ...line('planter', ['planter'], { surfaces: [...WALK, 'gravel', 'sand', 'snow', 'asphalt'], w: 1.2, decor: 'flowers' }),
     ...line('bench', ['bench'], { surfaces: [...WALK, ...GREEN], w: 0.8 }),
     ...line('bins', ['bin'], { surfaces: [...WALK, 'asphalt'], w: 0.7 }),
     ...line('jersey', ['jersey'], { surfaces: ['asphalt', 'concrete', 'gravel', 'sidewalk', 'paving', 'cobble', 'deck', 'sand', 'snow'], w: 1 }),
-    ...line('low_wall', ['brick'], { surfaces: [...GREEN, ...WALK, 'gravel', 'sand'], w: 1 }),
+    ...line('low_wall', ['brick'], { surfaces: [...GREEN, ...WALK, 'gravel', 'sand', 'asphalt'], w: 1 }),
     ...line('hedge', ['hedge'], { surfaces: GREEN, w: 1, cover: 'half' }),
     ...line('fence', ['privacy_fence', 'privacy_fence'], { surfaces: GREEN, w: 0.8, cover: 'full' }),
     ...corners('fence', ['privacy_fence', 'privacy_fence'], { surfaces: GREEN, w: 0.8, cover: 'full' }),
