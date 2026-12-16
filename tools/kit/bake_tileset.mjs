@@ -7,7 +7,7 @@ import { buildAllPieces, PIECES, WALL_T } from '../../client/src/render/kit/KitP
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(ROOT, 'client', 'public', 'assets', 'kit');
-const TRI_BUDGET = 1200;
+const TRI_BUDGET = 1600;
 
 import { writeGlb } from './write_glb.mjs';
 

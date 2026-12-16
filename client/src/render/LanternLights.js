@@ -178,7 +178,7 @@ export class LanternLights {
         const night = { day: 0.7, dawn: 1.05, overcast: 1.25, dusk: 1.55, night: 2.25, 'night-ops': 2.35, noir: 2.55 }[name] ?? 1;
         this.pool.forEach((l, i) => {
             const s = this.assigned[i];
-            if (!s || (!s.outdoor && s.y >= cut)) {
+            if (!s || s.y >= cut + (s.outdoor ? 1.5 : 0)) {
                 l.intensity = 0;
                 return;
             }

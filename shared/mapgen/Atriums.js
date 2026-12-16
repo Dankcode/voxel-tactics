@@ -196,7 +196,7 @@ export function addBalconies(store, layoutBuildings, { hints = null, G = 4, room
                     if (!store.inBounds(x, y, slabZ + 2)) return false;
                     if (!store.isSolid(x, y, base) || NO_OVERHANG.has(store.get(x, y, base))) return false;
                     if (layoutBuildings.some(o => x >= o.x0 && x < o.x0 + o.w && y >= o.y0 && y < o.y0 + o.d)) return false;
-                    for (let z = base + 1; z <= slabZ + 2; z++) if (store.get(x, y, z) !== AIR) return false;
+                    for (let z = base + 1; z < store.height; z++) if (store.get(x, y, z) !== AIR) return false;
                     return true;
                 });
                 if (!ok) continue;
@@ -341,7 +341,7 @@ export function addExteriorCatwalks(store, layoutBuildings, { hints = null, G = 
                     for (let x = xStart; x <= xEnd && valid; x++) {
                         if (!store.inBounds(x, u, slabZ + 2) || NO_OVERHANG.has(store.get(x, u, base))) valid = false;
                         if (bs.some(o => x >= o.x0 && x < o.x0 + o.w && u >= o.y0 && u < o.y0 + o.d)) valid = false;
-                        for (let z = base + 1; z <= slabZ + 2; z++) if (store.get(x, u, z) !== AIR) valid = false;
+                        for (let z = base + 1; z < store.height; z++) if (store.get(x, u, z) !== AIR) valid = false;
                         bridgeCells.push({ x, y: u, edge: u === w0 ? -1 : 1 });
                     }
                 }
@@ -353,7 +353,7 @@ export function addExteriorCatwalks(store, layoutBuildings, { hints = null, G = 
                     for (let y = yStart; y <= yEnd && valid; y++) {
                         if (!store.inBounds(u, y, slabZ + 2) || NO_OVERHANG.has(store.get(u, y, base))) valid = false;
                         if (bs.some(o => u >= o.x0 && u < o.x0 + o.w && y >= o.y0 && y < o.y0 + o.d)) valid = false;
-                        for (let z = base + 1; z <= slabZ + 2; z++) if (store.get(u, y, z) !== AIR) valid = false;
+                        for (let z = base + 1; z < store.height; z++) if (store.get(u, y, z) !== AIR) valid = false;
                         bridgeCells.push({ x: u, y, edge: u === w0 ? -1 : 1 });
                     }
                 }

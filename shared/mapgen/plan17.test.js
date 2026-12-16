@@ -69,7 +69,8 @@ test('a theme that switches placement on gets extra decor and the same voxels, s
         assert.ok(placed.every(d => d.free && Number.isFinite(d.z)), 'placed decor is free-standing visual decor');
         assert.equal(dressed.store.hash(), plain.store.hash(), 'voxels unchanged');
         assert.deepEqual(dressed.spawns, plain.spawns, 'spawns unchanged');
-        assert.equal(dressed.visual.decor.length, plain.visual.decor.length + placed.length);
+        const kept = list => list.filter(d => !d.story && !d.grime).length;
+        assert.equal(kept(dressed.visual.decor), kept(plain.visual.decor) + placed.length);
     } finally {
         registerThemeProfile('suburb', { placement: before.placement });
         delete PLACEMENT_RULES.test_litter;

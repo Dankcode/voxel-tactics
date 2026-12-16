@@ -119,7 +119,9 @@ export class KitLibrary {
                     if (!o.isMesh) return;
                     const slot=o.material?.name || 'self';
                     if(vehicle && o.material?.map) this.vehicleMaterials.set(slot,o.material);
-                    parts.push({slot,geometry:o.geometry.clone().applyMatrix4(o.matrixWorld)});
+                    const g=o.geometry.clone();
+                    for(const name of ['position','normal','uv']){const a=g.getAttribute(name);if(a&&!(a.array instanceof Float32Array)){const f=new Float32Array(a.count*a.itemSize);for(let i=0;i<a.count;i++)for(let c=0;c<a.itemSize;c++)f[i*a.itemSize+c]=a.getComponent(i,c);g.setAttribute(name,new THREE.BufferAttribute(f,a.itemSize));}}
+                    parts.push({slot,geometry:g.applyMatrix4(o.matrixWorld)});
                 });
                 if (parts.length) out.set(node.name, parts);
             }

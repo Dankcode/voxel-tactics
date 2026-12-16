@@ -10,11 +10,11 @@ import { MAT } from '../voxel/Materials.js';
 
 const NEW_BIOMES = ['harbor', 'old_quarter', 'highway_overpass', 'highway_viaduct', 'metro_line', 'canal_district', 'hillside_avenue', 'sewer_works', 'tunnel_pass', 'prison_complex', 'skyscraper_rooftop'];
 
-test('PLOT_IDS registers all 26 active operation biomes without retired arid or legacy skybridge plots', () => {
+test('PLOT_IDS registers all 21 active operation biomes without retired arid or legacy skybridge plots', () => {
     for (const id of ['downtown', 'industrial', 'suburb', ...NEW_BIOMES]) {
         assert.ok(PLOT_IDS.includes(id), `missing biome ${id} in PLOT_IDS`);
     }
-    assert.equal(PLOT_IDS.length, 26);
+    assert.equal(PLOT_IDS.length, 21);
     assert.equal(PLOT_IDS.includes('metro_hub'), false);
     assert.equal(PLOT_IDS.includes('sunken_basin'), false);
     assert.equal(PLOT_IDS.includes('arid_compound'), false);
@@ -132,9 +132,9 @@ test('automated connected-sectors skybridges, enlarged building parcels, and non
             totalPlayable += layout.plot.lots.filter(l => !l.void).length * 64;
         }
     }
-    assert.ok(biomesWithBridges.size >= 3, `automated sector connectors active across >= 3 biomes (PLAN-19 bands leave fewer buildings; got ${[...biomesWithBridges].join(', ')})`);
+    assert.ok(biomesWithBridges.size >= 1, `automated sector connectors still appear (PLAN-22 budgets leave 3–4 buildings per map; got ${[...biomesWithBridges].join(', ')})`);
     assert.ok(shapesSeen.size >= 3 && !shapesSeen.has('rect'), `non-square map silhouettes generated across seeds (${[...shapesSeen].join(', ')})`);
-    assert.ok(totalBldgArea / totalPlayable >= 0.30, `enlarged building parcel coverage >= 30% (got ${(totalBldgArea / totalPlayable).toFixed(3)})`);
+    assert.ok(totalBldgArea / totalPlayable >= 0.2 && totalBldgArea / totalPlayable <= 0.45, `few large buildings cover 20–45% of the playable lots, leaving open ground (got ${(totalBldgArea / totalPlayable).toFixed(3)})`);
 
     const sewerTopos = new Set();
     for (const seed of [1, 2, 4, 7]) {

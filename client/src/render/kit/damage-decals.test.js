@@ -42,8 +42,9 @@ test('blasts and fire leave soot: burn marks on floors and soot on walls; meshes
     assert.ok(out.some(x => x.kind === 'soot'), 'the wall is sooty');
 
     const sootFaces = out.filter(x => x.kind === 'soot').length, edges = out.filter(x => x.kind === 'edge');
-    assert.equal(edges.length, sootFaces);
-    assert.ok(edges.every(x => x.opacity > 0 && x.tint !== 0xffffff), 'tinted by material, faded by soot level');
+    assert.ok(edges.length <= sootFaces, 'only the most scorched faces get a broken edge');
+    assert.ok(edges.every(x => x.opacity > 0 && x.opacity < 1 && x.tint !== 0xffffff), 'tinted by material and kept translucent');
+    assert.ok(out.filter(x => x.kind === 'soot').every(x => x.opacity <= 0.6), 'soot darkens the wall without hiding it');
     const meshes = d.buildChunk(s, 0, 0, 0);
     assert.equal(meshes.reduce((n, m) => n + m.count, 0), out.length);
     assert.ok(meshes.every(m => m.isInstancedMesh && m.material.transparent && m.material.depthWrite === false));
@@ -98,4 +99,15 @@ test('roadblocks, crates, planters, and furniture emit zero plain-block damage d
     assert.equal(vertical.length, 0, 'no cube face soot/edge/fray decals on roadblocks, planters, crates, desks, or sandbags');
     const aboveProps = out.filter(x => x.kind === 'rubble' && x.matrix.elements[13] > 1.2);
     assert.equal(aboveProps.length, 0, 'no rubble decal blocks floating on top of props or roadblocks');
+});
+
+test('a damaged straight wall carries soot only on its two broad faces and its open ends', async () => {
+    const { wallFaceAllowed } = await import('../DamageDecals.js');
+    const alongX = 1 | 4;
+    assert.equal(wallFaceAllowed(alongX, 0, 1, 0), true);
+    assert.equal(wallFaceAllowed(alongX, 0, -1, 0), true);
+    assert.equal(wallFaceAllowed(alongX, 1, 0, 0), false);
+    assert.equal(wallFaceAllowed(1, -1, 0, 0), true);
+    assert.equal(wallFaceAllowed(1 | 2, 0, 1, 0), false, 'corner pieces get no floating box of decals');
+    assert.equal(wallFaceAllowed(0, 1, 0, 0), true);
 });

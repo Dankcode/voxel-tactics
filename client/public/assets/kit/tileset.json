@@ -1,6 +1,6 @@
 {
  "version": "tileset-v1",
- "generated": "2026-11-25",
+ "generated": "2026-12-16",
  "cell": {
   "size": 1,
   "height": 1,
@@ -336,63 +336,63 @@
   "sconce": {
    "slots": [
     "iron",
-    "glow"
+    "lamp_amber"
    ],
-   "tris": 60,
+   "tris": 100,
    "bounds": [
     [
-     -0.06,
+     -0.07,
      0.42,
-     -0.42
+     -0.425
     ],
     [
-     0.06,
-     0.67,
-     0.42
+     0.07,
+     0.7,
+     0.425
     ]
    ],
    "group": "light",
-   "text": "Wall lantern (both faces of a wall run)"
+   "text": "Architectural dual-face wall luminaire (both faces of a wall run)"
   },
   "stair_block": {
    "slots": [
     "self"
    ],
-   "tris": 12,
+   "tris": 36,
    "bounds": [
     [
-     -0.5,
+     0.27,
      0,
-     -0.5
+     -0.44
     ],
     [
-     0.5,
+     0.45,
      1,
-     0.5
+     0.44
     ]
    ],
    "group": "stairs",
-   "text": "Solid stringer under a stair tread"
+   "text": "Slim structural under-stair support posts aligned with +X flight"
   },
   "stair_step": {
    "slots": [
     "self"
    ],
-   "tris": 72,
+   "tris": 104,
    "bounds": [
     [
      -0.5,
      0,
-     -0.48
+     -0.465
     ],
     [
      0.5,
      1,
-     0.48
+     0.465
     ]
    ],
    "group": "stairs",
-   "text": "Six compact treads in one tile, rising toward +X"
+   "text": "Architectural open-riser flight of six treads rising toward +X"
   },
   "road_ramp": {
    "slots": [
@@ -419,7 +419,7 @@
     "self",
     "plinth"
    ],
-   "tris": 216,
+   "tris": 228,
    "bounds": [
     [
      -0.5,
@@ -428,7 +428,7 @@
     ],
     [
      0.5,
-     1.04,
+     1,
      0.49
     ]
    ],
@@ -456,43 +456,45 @@
   },
   "stair_rail": {
    "slots": [
-    "trim"
+    "iron"
    ],
-   "tris": 36,
+   "tris": 96,
    "bounds": [
     [
-     -0.523,
-     0.3,
-     0.41
+     -0.521,
+     0.02,
+     0.38
     ],
     [
-     0.523,
-     1.8,
-     0.47
+     0.521,
+     1.671,
+     0.5
     ]
    ],
    "group": "stairs",
-   "text": "Handrail on the open side (+Z)"
+   "overhang": true,
+   "text": "Anchored sloped steel handrail on the open stair side (+Z)"
   },
   "crate": {
    "slots": [
-    "crate"
+    "crate",
+    "iron"
    ],
-   "tris": 108,
+   "tris": 804,
    "bounds": [
     [
-     -0.43,
+     -0.42,
      0,
-     -0.43
+     -0.36
     ],
     [
-     0.43,
-     0.86,
-     0.43
+     0.42,
+     0.95,
+     0.36
     ]
    ],
    "group": "cover",
-   "text": "Wooden crate"
+   "text": "Sculpted strapped cargo case"
   },
   "barrel": {
    "slots": [
@@ -904,23 +906,88 @@
   "lantern": {
    "slots": [
     "iron",
-    "glow"
+    "lamp_amber"
    ],
-   "tris": 92,
+   "tris": 228,
    "bounds": [
     [
-     -0.16,
-     0.1,
-     -0.16
+     -0.15,
+     0,
+     -0.15
     ],
     [
-     0.16,
-     0.7,
-     0.16
+     0.15,
+     0.82,
+     0.15
     ]
    ],
    "group": "light",
-   "text": "Lantern head"
+   "text": "Architectural cylindrical bollard lantern"
+  },
+  "emergency_wall": {
+   "slots": [
+    "iron",
+    "lamp_red"
+   ],
+   "tris": 204,
+   "bounds": [
+    [
+     -0.11,
+     0.23,
+     -0.49
+    ],
+    [
+     0.11,
+     0.64,
+     0.5
+    ]
+   ],
+   "group": "light",
+   "text": "Wall-mounted industrial emergency red strobe bulkhead (back against −Z)"
+  },
+  "emergency_beacon": {
+   "slots": [
+    "iron",
+    "steel_yellow",
+    "lamp_red"
+   ],
+   "tris": 316,
+   "bounds": [
+    [
+     -0.21,
+     0.01,
+     -0.133
+    ],
+    [
+     0.21,
+     1.085,
+     0.242
+    ]
+   ],
+   "group": "light",
+   "overhang": true,
+   "text": "Freestanding tactical tripod red strobe beacon"
+  },
+  "ceiling_pendant": {
+   "slots": [
+    "iron",
+    "lamp"
+   ],
+   "tris": 212,
+   "bounds": [
+    [
+     -0.22,
+     0.425,
+     -0.22
+    ],
+    [
+     0.22,
+     1,
+     0.22
+    ]
+   ],
+   "group": "light",
+   "text": "Suspended overhead industrial ceiling pendant lamp"
   },
   "table": {
    "slots": [
@@ -1006,22 +1073,23 @@
   "abandoned_car": {
    "slots": [
     "wreck",
-    "glass_dark",
-    "frame",
+    "oxidized_metal",
+    "iron",
+    "self_dark",
     "tyre",
     "chrome"
    ],
-   "tris": 548,
+   "tris": 364,
    "bounds": [
     [
-     -1.95,
+     -1.94,
      0,
-     -1.02
+     -0.965
     ],
     [
-     1.95,
-     1.15,
-     1.02
+     1.871,
+     1.23,
+     0.965
     ]
    ],
    "overhang": true,
@@ -1031,27 +1099,30 @@
     4,
     2
    ],
-   "text": "Whole abandoned car with 2 axles"
+   "text": "Whole abandoned car"
   },
   "truck": {
    "slots": [
     "carpaint",
     "glass_dark",
+    "steel_yellow",
     "frame",
     "tyre",
-    "chrome"
+    "chrome",
+    "lamp",
+    "tail"
    ],
-   "tris": 548,
+   "tris": 384,
    "bounds": [
     [
-     -2.95,
+     -2.977,
      0,
-     -1.02
+     -0.995
     ],
     [
-     2.95,
-     2,
-     1.02
+     2.967,
+     2.05,
+     0.995
     ]
    ],
    "overhang": true,
@@ -1061,27 +1132,30 @@
     6,
     2
    ],
-   "text": "Whole truck with 2 axles"
+   "text": "Whole truck"
   },
   "bus": {
    "slots": [
     "carpaint",
     "glass_dark",
+    "accent",
     "frame",
     "tyre",
-    "chrome"
+    "chrome",
+    "lamp",
+    "tail"
    ],
-   "tris": 696,
+   "tris": 448,
    "bounds": [
     [
-     -3.95,
+     -3.977,
      0,
-     -1.02
+     -0.965
     ],
     [
-     3.95,
-     1.85,
-     1.02
+     3.983,
+     2.09,
+     0.972
     ]
    ],
    "overhang": true,
@@ -1091,27 +1165,30 @@
     8,
     2
    ],
-   "text": "Whole bus with 3 axles"
+   "text": "Whole bus"
   },
   "semitrailer": {
    "slots": [
     "carpaint",
     "glass_dark",
+    "steel_yellow",
     "frame",
     "tyre",
-    "chrome"
+    "chrome",
+    "lamp",
+    "tail"
    ],
-   "tris": 1012,
+   "tris": 512,
    "bounds": [
     [
-     -4.95,
+     -4.977,
      0,
-     -1.02
+     -0.995
     ],
     [
-     4.95,
-     2,
-     1.02
+     4.968,
+     2.05,
+     0.995
     ]
    ],
    "overhang": true,
@@ -1121,27 +1198,30 @@
     10,
     2
    ],
-   "text": "Whole semitrailer with 4 axles"
+   "text": "Whole semitrailer"
   },
   "eighteen_wheeler": {
    "slots": [
     "carpaint",
     "glass_dark",
+    "steel_yellow",
     "frame",
     "tyre",
-    "chrome"
+    "chrome",
+    "lamp",
+    "tail"
    ],
-   "tris": 1116,
+   "tris": 592,
    "bounds": [
     [
-     -5.95,
+     -5.977,
      0,
-     -1.02
+     -0.995
     ],
     [
-     5.95,
-     2,
-     1.02
+     5.968,
+     2.05,
+     0.995
     ]
    ],
    "overhang": true,
@@ -1151,7 +1231,40 @@
     12,
     2
    ],
-   "text": "Whole eighteen wheeler with 5 axles"
+   "text": "Whole eighteen wheeler"
+  },
+  "metro_car": {
+   "slots": [
+    "carpaint",
+    "glass_dark",
+    "sign_blue",
+    "frame",
+    "tyre",
+    "chrome",
+    "lamp",
+    "tail"
+   ],
+   "tris": 596,
+   "bounds": [
+    [
+     -4.977,
+     0,
+     -0.972
+    ],
+    [
+     4.968,
+     2.09,
+     0.972
+    ]
+   ],
+   "overhang": true,
+   "group": "vehicle",
+   "wheelCount": 8,
+   "footprint": [
+    10,
+    2
+   ],
+   "text": "Whole metro car"
   },
   "supply_crates": {
    "slots": [
@@ -1305,50 +1418,49 @@
   },
   "traffic_signal": {
    "slots": [
-    "post",
+    "iron",
     "self_dark",
     "red",
     "steel_yellow",
-    "glow",
-    "canvas_white"
+    "lamp_cool"
    ],
-   "tris": 1008,
+   "tris": 712,
    "bounds": [
     [
-     -0.55,
+     -0.26,
      0,
-     -2.965
+     -0.24
     ],
     [
-     0.55,
-     6.13,
-     4.75
+     0.24,
+     4.8,
+     2.6
     ]
    ],
    "group": "decor",
    "overhang": true,
-   "text": "Mast-arm traffic signal: corner pole, arm over the road toward +Z, three heads; visual only"
+   "text": "Simplified mast-arm traffic signal: corner pole, clean arm over road (+Z), dual signal heads facing perpendicular (-X); visual only"
   },
   "signal_post": {
    "slots": [
-    "post",
+    "iron",
     "self_dark",
     "red",
     "steel_yellow",
-    "glow",
+    "lamp_cool",
     "lamp"
    ],
-   "tris": 500,
+   "tris": 488,
    "bounds": [
     [
-     -0.2,
+     -0.19,
      0,
      -0.2
     ],
     [
      0.19,
-     3.55,
-     0.4
+     3.45,
+     0.38
     ]
    ],
    "group": "decor",
@@ -1357,49 +1469,237 @@
   },
   "stop_sign": {
    "slots": [
-    "post",
+    "iron",
     "red",
     "canvas_white"
    ],
-   "tris": 68,
+   "tris": 136,
    "bounds": [
     [
-     -0.342,
+     -0.397,
      0,
-     -0.03
+     -0.13
     ],
     [
-     0.342,
-     2.592,
-     0.08
+     0.397,
+     2.777,
+     0.13
     ]
    ],
    "group": "decor",
    "overhang": true,
-   "text": "Stop sign on a post (face toward +Z); visual only"
+   "text": "Octagonal stop sign on slim post (faces ±Z); visual only"
   },
   "street_sign": {
    "slots": [
-    "post",
-    "accent",
+    "iron",
+    "sign_green",
     "canvas_white"
    ],
-   "tris": 72,
+   "tris": 352,
    "bounds": [
     [
-     -0.075,
+     -0.133,
      0,
-     -0.075
+     -0.14
     ],
     [
-     1.175,
-     2.98,
-     1.175
+     1.185,
+     3.11,
+     1.185
     ]
    ],
    "group": "decor",
    "overhang": true,
-   "text": "Corner post with two street-name blades (along X and along Z); visual only"
+   "text": "Slim intersection corner pole with two rounded green street-name blades; visual only"
+  },
+  "speed_sign": {
+   "slots": [
+    "iron",
+    "red",
+    "canvas_white",
+    "self_dark"
+   ],
+   "tris": 264,
+   "bounds": [
+    [
+     -0.37,
+     0,
+     -0.13
+    ],
+    [
+     0.37,
+     2.75,
+     0.13
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Circular regulatory speed limit sign on slim post; visual only"
+  },
+  "no_entry_sign": {
+   "slots": [
+    "iron",
+    "red",
+    "canvas_white"
+   ],
+   "tris": 172,
+   "bounds": [
+    [
+     -0.37,
+     0,
+     -0.13
+    ],
+    [
+     0.37,
+     2.75,
+     0.13
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Circular Do Not Enter road sign on slim post; visual only"
+  },
+  "roundabout_sign": {
+   "slots": [
+    "iron",
+    "sign_blue",
+    "canvas_white"
+   ],
+   "tris": 296,
+   "bounds": [
+    [
+     -0.37,
+     0,
+     -0.13
+    ],
+    [
+     0.37,
+     2.75,
+     0.13
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Circular blue advisory traffic sign on slim post; visual only"
+  },
+  "metro_roundel": {
+   "slots": [
+    "iron",
+    "red",
+    "canvas_white",
+    "sign_blue"
+   ],
+   "tris": 360,
+   "bounds": [
+    [
+     -0.46,
+     0,
+     -0.16
+    ],
+    [
+     0.46,
+     3.5,
+     0.16
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Circular Metro rapid-transit station roundel emblem on post; visual only"
+  },
+  "highway_gantry_sign": {
+   "slots": [
+    "iron",
+    "sign_green",
+    "canvas_white",
+    "red"
+   ],
+   "tris": 396,
+   "bounds": [
+    [
+     -0.209,
+     0,
+     -2.184
+    ],
+    [
+     0.209,
+     4.56,
+     3.175
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Overhead cantilevered green highway directional sign board spanning Z over lanes to face oncoming ±X traffic; visual only"
+  },
+  "highway_exit_sign": {
+   "slots": [
+    "iron",
+    "sign_green",
+    "canvas_white",
+    "sign_blue"
+   ],
+   "tris": 348,
+   "bounds": [
+    [
+     -0.825,
+     0,
+     -0.045
+    ],
+    [
+     0.825,
+     2.7,
+     0.045
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Simplified dual-post green highway sign board paired with circular exit badge; visual only"
+  },
+  "metro_track_tie": {
+   "slots": [
+    "plinth",
+    "chrome",
+    "steel_yellow"
+   ],
+   "tris": 84,
+   "bounds": [
+    [
+     -1,
+     0.04,
+     -0.72
+    ],
+    [
+     1,
+     0.25,
+     0.72
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Twin elevated metro steel running rails on concrete sleepers + insulated third rail (+X); visual only"
+  },
+  "metro_catenary": {
+   "slots": [
+    "iron",
+    "chrome",
+    "lamp_cool"
+   ],
+   "tris": 124,
+   "bounds": [
+    [
+     -1.1,
+     0,
+     -1.825
+    ],
+    [
+     1.1,
+     3.17,
+     1.825
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Elevated metro overhead power portal arch spanning twin tracks; visual only"
   },
   "utility_pole": {
    "slots": [
@@ -1522,6 +1822,235 @@
    "overhang": true,
    "text": "Shopping-centre pylon sign with tenant panels (faces ±Z); visual only"
   },
+  "rail_highway_post": {
+   "slots": [
+    "plinth",
+    "iron",
+    "steel_yellow"
+   ],
+   "tris": 84,
+   "bounds": [
+    [
+     -0.11,
+     -0.1,
+     -0.11
+    ],
+    [
+     0.11,
+     0.92,
+     0.11
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Highway W-beam guardrail H-post with anchored concrete curb"
+  },
+  "rail_highway_span": {
+   "slots": [
+    "plinth",
+    "chrome",
+    "iron"
+   ],
+   "tris": 84,
+   "bounds": [
+    [
+     0,
+     -0.06,
+     -0.09
+    ],
+    [
+     1,
+     0.9,
+     0.09
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Highway W-beam crash guardrail span with concrete splash curb"
+  },
+  "rail_canal_post": {
+   "slots": [
+    "plinth",
+    "frame"
+   ],
+   "tris": 48,
+   "bounds": [
+    [
+     -0.1,
+     -0.1,
+     -0.1
+    ],
+    [
+     0.1,
+     0.95,
+     0.1
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Municipal canal balustrade post anchored in coping curb"
+  },
+  "rail_canal_span": {
+   "slots": [
+    "plinth",
+    "iron",
+    "frame",
+    "self"
+   ],
+   "tris": 84,
+   "bounds": [
+    [
+     0,
+     -0.06,
+     -0.08
+    ],
+    [
+     1,
+     0.915,
+     0.08
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Municipal canal balustrade span with coping curb and protective apron"
+  },
+  "rail_transit_post": {
+   "slots": [
+    "frame",
+    "chrome"
+   ],
+   "tris": 76,
+   "bounds": [
+    [
+     -0.09,
+     -0.08,
+     -0.09
+    ],
+    [
+     0.09,
+     0.93,
+     0.09
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Stainless steel transit stanchion anchored in deck shoe"
+  },
+  "rail_transit_span": {
+   "slots": [
+    "frame",
+    "steel_yellow",
+    "glass",
+    "chrome"
+   ],
+   "tris": 100,
+   "bounds": [
+    [
+     0,
+     -0.06,
+     -0.078
+    ],
+    [
+     1,
+     0.932,
+     0.078
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Transit barrier span with tactile edge, safety glass and stainless rail"
+  },
+  "rail_industrial_post": {
+   "slots": [
+    "iron",
+    "steel_yellow"
+   ],
+   "tris": 36,
+   "bounds": [
+    [
+     -0.09,
+     -0.08,
+     -0.09
+    ],
+    [
+     0.09,
+     0.935,
+     0.09
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Industrial bolted steel stanchion"
+  },
+  "rail_industrial_span": {
+   "slots": [
+    "iron",
+    "frame",
+    "steel_yellow"
+   ],
+   "tris": 72,
+   "bounds": [
+    [
+     0,
+     -0.06,
+     -0.055
+    ],
+    [
+     1,
+     0.925,
+     0.055
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Industrial safety railing span with steel toe-board and hazard rail"
+  },
+  "rail_prison_post": {
+   "slots": [
+    "plinth",
+    "iron",
+    "frame"
+   ],
+   "tris": 48,
+   "bounds": [
+    [
+     -0.11,
+     -0.1,
+     -0.11
+    ],
+    [
+     0.11,
+     0.9,
+     0.11
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Heavy gunmetal prison security stanchion anchored in concrete curb"
+  },
+  "rail_prison_span": {
+   "slots": [
+    "plinth",
+    "iron",
+    "frame"
+   ],
+   "tris": 96,
+   "bounds": [
+    [
+     0,
+     -0.06,
+     -0.09
+    ],
+    [
+     1,
+     0.9,
+     0.09
+    ]
+   ],
+   "group": "railing",
+   "overhang": true,
+   "text": "Heavy gunmetal detention balustrade with solid kickplate, vertical bars and heavy top rail"
+  },
   "aid_station": {
    "slots": [
     "canvas_white",
@@ -1613,20 +2142,22 @@
    "slots": [
     "self"
    ],
-   "tris": 48,
+   "tris": 120,
    "bounds": [
     [
-     -0.493,
-     0,
-     0.447
+     -0.525,
+     -0.06,
+     0.385
     ],
     [
-     0.493,
-     0.915,
-     0.493
+     0.525,
+     0.92,
+     0.495
     ]
    ],
-   "group": "circulation"
+   "group": "circulation",
+   "overhang": true,
+   "text": "Fire-escape perimeter guardrail anchored with toe-board and balusters"
   },
   "steel_post": {
    "slots": [
@@ -2054,64 +2585,292 @@
   },
   "column": {
    "slots": [
+    "plinth",
     "iron"
    ],
-   "tris": 24,
+   "tris": 252,
    "bounds": [
     [
-     -0.17,
+     -0.2,
      0,
-     -0.17
+     -0.2
     ],
     [
-     0.17,
+     0.2,
      1,
-     0.17
+     0.2
     ]
    ],
    "group": "structure",
-   "text": "Square steel column (canopies)"
+   "text": "Fluted cylindrical steel canopy column with chamfered capital and plinth"
   },
   "ladder": {
    "slots": [
+    "chrome",
+    "steel_yellow",
     "iron"
    ],
    "tris": 96,
    "bounds": [
     [
-     -0.245,
-     0,
-     -0.52
+     -0.25,
+     -0.02,
+     -0.56
     ],
     [
-     0.245,
-     1,
-     -0.335
+     0.25,
+     1.02,
+     -0.333
     ]
    ],
    "group": "structure",
-   "text": "Steel ladder segment (rails and rungs, back against the wall)"
+   "overhang": true,
+   "text": "Steel ladder middle segment (rails and high-vis rungs embedded against wall)"
   },
-  "ladder_top": {
+  "ladder_bottom": {
    "slots": [
+    "chrome",
+    "steel_yellow",
     "iron"
    ],
    "tris": 120,
    "bounds": [
     [
-     -0.245,
-     0,
-     -0.78
+     -0.25,
+     -0.04,
+     -0.56
     ],
     [
-     0.245,
-     1.9,
-     -0.335
+     0.25,
+     1.02,
+     -0.333
     ]
    ],
    "group": "structure",
    "overhang": true,
-   "text": "Top ladder segment: rails curve over the ledge as grab handles"
+   "text": "Bottom ladder segment with twin wall standoffs (anchored to floor via ladder_foot)"
+  },
+  "ladder_foot": {
+   "slots": [
+    "iron",
+    "steel_yellow",
+    "chrome"
+   ],
+   "tris": 48,
+   "bounds": [
+    [
+     -0.31,
+     -0.06,
+     -0.5
+    ],
+    [
+     0.31,
+     0.5,
+     -0.2
+    ]
+   ],
+   "group": "structure",
+   "overhang": true,
+   "text": "Grounded bolted floor baseplate and extension rails reaching into ladder_bottom"
+  },
+  "ladder_top": {
+   "slots": [
+    "chrome",
+    "steel_yellow",
+    "iron"
+   ],
+   "tris": 192,
+   "bounds": [
+    [
+     -0.33,
+     -0.02,
+     -0.8
+    ],
+    [
+     0.33,
+     1.24,
+     -0.333
+    ]
+   ],
+   "group": "structure",
+   "overhang": true,
+   "text": "Top ladder segment: low-profile grab arches returning flush into bolted upper-floor plate"
+  },
+  "ladder_wall_brace": {
+   "slots": [
+    "iron"
+   ],
+   "tris": 24,
+   "bounds": [
+    [
+     -0.248,
+     0.45,
+     -0.84
+    ],
+    [
+     0.248,
+     0.505,
+     -0.36
+    ]
+   ],
+   "group": "structure",
+   "overhang": true,
+   "text": "Extended steel wall standoff struts anchoring ladders into slim walls"
+  },
+  "climb_pipe": {
+   "slots": [
+    "chrome",
+    "steel_yellow",
+    "iron"
+   ],
+   "tris": 264,
+   "bounds": [
+    [
+     -0.142,
+     -0.02,
+     -0.56
+    ],
+    [
+     0.142,
+     1.02,
+     -0.198
+    ]
+   ],
+   "group": "structure",
+   "overhang": true,
+   "text": "Climbable steel pier utility pipe bolted to a wall (−Z)"
+  },
+  "climb_pipe_bottom": {
+   "slots": [
+    "chrome",
+    "steel_yellow",
+    "iron"
+   ],
+   "tris": 168,
+   "bounds": [
+    [
+     -0.142,
+     -0.04,
+     -0.58
+    ],
+    [
+     0.142,
+     1.02,
+     -0.198
+    ]
+   ],
+   "group": "structure",
+   "overhang": true,
+   "text": "Bottom climbing pipe anchored into ground flange via climb_pipe_foot"
+  },
+  "climb_pipe_foot": {
+   "slots": [
+    "iron",
+    "steel_yellow",
+    "chrome"
+   ],
+   "tris": 144,
+   "bounds": [
+    [
+     -0.23,
+     -0.06,
+     -0.57
+    ],
+    [
+     0.23,
+     0.5,
+     -0.11
+    ]
+   ],
+   "group": "structure",
+   "overhang": true,
+   "text": "Grounded bolted floor collar flange and extension leg reaching into climb_pipe_bottom"
+  },
+  "climb_pipe_top": {
+   "slots": [
+    "chrome",
+    "steel_yellow",
+    "iron"
+   ],
+   "tris": 532,
+   "bounds": [
+    [
+     -0.22,
+     -0.02,
+     -0.94
+    ],
+    [
+     0.22,
+     1.379,
+     -0.198
+    ]
+   ],
+   "group": "structure",
+   "overhang": true,
+   "text": "Top climbing pipe elbow curving compactly over the rim and bolting flush into the floor deck"
+  },
+  "highway_y_strut": {
+   "slots": [
+    "plinth"
+   ],
+   "tris": 24,
+   "bounds": [
+    [
+     -0.85,
+     -0.307,
+     -0.281
+    ],
+    [
+     0.85,
+     2.347,
+     1.801
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Diagonal concrete Y-pier strut flaring from central stem (+Z)"
+  },
+  "highway_portal_bent": {
+   "slots": [
+    "plinth"
+   ],
+   "tris": 108,
+   "bounds": [
+    [
+     -0.56,
+     -4.02,
+     -4.14
+    ],
+    [
+     0.56,
+     1.04,
+     4.14
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Monolithic concrete portal bent straddling road sidewalks without blocking carriageway"
+  },
+  "road_scaffold_bent": {
+   "slots": [
+    "plinth"
+   ],
+   "tris": 48,
+   "bounds": [
+    [
+     -0.54,
+     -0.02,
+     -3.04
+    ],
+    [
+     0.54,
+     1.04,
+     3.04
+    ]
+   ],
+   "group": "decor",
+   "overhang": true,
+   "text": "Monolithic concrete arched trestle bent under flat elevated road scaffold"
   },
   "sofa": {
    "slots": [
@@ -3152,6 +3911,48 @@
    ],
    "group": "furniture"
   },
+  "grass_clump": {
+   "slots": [
+    "meadow"
+   ],
+   "tris": 240,
+   "bounds": [
+    [
+     -0.138,
+     -0.029,
+     -0.21
+    ],
+    [
+     0.098,
+     0.143,
+     0.117
+    ]
+   ],
+   "group": "decor",
+   "text": "Tuft of meadow grass"
+  },
+  "hospital_entry": {
+   "slots": [
+    "frame",
+    "sign_blue",
+    "lamp_cool"
+   ],
+   "tris": 72,
+   "bounds": [
+    [
+     -1.425,
+     -0.46,
+     -0.03
+    ],
+    [
+     1.425,
+     -0.07,
+     1.11
+    ]
+   ],
+   "group": "decor",
+   "text": "Illuminated hospital entrance marquee"
+  },
   "planter": {
    "slots": [
     "self",
@@ -3262,23 +4063,24 @@
   },
   "jersey": {
    "slots": [
-    "self"
+    "self",
+    "steel_yellow"
    ],
-   "tris": 28,
+   "tris": 84,
    "bounds": [
     [
      -0.49,
      0,
-     -0.32
+     -0.33
     ],
     [
      0.49,
-     0.78,
-     0.32
+     0.82,
+     0.33
     ]
    ],
    "group": "cover",
-   "text": "Concrete jersey barrier (+X run)"
+   "text": "Tapered concrete jersey barrier with chamfered crown and chevron reflector (+X run)"
   },
   "bench": {
    "slots": [
@@ -3372,43 +4174,43 @@
     "frame",
     "chrome"
    ],
-   "tris": 280,
+   "tris": 460,
    "bounds": [
     [
-     -0.49,
+     -0.48,
      0,
-     -0.44
+     -0.43
     ],
     [
-     0.49,
-     0.815,
-     0.441
+     0.48,
+     0.82,
+     0.43
     ]
    ],
    "group": "cover",
-   "text": "Rooftop HVAC unit (half cover; +X along its long side)"
+   "text": "Rooftop HVAC unit (beveled louver casing and shrouded fan)"
   },
   "car": {
    "slots": [
     "carpaint",
     "glass_dark",
+    "frame",
     "tyre",
     "chrome",
-    "frame",
     "lamp",
     "tail"
    ],
-   "tris": 704,
+   "tris": 536,
    "bounds": [
     [
-     -2.041,
+     -1.985,
      0,
-     -0.92
+     -0.935
     ],
     [
-     2.022,
-     1.37,
-     0.92
+     1.98,
+     1.325,
+     0.935
     ]
    ],
    "group": "vehicle",
@@ -3449,20 +4251,21 @@
   "dumpster": {
    "slots": [
     "self",
+    "frame",
     "lid",
     "tyre"
    ],
-   "tris": 196,
+   "tris": 448,
    "bounds": [
     [
-     -1.031,
+     -1.04,
      0,
-     -0.46
+     -0.47
     ],
     [
-     1.031,
-     0.928,
-     0.496
+     1.04,
+     0.911,
+     0.485
     ]
    ],
    "group": "cover",
@@ -3473,21 +4276,43 @@
    ],
    "overhang": true
   },
-  "wreck": {
+  "wreck_cabin": {
    "slots": [
-    "wreck"
+    "wreck",
+    "frame"
    ],
-   "tris": 128,
+   "tris": 44,
    "bounds": [
     [
-     -0.47,
-     0.12,
-     -0.45
+     -0.43,
+     0.013,
+     -0.38
     ],
     [
-     0.47,
-     0.934,
-     0.45
+     0.43,
+     0.39,
+     0.38
+    ]
+   ],
+   "group": "vehicle",
+   "text": "Collapsed window frame and folded roof panel"
+  },
+  "wreck": {
+   "slots": [
+    "oxidized_metal",
+    "frame"
+   ],
+   "tris": 72,
+   "bounds": [
+    [
+     -0.46,
+     0.065,
+     -0.38
+    ],
+    [
+     0.44,
+     0.41,
+     0.38
     ]
    ],
    "group": "vehicle",
@@ -3624,6 +4449,30 @@
    "group": "foliage",
    "text": "Columnar cypress (whole object)",
    "overhang": true
+  },
+  "fountain": {
+   "slots": [
+    "plinth",
+    "quoin",
+    "glass_dark",
+    "fountain_water"
+   ],
+   "tris": 1400,
+   "bounds": [
+    [
+     -1.85,
+     0,
+     -1.85
+    ],
+    [
+     1.85,
+     0.69,
+     1.85
+    ]
+   ],
+   "group": "outdoor",
+   "overhang": true,
+   "text": "Modern plaza fountain: low granite basin (2 x 2 cells), flush apron, bubbler jets and a sheet-water block"
   },
   "checkpoint_sign": {
    "slots": [
@@ -3993,26 +4842,211 @@
    "light": true,
    "text": "Curb-mounted LED road lantern; tapered mast, swept arm toward +Z"
   },
-  "floodlight": {
+  "streetlight_double": {
+   "slots": [
+    "iron",
+    "lamp_cool"
+   ],
+   "tris": 768,
+   "bounds": [
+    [
+     -0.2,
+     0,
+     -1.33
+    ],
+    [
+     0.2,
+     4.515,
+     1.33
+    ]
+   ],
+   "group": "decor",
+   "light": true,
+   "overhang": true,
+   "text": "Boulevard dual-arm LED avenue mast; arms project toward +Z and −Z"
+  },
+  "highway_gantry_light": {
+   "slots": [
+    "iron",
+    "lamp_cool"
+   ],
+   "tris": 392,
+   "bounds": [
+    [
+     -0.16,
+     0,
+     -0.16
+    ],
+    [
+     0.16,
+     4.684,
+     1.38
+    ]
+   ],
+   "group": "decor",
+   "light": true,
+   "overhang": true,
+   "text": "Tall highway parapet luminaire mast projecting cantilevered hood over lanes (+Z)"
+  },
+  "park_lamp": {
+   "slots": [
+    "iron",
+    "lamp_amber"
+   ],
+   "tris": 368,
+   "bounds": [
+    [
+     -0.19,
+     0,
+     -0.19
+    ],
+    [
+     0.19,
+     3.06,
+     0.19
+    ]
+   ],
+   "group": "decor",
+   "light": true,
+   "overhang": true,
+   "text": "Pedestrian cast-iron park lamp post with warm spherical globe"
+  },
+  "sodium_mast": {
+   "slots": [
+    "iron",
+    "lamp_amber"
+   ],
+   "tris": 388,
+   "bounds": [
+    [
+     -0.24,
+     0,
+     -0.18
+    ],
+    [
+     0.24,
+     3.982,
+     1.02
+    ]
+   ],
+   "group": "decor",
+   "light": true,
+   "overhang": true,
+   "text": "Industrial high-pressure sodium gooseneck yard lamp (+Z)"
+  },
+  "bollard_light": {
    "slots": [
     "iron",
     "lamp"
    ],
-   "tris": 68,
+   "tris": 240,
    "bounds": [
     [
-     -0.45,
+     -0.14,
      0,
-     -1.296
+     -0.14
     ],
     [
-     0.45,
-     4.46,
-     0.09
+     0.14,
+     0.86,
+     0.14
     ]
    ],
    "group": "decor",
-   "light": true
+   "light": true,
+   "text": "Modern architectural LED pathway bollard"
+  },
+  "wall_sconce": {
+   "slots": [
+    "iron",
+    "lamp"
+   ],
+   "tris": 200,
+   "bounds": [
+    [
+     -0.11,
+     0.11,
+     -0.48
+    ],
+    [
+     0.11,
+     0.46,
+     -0.285
+    ]
+   ],
+   "group": "decor",
+   "light": true,
+   "text": "Architectural up/down wall sconce (back at −Z faces room/street)"
+  },
+  "work_light": {
+   "slots": [
+    "steel_yellow",
+    "iron",
+    "lamp_cool"
+   ],
+   "tris": 356,
+   "bounds": [
+    [
+     -0.34,
+     -0.01,
+     -0.174
+    ],
+    [
+     0.34,
+     1.78,
+     0.323
+    ]
+   ],
+   "group": "decor",
+   "light": true,
+   "overhang": true,
+   "text": "Portable yellow tripod dual-halogen construction/security worklight"
+  },
+  "pendant_lamp": {
+   "slots": [
+    "iron",
+    "lamp"
+   ],
+   "tris": 220,
+   "bounds": [
+    [
+     -0.234,
+     0.36,
+     -0.24
+    ],
+    [
+     0.234,
+     0.96,
+     0.24
+    ]
+   ],
+   "group": "decor",
+   "light": true,
+   "text": "Suspended interior ceiling pendant lamp with warm diffuser"
+  },
+  "floodlight": {
+   "slots": [
+    "plinth",
+    "iron",
+    "lamp_cool"
+   ],
+   "tris": 324,
+   "bounds": [
+    [
+     -0.475,
+     0,
+     -1.023
+    ],
+    [
+     0.475,
+     4.47,
+     0.22
+    ]
+   ],
+   "group": "decor",
+   "light": true,
+   "overhang": true,
+   "text": "Twin-head high-mast security floodlight with concrete base"
   },
   "mailbox": {
    "slots": [
@@ -4359,6 +5393,168 @@
    "group": "decor",
    "text": "Rifles laid on a crate (arms cache beat)"
   },
+  "litter": {
+   "slots": [
+    "canvas_white",
+    "red"
+   ],
+   "tris": 72,
+   "bounds": [
+    [
+     -0.192,
+     0.002,
+     -0.234
+    ],
+    [
+     0.341,
+     0.056,
+     0.375
+    ]
+   ],
+   "group": "decor",
+   "text": "Wind-blown litter and cans; story grime"
+  },
+  "puddle": {
+   "slots": [
+    "self_dark"
+   ],
+   "tris": 40,
+   "bounds": [
+    [
+     -0.442,
+     -0.002,
+     -0.273
+    ],
+    [
+     0.485,
+     0.01,
+     0.33
+    ]
+   ],
+   "group": "decor",
+   "text": "Standing water stain; story grime"
+  },
+  "cracks": {
+   "slots": [
+    "frame"
+   ],
+   "tris": 36,
+   "bounds": [
+    [
+     -0.314,
+     0.003,
+     -0.181
+    ],
+    [
+     0.314,
+     0.009,
+     0.432
+    ]
+   ],
+   "group": "decor",
+   "text": "Cracked paving and patched asphalt; story grime"
+  },
+  "weeds": {
+   "slots": [
+    "leaves"
+   ],
+   "tris": 320,
+   "bounds": [
+    [
+     -0.33,
+     -0.081,
+     -0.323
+    ],
+    [
+     0.33,
+     0.233,
+     0.338
+    ]
+   ],
+   "group": "decor",
+   "text": "Weeds pushing through the seams; story grime"
+  },
+  "trash_bags": {
+   "slots": [
+    "self_dark"
+   ],
+   "tris": 240,
+   "bounds": [
+    [
+     -0.396,
+     -0.014,
+     -0.479
+    ],
+    [
+     0.353,
+     0.349,
+     0.11
+    ]
+   ],
+   "group": "decor",
+   "text": "Bin bags against a wall (+Z faces out); story deco"
+  },
+  "pallet_stack": {
+   "slots": [
+    "wood"
+   ],
+   "tris": 36,
+   "bounds": [
+    [
+     -0.45,
+     0.05,
+     -0.45
+    ],
+    [
+     0.45,
+     0.33,
+     0.25
+    ]
+   ],
+   "group": "decor",
+   "text": "Pallets leaned on a wall (+Z faces out); story deco"
+  },
+  "pipe_run": {
+   "slots": [
+    "iron"
+   ],
+   "tris": 48,
+   "bounds": [
+    [
+     -0.05,
+     0.06,
+     -0.48
+    ],
+    [
+     0.45,
+     3.9,
+     -0.36
+    ]
+   ],
+   "group": "decor",
+   "text": "Downpipe and conduit on a facade (+Z faces out); story deco"
+  },
+  "graffiti": {
+   "slots": [
+    "red",
+    "canvas_white"
+   ],
+   "tris": 36,
+   "bounds": [
+    [
+     -0.558,
+     0.891,
+     -0.49
+    ],
+    [
+     0.671,
+     1.173,
+     -0.475
+    ]
+   ],
+   "group": "decor",
+   "text": "Tag sprayed on a facade (+Z faces out); story deco"
+  },
   "papers": {
    "slots": [
     "canvas_white"
@@ -4474,17 +5670,17 @@
     "lamp",
     "tail"
    ],
-   "tris": 1144,
+   "tris": 536,
    "bounds": [
     [
-     -2.036,
+     -1.985,
      0,
-     -0.957
+     -0.935
     ],
     [
-     2.285,
-     1.335,
-     0.957
+     1.98,
+     1.325,
+     0.935
     ]
    ],
    "group": "vehicle",
@@ -4505,17 +5701,17 @@
     "lamp",
     "tail"
    ],
-   "tris": 1180,
+   "tris": 564,
    "bounds": [
     [
-     -2.031,
+     -2.005,
      0,
-     -0.998
+     -0.995
     ],
     [
-     2.32,
+     1.99,
      1.435,
-     0.998
+     0.995
     ]
    ],
    "group": "vehicle",
@@ -4529,7 +5725,7 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 92,
    "bounds": [
     [
      -0.2,
@@ -4548,16 +5744,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 2,
+   "tris": 22,
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -4591,12 +5787,12 @@
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -4606,7 +5802,7 @@
    "slots": [
     "self"
    ],
-   "tris": 30,
+   "tris": 52,
    "bounds": [
     [
      -0.2,
@@ -4625,16 +5821,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 2,
+   "tris": 12,
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -4644,7 +5840,7 @@
    "slots": [
     "self"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.2,
@@ -4668,12 +5864,12 @@
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -4683,7 +5879,7 @@
    "slots": [
     "self"
    ],
-   "tris": 30,
+   "tris": 52,
    "bounds": [
     [
      -0.2,
@@ -4702,16 +5898,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 2,
+   "tris": 12,
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -4721,7 +5917,7 @@
    "slots": [
     "self"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.2,
@@ -4745,12 +5941,12 @@
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -4760,7 +5956,7 @@
    "slots": [
     "self"
    ],
-   "tris": 36,
+   "tris": 60,
    "bounds": [
     [
      -0.2,
@@ -4779,16 +5975,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 4,
+   "tris": 14,
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -4798,7 +5994,7 @@
    "slots": [
     "self"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.2,
@@ -4822,12 +6018,12 @@
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -4837,7 +6033,7 @@
    "slots": [
     "self"
    ],
-   "tris": 30,
+   "tris": 52,
    "bounds": [
     [
      -0.5,
@@ -4856,16 +6052,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 2,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -4875,7 +6071,7 @@
    "slots": [
     "self"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.5,
@@ -4899,12 +6095,12 @@
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -4914,7 +6110,7 @@
    "slots": [
     "self"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
@@ -4937,12 +6133,12 @@
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -4952,7 +6148,7 @@
    "slots": [
     "self"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
@@ -4976,12 +6172,12 @@
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -4991,7 +6187,7 @@
    "slots": [
     "self"
    ],
-   "tris": 36,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -5010,16 +6206,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 4,
+   "tris": 14,
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5029,7 +6225,7 @@
    "slots": [
     "self"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.5,
@@ -5053,12 +6249,12 @@
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5068,7 +6264,7 @@
    "slots": [
     "self"
    ],
-   "tris": 42,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -5087,16 +6283,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 6,
+   "tris": 16,
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5106,7 +6302,7 @@
    "slots": [
     "self"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -5130,12 +6326,12 @@
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.2
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5145,7 +6341,7 @@
    "slots": [
     "self"
    ],
-   "tris": 30,
+   "tris": 52,
    "bounds": [
     [
      -0.2,
@@ -5164,16 +6360,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 2,
+   "tris": 12,
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -5183,7 +6379,7 @@
    "slots": [
     "self"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.2,
@@ -5207,12 +6403,12 @@
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -5222,7 +6418,7 @@
    "slots": [
     "self"
    ],
-   "tris": 36,
+   "tris": 60,
    "bounds": [
     [
      -0.2,
@@ -5241,16 +6437,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 4,
+   "tris": 14,
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -5260,7 +6456,7 @@
    "slots": [
     "self"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.2,
@@ -5284,12 +6480,12 @@
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -5299,7 +6495,7 @@
    "slots": [
     "self"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.2,
@@ -5322,12 +6518,12 @@
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5337,7 +6533,7 @@
    "slots": [
     "self"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.2,
@@ -5361,12 +6557,12 @@
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5376,7 +6572,7 @@
    "slots": [
     "self"
    ],
-   "tris": 42,
+   "tris": 68,
    "bounds": [
     [
      -0.2,
@@ -5395,16 +6591,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 6,
+   "tris": 16,
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5414,7 +6610,7 @@
    "slots": [
     "self"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.2,
@@ -5438,12 +6634,12 @@
    "bounds": [
     [
      -0.2,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5453,7 +6649,7 @@
    "slots": [
     "self"
    ],
-   "tris": 36,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -5472,16 +6668,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 4,
+   "tris": 14,
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -5491,7 +6687,7 @@
    "slots": [
     "self"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.5,
@@ -5515,12 +6711,12 @@
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -5530,7 +6726,7 @@
    "slots": [
     "self"
    ],
-   "tris": 42,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -5549,16 +6745,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 6,
+   "tris": 16,
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -5568,7 +6764,7 @@
    "slots": [
     "self"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -5592,12 +6788,12 @@
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.2
     ]
    ],
@@ -5607,7 +6803,7 @@
    "slots": [
     "self"
    ],
-   "tris": 42,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -5626,16 +6822,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 6,
+   "tris": 16,
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5645,7 +6841,7 @@
    "slots": [
     "self"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -5669,12 +6865,12 @@
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.2,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5684,7 +6880,7 @@
    "slots": [
     "self"
    ],
-   "tris": 76,
+   "tris": 124,
    "bounds": [
     [
      -0.5,
@@ -5703,16 +6899,16 @@
    "slots": [
     "cap"
    ],
-   "tris": 10,
+   "tris": 30,
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.5
     ]
    ],
@@ -5722,7 +6918,7 @@
    "slots": [
     "self"
    ],
-   "tris": 116,
+   "tris": 124,
    "bounds": [
     [
      -0.5,
@@ -5746,640 +6942,139 @@
    "bounds": [
     [
      -0.5,
-     1.008,
+     1.016,
      -0.5
     ],
     [
      0.5,
-     1.008,
+     1.016,
      0.5
     ]
    ],
    "group": "connected-wall"
   },
-  "joined_railing_0_top": {
+  "interior_liner_core": {
    "slots": [
-    "self"
+    "interior_wall"
    ],
-   "tris": 92,
+   "tris": 12,
    "bounds": [
     [
-     -0.04,
+     -0.2,
      0,
-     -0.04
+     0.202
     ],
     [
-     0.04,
-     0.9,
-     0.04
+     0.2,
+     0.996,
+     0.222
     ]
    ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
+   "group": "interior-liner",
+   "text": "Interior drywall liner and baseboard for room-facing walls"
   },
-  "joined_railing_0_full": {
+  "interior_liner_core_base": {
    "slots": [
-    "self"
+    "interior_wall",
+    "interior_trim"
    ],
-   "tris": 92,
+   "tris": 24,
    "bounds": [
     [
-     -0.04,
+     -0.2,
      0,
-     -0.04
+     0.202
     ],
     [
-     0.04,
-     1,
-     0.04
+     0.2,
+     0.996,
+     0.232
     ]
    ],
-   "group": "connected-cover"
+   "group": "interior-liner",
+   "text": "Interior drywall liner and baseboard for room-facing walls"
   },
-  "joined_railing_1_top": {
+  "interior_liner_arm_r": {
    "slots": [
-    "self"
+    "interior_wall"
    ],
-   "tris": 50,
+   "tris": 12,
    "bounds": [
     [
-     -0.04,
+     0.2,
      0,
-     -0.04
-    ],
-    [
-     0.5,
-     0.9,
-     0.04
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_1_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 50,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.04
+     0.202
     ],
     [
      0.5,
-     1,
-     0.04
+     0.996,
+     0.222
     ]
    ],
-   "group": "connected-cover"
+   "group": "interior-liner",
+   "text": "Interior drywall liner and baseboard for room-facing walls"
   },
-  "joined_railing_2_top": {
+  "interior_liner_arm_r_base": {
    "slots": [
-    "self"
+    "interior_wall",
+    "interior_trim"
    ],
-   "tris": 50,
+   "tris": 24,
    "bounds": [
     [
-     -0.04,
+     0.2,
      0,
-     -0.04
-    ],
-    [
-     0.04,
-     0.9,
-     0.5
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_2_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 50,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.04
-    ],
-    [
-     0.04,
-     1,
-     0.5
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_3_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 56,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.04
+     0.202
     ],
     [
      0.5,
-     0.9,
-     0.5
+     0.996,
+     0.232
     ]
    ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
+   "group": "interior-liner",
+   "text": "Interior drywall liner and baseboard for room-facing walls"
   },
-  "joined_railing_3_full": {
+  "interior_liner_arm_l": {
    "slots": [
-    "self"
+    "interior_wall"
    ],
-   "tris": 56,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.04
-    ],
-    [
-     0.5,
-     1,
-     0.5
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_4_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 50,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
      0,
-     -0.04
+     0.202
     ],
     [
-     0.04,
-     0.9,
-     0.04
+     -0.2,
+     0.996,
+     0.222
     ]
    ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
+   "group": "interior-liner",
+   "text": "Interior drywall liner and baseboard for room-facing walls"
   },
-  "joined_railing_4_full": {
+  "interior_liner_arm_l_base": {
    "slots": [
-    "self"
+    "interior_wall",
+    "interior_trim"
    ],
-   "tris": 50,
+   "tris": 24,
    "bounds": [
     [
      -0.5,
      0,
-     -0.04
+     0.202
     ],
     [
-     0.04,
-     1,
-     0.04
+     -0.2,
+     0.996,
+     0.232
     ]
    ],
-   "group": "connected-cover"
-  },
-  "joined_railing_5_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 8,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.04
-    ],
-    [
-     0.5,
-     0.9,
-     0.04
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_5_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 8,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.04
-    ],
-    [
-     0.5,
-     1,
-     0.04
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_6_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 56,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.04
-    ],
-    [
-     0.04,
-     0.9,
-     0.5
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_6_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 56,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.04
-    ],
-    [
-     0.04,
-     1,
-     0.5
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_7_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 62,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.04
-    ],
-    [
-     0.5,
-     0.9,
-     0.5
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_7_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 62,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.04
-    ],
-    [
-     0.5,
-     1,
-     0.5
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_8_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 50,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.5
-    ],
-    [
-     0.04,
-     0.9,
-     0.04
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_8_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 50,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.5
-    ],
-    [
-     0.04,
-     1,
-     0.04
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_9_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 56,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.5
-    ],
-    [
-     0.5,
-     0.9,
-     0.04
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_9_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 56,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.5
-    ],
-    [
-     0.5,
-     1,
-     0.04
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_10_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 8,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.5
-    ],
-    [
-     0.04,
-     0.9,
-     0.5
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_10_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 8,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.5
-    ],
-    [
-     0.04,
-     1,
-     0.5
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_11_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 62,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.5
-    ],
-    [
-     0.5,
-     0.9,
-     0.5
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_11_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 62,
-   "bounds": [
-    [
-     -0.04,
-     0,
-     -0.5
-    ],
-    [
-     0.5,
-     1,
-     0.5
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_12_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 56,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.5
-    ],
-    [
-     0.04,
-     0.9,
-     0.04
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_12_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 56,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.5
-    ],
-    [
-     0.04,
-     1,
-     0.04
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_13_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 62,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.5
-    ],
-    [
-     0.5,
-     0.9,
-     0.04
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_13_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 62,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.5
-    ],
-    [
-     0.5,
-     1,
-     0.04
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_14_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 62,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.5
-    ],
-    [
-     0.04,
-     0.9,
-     0.5
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_14_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 62,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.5
-    ],
-    [
-     0.04,
-     1,
-     0.5
-    ]
-   ],
-   "group": "connected-cover"
-  },
-  "joined_railing_15_top": {
-   "slots": [
-    "self"
-   ],
-   "tris": 116,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.5
-    ],
-    [
-     0.5,
-     0.9,
-     0.5
-    ]
-   ],
-   "group": "connected-cover",
-   "text": "Connected railing run, top module"
-  },
-  "joined_railing_15_full": {
-   "slots": [
-    "self"
-   ],
-   "tris": 116,
-   "bounds": [
-    [
-     -0.5,
-     0,
-     -0.5
-    ],
-    [
-     0.5,
-     1,
-     0.5
-    ]
-   ],
-   "group": "connected-cover"
+   "group": "interior-liner",
+   "text": "Interior drywall liner and baseboard for room-facing walls"
   },
   "joined_hedge_0_top": {
    "slots": [
@@ -6424,7 +7119,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.43,
@@ -6444,7 +7139,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.43,
@@ -6463,7 +7158,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.43,
@@ -6483,7 +7178,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.43,
@@ -6502,7 +7197,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.43,
@@ -6522,7 +7217,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.43,
@@ -6541,7 +7236,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.5,
@@ -6561,7 +7256,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.5,
@@ -6580,7 +7275,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
@@ -6600,7 +7295,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
@@ -6619,7 +7314,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -6639,7 +7334,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -6658,7 +7353,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -6678,7 +7373,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -6697,7 +7392,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.43,
@@ -6717,7 +7412,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.43,
@@ -6736,7 +7431,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.43,
@@ -6756,7 +7451,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.43,
@@ -6775,7 +7470,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.43,
@@ -6795,7 +7490,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.43,
@@ -6814,7 +7509,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.43,
@@ -6834,7 +7529,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.43,
@@ -6853,7 +7548,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -6873,7 +7568,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -6892,7 +7587,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -6912,7 +7607,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -6931,7 +7626,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -6951,7 +7646,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -6970,7 +7665,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 116,
+   "tris": 124,
    "bounds": [
     [
      -0.5,
@@ -6990,7 +7685,7 @@
    "slots": [
     "hedge"
    ],
-   "tris": 116,
+   "tris": 124,
    "bounds": [
     [
      -0.5,
@@ -7019,7 +7714,7 @@
     ],
     [
      0.4,
-     0.605,
+     0.614,
      0.4
     ]
    ],
@@ -7050,7 +7745,7 @@
     "self",
     "soil"
    ],
-   "tris": 62,
+   "tris": 64,
    "bounds": [
     [
      -0.4,
@@ -7059,7 +7754,7 @@
     ],
     [
      0.5,
-     0.605,
+     0.614,
      0.4
     ]
    ],
@@ -7070,7 +7765,7 @@
    "slots": [
     "self"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.4,
@@ -7090,7 +7785,7 @@
     "self",
     "soil"
    ],
-   "tris": 62,
+   "tris": 64,
    "bounds": [
     [
      -0.4,
@@ -7099,7 +7794,7 @@
     ],
     [
      0.4,
-     0.605,
+     0.614,
      0.5
     ]
    ],
@@ -7110,7 +7805,7 @@
    "slots": [
     "self"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.4,
@@ -7130,7 +7825,7 @@
     "self",
     "soil"
    ],
-   "tris": 70,
+   "tris": 74,
    "bounds": [
     [
      -0.4,
@@ -7139,7 +7834,7 @@
     ],
     [
      0.5,
-     0.605,
+     0.614,
      0.5
     ]
    ],
@@ -7150,7 +7845,7 @@
    "slots": [
     "self"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.4,
@@ -7170,7 +7865,7 @@
     "self",
     "soil"
    ],
-   "tris": 62,
+   "tris": 64,
    "bounds": [
     [
      -0.5,
@@ -7179,7 +7874,7 @@
     ],
     [
      0.4,
-     0.605,
+     0.614,
      0.4
     ]
    ],
@@ -7190,7 +7885,7 @@
    "slots": [
     "self"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.5,
@@ -7210,7 +7905,7 @@
     "self",
     "soil"
    ],
-   "tris": 10,
+   "tris": 14,
    "bounds": [
     [
      -0.5,
@@ -7219,7 +7914,7 @@
     ],
     [
      0.5,
-     0.605,
+     0.614,
      0.4
     ]
    ],
@@ -7230,7 +7925,7 @@
    "slots": [
     "self"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
@@ -7250,7 +7945,7 @@
     "self",
     "soil"
    ],
-   "tris": 70,
+   "tris": 74,
    "bounds": [
     [
      -0.5,
@@ -7259,7 +7954,7 @@
     ],
     [
      0.4,
-     0.605,
+     0.614,
      0.5
     ]
    ],
@@ -7270,7 +7965,7 @@
    "slots": [
     "self"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -7290,7 +7985,7 @@
     "self",
     "soil"
    ],
-   "tris": 78,
+   "tris": 84,
    "bounds": [
     [
      -0.5,
@@ -7299,7 +7994,7 @@
     ],
     [
      0.5,
-     0.605,
+     0.614,
      0.5
     ]
    ],
@@ -7310,7 +8005,7 @@
    "slots": [
     "self"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -7330,7 +8025,7 @@
     "self",
     "soil"
    ],
-   "tris": 62,
+   "tris": 64,
    "bounds": [
     [
      -0.4,
@@ -7339,7 +8034,7 @@
     ],
     [
      0.4,
-     0.605,
+     0.614,
      0.4
     ]
    ],
@@ -7350,7 +8045,7 @@
    "slots": [
     "self"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.4,
@@ -7370,7 +8065,7 @@
     "self",
     "soil"
    ],
-   "tris": 70,
+   "tris": 74,
    "bounds": [
     [
      -0.4,
@@ -7379,7 +8074,7 @@
     ],
     [
      0.5,
-     0.605,
+     0.614,
      0.4
     ]
    ],
@@ -7390,7 +8085,7 @@
    "slots": [
     "self"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.4,
@@ -7410,7 +8105,7 @@
     "self",
     "soil"
    ],
-   "tris": 10,
+   "tris": 14,
    "bounds": [
     [
      -0.4,
@@ -7419,7 +8114,7 @@
     ],
     [
      0.4,
-     0.605,
+     0.614,
      0.5
     ]
    ],
@@ -7430,7 +8125,7 @@
    "slots": [
     "self"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.4,
@@ -7450,7 +8145,7 @@
     "self",
     "soil"
    ],
-   "tris": 78,
+   "tris": 84,
    "bounds": [
     [
      -0.4,
@@ -7459,7 +8154,7 @@
     ],
     [
      0.5,
-     0.605,
+     0.614,
      0.5
     ]
    ],
@@ -7470,7 +8165,7 @@
    "slots": [
     "self"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.4,
@@ -7490,7 +8185,7 @@
     "self",
     "soil"
    ],
-   "tris": 70,
+   "tris": 74,
    "bounds": [
     [
      -0.5,
@@ -7499,7 +8194,7 @@
     ],
     [
      0.4,
-     0.605,
+     0.614,
      0.4
     ]
    ],
@@ -7510,7 +8205,7 @@
    "slots": [
     "self"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -7530,7 +8225,7 @@
     "self",
     "soil"
    ],
-   "tris": 78,
+   "tris": 84,
    "bounds": [
     [
      -0.5,
@@ -7539,7 +8234,7 @@
     ],
     [
      0.5,
-     0.605,
+     0.614,
      0.4
     ]
    ],
@@ -7550,7 +8245,7 @@
    "slots": [
     "self"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -7570,7 +8265,7 @@
     "self",
     "soil"
    ],
-   "tris": 78,
+   "tris": 84,
    "bounds": [
     [
      -0.5,
@@ -7579,7 +8274,7 @@
     ],
     [
      0.4,
-     0.605,
+     0.614,
      0.5
     ]
    ],
@@ -7590,7 +8285,7 @@
    "slots": [
     "self"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -7610,7 +8305,7 @@
     "self",
     "soil"
    ],
-   "tris": 146,
+   "tris": 154,
    "bounds": [
     [
      -0.5,
@@ -7619,7 +8314,7 @@
     ],
     [
      0.5,
-     0.605,
+     0.614,
      0.5
     ]
    ],
@@ -7630,7 +8325,7 @@
    "slots": [
     "self"
    ],
-   "tris": 116,
+   "tris": 124,
    "bounds": [
     [
      -0.5,
@@ -7688,7 +8383,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -7708,7 +8403,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -7727,7 +8422,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -7747,7 +8442,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -7766,7 +8461,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.31,
@@ -7786,7 +8481,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.31,
@@ -7805,7 +8500,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.5,
@@ -7825,7 +8520,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.5,
@@ -7844,7 +8539,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
@@ -7864,7 +8559,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
@@ -7883,7 +8578,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -7903,7 +8598,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -7922,7 +8617,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -7942,7 +8637,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -7961,7 +8656,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -7981,7 +8676,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -8000,7 +8695,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.31,
@@ -8020,7 +8715,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.31,
@@ -8039,7 +8734,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.31,
@@ -8059,7 +8754,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.31,
@@ -8078,7 +8773,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.31,
@@ -8098,7 +8793,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.31,
@@ -8117,7 +8812,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -8137,7 +8832,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -8156,7 +8851,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8176,7 +8871,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8195,7 +8890,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8215,7 +8910,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8234,7 +8929,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 116,
+   "tris": 124,
    "bounds": [
     [
      -0.5,
@@ -8254,7 +8949,7 @@
    "slots": [
     "sandbag"
    ],
-   "tris": 116,
+   "tris": 124,
    "bounds": [
     [
      -0.5,
@@ -8312,7 +9007,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -8332,7 +9027,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -8351,7 +9046,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -8371,7 +9066,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -8390,7 +9085,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.31,
@@ -8410,7 +9105,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.31,
@@ -8429,7 +9124,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.5,
@@ -8449,7 +9144,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.5,
@@ -8468,7 +9163,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
@@ -8488,7 +9183,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.5,
@@ -8507,7 +9202,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -8527,7 +9222,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -8546,7 +9241,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8566,7 +9261,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8585,7 +9280,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -8605,7 +9300,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 50,
+   "tris": 52,
    "bounds": [
     [
      -0.31,
@@ -8624,7 +9319,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.31,
@@ -8644,7 +9339,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.31,
@@ -8663,7 +9358,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.31,
@@ -8683,7 +9378,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 8,
+   "tris": 12,
    "bounds": [
     [
      -0.31,
@@ -8702,7 +9397,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.31,
@@ -8722,7 +9417,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.31,
@@ -8741,7 +9436,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -8761,7 +9456,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 56,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -8780,7 +9475,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8800,7 +9495,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8819,7 +9514,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8839,7 +9534,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 62,
+   "tris": 68,
    "bounds": [
     [
      -0.5,
@@ -8858,7 +9553,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 116,
+   "tris": 124,
    "bounds": [
     [
      -0.5,
@@ -8878,7 +9573,7 @@
    "slots": [
     "drystone"
    ],
-   "tris": 116,
+   "tris": 124,
    "bounds": [
     [
      -0.5,
@@ -9255,12 +9950,12 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 36,
    "bounds": [
     [
-     -0.231,
+     0.126,
      0,
-     -0.231
+     0.126
     ],
     [
      0.5,
@@ -9275,12 +9970,12 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
      0,
-     -0.5
+     -0.2
     ],
     [
      0.5,
@@ -9295,10 +9990,10 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 60,
    "bounds": [
     [
-     -0.5,
+     -0.2,
      0,
      -0.5
     ],
@@ -9335,12 +10030,12 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
      0,
-     -0.5
+     -0.2
     ],
     [
      0.5,
@@ -9355,15 +10050,15 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 36,
    "bounds": [
     [
      -0.5,
      0,
-     -0.231
+     0.126
     ],
     [
-     0.231,
+     -0.126,
      1,
      0.5
     ]
@@ -9395,7 +10090,7 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -9403,7 +10098,7 @@
      -0.5
     ],
     [
-     0.5,
+     0.2,
      1,
      0.5
     ]
@@ -9435,7 +10130,7 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -9443,7 +10138,7 @@
      -0.5
     ],
     [
-     0.5,
+     0.2,
      1,
      0.5
     ]
@@ -9455,7 +10150,7 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -9465,7 +10160,7 @@
     [
      0.5,
      1,
-     0.5
+     0.2
     ]
    ],
    "group": "double-tile-curve",
@@ -9475,7 +10170,7 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 36,
    "bounds": [
     [
      -0.5,
@@ -9483,9 +10178,9 @@
      -0.5
     ],
     [
-     0.231,
+     -0.126,
      1,
-     0.231
+     -0.126
     ]
    ],
    "group": "double-tile-curve",
@@ -9495,10 +10190,10 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 60,
    "bounds": [
     [
-     -0.5,
+     -0.2,
      0,
      -0.5
     ],
@@ -9535,17 +10230,17 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 36,
    "bounds": [
     [
-     -0.231,
+     0.126,
      0,
      -0.5
     ],
     [
      0.5,
      1,
-     0.231
+     -0.126
     ]
    ],
    "group": "double-tile-curve",
@@ -9555,7 +10250,7 @@
    "slots": [
     "self"
    ],
-   "tris": 52,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -9565,7 +10260,7 @@
     [
      0.5,
      1,
-     0.5
+     0.2
     ]
    ],
    "group": "double-tile-curve",
@@ -9576,7 +10271,7 @@
     "glass",
     "frame"
    ],
-   "tris": 64,
+   "tris": 72,
    "bounds": [
     [
      0.126,
@@ -9597,7 +10292,7 @@
     "glass",
     "frame"
    ],
-   "tris": 232,
+   "tris": 240,
    "bounds": [
     [
      -0.5,
@@ -9618,7 +10313,7 @@
     "glass",
     "frame"
    ],
-   "tris": 228,
+   "tris": 240,
    "bounds": [
     [
      -0.2,
@@ -9639,7 +10334,7 @@
     "glass",
     "frame"
    ],
-   "tris": 32,
+   "tris": 40,
    "bounds": [
     [
      -0.5,
@@ -9660,7 +10355,7 @@
     "glass",
     "frame"
    ],
-   "tris": 228,
+   "tris": 240,
    "bounds": [
     [
      -0.5,
@@ -9681,7 +10376,7 @@
     "glass",
     "frame"
    ],
-   "tris": 64,
+   "tris": 72,
    "bounds": [
     [
      -0.5,
@@ -9702,7 +10397,7 @@
     "glass",
     "frame"
    ],
-   "tris": 32,
+   "tris": 40,
    "bounds": [
     [
      0.33,
@@ -9723,7 +10418,7 @@
     "glass",
     "frame"
    ],
-   "tris": 232,
+   "tris": 240,
    "bounds": [
     [
      -0.5,
@@ -9744,7 +10439,7 @@
     "glass",
     "frame"
    ],
-   "tris": 32,
+   "tris": 40,
    "bounds": [
     [
      0.33,
@@ -9765,7 +10460,7 @@
     "glass",
     "frame"
    ],
-   "tris": 228,
+   "tris": 240,
    "bounds": [
     [
      -0.5,
@@ -9786,7 +10481,7 @@
     "glass",
     "frame"
    ],
-   "tris": 232,
+   "tris": 240,
    "bounds": [
     [
      -0.5,
@@ -9807,7 +10502,7 @@
     "glass",
     "frame"
    ],
-   "tris": 64,
+   "tris": 72,
    "bounds": [
     [
      -0.5,
@@ -9828,7 +10523,7 @@
     "glass",
     "frame"
    ],
-   "tris": 232,
+   "tris": 240,
    "bounds": [
     [
      -0.2,
@@ -9849,7 +10544,7 @@
     "glass",
     "frame"
    ],
-   "tris": 32,
+   "tris": 40,
    "bounds": [
     [
      -0.5,
@@ -9870,7 +10565,7 @@
     "glass",
     "frame"
    ],
-   "tris": 64,
+   "tris": 72,
    "bounds": [
     [
      0.126,
@@ -9891,7 +10586,7 @@
     "glass",
     "frame"
    ],
-   "tris": 228,
+   "tris": 240,
    "bounds": [
     [
      -0.5,
@@ -9911,7 +10606,7 @@
    "slots": [
     "self"
    ],
-   "tris": 60,
+   "tris": 44,
    "bounds": [
     [
      -0.5,
@@ -9931,7 +10626,7 @@
    "slots": [
     "self"
    ],
-   "tris": 48,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -9941,7 +10636,7 @@
     [
      0.5,
      1,
-     -0.231
+     0.126
     ]
    ],
    "group": "double-tile-curve",
@@ -9951,7 +10646,7 @@
    "slots": [
     "self"
    ],
-   "tris": 48,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -9959,7 +10654,7 @@
      -0.5
     ],
     [
-     -0.231,
+     0.126,
      1,
      0.5
     ]
@@ -9989,7 +10684,7 @@
    "slots": [
     "self"
    ],
-   "tris": 48,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -9999,7 +10694,7 @@
     [
      0.5,
      1,
-     -0.231
+     0.126
     ]
    ],
    "group": "double-tile-curve",
@@ -10009,7 +10704,7 @@
    "slots": [
     "self"
    ],
-   "tris": 60,
+   "tris": 44,
    "bounds": [
     [
      -0.5,
@@ -10047,10 +10742,10 @@
    "slots": [
     "self"
    ],
-   "tris": 48,
+   "tris": 60,
    "bounds": [
     [
-     0.231,
+     -0.126,
      0,
      -0.5
     ],
@@ -10085,10 +10780,10 @@
    "slots": [
     "self"
    ],
-   "tris": 48,
+   "tris": 60,
    "bounds": [
     [
-     0.231,
+     -0.126,
      0,
      -0.5
     ],
@@ -10105,12 +10800,12 @@
    "slots": [
     "self"
    ],
-   "tris": 48,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
      0,
-     0.231
+     -0.126
     ],
     [
      0.5,
@@ -10125,7 +10820,7 @@
    "slots": [
     "self"
    ],
-   "tris": 60,
+   "tris": 44,
    "bounds": [
     [
      -0.5,
@@ -10145,7 +10840,7 @@
    "slots": [
     "self"
    ],
-   "tris": 48,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -10153,7 +10848,7 @@
      -0.5
     ],
     [
-     -0.231,
+     0.126,
      1,
      0.5
     ]
@@ -10183,7 +10878,7 @@
    "slots": [
     "self"
    ],
-   "tris": 60,
+   "tris": 44,
    "bounds": [
     [
      -0.5,
@@ -10203,12 +10898,12 @@
    "slots": [
     "self"
    ],
-   "tris": 48,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
      0,
-     0.231
+     -0.126
     ],
     [
      0.5,
@@ -10437,7 +11132,7 @@
     "frame",
     "self"
    ],
-   "tris": 150,
+   "tris": 156,
    "bounds": [
     [
      -0.2,
@@ -10458,7 +11153,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 100,
+   "tris": 104,
    "bounds": [
     [
      -0.2,
@@ -10479,7 +11174,7 @@
     "self",
     "frame"
    ],
-   "tris": 250,
+   "tris": 260,
    "bounds": [
     [
      -0.2,
@@ -10501,7 +11196,7 @@
     "frame",
     "self"
    ],
-   "tris": 150,
+   "tris": 156,
    "bounds": [
     [
      -0.2,
@@ -10522,7 +11217,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 100,
+   "tris": 104,
    "bounds": [
     [
      -0.2,
@@ -10543,7 +11238,7 @@
     "self",
     "frame"
    ],
-   "tris": 250,
+   "tris": 260,
    "bounds": [
     [
      -0.2,
@@ -10565,7 +11260,7 @@
     "frame",
     "self"
    ],
-   "tris": 294,
+   "tris": 300,
    "bounds": [
     [
      -0.2,
@@ -10586,7 +11281,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 196,
+   "tris": 200,
    "bounds": [
     [
      -0.2,
@@ -10607,7 +11302,7 @@
     "self",
     "frame"
    ],
-   "tris": 490,
+   "tris": 500,
    "bounds": [
     [
      -0.2,
@@ -10629,7 +11324,7 @@
     "frame",
     "self"
    ],
-   "tris": 150,
+   "tris": 156,
    "bounds": [
     [
      -0.5,
@@ -10650,7 +11345,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 100,
+   "tris": 104,
    "bounds": [
     [
      -0.5,
@@ -10671,7 +11366,7 @@
     "self",
     "frame"
    ],
-   "tris": 250,
+   "tris": 260,
    "bounds": [
     [
      -0.5,
@@ -10693,7 +11388,7 @@
     "frame",
     "self"
    ],
-   "tris": 24,
+   "tris": 36,
    "bounds": [
     [
      -0.5,
@@ -10714,7 +11409,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 16,
+   "tris": 24,
    "bounds": [
     [
      -0.5,
@@ -10735,7 +11430,7 @@
     "self",
     "frame"
    ],
-   "tris": 40,
+   "tris": 60,
    "bounds": [
     [
      -0.5,
@@ -10757,7 +11452,7 @@
     "frame",
     "self"
    ],
-   "tris": 294,
+   "tris": 300,
    "bounds": [
     [
      -0.5,
@@ -10778,7 +11473,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 196,
+   "tris": 200,
    "bounds": [
     [
      -0.5,
@@ -10799,7 +11494,7 @@
     "self",
     "frame"
    ],
-   "tris": 490,
+   "tris": 500,
    "bounds": [
     [
      -0.5,
@@ -10821,7 +11516,7 @@
     "frame",
     "self"
    ],
-   "tris": 186,
+   "tris": 204,
    "bounds": [
     [
      -0.5,
@@ -10842,7 +11537,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 124,
+   "tris": 136,
    "bounds": [
     [
      -0.5,
@@ -10863,7 +11558,7 @@
     "self",
     "frame"
    ],
-   "tris": 310,
+   "tris": 340,
    "bounds": [
     [
      -0.5,
@@ -10885,7 +11580,7 @@
     "frame",
     "self"
    ],
-   "tris": 150,
+   "tris": 156,
    "bounds": [
     [
      -0.2,
@@ -10906,7 +11601,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 100,
+   "tris": 104,
    "bounds": [
     [
      -0.2,
@@ -10927,7 +11622,7 @@
     "self",
     "frame"
    ],
-   "tris": 250,
+   "tris": 260,
    "bounds": [
     [
      -0.2,
@@ -10949,7 +11644,7 @@
     "frame",
     "self"
    ],
-   "tris": 294,
+   "tris": 300,
    "bounds": [
     [
      -0.2,
@@ -10970,7 +11665,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 196,
+   "tris": 200,
    "bounds": [
     [
      -0.2,
@@ -10991,7 +11686,7 @@
     "self",
     "frame"
    ],
-   "tris": 490,
+   "tris": 500,
    "bounds": [
     [
      -0.2,
@@ -11013,7 +11708,7 @@
     "frame",
     "self"
    ],
-   "tris": 24,
+   "tris": 36,
    "bounds": [
     [
      -0.2,
@@ -11034,7 +11729,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 16,
+   "tris": 24,
    "bounds": [
     [
      -0.2,
@@ -11055,7 +11750,7 @@
     "self",
     "frame"
    ],
-   "tris": 40,
+   "tris": 60,
    "bounds": [
     [
      -0.2,
@@ -11077,7 +11772,7 @@
     "frame",
     "self"
    ],
-   "tris": 186,
+   "tris": 204,
    "bounds": [
     [
      -0.2,
@@ -11098,7 +11793,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 124,
+   "tris": 136,
    "bounds": [
     [
      -0.2,
@@ -11119,7 +11814,7 @@
     "self",
     "frame"
    ],
-   "tris": 310,
+   "tris": 340,
    "bounds": [
     [
      -0.2,
@@ -11141,7 +11836,7 @@
     "frame",
     "self"
    ],
-   "tris": 294,
+   "tris": 300,
    "bounds": [
     [
      -0.5,
@@ -11162,7 +11857,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 196,
+   "tris": 200,
    "bounds": [
     [
      -0.5,
@@ -11183,7 +11878,7 @@
     "self",
     "frame"
    ],
-   "tris": 490,
+   "tris": 500,
    "bounds": [
     [
      -0.5,
@@ -11205,7 +11900,7 @@
     "frame",
     "self"
    ],
-   "tris": 186,
+   "tris": 204,
    "bounds": [
     [
      -0.5,
@@ -11226,7 +11921,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 124,
+   "tris": 136,
    "bounds": [
     [
      -0.5,
@@ -11247,7 +11942,7 @@
     "self",
     "frame"
    ],
-   "tris": 310,
+   "tris": 340,
    "bounds": [
     [
      -0.5,
@@ -11269,7 +11964,7 @@
     "frame",
     "self"
    ],
-   "tris": 186,
+   "tris": 204,
    "bounds": [
     [
      -0.5,
@@ -11290,7 +11985,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 124,
+   "tris": 136,
    "bounds": [
     [
      -0.5,
@@ -11311,7 +12006,7 @@
     "self",
     "frame"
    ],
-   "tris": 310,
+   "tris": 340,
    "bounds": [
     [
      -0.5,
@@ -11333,7 +12028,7 @@
     "frame",
     "self"
    ],
-   "tris": 348,
+   "tris": 372,
    "bounds": [
     [
      -0.5,
@@ -11354,7 +12049,7 @@
     "self",
     "frame_white"
    ],
-   "tris": 232,
+   "tris": 248,
    "bounds": [
     [
      -0.5,
@@ -11375,7 +12070,7 @@
     "self",
     "frame"
    ],
-   "tris": 580,
+   "tris": 620,
    "bounds": [
     [
      -0.5,
@@ -11395,7 +12090,7 @@
    "slots": [
     "glass"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.018,
@@ -11415,7 +12110,7 @@
    "slots": [
     "frame"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.035,
@@ -11435,7 +12130,7 @@
    "slots": [
     "frame"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.035,
@@ -11455,7 +12150,7 @@
    "slots": [
     "glass"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.5,
@@ -11475,7 +12170,7 @@
    "slots": [
     "frame"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.5,
@@ -11495,7 +12190,7 @@
    "slots": [
     "frame"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.5,
@@ -11515,7 +12210,7 @@
    "slots": [
     "glass"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.5,
@@ -11535,7 +12230,7 @@
    "slots": [
     "frame"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.5,
@@ -11555,7 +12250,7 @@
    "slots": [
     "frame"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.5,
@@ -11575,7 +12270,7 @@
    "slots": [
     "glass"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.018,
@@ -11595,7 +12290,7 @@
    "slots": [
     "frame"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.035,
@@ -11615,7 +12310,7 @@
    "slots": [
     "frame"
    ],
-   "tris": 98,
+   "tris": 100,
    "bounds": [
     [
      -0.035,

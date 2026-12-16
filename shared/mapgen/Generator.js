@@ -329,6 +329,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         const [street, alley] = planExits(b, seed);
         b.access = planAccess(b, [street], W, D, seed, !plot.picture);
         if (!b.access && b.storeys >= 3) { repairs.push({ kind: 'storeys-for-access', id: b.id, from: b.storeys, to: 2 }); b.storeys = 2; b.access = planAccess(b, [street], W, D, seed, !plot.picture); }
+        if (b.access?.module === 'closed_roof' && b.storeys >= 3 && !b.objective) { repairs.push({ kind: 'drop-sealed-storeys', id: b.id, from: b.storeys, to: 2 }); b.storeys = 2; }
         b.exits = [street];
         if (alley) {
             const span = b.access?.module === 'fire_escape' && b.access.side === alley.side ? [b.access.offset - 2, b.access.offset + 7] : b.access?.side === alley.side ? [b.access.offset - 2, b.access.offset + 2] : null;

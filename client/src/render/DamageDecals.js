@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { materialById } from '../../../shared/voxel/Materials.js';
-import { collisionFootprint, WALL_KEYS } from '../../../shared/voxel/ConnectedShapes.js';
+import { collisionFootprint, WALL_KEYS, wallMask } from '../../../shared/voxel/ConnectedShapes.js';
 import { CHUNK } from '../../../shared/voxel/VoxelStore.js';
 import { renderFor } from './RenderTable.js';
 
@@ -10,6 +10,16 @@ const isDecalWall = m => m.solid && !m.liquid && !m.shatters && DECAL_WALL_KEYS.
 const isDecalFloor = m => m.solid && !m.liquid && !m.shatters && m.walkable !== false && m.structural !== false && !m.part;
 const isDecalSurface = m => isDecalWall(m) || isDecalFloor(m);
 const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const BIT = { '1,0': 1, '0,1': 2, '-1,0': 4, '0,-1': 8 };
+export function wallFaceAllowed(mask, dx, dy, dz) {
+    const alongX = (mask & 5) !== 0, alongY = (mask & 10) !== 0;
+    if (alongX && alongY) return false;
+    if (!alongX && !alongY) return true;
+    if (dz) return true;
+    const bit = BIT[`${dx},${dy}`];
+    if (alongX) return dy !== 0 || !(mask & bit);
+    return dx !== 0 || !(mask & bit);
+}
 const EPS = 0.012;
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9 >>> 0) / 4294967296); }
@@ -302,18 +312,20 @@ export class DamageDecals {
             if (scars.size) for (const [dx, dy, dz] of DIRS) if (seenScar(x + dx, y + dy, z + dz)) { nearScar = true; break; }
             if (!soot && !nearScar) continue;
             const box = footBox(store, x, y, z), tint = FAMILY_TINT[m.family] ?? 0x8d857a;
+            const mask = isWall ? wallMask(store, x, y, z) : 0;
             for (const d of DIRS) {
                 const [dx, dy, dz] = d;
+                if (isWall && !wallFaceAllowed(mask, dx, dy, dz)) continue;
                 if (dz === 0 ? !open(store, x + dx, y + dy, z) : !open(store, x, y, z + dz)) continue;
                 if (dz < 0) continue;
                 if (dz > 0 && z + 1 >= cutZ) continue;
                 if (dz === 0 && !isWall) continue;
                 if (soot) out.push(dz > 0
                     ? (!isWall ? { kind: 'scorch', tint: 0xffffff, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { scale: 1.08, spin: hashSpin(x, y, z), drop: renderFor(m.key).drop || 0 }) } : null)
-                    : { kind: 'soot', tint: 0xffffff, opacity: [0, 0.45, 0.7, 0.9][soot], matrix: faceMatrix(box, z, d) });
+                    : { kind: 'soot', tint: 0xffffff, opacity: [0, 0.25, 0.42, 0.58][soot], matrix: faceMatrix(box, z, d) });
                 if (out[out.length - 1] === null) out.pop();
 
-                if (soot && dz === 0) out.push({ kind: 'edge', tint, opacity: [0, 0.55, 0.8, 1][soot], matrix: faceMatrix(box, z, d, { inset: 0.02 }) });
+                if (soot >= 3 && dz === 0) out.push({ kind: 'edge', tint, opacity: 0.6, matrix: faceMatrix(box, z, d, { inset: 0.02 }) });
                 if (nearScar) {
                     const toward = DIRS.find(([ax, ay, az]) => seenScar(x + ax, y + ay, z + az) && (ax !== dx || ay !== dy || az !== dz) && (ax !== -dx || ay !== -dy || az !== -dz));
                     if (seenScar(x + dx, y + dy, z + dz)) {

@@ -1332,6 +1332,7 @@ export class Game {
         this.hud?.root?.querySelector?.('.aim-cover-mark')?.classList?.add('hidden');
         this.hud?.el?.('.target')?.classList?.add('hidden');
         this.keys?.clear?.();
+        this.fx?.clearFloats?.();
         this.scene?.rig?.setPanIntent?.(0, 0);
     }
     onOutcome(e) {

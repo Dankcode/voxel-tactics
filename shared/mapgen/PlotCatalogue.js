@@ -124,62 +124,6 @@ export const PLOT_FAMILIES = Object.freeze({
             return { cells, exits: [['w', row], ['e', row], ['w', r2], ['e', r2]], main: row };
         }
     },
-    embassy: {
-        name: 'Embassy Quarter', theme: 'Embassy', size: [56, 48], openEdges: true, times: ['night', 'noir', 'dusk', 'night-ops', 'overcast'],
-        districts: { plaza: 2.0, historic: 1.8, commercial: 1.2, park: 0.6 },
-        text: 'A walled embassy compound on a diplomatic boulevard, with consulates, a park and a cordoned square.',
-        roads(rng, LW, LD) {
-            const row = rng.pick([1, LD - 2]), c1 = 1, c2 = LW - 2, cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (const c of [c1, c2]) for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([c, ly]);
-            return { cells, exits: [['w', row], ['e', row], ['n', c1], ['s', c1], ['n', c2], ['s', c2]], main: row };
-        }
-    },
-    retail_strip: {
-        name: 'Retail Strip', theme: 'Retail', size: [56, 48], openEdges: true, times: ['dusk', 'night', 'noir', 'overcast', 'day'],
-        districts: { commercial: 3, yard: 1.4, residential: 0.6 },
-        text: 'A four-lane arterial past strip malls, big parking lots, a fuel forecourt and the back-of-house service lane.',
-        roads(rng, LW, LD) {
-            const row = rng.pick([LD - 2, 1]), col = rng.pick([1, LW - 2]), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            const [a, b] = row === 1 ? [row + 1, LD] : [0, row];
-            for (let ly = a; ly < b; ly++) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], [row === 1 ? 's' : 'n', col]], main: row };
-        }
-    },
-    construction_zone: {
-        name: 'Construction Zone', theme: 'Construction', size: [56, 48], openEdges: true, times: ['day', 'overcast', 'dusk', 'noir', 'night-ops'],
-        districts: { industrial: 2, highrise: 1.6, yard: 1.2, commercial: 0.6 },
-        text: 'Half-built blocks behind chain-link, cranes and site cabins on an L-shaped haul road.',
-        roads(rng, LW, LD) {
-            const row = rng.pick([1, LD - 2]), col = rng.pick([LW - 2, 1]), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = 0; ly < LD; ly++) if (ly !== row) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], [row === 1 ? 's' : 'n', col]], main: row };
-        }
-    },
-    campus: {
-        name: 'College Campus', theme: 'Campus', size: [56, 48], openEdges: true, times: ['day', 'dawn', 'dusk', 'overcast', 'night'],
-        districts: { historic: 2.2, plaza: 1.6, park: 1.0, residential: 1.0, commercial: 0.6 },
-        text: 'Quads, lawns and old lecture halls round a central library, crossed by a single campus drive.',
-        roads(rng, LW, LD) {
-            const row = Math.floor(LD / 2) + rng.pick([-1, 0]), col = rng.pick([2, LW - 3]), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
-            for (let ly = row + 1; ly < LD; ly++) cells.push([col, ly]);
-            return { cells, exits: [['w', row], ['e', row], ['s', col]], main: row };
-        }
-    },
-    rail_yard: {
-        name: 'Rail Yard', theme: 'Railyard', size: [56, 48], openEdges: true, times: ['noir', 'night', 'overcast', 'dusk', 'night-ops'],
-        districts: { industrial: 2.4, dock: 1.6, yard: 1.6 },
-        text: 'Two service roads either side of freight sidings, container stacks, sheds and a signal box.',
-        roads(rng, LW, LD) {
-            const r1 = 1, r2 = LD - 2, col = rng.int(2, LW - 3), cells = [];
-            for (let lx = 0; lx < LW; lx++) cells.push([lx, r1], [lx, r2]);
-            for (let ly = r1 + 1; ly < r2; ly++) cells.push([col, ly]);
-            return { cells, exits: [['w', r1], ['e', r1], ['w', r2], ['e', r2]], main: rng.pick([r1, r2]) };
-        }
-    },
     medical_district: {
         name: 'Medical District', theme: 'Medical', size: [56, 48], openEdges: true, times: ['night', 'noir', 'dusk', 'overcast', 'night-ops'],
         objectiveSpan: 3, districts: { commercial: 2, park: 2.5 },
@@ -293,12 +237,12 @@ export const PLOT_FAMILIES = Object.freeze({
 });
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
 export const SKIRMISH_IDS = Object.freeze([
-    'downtown', 'industrial', 'suburb', 'harbor', 'embassy', 'retail_strip',
+    'downtown', 'industrial', 'suburb', 'harbor',
     'medical_district', 'old_quarter', 'metro_line', 'lab_descent', 'skyscraper_rooftop'
 ]);
 
-export const BAND_FAMILIES = new Set(['downtown', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor', 'retail_strip', 'construction_zone', 'campus', 'rail_yard', 'medical_district', 'military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield', 'embassy']);
-const MIN_PLAYABLE_SHARE = 0.5, MAX_PLAYABLE_SHARE = 0.72;
+export const BAND_FAMILIES = new Set(['downtown', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor', 'medical_district', 'military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield']);
+const MIN_PLAYABLE_SHARE = 0.42, MAX_PLAYABLE_SHARE = 0.62;
 function lotPath(lots, lotAt, LW, LD, from, goals, extraCost = () => 0) {
     const N = LW * LD, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
     const idx = (x, y) => x + y * LW, goal = new Set(goals.map(([x, y]) => idx(x, y)));
@@ -389,8 +333,8 @@ export function familyForSite(site) {
         Metro: 'metro_line', Highrise: 'skyscraper_rooftop', Overpass: 'highway_overpass',
         Desert: 'industrial', Canal: 'canal_district', Hillside: 'hillside_avenue', Highland: 'hillside_avenue', Basin: 'canal_district',
         Sewer: 'sewer_works', Tunnel: 'tunnel_pass', Prison: 'prison_complex', Facility: 'lab_descent',
-        Retail: 'retail_strip', Construction: 'construction_zone', Campus: 'campus', Railyard: 'rail_yard', Medical: 'medical_district',
-        Outpost: 'military_outpost', Compound: 'cartel_compound', Border: 'border_crossing', Village: 'mountain_village', Airfield: 'airfield', Embassy: 'embassy'
+        Medical: 'medical_district',
+        Outpost: 'military_outpost', Compound: 'cartel_compound', Border: 'border_crossing', Village: 'mountain_village', Airfield: 'airfield'
     }[site?.theme] || 'downtown';
 }
 

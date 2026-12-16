@@ -154,9 +154,10 @@ export function solveLots(plot, districts, fields, seed) {
         const t = tiles.get(tileId), k = LOT_KINDS[t.kind], [lx, ly] = nodeId.split(',').map(Number), x0 = lx * LOT, y0 = ly * LOT;
         const P = fields.prior, built = Math.max(0.15, Math.min(0.9, P.building.mean(x0, y0, x0 + 7, y0 + 7))), green = P.green.mean(x0, y0, x0 + 7, y0 + 7), paved = P.paved.mean(x0, y0, x0 + 7, y0 + 7);
         let prior = (k.building ? built / share.get(nodeId).b * 4.6 : (1 - built) / share.get(nodeId).o * 4.0);
-        if (k.building && t.gw * t.gd >= 6) prior *= 1.4;
-        else if (k.building && t.gw * t.gd >= 4) prior *= 1.18;
-        else if (k.building && t.gw * t.gd >= 3) prior *= 1.1;
+        if (k.building && t.gw * t.gd >= 6) prior *= 1.8;
+        else if (k.building && t.gw * t.gd >= 4) prior *= 1.5;
+        else if (k.building && t.gw * t.gd >= 3) prior *= 1.25;
+        else if (k.building) prior *= 0.8;
         if (['pocket_park', 'backyard', 'community_garden', 'civic_green', 'house'].includes(t.kind)) prior *= 0.6 + green;
         if (['plaza', 'parking_lot', 'subway_plaza', 'market_square', 'civic_plaza', 'transit_bay', 'canal_dock'].includes(t.kind)) prior *= 0.6 + paved;
         const n = noisePref(`lot:${t.kind}`, noiseAt(seed, 'lot', x0 + 4, y0 + 4));
@@ -182,7 +183,50 @@ export function solveLots(plot, districts, fields, seed) {
         parcels.push(parcel);
         for (let j = 0; j < t.gd; j++) for (let i = 0; i < t.gw; i++) byLot.set(`${lx + i},${ly + j}`, parcel);
     }
+    thinBuildings(plot, parcels, byLot, tiles, districts, fields, seed);
     return { assignment: Object.fromEntries(assignment), parcels, byLot, tiles };
+}
+
+export const BUILDING_BUDGET = Object.freeze({
+    highway_viaduct: 3, highway_overpass: 3, tunnel_pass: 3, hillside_avenue: 3, mountain_village: 3, cartel_compound: 3,
+    suburb: 4, medical_district: 3, airfield: 3, canal_district: 4, downtown: 5, old_quarter: 5, industrial: 5, harbor: 4,
+    military_outpost: 4, border_crossing: 4, prison_complex: 7, skyscraper_rooftop: 2
+});
+
+export function buildingBudget(family) { return BUILDING_BUDGET[family] ?? 4; }
+
+function thinBuildings(plot, parcels, byLot, tiles, districts, fields, seed) {
+    const built = parcels.filter(p => LOT_KINDS[p.kind].building);
+    const cap = buildingBudget(plot.family);
+    if (built.length <= cap) return;
+    const score = p => {
+        const cx = p.x0 + (p.w >> 1), cy = p.y0 + (p.d >> 1), dl = fields.play.dist.get(Math.min(plot.W - 1, cx), Math.min(plot.D - 1, cy));
+        const band = dl <= 4 ? 0.55 : dl <= 16 ? 1.25 : 0.8;
+        return p.gw * p.gd * band + unit(`${seed}:${p.id}:keep`) * 0.5;
+    };
+    const keep = new Set(built.filter(p => p.objective).map(p => p.id));
+    for (const p of built.filter(p => !p.objective).sort((a, b) => score(b) - score(a))) if (keep.size < cap) keep.add(p.id);
+    const isRoad = (lx, ly) => !!plotLot(plot, lx, ly)?.road;
+    const opens = [...tiles.values()].filter(t => t.open && t.gw === 1 && t.gd === 1 && !t.objective);
+    const fits = (t, lx, ly) => {
+        const k = LOT_KINDS[t.kind];
+        if (k.districts && !k.districts.includes(districts.at(lx, ly))) return false;
+        if (k.roadFront && !SIDES.some(s => isRoad(lx + SIDE_VEC[s][0], ly + SIDE_VEC[s][1]))) return false;
+        return true;
+    };
+    const out = [];
+    for (const p of parcels) {
+        if (!LOT_KINDS[p.kind].building || keep.has(p.id)) { out.push(p); continue; }
+        for (let j = 0; j < p.gd; j++) for (let i = 0; i < p.gw; i++) {
+            const lx = p.lx + i, ly = p.ly + j, all = opens.filter(t => fits(t, lx, ly)), choices = all;
+            const n = noiseAt(seed, 'lot', lx * LOT + 4, ly * LOT + 4);
+            const pick = choices.length ? choices.slice().sort((a, b) => noisePref(`lot:${b.kind}`, n) - noisePref(`lot:${a.kind}`, n) || (a.id < b.id ? -1 : 1))[0] : null;
+            const kind = pick ? pick.kind : 'vacant_lot';
+            const lot = { id: `${p.id}t${i}${j}`, kind, front: null, lx, ly, gw: 1, gd: 1, x0: lx * LOT, y0: ly * LOT, w: LOT, d: LOT, district: districts.at(lx, ly), objective: false, thinned: true };
+            out.push(lot); byLot.set(`${lx},${ly}`, lot);
+        }
+    }
+    parcels.length = 0; parcels.push(...out);
 }
 
 export function placeBuildings(plot, parcels, fields, seed) {
@@ -193,7 +237,7 @@ export function placeBuildings(plot, parcels, fields, seed) {
         const variants = (!p.objective && t.variants) || [[t.along, t.deep]];
 
         const profile = plot.operation ? PLACE_PROFILES[plot.family] || null : null;
-        const wantWing = !p.objective && unit(`${seed}:${p.id}:wing`) < 0.55;
+        const wantWing = !p.objective && unit(`${seed}:${p.id}:wing`) < 0.25;
         const alongCap = p.front === 'n' || p.front === 's' ? p.w : p.d;
         const deepCap = p.front === 'n' || p.front === 's' ? p.d : p.w;
         const wingVariants = wantWing ? variants.filter(([va, vd]) => (alongCap - va >= 5) || (deepCap - t.front - vd >= 5)) : [];

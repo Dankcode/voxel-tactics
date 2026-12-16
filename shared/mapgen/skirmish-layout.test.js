@@ -77,7 +77,7 @@ test('warehouse catwalk stairs carry stairTop hints matching the catwalk height'
 test('skirmish layouts produce zero short enclosure stubs (F9)', async () => {
     const { generateOperation } = await import('./Generator.js');
     const { auditEnclosures } = await import('./DesignFormula.js');
-    for (const plot of ['medical_district', 'suburb', 'industrial', 'downtown', 'retail_strip']) {
+    for (const plot of ['medical_district', 'suburb', 'industrial', 'downtown', 'old_quarter']) {
         const res = generateOperation({ plot, seed: 1 });
         assert.deepEqual(auditEnclosures(res.mission.store).short, [], plot);
     }

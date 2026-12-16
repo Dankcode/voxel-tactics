@@ -239,6 +239,11 @@ export class Fx {
         this.floats.push({ el, pos: spawnPos, t: 0 });
     }
 
+    clearFloats() {
+        for (const f of this.floats) f.el.remove();
+        this.floats = [];
+    }
+
     syncField(field) {
         for (const c of [...this.fireGroup.children]) { this.fireGroup.remove(c); }
         let n = 0;

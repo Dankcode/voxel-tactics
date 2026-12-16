@@ -1,7 +1,7 @@
 import { MAT } from '../voxel/Materials.js';
 const key=(x,y)=>`${x},${y}`;
 const ROAD=new Set([MAT.asphalt,MAT.road_mark,MAT.road]);
-const PEDESTRIAN = new Set(['downtown', 'campus', 'old_quarter', 'medical_district', 'retail_strip', 'suburb', 'embassy', 'mountain_village']);
+const PEDESTRIAN = new Set(['downtown', 'old_quarter', 'medical_district', 'suburb', 'mountain_village']);
 const FURNITURE = new Set([MAT.planter, MAT.bench]);
 const PAVEMENT = new Set([MAT.paving, MAT.concrete, MAT.stone_floor, MAT.cobble]);
 const DIRS=[[1,0],[0,1],[-1,0],[0,-1]];

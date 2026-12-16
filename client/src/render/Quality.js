@@ -1,6 +1,6 @@
 const PROFILES = {
-    mobile: { name: 'mobile', textures: '/assets/textures/mobile/', pixelRatio: 1.25, shadowMap: 2048, ao: false, anisotropy: 2, normalScale: 0.7 },
-    high: { name: 'high', textures: '/assets/textures/pbr/', pixelRatio: 2, shadowMap: 4096, ao: true, anisotropy: 8, normalScale: 1 }
+    mobile: { name: 'mobile', textures: '/assets/textures/mobile/', pixelRatio: 1, shadowMap: 1024, ao: false, anisotropy: 1, normalScale: 0.7 },
+    high: { name: 'high', textures: '/assets/textures/mobile/', pixelRatio: 1.5, shadowMap: 2048, ao: true, anisotropy: 4, normalScale: 1 }
 };
 const KEY = 'fireteam.quality';
 function pick() {

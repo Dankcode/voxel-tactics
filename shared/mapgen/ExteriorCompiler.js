@@ -1,3 +1,4 @@
+import { dressStory } from './StoryDressing.js';
 import { guardDrops } from './DesignFormula.js';
 import { streetClearance } from '../world/RoadMarkingFormula.js';
 import { carveAtriums, addBalconies, addColonnades, addExtensionTerraces, addExteriorCatwalks } from './Atriums.js';
@@ -96,6 +97,35 @@ export function junctionClearance(m, ctx = null) {
     const out = streetClearance(m.store);
     if (ctx) ctx.junctionClear = out;
     return out;
+}
+
+function pieceBase(s, x, y, stack, zAt = null) {
+    if (!Array.isArray(stack) || !stack.length) return -1;
+    const fits = z => z >= 1 && z + stack.length <= s.height && s.isSolid(x, y, z - 1) && stack.every((k, i) => s.get(x, y, z + i) === MAT[k]);
+    if (zAt) { const z = zAt(x, y) + 1; return fits(z) ? z : -1; }
+    for (let z = 1; z + stack.length <= s.height; z++) if (fits(z)) return z;
+    return -1;
+}
+
+export function clearPieceVoxels(s, p, zAt = null) {
+    for (const [x, y, stack] of p.cells || []) { const z = pieceBase(s, x, y, stack, zAt); if (z > 0) for (let k = 0; k < stack.length; k++) s.set(x, y, z + k, 0); }
+}
+
+export function sweepJunctionProps(m, layout, zAt = null) {
+    const s = m.store, near = streetClearance(s).near, removed = [];
+    const inside = (x, y) => layout.buildings.some(b => x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.d);
+    layout.pieces = layout.pieces.filter(p => {
+        if (VEH_LEN[p.base] || p.base === 'car' || !p.cells?.length) return true;
+        const bases = p.cells.map(([x, y, stack]) => pieceBase(s, x, y, stack, zAt));
+        const onRail = !EDGE_BACK_KEYS.has(p.base) && !['hedge', 'fence', 'chainlink', 'privacy_fence', 'drystone', 'bollard'].includes(p.base) && p.cells.some(([x, y], i) => bases[i] > 0 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => s.get(x + dx, y + dy, bases[i]) === MAT.railing));
+        const blocked = !JUNCTION_OK.has(p.base) && p.cells.some(([x, y]) => !inside(x, y) && near.has(`${x},${y}`));
+        if (!onRail && !blocked) return true;
+        p.cells.forEach(([x, y, stack], i) => { if (bases[i] > 0) for (let k = 0; k < stack.length; k++) s.set(x, y, bases[i] + k, 0); });
+        removed.push(p);
+        return false;
+    });
+    if (removed.length) layout.repairs?.push({ kind: 'junction-sweep', removed: removed.map(p => p.base) });
+    return removed;
 }
 
 function bayEntries(p) {
@@ -363,6 +393,10 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const terraces = designedComplex ? [] : addExtensionTerraces(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
     const catwalks = designedComplex ? [] : addExteriorCatwalks(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
     const railings = designedComplex && !customMeta?.lab ? { placed: 0, skipped: 0 } : guardDrops(m.store, { minZ: G + 1, hints: m.ctx.hints, decor: m.ctx.decor, keepOpen: customMeta?.lab ? [...customMeta.lab.hatch, ...customMeta.lab.stairs.flat()] : [] });
+    for (const f of layout.terrain?.features || []) if (f.kind === 'road_scaffold' || f.kind === 'road_cutout') {
+        const zRim = (f.kind === 'road_scaffold' ? G + (f.roadDz ?? 0) : G + (f.bankDz ?? 0)) + 1;
+        for (let y = f.y0; y < f.y0 + 8; y++) for (let x = f.x0; x < f.x0 + 8; x++) if (m.store.get(x, y, zRim) === MAT.railing) m.store.set(x, y, zRim, MAT.jersey);
+    }
 
     finishFrontages(m, layout.buildings);
     if (family === 'medical_district') {
@@ -500,6 +534,20 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         out.push(Infinity);
         return out;
     })();
+    if (!layout.plot?.picture) {
+        const swept = new Set(sweepJunctionProps(m, layout, zAt));
+        const breaks = auditPieceRules(m, compiledPieces.filter(p => !swept.has(p))).breaks;
+        for (const b of breaks) {
+            const p = compiledPieces.find(q => !swept.has(q) && q.base === b.base && q.x === b.x && q.y === b.y);
+            if (!p) continue;
+            clearPieceVoxels(m.store, p, zAt); swept.add(p);
+            layout.repairs?.push({ kind: 'prop-rule-sweep', base: p.base, why: b.why });
+        }
+        if (swept.size) {
+            for (let i = compiledPieces.length - 1; i >= 0; i--) if (swept.has(compiledPieces[i])) compiledPieces.splice(i, 1);
+            layout.pieces = layout.pieces.filter(p => !swept.has(p));
+        }
+    }
     const mission = m.finish({
         name: design.mission.title,
         spawns: { player: playerSpawns, enemy: enemies },
@@ -537,6 +585,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         mission.visual.slate = designSlate(mission);
         mission.visual.wear = wearOf(layout);
     }
+    dressStory(mission, { family, seed: layout.plot?.seed ?? 1 });
 
     if (mission.visual.props) mission.visual.props.pieces = auditPieceRules(mission, finalPieces);
     return mission;
@@ -708,7 +757,7 @@ export function wearOf(layout) {
         lots: d.lots.map(l => ({ x0: l.lx * 8, y0: l.ly * 8, x1: l.lx * 8 + 7, y1: l.ly * 8 + 7, tint: l.tint, wear: l.wear })) };
 }
 
-export const RING_STYLE = Object.freeze({ suburb: 'suburban', retail_strip: 'suburban', campus: 'suburban', cartel_compound: 'rural', mountain_village: 'rural', hillside_avenue: 'suburban', industrial: 'industrial', harbor: 'industrial', rail_yard: 'industrial', airfield: 'industrial', construction_zone: 'industrial', military_outpost: 'desert', border_crossing: 'desert', old_quarter: 'city', downtown: 'city', medical_district: 'city', embassy: 'city' });
+export const RING_STYLE = Object.freeze({ suburb: 'suburban', cartel_compound: 'rural', mountain_village: 'rural', hillside_avenue: 'suburban', industrial: 'industrial', harbor: 'industrial', airfield: 'industrial', military_outpost: 'desert', border_crossing: 'desert', old_quarter: 'city', downtown: 'city', medical_district: 'city' });
 export const CONTAINMENT_FAMILIES = Object.freeze(new Set(['military_outpost', 'border_crossing']));
 export const DROP_FAMILIES = Object.freeze(new Set(['cartel_compound', 'mountain_village']));
 export function edgeFor(family) { return CONTAINMENT_FAMILIES.has(family) ? 'containment' : DROP_FAMILIES.has(family) ? 'drop' : 'shadow'; }

@@ -9,6 +9,7 @@ import { CHUNK } from '../../../../shared/voxel/VoxelStore.js';
 import { wallMask, openingAxis, bandMask, BANDS, WALL_KEYS, CURVED_WALL_MASKS, CONNECTION_DIRS, railingMask, railingEdgeOffset } from '../../../../shared/voxel/ConnectedShapes.js';
 import { ensureMapSurface } from '../../../../shared/world/MapSurface.js';
 import { renderFor } from '../RenderTable.js';
+import { DECOR_LIGHT_SPEC } from '../LanternLights.js';
 import { buildRoofGeometry } from './RoofBuilder.js';
 import { damageBand } from '../../../../shared/voxel/Destruction.js';
 
@@ -239,7 +240,8 @@ export class KitView {
         for (const d of this.decorByChunk.get(`${cx},${cy},${cz}`) || []) {
             const x = Math.floor(d.x + 0.5), y = Math.floor(d.y + 0.5);
             const accent = d.tint ? { tint: d.tint, tintSlots: ['canvas_white', 'red'] } : {};
-            if (d.z >= cut || opts.hidden?.(x, y, d.z)) continue;
+            if (opts.hidden?.(x, y, d.z)) continue;
+            if (d.z >= cut || (Number.isFinite(cut) && d.z + (DECOR_LIGHT_SPEC[d.kind]?.h ?? 0) > cut)) continue;
             const underKey = store.inBounds(x, y, d.z - 1) ? keyOf(store.get(x, y, d.z - 1)) : null;
             const flushDz = underKey && !FREE_CANTILEVER_DECOR.has(d.kind) ? groundDzAt(d.x + 0.5, d.y + 0.5, d.z) : 0;
             if (d.free) {

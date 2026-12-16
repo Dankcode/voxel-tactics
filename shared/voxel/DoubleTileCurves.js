@@ -36,10 +36,10 @@ export function ringFootprint(radius, dx, dy, slab = false) {
 export function doubleCurveFootprint({turn=0,dx=0,dy=0,kind='wall',radius:ringRadius,h}){
     if (kind === 'ring') return ringFootprint(ringRadius, dx, dy, h === 0);
     const key=`${turn}:${dx}:${dy}:${kind}`;if(cache.has(key))return cache.get(key);
-    const points=[],radius=['floor','apron'].includes(kind)?2:1.7;
+    const points=[],radius=1.7;
     for(let i=0;i<=32;i++){const a=Math.PI+i*Math.PI/64;points.push([2+radius*Math.cos(a),2+radius*Math.sin(a)]);}
     if(kind==='floor')points.push([2,2]);
-    else if(kind==='apron')points.unshift([0,0]);
+    else if(kind==='apron'){points.unshift([0,0],[0,2]);points.push([2,0]);}
     else for(let i=32;i>=0;i--){const a=Math.PI+i*Math.PI/64;points.push([2+1.3*Math.cos(a),2+1.3*Math.sin(a)]);}
     let poly=points.map(([x,y])=>{for(let i=0;i<turn;i++)[x,y]=[2-y,x];return[x,y]});
     poly=clip(clip(clip(clip(poly,0,dx,true),0,dx+1,false),1,dy,true),1,dy+1,false);
