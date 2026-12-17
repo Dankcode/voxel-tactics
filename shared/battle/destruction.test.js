@@ -143,3 +143,14 @@ test('falling physics: knocking a 2nd-floor enemy over a balcony railing or glas
     assert.equal(e2.y, 7);
     assert.equal(e2.z, 1);
 });
+
+test('a grenade can be lobbed underhand across a room with a low ceiling', async () => {
+    const { VoxelStore } = await import('../voxel/VoxelStore.js');
+    const { MAT } = await import('../voxel/Materials.js');
+    const { chooseThrowOrigin } = await import('./Ballistics.js');
+    const s = new VoxelStore(16, 10, 8);
+    for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) { s.set(x, y, 1, MAT.oak_floor); s.set(x, y, 4, MAT.concrete); }
+    const r = chooseThrowOrigin(s, { x: 2, y: 5, z: 1 }, { x: 10.5, y: 5.5, h: 2.15 });
+    assert.ok(r.ok, 'the lob clears the ceiling');
+    assert.ok(r.points.every(p => p.h < 4), 'the arc stays under the slab');
+});

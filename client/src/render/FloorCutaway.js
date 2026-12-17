@@ -1,5 +1,6 @@
 export const ROOF_CUT_DIST = 31;
 export const MIN_CUT_DIST = 9;
+export const STAIR_REACH = 3;
 
 export function floorCutLevels(mission) {
     const base=mission.meta?.streetDatum??1;

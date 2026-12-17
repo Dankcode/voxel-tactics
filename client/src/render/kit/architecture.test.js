@@ -78,7 +78,7 @@ test('lab fixtures and glazed ring sections resolve with finite meshes and regis
     }
 });
 
-test('a cut hides the whole ascending flight and free decor while leaving the descending flight visible', () => {
+test('a floor cut keeps the ascending flight in view as a solid stair, hides free decor, and a hidden building hides both', () => {
     const store = new VoxelStore(12,12,12);
     const hints = {};
     const kit = {piece:k => pieces.get(k), material:()=>new THREE.MeshBasicMaterial()};
@@ -92,11 +92,14 @@ test('a cut hides the whole ascending flight and free decor while leaving the de
         .filter(m=>m.geometry===pieces.get(name)[0].geometry).reduce((n,m)=>n+m.count,0);
     assert.equal(count({},'stair_step'),6);
     assert.equal(count({},'wall_sconce'),1);
-    for (const opts of [{cutZ:7},{hidden:(_x,_y,z)=>z>=7}]) {
-        assert.equal(count(opts,'stair_step'),3);
-        assert.equal(count(opts,'stair_block'),3);
-        assert.equal(count(opts,'wall_sconce'),0);
-    }
+    assert.equal(count({cutZ:7},'stair_step'),6,'the stairs up to the next floor stay visible below the cut');
+    assert.equal(count({cutZ:7},'stair_block'),6,'each step stands on a solid column');
+    assert.equal(count({cutZ:7},'wall_sconce'),0);
+    assert.equal(count({cutZ:4},'stair_step'),3,'a flight starting above the cut stays hidden');
+    const hidden = {hidden:(_x,_y,z)=>z>=7};
+    assert.equal(count(hidden,'stair_step'),3);
+    assert.equal(count(hidden,'stair_block'),3);
+    assert.equal(count(hidden,'wall_sconce'),0);
 });
 
 test('wall ends at a cell boundary have triangles facing both ways along each axis', async () => {

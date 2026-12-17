@@ -5,7 +5,7 @@ export const FORMULA_VERSION = 4;
 export const FORMULA = Object.freeze({
     F1: { name: 'Flow first', text: 'Plan the insertion → objective main line and 1–2 flanks before parcels; place parcels by distance to these lines.' },
     F2: { name: 'Playable band', text: 'Playable lots are those within `band` cells of a play line; the rest is the closed-off world ring.', band: 9 },
-    F3: { name: 'Storeys', text: 'Objective/HQ buildings have 3–4 floors; every other building has at most 2. Basements do not count.', objective: [3, 4], other: [1, 2] },
+    F3: { name: 'Storeys', text: 'Every building, the objective included, has at most 2 floors above ground. Basements do not count.', objective: [2, 2], other: [1, 2] },
     F4: { name: 'Big parcels & galleries', text: 'Fewer, larger buildings with perimeter stair cores, interior atrium galleries overlooking lower floors, and accessible exterior balconies.' },
     F5: { name: 'Multi-access play spaces', text: 'Large buildings feature balconies, extension terraces, and exterior catwalks reachable via interior doors and exterior steel stairs.' },
     F6: { name: 'Openings', text: 'One opening cell holds one thing: a door, a window or nothing. Windows face out of their own wall.' },

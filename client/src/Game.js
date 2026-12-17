@@ -5,7 +5,7 @@ import { RoadMarkings } from './render/RoadMarkings.js';
 import { updateReticle } from './ui/AimReticle.js';
 import { AimController, aimTau, swayDegrees, aimDelta } from './ui/AimController.js';
 import { AimPointer } from './ui/AimPointer.js';
-import { floorCutLevels, zoomCutLevel, unitCutLevel } from './render/FloorCutaway.js';
+import { floorCutLevels, zoomCutLevel, unitCutLevel, STAIR_REACH } from './render/FloorCutaway.js';
 import { BuildingView, BUILDING_VIEWS } from './render/BuildingView.js';
 import { pickVisibleTile, pickReachableAlongRay } from './render/TilePicking.js';
 import { footprint } from '../../shared/battle/IntelOps.js';
@@ -686,8 +686,14 @@ export class Game {
         const inBuilding = (x, y) => !!this.buildingView?.buildingAt(x, y);
         const uInBld = inBuilding(u.x, u.y);
         const multiFloor = Number.isFinite(this.cutLevel) || uInBld || this.battle.mission?.buildings?.length > 0;
+        const stairKeys = new Set(['stairs_stone', 'stairs_wood', 'steel_stair', 'sidewalk_stair']);
+        const visibleStair = (x, y, z) => {
+            if (!stairKeys.has(store.material(x, y, z).key) || z >= renderTop + STAIR_REACH) return false;
+            let b = z; while (b > 0 && stairKeys.has(store.material(x, y, b - 1).key)) b--;
+            return b < renderTop;
+        };
         const isPlayableVisibleCell = (x, y, z) => {
-            if (z >= renderTop) return false;
+            if (z >= renderTop && !visibleStair(x, y, z)) return false;
             if (this.buildingView?.hiddenAt?.(x, y, z)) return false;
             const b = this.buildingView?.buildingAt?.(x, y);
             if (b && !this.buildingView.active.has(b) && z < (b.top ?? Infinity) && renderTop > (b.top ?? Infinity) && store.roomAt(x, y, z + 1) >= 0) return false;

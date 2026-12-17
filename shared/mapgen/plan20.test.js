@@ -17,7 +17,7 @@ test('five new map families generate, pass every gate and follow the storey rule
         for (const seed of [1, 2]) {
             const { mission, layout } = generateOperation({ plot, seed });
             assert.equal(mission.metrics.pass, true, `${plot}:${seed}`);
-            assert.ok(layout.buildings.some(b => b.objective && b.storeys >= 3), `${plot}:${seed} has a 3+ floor objective`);
+            assert.ok(layout.buildings.every(b => b.storeys <= 2), `${plot}:${seed} keeps every building at two floors or fewer`);
             assert.deepEqual(auditStoreys(layout.buildings), [], `${plot}:${seed} storeys`);
             assert.ok(mission.meta.backdrop.world, `${plot}:${seed} world ring`);
         }
@@ -67,7 +67,7 @@ test('six open-world shooter style families generate, pass every gate and have c
         assert.ok(PLOT_FAMILIES[plot] && BAND_FAMILIES.has(plot), plot);
         const { mission, layout } = generateOperation({ plot, seed: 2 });
         assert.equal(mission.metrics.pass, true, plot);
-        assert.ok(layout.buildings.some(b => b.objective && b.storeys >= 3), `${plot} has a 3+ floor objective`);
+        assert.ok(layout.buildings.every(b => b.storeys <= 2), `${plot} keeps every building at two floors or fewer`);
         assert.ok(THEATER_OPERATIONS.some(op => op.plot === plot), `${plot} has an operation`);
     }
 });
@@ -90,4 +90,19 @@ test('the camera stays close; edges fade dark; containment walls only on contain
     assert.ok(edges.military_outpost.lights > 0, 'containment walls carry kit floodlights');
     assert.equal(edges.mountain_village.barrier, 'drop');
     assert.ok(FADE_TILES <= 14);
+});
+
+test('closed-off lots inside the map read as fenced excavations, not as more street', async () => {
+    const { innerFill, innerRect, INNER_INSET } = await import('../../client/src/render/WorldRing.js');
+    const { mission } = generateOperation({ plot: 'downtown', seed: 2 });
+    const world = mission.meta.backdrop.world;
+    const ringSet = new Set(world.ring.map(r => `${r.lx},${r.ly}`));
+    const playable = (lx, ly) => lx >= 0 && ly >= 0 && lx < world.LW && ly < world.LD && !ringSet.has(`${lx},${ly}`);
+    const inner = innerFill(world, playable);
+    assert.ok(inner.clusters.length > 0, 'downtown seed 2 has closed lots inside the map');
+    for (const c of inner.clusters) for (const l of c.lots) {
+        assert.ok(inner.pitAt(l.lx, l.ly));
+        const r = innerRect(world.lot, l.lx, l.ly, playable);
+        if (playable(l.lx - 1, l.ly)) assert.equal(r[0], l.lx * world.lot + INNER_INSET, 'the pit keeps a rim off the playable lot');
+    }
 });

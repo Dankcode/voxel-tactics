@@ -89,6 +89,85 @@ function barrier(b, L, kind, side, lx, ly, top, road) {
     E(-0.05, L + 0.05, -0.25, -0.12, top + 0.95, top + 1.08, HAZARD);
 }
 
+export const INNER_INSET = 1;
+export const PIT_DEPTH = 3;
+const PIT_TINT = [0.42, 0.36, 0.3], RUBBLE_TINT = [0.55, 0.55, 0.53];
+
+export function innerFill(world, playable) {
+    const inside = (lx, ly) => lx >= 0 && ly >= 0 && lx < world.LW && ly < world.LD;
+    const lots = world.ring.filter(r => inside(r.lx, r.ly));
+    const key = (lx, ly) => `${lx},${ly}`;
+    const isInner = new Set(lots.map(r => key(r.lx, r.ly)));
+    const clusterOf = new Map(), clusters = [];
+    for (const r of lots) {
+        if (clusterOf.has(key(r.lx, r.ly))) continue;
+        const c = { lots: [], flooded: false };
+        const q = [r]; clusterOf.set(key(r.lx, r.ly), c);
+        while (q.length) {
+            const l = q.pop(); c.lots.push(l);
+            for (const [dx, dy] of Object.values(CONNECTS)) {
+                const k = key(l.lx + dx, l.ly + dy);
+                if (!isInner.has(k) || clusterOf.has(k)) continue;
+                clusterOf.set(k, c); q.push(lots.find(o => key(o.lx, o.ly) === k));
+            }
+        }
+        const faces = c.lots.reduce((n, l) => n + Object.values(CONNECTS).filter(([dx, dy]) => playable(l.lx + dx, l.ly + dy)).length, 0);
+        if (!faces) continue;
+        const seed = Math.min(...c.lots.map(l => l.lx * 97 + l.ly));
+        c.flooded = hash(seed, world.LW, 41) < 0.35;
+        clusters.push(c);
+    }
+    const pits = new Set(clusters.flatMap(c => c.lots.map(l => key(l.lx, l.ly))));
+    return { clusters, pitAt: (lx, ly) => pits.has(key(lx, ly)), isInner: (lx, ly) => isInner.has(key(lx, ly)) };
+}
+
+export function innerRect(L, lx, ly, playable) {
+    const inset = (dx, dy) => playable(lx + dx, ly + dy) ? INNER_INSET : 0;
+    return [lx * L + inset(-1, 0), ly * L + inset(0, -1), lx * L + L - inset(1, 0), ly * L + L - inset(0, 1)];
+}
+
+function drawInner(inner, { L, top, B, library, playable }) {
+    const tex = key => (library ? renderFor(key)?.tex : null) ? [1, 1, 1] : null;
+    let n = 0;
+    for (const c of inner.clusters) {
+        const floorY = top - PIT_DEPTH;
+        for (const l of c.lots) {
+            const r = innerRect(L, l.lx, l.ly, playable);
+            const x0 = l.lx * L, z0 = l.ly * L;
+            B('ground:soil').slab(x0, z0, x0 + L, z0 + L, floorY, tex('soil') ? PIT_TINT : BASE_COLOR.soil);
+            for (let i = 0; i < 3 && !c.flooded; i++) {
+                const cx = r[0] + 1 + hash(l.lx, l.ly, i, 11) * (r[2] - r[0] - 3), cz = r[1] + 1 + hash(l.lx, l.ly, i, 13) * (r[3] - r[1] - 3);
+                const w = 0.8 + hash(l.lx, l.ly, i, 17) * 1.4, h = 0.3 + hash(l.lx, l.ly, i, 19) * 0.7;
+                B('pit:concrete_wall').box(cx, cz, cx + w, cz + w * 0.7, floorY, floorY + h, tex('concrete_wall') ? RUBBLE_TINT : CONC_DARK);
+            }
+            if (c.flooded) B('glass').slab(x0, z0, x0 + L, z0 + L, top - 1.2, [0.08, 0.13, 0.15]);
+            if (r[0] > x0) B('ground:concrete').slab(x0, z0, r[0], z0 + L, top, tex('concrete') || BASE_COLOR.concrete);
+            if (r[2] < x0 + L) B('ground:concrete').slab(r[2], z0, x0 + L, z0 + L, top, tex('concrete') || BASE_COLOR.concrete);
+            if (r[1] > z0) B('ground:concrete').slab(r[0], z0, r[2], r[1], top, tex('concrete') || BASE_COLOR.concrete);
+            if (r[3] < z0 + L) B('ground:concrete').slab(r[0], r[3], r[2], z0 + L, top, tex('concrete') || BASE_COLOR.concrete);
+            for (const [side, [dx, dy]] of Object.entries(CONNECTS)) {
+                if (inner.pitAt(l.lx + dx, l.ly + dy)) continue;
+                const wb = B('pit:concrete_wall'), wc = tex('concrete_wall') || BASE_COLOR.concrete_wall;
+                const t = 0.25;
+                const [a0, b0, a1, b1] = side === 'n' ? [r[0], r[1], r[2], r[1] + t] : side === 's' ? [r[0], r[3] - t, r[2], r[3]] : side === 'w' ? [r[0], r[1], r[0] + t, r[3]] : [r[2] - t, r[1], r[2], r[3]];
+                wb.box(a0, b0, a1, b1, floorY, top, wc, { top: true });
+                if (!playable(l.lx + dx, l.ly + dy)) continue;
+                const fb = B('barrier'), along = side === 'n' || side === 's';
+                const [f0, g0, f1, g1] = side === 'n' ? [r[0], r[1] - 0.12, r[2], r[1]] : side === 's' ? [r[0], r[3], r[2], r[3] + 0.12] : side === 'w' ? [r[0] - 0.12, r[1], r[0], r[3]] : [r[2], r[1], r[2] + 0.12, r[3]];
+                fb.box(f0, g0, f1, g1, top + 0.48, top + 0.56, STEEL);
+                fb.box(f0, g0, f1, g1, top + 1.0, top + 1.1, HAZARD);
+                const len = along ? f1 - f0 : g1 - g0;
+                for (let u = 0; u <= len; u += 2) {
+                    const px = along ? f0 + u : (f0 + f1) / 2, pz = along ? (g0 + g1) / 2 : g0 + u;
+                    fb.box(px - 0.06, pz - 0.06, px + 0.06, pz + 0.06, top, top + 1.12, STEEL);
+                }
+            }
+            n++;
+        }
+    }
+    return n;
+}
+
 export const FADE_TILES = 11;
 export const SHROUD = 0x040506;
 const SHROUD_RGB = [0.016, 0.02, 0.024];
@@ -195,6 +274,8 @@ export function buildWorldRing(world, { margin = 3, ground = null, store = null,
         return null;
     };
     const fallback = { suburban: 'lawn', rural: 'soil', industrial: 'gravel', desert: 'sand', city: 'paving' }[world.style] || 'paving';
+    const inner = kind === 'drop' ? null : innerFill(world, playable);
+    const pitCell = (x, y) => inner?.pitAt(Math.floor(x / L), Math.floor(y / L)) && x >= 0 && y >= 0 && x < W && y < D;
     const x0 = -margin * L, z0 = -margin * L, x1 = W + margin * L, z1 = D + margin * L;
     const keyAt = new Map();
     for (let y = z0; y < z1; y++) {
@@ -209,7 +290,7 @@ export function buildWorldRing(world, { margin = 3, ground = null, store = null,
         };
         for (let x = x0; x < x1; x++) {
             let key = null;
-            if (!(x >= 0 && y >= 0 && x < W && y < D && playTile(x, y)) && field.at(x + 0.5, y + 0.5) <= 0.995) {
+            if (!pitCell(x, y) && !(x >= 0 && y >= 0 && x < W && y < D && playTile(x, y)) && field.at(x + 0.5, y + 0.5) <= 0.995) {
                 key = fallback;
                 if (kind !== 'drop') {
                     const inside = x >= 0 && y >= 0 && x < W && y < D;
@@ -261,6 +342,7 @@ export function buildWorldRing(world, { margin = 3, ground = null, store = null,
         }
         blocks++;
     }
+    if (inner) blocks += drawInner(inner, { L, top, B, library, playable });
     const ext = margin * L + 160;
     B('skirt').slab(-ext, -ext, W + ext, D + ext, Math.min(0, floor) - 0.08, SHROUD_RGB);
     let segments = 0;

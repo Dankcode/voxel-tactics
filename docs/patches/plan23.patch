@@ -1,0 +1,765 @@
+diff --git a/client/src/Game.js b/client/src/Game.js
+index 30f056a..9d8cd69 100644
+--- a/client/src/Game.js
++++ b/client/src/Game.js
+@@ -5,7 +5,7 @@ import { RoadMarkings } from './render/RoadMarkings.js';
+ import { updateReticle } from './ui/AimReticle.js';
+ import { AimController, aimTau, swayDegrees, aimDelta } from './ui/AimController.js';
+ import { AimPointer } from './ui/AimPointer.js';
+-import { floorCutLevels, zoomCutLevel, unitCutLevel } from './render/FloorCutaway.js';
++import { floorCutLevels, zoomCutLevel, unitCutLevel, STAIR_REACH } from './render/FloorCutaway.js';
+ import { BuildingView, BUILDING_VIEWS } from './render/BuildingView.js';
+ import { pickVisibleTile, pickReachableAlongRay } from './render/TilePicking.js';
+ import { footprint } from '../../shared/battle/IntelOps.js';
+@@ -686,8 +686,14 @@ export class Game {
+         const inBuilding = (x, y) => !!this.buildingView?.buildingAt(x, y);
+         const uInBld = inBuilding(u.x, u.y);
+         const multiFloor = Number.isFinite(this.cutLevel) || uInBld || this.battle.mission?.buildings?.length > 0;
++        const stairKeys = new Set(['stairs_stone', 'stairs_wood', 'steel_stair', 'sidewalk_stair']);
++        const visibleStair = (x, y, z) => {
++            if (!stairKeys.has(store.material(x, y, z).key) || z >= renderTop + STAIR_REACH) return false;
++            let b = z; while (b > 0 && stairKeys.has(store.material(x, y, b - 1).key)) b--;
++            return b < renderTop;
++        };
+         const isPlayableVisibleCell = (x, y, z) => {
+-            if (z >= renderTop) return false;
++            if (z >= renderTop && !visibleStair(x, y, z)) return false;
+             if (this.buildingView?.hiddenAt?.(x, y, z)) return false;
+             const b = this.buildingView?.buildingAt?.(x, y);
+             if (b && !this.buildingView.active.has(b) && z < (b.top ?? Infinity) && renderTop > (b.top ?? Infinity) && store.roomAt(x, y, z + 1) >= 0) return false;
+diff --git a/client/src/render/FloorCutaway.js b/client/src/render/FloorCutaway.js
+index 7044463..33ffefd 100644
+--- a/client/src/render/FloorCutaway.js
++++ b/client/src/render/FloorCutaway.js
+@@ -1,5 +1,6 @@
+ export const ROOF_CUT_DIST = 31;
+ export const MIN_CUT_DIST = 9;
++export const STAIR_REACH = 3;
+ 
+ export function floorCutLevels(mission) {
+     const base=mission.meta?.streetDatum??1;
+diff --git a/client/src/render/Overlays.js b/client/src/render/Overlays.js
+index d83bc75..bd96148 100644
+--- a/client/src/render/Overlays.js
++++ b/client/src/render/Overlays.js
+@@ -113,10 +113,10 @@ export class Overlays {
+         this.objectiveGroup = new THREE.Group(); this.group.add(this.objectiveGroup);
+         const hoverTex = hoverTileTexture();
+         this.mats = {
+-            blueLine: borderMaterial(0x4fb6dc, 0.72, clip), yellowLine: borderMaterial(0xd9aa45, 0.66, clip),
++            blueLine: borderMaterial(0x5fd2ff, 0.92, clip), yellowLine: borderMaterial(0xf0c050, 0.88, clip),
+             blueGlow: innerGlowMaterial(ZONE.blue, 0.9, clip), yellowGlow: innerGlowMaterial(ZONE.yellow, 0.8, clip),
+-            blueFill: new THREE.MeshBasicMaterial({ color: ZONE.blue, transparent: true, opacity: 0.09, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+-            yellowFill: new THREE.MeshBasicMaterial({ color: ZONE.yellow, transparent: true, opacity: 0.07, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
++            blueFill: new THREE.MeshBasicMaterial({ color: ZONE.blue, transparent: true, opacity: 0.06, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
++            yellowFill: new THREE.MeshBasicMaterial({ color: ZONE.yellow, transparent: true, opacity: 0.05, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+             path: glowMaterial(ZONE.blue, 0.9, clip), pathDash: glowMaterial(ZONE.yellow, 0.9, clip),
+             hover: new THREE.MeshBasicMaterial({ map: hoverTex, color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
+             objLine: borderMaterial(ZONE.teal, 0.88, clip),
+@@ -224,23 +224,21 @@ export class Overlays {
+             fills[zone]?.push(n);
+         }
+         if (fills.yellow.length) {
+-            const yf = tileMesh(fills.yellow, this.mats.yellowFill, 1.024);
+-            yf.renderOrder = 3;
++            const yf = tileMesh(fills.yellow, this.mats.yellowFill, 1 + ZONE_HOVER, true);
++            yf.renderOrder = 40;
+             this.rangeGroup.add(yf);
+         }
+         if (fills.blue.length) {
+-            const bf = tileMesh(fills.blue, this.mats.blueFill, 1.028);
+-            bf.renderOrder = 4;
++            const bf = tileMesh(fills.blue, this.mats.blueFill, 1 + ZONE_HOVER + 0.004, true);
++            bf.renderOrder = 41;
+             this.rangeGroup.add(bf);
+         }
+-
+-        if (fills.yellow.length) {
+-            const yb = zoneBorderMesh(nodes, zones, 'yellow', this.mats.yellowLine);
+-            if (yb) { yb.renderOrder = 5; this.rangeGroup.add(yb); }
+-        }
+-        if (fills.blue.length) {
+-            const bb = zoneBorderMesh(nodes, zones, 'blue', this.mats.blueLine);
+-            if (bb) { bb.renderOrder = 6; this.rangeGroup.add(bb); }
++        for (const zone of ['yellow', 'blue']) {
++            if (!fills[zone].length) continue;
++            const glow = zoneGlowMesh(nodes, zones, zone, zone === 'blue' ? this.mats.blueGlow : this.mats.yellowGlow, 0.38);
++            if (glow) { glow.renderOrder = zone === 'blue' ? 43 : 42; this.rangeGroup.add(glow); }
++            const line = zoneBorderMesh(nodes, zones, zone, zone === 'blue' ? this.mats.blueLine : this.mats.yellowLine);
++            if (line) { line.renderOrder = zone === 'blue' ? 45 : 44; this.rangeGroup.add(line); }
+         }
+         if (portals?.length) {
+             for (const p of portals) {
+@@ -248,7 +246,7 @@ export class Overlays {
+                     new THREE.RingGeometry(0.24, 0.36, 20).rotateX(-Math.PI / 2),
+                     glowMaterial(p.dir > 0 ? ZONE.teal : ZONE.yellow, 0.92, this.scene.clipping)
+                 );
+-                ring.position.set(p.x + 0.5, overlayHeightAt(p.x + 0.5, p.y + 0.5, p.z) + 0.07, p.y + 0.5);
++                ring.position.set(p.x + 0.5, overlayHeightAt(p.x + 0.5, p.y + 0.5, p.z) + ZONE_HOVER + 0.02, p.y + 0.5);
+                 ring.renderOrder = 7;
+                 ring.userData.ownedMaterial = true;
+                 this.rangeGroup.add(ring);
+@@ -261,17 +259,17 @@ export class Overlays {
+     showPath(path, dash = false) {
+         this.clearPath();
+         if (!path || path.length < 2) return;
+-        const pts = path.map(p => new THREE.Vector3(p.x + 0.5, overlayHeightAt(p.x + 0.5, p.y + 0.5, p.z) + 0.06, p.y + 0.5));
++        const pts = path.map(p => new THREE.Vector3(p.x + 0.5, overlayHeightAt(p.x + 0.5, p.y + 0.5, p.z) + ZONE_HOVER + 0.04, p.y + 0.5));
+         this.pathGroup.add(new THREE.Mesh(ribbonGeometry(pts, 0.09), dash ? this.mats.pathDash : this.mats.path));
+         const end = path[path.length - 1];
+         this.marker.visible = true;
+-        this.marker.position.set(end.x + 0.5, overlayHeightAt(end.x + 0.5, end.y + 0.5, end.z) + 0.03, end.y + 0.5);
++        this.marker.position.set(end.x + 0.5, overlayHeightAt(end.x + 0.5, end.y + 0.5, end.z) + ZONE_HOVER + 0.02, end.y + 0.5);
+         const col = dash ? ZONE.yellow : ZONE.blue;
+         for (const m of Object.values(this.marker.userData)) m.material.color.setHex(col);
+     }
+     setHover(cell, color = 0xffffff) {
+         if (!cell) { this.hover.visible = false; this._hoverTarget = null; return; }
+-        const target = new THREE.Vector3(cell.x + 0.5, overlayHeightAt(cell.x + 0.5, cell.y + 0.5, cell.z) + 0.055, cell.y + 0.5);
++        const target = new THREE.Vector3(cell.x + 0.5, overlayHeightAt(cell.x + 0.5, cell.y + 0.5, cell.z) + ZONE_HOVER + 0.03, cell.y + 0.5);
+         const wasHidden = !this.hover.visible;
+         this.hover.visible = true;
+         this.hover.material.color.setHex(color);
+@@ -413,6 +411,7 @@ export class Overlays {
+         }
+         this.mats.blueLine.opacity = 0.84 + 0.12 * Math.sin(time * 2.6);
+         this.mats.yellowLine.opacity = 0.82 + 0.12 * Math.sin(time * 2.6);
++        this.rangeGroup.position.y = 0.025 * Math.sin(time * 1.8);
+     }
+     showIntel(battle) {
+         for(const child of [...this.intelGroup.children]){this.intelGroup.remove(child);child.geometry?.dispose();child.material?.dispose();}
+@@ -621,14 +620,16 @@ function damageTag(text, color) {
+     g.fillStyle = color; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 33);
+     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+ }
+-function tileMesh(cells, material, yOffset = 1.024) {
++export const ZONE_HOVER = 0.14;
++export function zoneDeckY(n) { return overlayHeightAt(n.x + 0.5, n.y + 0.5, n.z); }
++function tileMesh(cells, material, yOffset = 1.024, flat = false) {
+     const pos = [], uv = [], idx = [], lift = yOffset - 1;
+     for (const n of cells) {
+-        const b = pos.length / 3;
+-        const y00 = overlayHeightAt(n.x, n.y, n.z) + lift;
+-        const y10 = overlayHeightAt(n.x + 1, n.y, n.z) + lift;
+-        const y11 = overlayHeightAt(n.x + 1, n.y + 1, n.z) + lift;
+-        const y01 = overlayHeightAt(n.x, n.y + 1, n.z) + lift;
++        const b = pos.length / 3, deck = flat ? zoneDeckY(n) + lift : null;
++        const y00 = deck ?? overlayHeightAt(n.x, n.y, n.z) + lift;
++        const y10 = deck ?? overlayHeightAt(n.x + 1, n.y, n.z) + lift;
++        const y11 = deck ?? overlayHeightAt(n.x + 1, n.y + 1, n.z) + lift;
++        const y01 = deck ?? overlayHeightAt(n.x, n.y + 1, n.z) + lift;
+         pos.push(n.x, y00, n.y, n.x + 1, y10, n.y, n.x + 1, y11, n.y + 1, n.x, y01, n.y + 1);
+         uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+         idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+@@ -654,20 +655,55 @@ export function blastSphere(radius, color = 0xff8a3d, smoke = false) {
+     return m;
+ }
+ 
++export const ZONE_HOLE_MAX = 8;
++export function zoneHoles(nodes, zones, zone, maxHole = ZONE_HOLE_MAX) {
++    const inside = new Set();
++    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
++    for (const [k, zv] of zones) {
++        if (zone === 'blue' ? zv !== 'blue' : !zv) continue;
++        const n = nodes.get(k); if (!n) continue;
++        inside.add(`${n.x},${n.y}`);
++        x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y);
++    }
++    const holes = new Set();
++    if (!inside.size) return holes;
++    const seen = new Set();
++    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
++        const k0 = `${x},${y}`;
++        if (inside.has(k0) || seen.has(k0)) continue;
++        const region = [], q = [[x, y]]; seen.add(k0);
++        let open = false;
++        while (q.length) {
++            const [cx, cy] = q.pop(); region.push(`${cx},${cy}`);
++            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
++                const nx = cx + dx, ny = cy + dy, nk = `${nx},${ny}`;
++                if (nx < x0 || ny < y0 || nx > x1 || ny > y1) { open = true; continue; }
++                if (inside.has(nk) || seen.has(nk)) continue;
++                seen.add(nk); q.push([nx, ny]);
++            }
++        }
++        if (!open && region.length <= maxHole) for (const k of region) holes.add(k);
++    }
++    return holes;
++}
++
+ export function zoneGlowMesh(nodes, zones, zone, material, depth = 0.42) {
+-    const pos = [], uv = [], idx = [], lift = (zone === 'blue' ? 1.046 : 1.042) - 1;
++    const pos = [], uv = [], idx = [], lift = ZONE_HOVER + (zone === 'blue' ? 0.008 : 0.006);
+     const key = (x, y, z) => `${x},${y},${z}`;
+-    const inSetAt = (x, y, z) => [0, 1, -1].some(dz => { const zv = zones.get(key(x, y, z + dz)); return zone === 'blue' ? zv === 'blue' : !!zv; });
+-    const band = (ax, az, bx, bz, ix, iz, nz) => {
++    const holes = zoneHoles(nodes, zones, zone);
++    const inSetAt = (x, y, z) => holes.has(`${x},${y}`) || [0, 1, -1].some(dz => { const zv = zones.get(key(x, y, z + dz)); return zone === 'blue' ? zv === 'blue' : !!zv; });
++    let deck = 0;
++    const band = (ax, az, bx, bz, ix, iz) => {
+         const b = pos.length / 3;
+         const pts = [[ax, az, 0], [bx, bz, 0], [bx + ix * depth, bz + iz * depth, 1], [ax + ix * depth, az + iz * depth, 1]];
+-        for (const [x, z, v] of pts) { pos.push(x, overlayHeightAt(x, z, nz) + lift, z); uv.push(0.5, v); }
++        for (const [x, z, v] of pts) { pos.push(x, deck + lift, z); uv.push(0.5, v); }
+         idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+     };
+     for (const [k, zVal] of zones) {
+         if (zone === 'blue' && zVal !== 'blue') continue;
+         const n = nodes.get(k); if (!n) continue;
+         const x0 = n.x, z0 = n.y, x1 = x0 + 1, z1 = z0 + 1;
++        deck = zoneDeckY(n);
+         if (!inSetAt(n.x, n.y - 1, n.z)) band(x0, z0, x1, z0, 0, 1, n.z);
+         if (!inSetAt(n.x, n.y + 1, n.z)) band(x0, z1, x1, z1, 0, -1, n.z);
+         if (!inSetAt(n.x - 1, n.y, n.z)) band(x0, z0, x0, z1, 1, 0, n.z);
+@@ -685,27 +721,25 @@ export function zoneGlowMesh(nodes, zones, zone, material, depth = 0.42) {
+ 
+ 
+ export function zoneBorderMesh(nodes, zones, zone, material) {
+-    const pos = [], idx = [], w = 0.07, yOff = zone === 'blue' ? 1.044 : 1.04, lift = yOff - 1;
++    const pos = [], idx = [], w = 0.07, lift = ZONE_HOVER + (zone === 'blue' ? 0.012 : 0.008);
+     const key = (x, y, z) => `${x},${y},${z}`;
+     const rawAt = (x, y, z) => [0, 1, -1].some(dz => {
+         const zv = zones.get(key(x, y, z + dz));
+         return zone === 'blue' ? zv === 'blue' : !!zv;
+     });
+-    const inSetAt = (x, y, z) => rawAt(x, y, z) || (rawAt(x + 1, y, z) && rawAt(x - 1, y, z) && rawAt(x, y + 1, z) && rawAt(x, y - 1, z));
+-    const rect = (x0, z0, x1, z1, nz) => {
+-        const b = pos.length / 3;
+-        pos.push(
+-            x0, overlayHeightAt(x0, z0, nz) + lift, z0,
+-            x1, overlayHeightAt(x1, z0, nz) + lift, z0,
+-            x1, overlayHeightAt(x1, z1, nz) + lift, z1,
+-            x0, overlayHeightAt(x0, z1, nz) + lift, z1
+-        );
++    const holes = zoneHoles(nodes, zones, zone);
++    const inSetAt = (x, y, z) => rawAt(x, y, z) || holes.has(`${x},${y}`) || (rawAt(x + 1, y, z) && rawAt(x - 1, y, z) && rawAt(x, y + 1, z) && rawAt(x, y - 1, z));
++    let deck = 0;
++    const rect = (x0, z0, x1, z1) => {
++        const b = pos.length / 3, y = deck + lift;
++        pos.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1);
+         idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+     };
+     for (const [k, zVal] of zones) {
+         if (zone === 'blue' && zVal !== 'blue') continue;
+         const n = nodes.get(k); if (!n) continue;
+         const x0 = n.x, z0 = n.y, x1 = x0 + 1, z1 = z0 + 1, at = (dx, dy) => inSetAt(n.x + dx, n.y + dy, n.z);
++        deck = zoneDeckY(n);
+         const hasN = at(0, -1), hasS = at(0, 1), hasW = at(-1, 0), hasE = at(1, 0);
+         if (!hasN) rect(x0 - (hasW && at(-1, -1) ? w : 0), z0, x1 + (hasE && at(1, -1) ? w : 0), z0 + w, n.z);
+         if (!hasS) rect(x0 - (hasW && at(-1, 1) ? w : 0), z1 - w, x1 + (hasE && at(1, 1) ? w : 0), z1, n.z);
+diff --git a/client/src/render/TilePicking.js b/client/src/render/TilePicking.js
+index 9cc0cc4..cad1781 100644
+--- a/client/src/render/TilePicking.js
++++ b/client/src/render/TilePicking.js
+@@ -1,9 +1,18 @@
+ import { castRay } from '../../../shared/voxel/Raycast.js';
+ import { AIR, MAT, materialById } from '../../../shared/voxel/Materials.js';
++import { STAIR_REACH } from './FloorCutaway.js';
++
++const STAIR_IDS = new Set(['stairs_stone', 'stairs_wood', 'steel_stair', 'sidewalk_stair'].map(k => MAT[k]).filter(v => v != null));
++function belowCut(store, x, y, z, cutZ) {
++    if (z < cutZ) return true;
++    if (z >= cutZ + STAIR_REACH || !STAIR_IDS.has(store.get(x, y, z))) return false;
++    let b = z; while (b > 0 && STAIR_IDS.has(store.get(x, y, b - 1))) b--;
++    return b < cutZ;
++}
+ 
+ export function pickVisibleTile(store,from,to,{cutZ=Infinity,buildingView=null,preferredFloor=null,reachable=null,origin=null}={}) {
+     const hidden=(x,y,z)=>(buildingView?.pickHiddenAt?.(x,y,z)??buildingView?.hiddenAt(x,y,z))||false;
+-    const r=castRay(store,from,to,{skipStart:false,blocks:(s,x,y,z)=>z<cutZ&&!hidden(x,y,z)&&s.get(x,y,z)!==AIR&&s.get(x,y,z)!==MAT.glass&&materialById(s.get(x,y,z)).render!=='none'});
++    const r=castRay(store,from,to,{skipStart:false,blocks:(s,x,y,z)=>belowCut(s,x,y,z,cutZ)&&!hidden(x,y,z)&&s.get(x,y,z)!==AIR&&s.get(x,y,z)!==MAT.glass&&materialById(s.get(x,y,z)).render!=='none'});
+ 
+     if(Number.isFinite(preferredFloor)&&r.hit&&r.normal?.[2]===1&&r.hit.z>preferredFloor) {
+         const v=r.hit,surface=store.surfaces(v.x,v.y).find(s=>s.z===v.z&&s.headroom>=2);
+@@ -35,7 +44,7 @@ export function pickVisibleTile(store,from,to,{cutZ=Infinity,buildingView=null,p
+     }
+     let cx=v.x,cy=v.y;
+     if(r.normal&&(r.normal[0]||r.normal[1])){cx+=r.normal[0];cy+=r.normal[1];}
+-    const surface=(x,y)=>store.surfaces(x,y).filter(s=>s.z<=v.z&&s.z<cutZ&&!hidden(x,y,s.z)).at(-1);
++    const surface=(x,y)=>store.surfaces(x,y).filter(s=>s.z<=v.z&&belowCut(store,x,y,s.z,cutZ)&&!hidden(x,y,s.z)).at(-1);
+     const surf=surface(cx,cy)||surface(v.x,v.y);
+     const cell=surf?{x:surf.x,y:surf.y,z:surf.z}:null;
+     if(Number.isFinite(preferredFloor)&&(!cell||(cell.z<preferredFloor&&!reachable?.has(`${cell.x},${cell.y},${cell.z}`))))return null;
+@@ -46,7 +55,7 @@ export function pickReachableAlongRay(store, from, to, reachable, { cutZ = Infin
+     if (!reachable?.size) return null;
+     let found = null;
+     const take = (x, y, z, t) => {
+-        if (found || z >= cutZ || !reachable.has(`${x},${y},${z}`)) return;
++        if (found || !belowCut(store, x, y, z, cutZ) || !reachable.has(`${x},${y},${z}`)) return;
+         if (buildingView?.hiddenAt?.(x, y, z)) return;
+         if (!store.surfaces(x, y).some(s => s.z === z && s.headroom >= 2)) return;
+         found = { cell: { x, y, z }, voxel: { x, y, z }, t };
+diff --git a/client/src/render/WorldRing.js b/client/src/render/WorldRing.js
+index c1324d6..3e4bd81 100644
+--- a/client/src/render/WorldRing.js
++++ b/client/src/render/WorldRing.js
+@@ -89,6 +89,85 @@ function barrier(b, L, kind, side, lx, ly, top, road) {
+     E(-0.05, L + 0.05, -0.25, -0.12, top + 0.95, top + 1.08, HAZARD);
+ }
+ 
++export const INNER_INSET = 1;
++export const PIT_DEPTH = 3;
++const PIT_TINT = [0.42, 0.36, 0.3], RUBBLE_TINT = [0.55, 0.55, 0.53];
++
++export function innerFill(world, playable) {
++    const inside = (lx, ly) => lx >= 0 && ly >= 0 && lx < world.LW && ly < world.LD;
++    const lots = world.ring.filter(r => inside(r.lx, r.ly));
++    const key = (lx, ly) => `${lx},${ly}`;
++    const isInner = new Set(lots.map(r => key(r.lx, r.ly)));
++    const clusterOf = new Map(), clusters = [];
++    for (const r of lots) {
++        if (clusterOf.has(key(r.lx, r.ly))) continue;
++        const c = { lots: [], flooded: false };
++        const q = [r]; clusterOf.set(key(r.lx, r.ly), c);
++        while (q.length) {
++            const l = q.pop(); c.lots.push(l);
++            for (const [dx, dy] of Object.values(CONNECTS)) {
++                const k = key(l.lx + dx, l.ly + dy);
++                if (!isInner.has(k) || clusterOf.has(k)) continue;
++                clusterOf.set(k, c); q.push(lots.find(o => key(o.lx, o.ly) === k));
++            }
++        }
++        const faces = c.lots.reduce((n, l) => n + Object.values(CONNECTS).filter(([dx, dy]) => playable(l.lx + dx, l.ly + dy)).length, 0);
++        if (!faces) continue;
++        const seed = Math.min(...c.lots.map(l => l.lx * 97 + l.ly));
++        c.flooded = hash(seed, world.LW, 41) < 0.35;
++        clusters.push(c);
++    }
++    const pits = new Set(clusters.flatMap(c => c.lots.map(l => key(l.lx, l.ly))));
++    return { clusters, pitAt: (lx, ly) => pits.has(key(lx, ly)), isInner: (lx, ly) => isInner.has(key(lx, ly)) };
++}
++
++export function innerRect(L, lx, ly, playable) {
++    const inset = (dx, dy) => playable(lx + dx, ly + dy) ? INNER_INSET : 0;
++    return [lx * L + inset(-1, 0), ly * L + inset(0, -1), lx * L + L - inset(1, 0), ly * L + L - inset(0, 1)];
++}
++
++function drawInner(inner, { L, top, B, library, playable }) {
++    const tex = key => (library ? renderFor(key)?.tex : null) ? [1, 1, 1] : null;
++    let n = 0;
++    for (const c of inner.clusters) {
++        const floorY = top - PIT_DEPTH;
++        for (const l of c.lots) {
++            const r = innerRect(L, l.lx, l.ly, playable);
++            const x0 = l.lx * L, z0 = l.ly * L;
++            B('ground:soil').slab(x0, z0, x0 + L, z0 + L, floorY, tex('soil') ? PIT_TINT : BASE_COLOR.soil);
++            for (let i = 0; i < 3 && !c.flooded; i++) {
++                const cx = r[0] + 1 + hash(l.lx, l.ly, i, 11) * (r[2] - r[0] - 3), cz = r[1] + 1 + hash(l.lx, l.ly, i, 13) * (r[3] - r[1] - 3);
++                const w = 0.8 + hash(l.lx, l.ly, i, 17) * 1.4, h = 0.3 + hash(l.lx, l.ly, i, 19) * 0.7;
++                B('pit:concrete_wall').box(cx, cz, cx + w, cz + w * 0.7, floorY, floorY + h, tex('concrete_wall') ? RUBBLE_TINT : CONC_DARK);
++            }
++            if (c.flooded) B('glass').slab(x0, z0, x0 + L, z0 + L, top - 1.2, [0.08, 0.13, 0.15]);
++            if (r[0] > x0) B('ground:concrete').slab(x0, z0, r[0], z0 + L, top, tex('concrete') || BASE_COLOR.concrete);
++            if (r[2] < x0 + L) B('ground:concrete').slab(r[2], z0, x0 + L, z0 + L, top, tex('concrete') || BASE_COLOR.concrete);
++            if (r[1] > z0) B('ground:concrete').slab(r[0], z0, r[2], r[1], top, tex('concrete') || BASE_COLOR.concrete);
++            if (r[3] < z0 + L) B('ground:concrete').slab(r[0], r[3], r[2], z0 + L, top, tex('concrete') || BASE_COLOR.concrete);
++            for (const [side, [dx, dy]] of Object.entries(CONNECTS)) {
++                if (inner.pitAt(l.lx + dx, l.ly + dy)) continue;
++                const wb = B('pit:concrete_wall'), wc = tex('concrete_wall') || BASE_COLOR.concrete_wall;
++                const t = 0.25;
++                const [a0, b0, a1, b1] = side === 'n' ? [r[0], r[1], r[2], r[1] + t] : side === 's' ? [r[0], r[3] - t, r[2], r[3]] : side === 'w' ? [r[0], r[1], r[0] + t, r[3]] : [r[2] - t, r[1], r[2], r[3]];
++                wb.box(a0, b0, a1, b1, floorY, top, wc, { top: true });
++                if (!playable(l.lx + dx, l.ly + dy)) continue;
++                const fb = B('barrier'), along = side === 'n' || side === 's';
++                const [f0, g0, f1, g1] = side === 'n' ? [r[0], r[1] - 0.12, r[2], r[1]] : side === 's' ? [r[0], r[3], r[2], r[3] + 0.12] : side === 'w' ? [r[0] - 0.12, r[1], r[0], r[3]] : [r[2], r[1], r[2] + 0.12, r[3]];
++                fb.box(f0, g0, f1, g1, top + 0.48, top + 0.56, STEEL);
++                fb.box(f0, g0, f1, g1, top + 1.0, top + 1.1, HAZARD);
++                const len = along ? f1 - f0 : g1 - g0;
++                for (let u = 0; u <= len; u += 2) {
++                    const px = along ? f0 + u : (f0 + f1) / 2, pz = along ? (g0 + g1) / 2 : g0 + u;
++                    fb.box(px - 0.06, pz - 0.06, px + 0.06, pz + 0.06, top, top + 1.12, STEEL);
++                }
++            }
++            n++;
++        }
++    }
++    return n;
++}
++
+ export const FADE_TILES = 11;
+ export const SHROUD = 0x040506;
+ const SHROUD_RGB = [0.016, 0.02, 0.024];
+@@ -195,6 +274,8 @@ export function buildWorldRing(world, { margin = 3, ground = null, store = null,
+         return null;
+     };
+     const fallback = { suburban: 'lawn', rural: 'soil', industrial: 'gravel', desert: 'sand', city: 'paving' }[world.style] || 'paving';
++    const inner = kind === 'drop' ? null : innerFill(world, playable);
++    const pitCell = (x, y) => inner?.pitAt(Math.floor(x / L), Math.floor(y / L)) && x >= 0 && y >= 0 && x < W && y < D;
+     const x0 = -margin * L, z0 = -margin * L, x1 = W + margin * L, z1 = D + margin * L;
+     const keyAt = new Map();
+     for (let y = z0; y < z1; y++) {
+@@ -209,7 +290,7 @@ export function buildWorldRing(world, { margin = 3, ground = null, store = null,
+         };
+         for (let x = x0; x < x1; x++) {
+             let key = null;
+-            if (!(x >= 0 && y >= 0 && x < W && y < D && playTile(x, y)) && field.at(x + 0.5, y + 0.5) <= 0.995) {
++            if (!pitCell(x, y) && !(x >= 0 && y >= 0 && x < W && y < D && playTile(x, y)) && field.at(x + 0.5, y + 0.5) <= 0.995) {
+                 key = fallback;
+                 if (kind !== 'drop') {
+                     const inside = x >= 0 && y >= 0 && x < W && y < D;
+@@ -261,6 +342,7 @@ export function buildWorldRing(world, { margin = 3, ground = null, store = null,
+         }
+         blocks++;
+     }
++    if (inner) blocks += drawInner(inner, { L, top, B, library, playable });
+     const ext = margin * L + 160;
+     B('skirt').slab(-ext, -ext, W + ext, D + ext, Math.min(0, floor) - 0.08, SHROUD_RGB);
+     let segments = 0;
+diff --git a/client/src/render/kit/KitView.js b/client/src/render/kit/KitView.js
+index f1f640e..e5ea84e 100644
+--- a/client/src/render/kit/KitView.js
++++ b/client/src/render/kit/KitView.js
+@@ -10,6 +10,7 @@ import { wallMask, openingAxis, bandMask, BANDS, WALL_KEYS, CURVED_WALL_MASKS, C
+ import { ensureMapSurface } from '../../../../shared/world/MapSurface.js';
+ import { renderFor } from '../RenderTable.js';
+ import { DECOR_LIGHT_SPEC } from '../LanternLights.js';
++import { STAIR_REACH } from '../FloorCutaway.js';
+ import { buildRoofGeometry } from './RoofBuilder.js';
+ import { damageBand } from '../../../../shared/voxel/Destruction.js';
+ 
+@@ -24,7 +25,7 @@ const CAR_COLORS = [[.74,.80,.78],[.13,.27,.32],[.47,.16,.12],[.22,.29,.22],[.40
+ const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
+ const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_strip', 'hospital_entry', 'metro_track_tie', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
+ 
+-const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign']);
++const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign', 'stair_block', 'stair_step']);
+ const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]];
+ const LINER_FACES = [
+     { dx: 0, dy: 1, yaw: 0, rBit: 1, lBit: 4, rDir: [1, 0], lDir: [-1, 0] },
+@@ -155,7 +156,7 @@ export class KitView {
+             return -(renderFor(underKey).drop || 0);
+         };
+         const add = (piece, x, y, z, yaw = 0, selfKey = 'stone', { scale = 1, sx = 1, sy = 1, sz = 1, dx = 0, dy = 0, dz = 0, tint = null, tintSlots = null } = {}) => {
+-            if (z >= cut || opts.hidden?.(x,y,z)) return false;
++            if ((z >= cut && !(NO_CLIP_STAIRS.has(piece) && z < cut + STAIR_REACH)) || opts.hidden?.(x,y,z)) return false;
+ 
+             if (straight(Math.round(x + dx), Math.round(y + dy)) && !piece.startsWith('square_') && !piece.startsWith('double_curve_')) piece = `${piece}@sharp`;
+             const parts = this.kit.piece(piece); if (!parts) return false;
+@@ -209,12 +210,13 @@ export class KitView {
+             }
+         };
+         const ctx = { store, get, wallLike, add, cut, hidden: opts.hidden, intact, objectHidden, groundDzAt, emitInteriorLiners };
+-        for (let z = z0; z < Math.min(z0 + CHUNK, store.height, cut); z++)
++        for (let z = z0; z < Math.min(z0 + CHUNK, store.height, cut + STAIR_REACH); z++)
+             for (let y = y0; y < Math.min(y0 + CHUNK, store.depth); y++)
+                 for (let x = x0; x < Math.min(x0 + CHUNK, store.width); x++) {
+                     if(opts.hidden?.(x,y,z))continue;
+                     const id = store.get(x, y, z);
+                     if (id === AIR) continue;
++                    if (z >= cut && !(STAIR_KEYS.has(keyOf(id)) && stairBase(store, x, y, z) < cut)) continue;
+                     if ((id === MAT.lawn || id === MAT.grass) && store.get(x,y,z+1) === AIR && hash(x,y,z) < .54) {
+                         const dx = .44*(hash(x,y,53)-.5), dy = .44*(hash(x,y,27)-.5);
+                         add('grass_clump', x,y,z+1, hash(x,y,85)*6.28,'grass', {
+@@ -511,14 +513,14 @@ export class KitView {
+                 break;
+             }
+             case 'stairs': {
+-                if (hint?.stairTop != null && (hint.stairTop >= cut || hidden?.(x,y,hint.stairTop))) break;
++                if (hint?.stairTop != null && (hint.stairTop >= cut + STAIR_REACH || hidden?.(x,y,hint.stairTop))) break;
+ 
+                 const isStairMat = id => ['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(id));
+                 let topZ = z;
+                 while (isStairMat(store.get(x, y, topZ + 1))) topZ++;
+                 const yaw = stairYaw(store, x, y, z, hint);
+                 if (topZ > z) {
+-                    const topVisible = (topZ < cut) && !hidden?.(x, y, topZ);
++                    const topVisible = (topZ < cut + STAIR_REACH) && !hidden?.(x, y, topZ);
+                     if (topVisible) add('stair_block', x, y, z, yaw, k);
+                     break;
+                 }
+@@ -644,6 +646,13 @@ function neighbourWall(store, x, y, z) {
+     return null;
+ }
+ 
++const NO_CLIP_STAIRS = new Set(['stair_block', 'stair_step']);
++const STAIR_KEYS = new Set(['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair']);
++export function stairBase(store, x, y, z) {
++    let b = z;
++    while (b > 0 && STAIR_KEYS.has(keyOf(store.get(x, y, b - 1)))) b--;
++    return b;
++}
+ function stairYaw(store, x, y, z, hint = null) {
+     if (hint && Number.isFinite(hint.stairYaw)) return hint.stairYaw;
+     const isStair = id => ['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(id));
+diff --git a/client/src/render/kit/architecture.test.js b/client/src/render/kit/architecture.test.js
+index 45efe28..d70d7e2 100644
+--- a/client/src/render/kit/architecture.test.js
++++ b/client/src/render/kit/architecture.test.js
+@@ -78,7 +78,7 @@ test('lab fixtures and glazed ring sections resolve with finite meshes and regis
+     }
+ });
+ 
+-test('a cut hides the whole ascending flight and free decor while leaving the descending flight visible', () => {
++test('a floor cut keeps the ascending flight in view as a solid stair, hides free decor, and a hidden building hides both', () => {
+     const store = new VoxelStore(12,12,12);
+     const hints = {};
+     const kit = {piece:k => pieces.get(k), material:()=>new THREE.MeshBasicMaterial()};
+@@ -92,11 +92,14 @@ test('a cut hides the whole ascending flight and free decor while leaving the de
+         .filter(m=>m.geometry===pieces.get(name)[0].geometry).reduce((n,m)=>n+m.count,0);
+     assert.equal(count({},'stair_step'),6);
+     assert.equal(count({},'wall_sconce'),1);
+-    for (const opts of [{cutZ:7},{hidden:(_x,_y,z)=>z>=7}]) {
+-        assert.equal(count(opts,'stair_step'),3);
+-        assert.equal(count(opts,'stair_block'),3);
+-        assert.equal(count(opts,'wall_sconce'),0);
+-    }
++    assert.equal(count({cutZ:7},'stair_step'),6,'the stairs up to the next floor stay visible below the cut');
++    assert.equal(count({cutZ:7},'stair_block'),6,'each step stands on a solid column');
++    assert.equal(count({cutZ:7},'wall_sconce'),0);
++    assert.equal(count({cutZ:4},'stair_step'),3,'a flight starting above the cut stays hidden');
++    const hidden = {hidden:(_x,_y,z)=>z>=7};
++    assert.equal(count(hidden,'stair_step'),3);
++    assert.equal(count(hidden,'stair_block'),3);
++    assert.equal(count(hidden,'wall_sconce'),0);
+ });
+ 
+ test('wall ends at a cell boundary have triangles facing both ways along each axis', async () => {
+diff --git a/client/src/render/kit/plan19-ui.test.js b/client/src/render/kit/plan19-ui.test.js
+index e8ea488..b7e06cb 100644
+--- a/client/src/render/kit/plan19-ui.test.js
++++ b/client/src/render/kit/plan19-ui.test.js
+@@ -119,3 +119,12 @@ test('the debug preview draws all layers and reports the formula audits', () =>
+     assert.ok(svg.includes('polyline'), 'play lines');
+     for (const k of ['railings', 'vehicles', 'enclosures', 'storeys']) assert.equal(typeof audit[k], 'number');
+ });
++
++test('closed lots inside the map get their own pit mesh, kept apart from the continuation city', async () => {
++    const { generateOperation } = await import('../../../../shared/mapgen/Generator.js');
++    const { buildWorldRing } = await import('../WorldRing.js');
++    const { mission } = generateOperation({ plot: 'downtown', seed: 2 });
++    const ring = buildWorldRing(mission.meta.backdrop.world, { ground: mission.meta.streetDatum });
++    const pit = ring.getObjectByName('ring-pit:concrete_wall');
++    assert.ok(pit && pit.geometry.attributes.position.count > 0, 'retaining walls for the in-map excavation');
++});
+diff --git a/docs/MAP-DESIGN-FORMULA.md b/docs/MAP-DESIGN-FORMULA.md
+index 2169c05..511b09d 100644
+--- a/docs/MAP-DESIGN-FORMULA.md
++++ b/docs/MAP-DESIGN-FORMULA.md
+@@ -8,7 +8,7 @@ These are the rules every generated map follows. The machine copy is `shared/map
+ |---|---|---|
+ | **F1 Flow first** | Plan the insertion → objective main line and 1–2 flanks before parcels. | `PlotCatalogue.planPlayBand` paths on the lot grid (roads cost 1, lots 1.6; the flank avoids the main line). |
+ | **F2 Playable band** | Lots more than one lot (≈9 cells) from a play line are the world ring. 50–72 % of the lots stay playable. | Ring lots are voided (no voxels, cover or pathing). Every playable block keeps a playable road. Families: downtown, industrial, suburb, old quarter, hillside, harbor. |
+-| **F3 Storeys** | The HQ has 3–4 floors. Other buildings have at most 2 above ground. | Automatic street missions put the target on the ground or first upper floor. Explicit uphill missions can use the full height. Special maps retain their own routes. |
++| **F3 Storeys** | Every building has at most 2 floors above ground, the objective included. | Three-storey blocks played badly: long stair climbs and roofs nobody fights on. Taller silhouettes live in the out-of-bounds ring. Special maps (lab, prison, rooftop) keep their own levels. |
+ | **F4 Big parcels & galleries** | Reserve perimeter space for stairs before dividing a floor into rooms; keep upper interiors open with overlooking atrium galleries and balconies. | `roomsFor` budgets 14 free bays per room on multi-storey buildings (1–2 open spaces per floor), places stair cores on perimeter bays (`openPlan`), opens 25% or fewer closed roofs, and carves double-height `Atriums` (`MIN_SIDE = 4`). |
+ | **F5 Multi-access play spaces** | Large buildings act as multi-level tactical play spaces with exterior balconies, extension-roof terraces, and exterior catwalks accessible from both inside and outside. | `Atriums.addBalconies` adds 2-deep railed exterior balconies with exterior steel stairs; `Atriums.addExtensionTerraces` opens 2F doors + exterior stairs onto 1F wing roofs; `Atriums.addExteriorCatwalks` links nearby multi-storey buildings with railed 2F grate catwalks. |
+ | **F6 Openings** | Each opening has one purpose. Windows follow the wall they occupy. | `finishFrontages` joins panes around unobstructed corners only when both walls have glass at the same height. Floor edges follow the same curve. Half windows retain the opening axis. |
+diff --git a/shared/battle/Ballistics.js b/shared/battle/Ballistics.js
+index 6e23179..bfd948b 100644
+--- a/shared/battle/Ballistics.js
++++ b/shared/battle/Ballistics.js
+@@ -2,7 +2,7 @@ import { WALKERS, walkerContacts } from './Walker.js';
+ import { legPose, rayCapsule } from './WalkerIK.js';
+ import { intersectCellShape } from '../voxel/ConnectedShapes.js';
+ 
+-import { castRay, fitArc } from '../voxel/Raycast.js';
++import { castRay, fitArc, traceArc } from '../voxel/Raycast.js';
+ import { materialById, MAT } from '../voxel/Materials.js';
+ import { coverAgainst, COVER } from '../voxel/Cover.js';
+ import { createRng, hashString } from '../util/Rng.js';
+@@ -141,6 +141,9 @@ export function stepOutTiles(store, u, aimPoint, { occupied = null } = {}) {
+     return out.sort((a, b) => a.rank - b.rank).map(({ rank, ...t }) => t);
+ }
+ 
++export const UNDERHAND_H = 1.05;
++export const UNDERHAND_APEXES = Object.freeze([0.9, 0.6, 0.4, 0.25, 0.12]);
++
+ export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOut = true, requestedApex = 2.8 } = {}) {
+     const base = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + 1.6 };
+     const blocks = (s, x, y, z) => materialById(s.get(x, y, z)).projectile !== 'pass';
+@@ -160,6 +163,17 @@ export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOu
+     };
+     const baseArc = fitArc(store, base, land, requestedApex);
+     if (baseArc.ok) return { hand: base, land, lean: null, side: null, step: null, ...baseArc };
++    const underhand = () => {
++        const hand = { x: base.x + fx * 0.3, y: base.y + fy * 0.3, h: u.z + 1 + UNDERHAND_H };
++        if (!validHand(base, hand, false)) return null;
++        for (const apex of UNDERHAND_APEXES) {
++            const r = traceArc(store, hand, land, apex);
++            if (r.ok) return { hand, land, lean: null, side: 'right', step: null, underhand: true, apex, ...r };
++        }
++        return null;
++    };
++    const roofed = materialById(store.get(u.x, u.y, u.z + 3)).solid;
++    if (roofed) { const r = underhand(); if (r) return r; }
+ 
+     const tryCands = (anchor, cands, crossTile = true) => {
+         for (const c of cands) {
+@@ -216,6 +230,8 @@ export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOu
+         }
+     }
+ 
++    const lastTry = roofed ? null : underhand();
++    if (lastTry) return lastTry;
+     return { hand: base, land, lean: null, side: null, step: null, ...baseArc };
+ }
+ 
+diff --git a/shared/battle/destruction.test.js b/shared/battle/destruction.test.js
+index 3cd0718..57f9073 100644
+--- a/shared/battle/destruction.test.js
++++ b/shared/battle/destruction.test.js
+@@ -143,3 +143,14 @@ test('falling physics: knocking a 2nd-floor enemy over a balcony railing or glas
+     assert.equal(e2.y, 7);
+     assert.equal(e2.z, 1);
+ });
++
++test('a grenade can be lobbed underhand across a room with a low ceiling', async () => {
++    const { VoxelStore } = await import('../voxel/VoxelStore.js');
++    const { MAT } = await import('../voxel/Materials.js');
++    const { chooseThrowOrigin } = await import('./Ballistics.js');
++    const s = new VoxelStore(16, 10, 8);
++    for (let y = 0; y < 10; y++) for (let x = 0; x < 16; x++) { s.set(x, y, 1, MAT.oak_floor); s.set(x, y, 4, MAT.concrete); }
++    const r = chooseThrowOrigin(s, { x: 2, y: 5, z: 1 }, { x: 10.5, y: 5.5, h: 2.15 });
++    assert.ok(r.ok, 'the lob clears the ceiling');
++    assert.ok(r.points.every(p => p.h < 4), 'the arc stays under the slab');
++});
+diff --git a/shared/mapgen/Atriums.js b/shared/mapgen/Atriums.js
+index f8e0705..4bc5485 100644
+--- a/shared/mapgen/Atriums.js
++++ b/shared/mapgen/Atriums.js
+@@ -143,21 +143,13 @@ function tryPlaceExteriorStair(store, { bx, by, baseZ, slabZ, upX, upY, building
+     }
+     const yaw = STAIR_YAW(upX, upY);
+     for (const st of steps) {
+-        if (st.stepIdx === 0) {
+-            store.set(st.x, st.y, baseZ + 1, MAT.steel_stair);
+-            if (hints) hints[`${st.x},${st.y},${baseZ + 1}`] = { stairTop: slabZ, stairYaw: yaw };
+-        } else if (st.stepIdx === 1) {
+-            store.set(st.x, st.y, baseZ + 1, MAT.steel_post);
+-            store.set(st.x, st.y, baseZ + 2, MAT.steel_stair);
+-            if (hints) hints[`${st.x},${st.y},${baseZ + 2}`] = { stairTop: slabZ, stairYaw: yaw };
+-        } else if (st.stepIdx === 2) {
+-            for (let z = baseZ + 1; z <= baseZ + 2; z++) store.set(st.x, st.y, z, MAT.steel_post);
+-            store.set(st.x, st.y, slabZ, MAT.steel_stair);
+-            if (hints) hints[`${st.x},${st.y},${slabZ}`] = { stairTop: slabZ, stairYaw: yaw };
+-        } else {
+-            for (let z = baseZ + 1; z < slabZ; z++) store.set(st.x, st.y, z, MAT.steel_post);
+-            store.set(st.x, st.y, slabZ, MAT.grate);
++        const top = st.stepIdx === 0 ? baseZ + 1 : st.stepIdx === 1 ? baseZ + 2 : slabZ;
++        if (st.stepIdx === 3) {
++            for (let z = baseZ + 1; z <= slabZ; z++) store.set(st.x, st.y, z, MAT.concrete);
++            continue;
+         }
++        for (let z = baseZ + 1; z <= top; z++) store.set(st.x, st.y, z, MAT.stairs_stone);
++        if (hints) for (let z = baseZ + 1; z <= top; z++) hints[`${st.x},${st.y},${z}`] = { stairTop: slabZ, stairYaw: yaw };
+     }
+     return { landing: { x: steps[3].x, y: steps[3].y, z: slabZ }, foot: { x: appX, y: appY, z: baseZ } };
+ }
+@@ -359,9 +351,7 @@ export function addExteriorCatwalks(store, layoutBuildings, { hints = null, G =
+                 }
+             }
+             if (!valid || !bridgeCells.length) continue;
+-            for (const c of bridgeCells) {
+-                store.set(c.x, c.y, slabZ, MAT.grate);
+-            }
++            for (const c of bridgeCells) store.set(c.x, c.y, slabZ, MAT.concrete);
+             const [dx0, dy0] = doorCells[0];
+             const [dx1, dy1] = doorCells[1];
+             for (const [dx, dy] of [doorCells[0], doorCells[1]]) {
+diff --git a/shared/mapgen/DesignFormula.js b/shared/mapgen/DesignFormula.js
+index da8b69c..f4579ad 100644
+--- a/shared/mapgen/DesignFormula.js
++++ b/shared/mapgen/DesignFormula.js
+@@ -5,7 +5,7 @@ export const FORMULA_VERSION = 4;
+ export const FORMULA = Object.freeze({
+     F1: { name: 'Flow first', text: 'Plan the insertion → objective main line and 1–2 flanks before parcels; place parcels by distance to these lines.' },
+     F2: { name: 'Playable band', text: 'Playable lots are those within `band` cells of a play line; the rest is the closed-off world ring.', band: 9 },
+-    F3: { name: 'Storeys', text: 'Objective/HQ buildings have 3–4 floors; every other building has at most 2. Basements do not count.', objective: [3, 4], other: [1, 2] },
++    F3: { name: 'Storeys', text: 'Every building, the objective included, has at most 2 floors above ground. Basements do not count.', objective: [2, 2], other: [1, 2] },
+     F4: { name: 'Big parcels & galleries', text: 'Fewer, larger buildings with perimeter stair cores, interior atrium galleries overlooking lower floors, and accessible exterior balconies.' },
+     F5: { name: 'Multi-access play spaces', text: 'Large buildings feature balconies, extension terraces, and exterior catwalks reachable via interior doors and exterior steel stairs.' },
+     F6: { name: 'Openings', text: 'One opening cell holds one thing: a door, a window or nothing. Windows face out of their own wall.' },
+diff --git a/shared/mapgen/plan14.test.js b/shared/mapgen/plan14.test.js
+index a50a6d8..cea4653 100644
+--- a/shared/mapgen/plan14.test.js
++++ b/shared/mapgen/plan14.test.js
+@@ -8,7 +8,7 @@ import { AGENT_PROFILES } from '../world/TraversalRules.js';
+ 
+ test('PLAN-14: generated blocks vary in shape and access, and every map still passes its gates', () => {
+     const shapes = new Set(), kinds = new Set();
+-    let wings = 0, tall = 0, escapes = 0, roofStairs = 0, layoutsChecked = 0;
++    let wings = 0, tall = 0, roofStairs = 0, layoutsChecked = 0;
+     for (const plot of ['downtown', 'industrial', 'suburb', 'old_quarter', 'harbor']) for (const seed of [1, 3]) {
+         const { mission: m, layout } = generateOperation({ plot, seed });
+         layoutsChecked++;
+@@ -25,9 +25,8 @@ test('PLAN-14: generated blocks vary in shape and access, and every map still pa
+             }
+         }
+         const search = reachable(m.store, m.spawns.player[0], Infinity, AGENT_PROFILES.player);
+-        for (const b of m.buildings.filter(b => b.storeys >= 3)) {
+-            tall++;
+-            if (b.access.some(r => r.module === 'fire_escape')) escapes++;
++        tall += m.buildings.filter(b => b.storeys >= 3).length;
++        for (const b of m.buildings) {
+             const rs = b.access.find(r => r.module === 'roof_stair');
+             if (!rs) continue;
+             roofStairs++;
+@@ -37,6 +36,6 @@ test('PLAN-14: generated blocks vary in shape and access, and every map still pa
+     }
+     assert.ok(shapes.size >= 6, `${shapes.size} footprint shapes`);
+     assert.ok(wings >= 0 && wings <= layoutsChecked, `${wings} wings stay rare under the PLAN-22 building budget`);
+-    assert.ok(roofStairs >= 1 && escapes < tall, `${escapes}/${tall} tall blocks keep a fire escape`);
++    assert.equal(tall, 0, 'no generated block climbs past two floors');
+     assert.ok(['tenement', 'townhouses', 'motel', 'bar'].some(k => LOT_KINDS[k]) && kinds.size >= 6, [...kinds].join(','));
+ });
+diff --git a/shared/mapgen/plan19.test.js b/shared/mapgen/plan19.test.js
+index 27828c6..8a563af 100644
+--- a/shared/mapgen/plan19.test.js
++++ b/shared/mapgen/plan19.test.js
+@@ -18,7 +18,7 @@ const op = (plot, seed = 1) => { const k = `${plot}:${seed}`; if (!cache.has(k))
+ 
+ test('the formula lists every rule F1–F12 with a sentence', () => {
+     for (let i = 1; i <= 12; i++) assert.ok(FORMULA[`F${i}`]?.text?.length > 20, `F${i}`);
+-    assert.deepEqual(storeyRange(null, true), [3, 4]);
++    assert.deepEqual(storeyRange(null, true), [2, 2]);
+     assert.deepEqual(storeyRange(null, false), [1, 2]);
+ });
+ 
+diff --git a/shared/mapgen/plan20.test.js b/shared/mapgen/plan20.test.js
+index 87264fd..d6ef17b 100644
+--- a/shared/mapgen/plan20.test.js
++++ b/shared/mapgen/plan20.test.js
+@@ -17,7 +17,7 @@ test('five new map families generate, pass every gate and follow the storey rule
+         for (const seed of [1, 2]) {
+             const { mission, layout } = generateOperation({ plot, seed });
+             assert.equal(mission.metrics.pass, true, `${plot}:${seed}`);
+-            assert.ok(layout.buildings.some(b => b.objective && b.storeys >= 3), `${plot}:${seed} has a 3+ floor objective`);
++            assert.ok(layout.buildings.every(b => b.storeys <= 2), `${plot}:${seed} keeps every building at two floors or fewer`);
+             assert.deepEqual(auditStoreys(layout.buildings), [], `${plot}:${seed} storeys`);
+             assert.ok(mission.meta.backdrop.world, `${plot}:${seed} world ring`);
+         }
+@@ -67,7 +67,7 @@ test('six open-world shooter style families generate, pass every gate and have c
+         assert.ok(PLOT_FAMILIES[plot] && BAND_FAMILIES.has(plot), plot);
+         const { mission, layout } = generateOperation({ plot, seed: 2 });
+         assert.equal(mission.metrics.pass, true, plot);
+-        assert.ok(layout.buildings.some(b => b.objective && b.storeys >= 3), `${plot} has a 3+ floor objective`);
++        assert.ok(layout.buildings.every(b => b.storeys <= 2), `${plot} keeps every building at two floors or fewer`);
+         assert.ok(THEATER_OPERATIONS.some(op => op.plot === plot), `${plot} has an operation`);
+     }
+ });
+@@ -91,3 +91,18 @@ test('the camera stays close; edges fade dark; containment walls only on contain
+     assert.equal(edges.mountain_village.barrier, 'drop');
+     assert.ok(FADE_TILES <= 14);
+ });
++
++test('closed-off lots inside the map read as fenced excavations, not as more street', async () => {
++    const { innerFill, innerRect, INNER_INSET } = await import('../../client/src/render/WorldRing.js');
++    const { mission } = generateOperation({ plot: 'downtown', seed: 2 });
++    const world = mission.meta.backdrop.world;
++    const ringSet = new Set(world.ring.map(r => `${r.lx},${r.ly}`));
++    const playable = (lx, ly) => lx >= 0 && ly >= 0 && lx < world.LW && ly < world.LD && !ringSet.has(`${lx},${ly}`);
++    const inner = innerFill(world, playable);
++    assert.ok(inner.clusters.length > 0, 'downtown seed 2 has closed lots inside the map');
++    for (const c of inner.clusters) for (const l of c.lots) {
++        assert.ok(inner.pitAt(l.lx, l.ly));
++        const r = innerRect(world.lot, l.lx, l.ly, playable);
++        if (playable(l.lx - 1, l.ly)) assert.equal(r[0], l.lx * world.lot + INNER_INSET, 'the pit keeps a rim off the playable lot');
++    }
++});
+diff --git a/shared/session/ContentContract.js b/shared/session/ContentContract.js
+index 6fb4952..86b8a02 100644
+--- a/shared/session/ContentContract.js
++++ b/shared/session/ContentContract.js
+@@ -1 +1 @@
+-export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '96557abf831b46fa5eb7e707672467af21bd0493f15b30ce0241b0724a8aa2c0' });
++export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '44ba25812acc5a914936a05c5aa52746106669b4c6325213a9def9df57eab3c8' });

@@ -18,7 +18,7 @@ const op = (plot, seed = 1) => { const k = `${plot}:${seed}`; if (!cache.has(k))
 
 test('the formula lists every rule F1–F12 with a sentence', () => {
     for (let i = 1; i <= 12; i++) assert.ok(FORMULA[`F${i}`]?.text?.length > 20, `F${i}`);
-    assert.deepEqual(storeyRange(null, true), [3, 4]);
+    assert.deepEqual(storeyRange(null, true), [2, 2]);
     assert.deepEqual(storeyRange(null, false), [1, 2]);
 });
 

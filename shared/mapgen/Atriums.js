@@ -143,21 +143,13 @@ function tryPlaceExteriorStair(store, { bx, by, baseZ, slabZ, upX, upY, building
     }
     const yaw = STAIR_YAW(upX, upY);
     for (const st of steps) {
-        if (st.stepIdx === 0) {
-            store.set(st.x, st.y, baseZ + 1, MAT.steel_stair);
-            if (hints) hints[`${st.x},${st.y},${baseZ + 1}`] = { stairTop: slabZ, stairYaw: yaw };
-        } else if (st.stepIdx === 1) {
-            store.set(st.x, st.y, baseZ + 1, MAT.steel_post);
-            store.set(st.x, st.y, baseZ + 2, MAT.steel_stair);
-            if (hints) hints[`${st.x},${st.y},${baseZ + 2}`] = { stairTop: slabZ, stairYaw: yaw };
-        } else if (st.stepIdx === 2) {
-            for (let z = baseZ + 1; z <= baseZ + 2; z++) store.set(st.x, st.y, z, MAT.steel_post);
-            store.set(st.x, st.y, slabZ, MAT.steel_stair);
-            if (hints) hints[`${st.x},${st.y},${slabZ}`] = { stairTop: slabZ, stairYaw: yaw };
-        } else {
-            for (let z = baseZ + 1; z < slabZ; z++) store.set(st.x, st.y, z, MAT.steel_post);
-            store.set(st.x, st.y, slabZ, MAT.grate);
+        const top = st.stepIdx === 0 ? baseZ + 1 : st.stepIdx === 1 ? baseZ + 2 : slabZ;
+        if (st.stepIdx === 3) {
+            for (let z = baseZ + 1; z <= slabZ; z++) store.set(st.x, st.y, z, MAT.concrete);
+            continue;
         }
+        for (let z = baseZ + 1; z <= top; z++) store.set(st.x, st.y, z, MAT.stairs_stone);
+        if (hints) for (let z = baseZ + 1; z <= top; z++) hints[`${st.x},${st.y},${z}`] = { stairTop: slabZ, stairYaw: yaw };
     }
     return { landing: { x: steps[3].x, y: steps[3].y, z: slabZ }, foot: { x: appX, y: appY, z: baseZ } };
 }
@@ -359,9 +351,7 @@ export function addExteriorCatwalks(store, layoutBuildings, { hints = null, G = 
                 }
             }
             if (!valid || !bridgeCells.length) continue;
-            for (const c of bridgeCells) {
-                store.set(c.x, c.y, slabZ, MAT.grate);
-            }
+            for (const c of bridgeCells) store.set(c.x, c.y, slabZ, MAT.concrete);
             const [dx0, dy0] = doorCells[0];
             const [dx1, dy1] = doorCells[1];
             for (const [dx, dy] of [doorCells[0], doorCells[1]]) {

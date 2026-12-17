@@ -10,6 +10,7 @@ import { wallMask, openingAxis, bandMask, BANDS, WALL_KEYS, CURVED_WALL_MASKS, C
 import { ensureMapSurface } from '../../../../shared/world/MapSurface.js';
 import { renderFor } from '../RenderTable.js';
 import { DECOR_LIGHT_SPEC } from '../LanternLights.js';
+import { STAIR_REACH } from '../FloorCutaway.js';
 import { buildRoofGeometry } from './RoofBuilder.js';
 import { damageBand } from '../../../../shared/voxel/Destruction.js';
 
@@ -24,7 +25,7 @@ const CAR_COLORS = [[.74,.80,.78],[.13,.27,.32],[.47,.16,.12],[.22,.29,.22],[.40
 const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
 const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_strip', 'hospital_entry', 'metro_track_tie', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
 
-const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign']);
+const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign', 'stair_block', 'stair_step']);
 const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]];
 const LINER_FACES = [
     { dx: 0, dy: 1, yaw: 0, rBit: 1, lBit: 4, rDir: [1, 0], lDir: [-1, 0] },
@@ -155,7 +156,7 @@ export class KitView {
             return -(renderFor(underKey).drop || 0);
         };
         const add = (piece, x, y, z, yaw = 0, selfKey = 'stone', { scale = 1, sx = 1, sy = 1, sz = 1, dx = 0, dy = 0, dz = 0, tint = null, tintSlots = null } = {}) => {
-            if (z >= cut || opts.hidden?.(x,y,z)) return false;
+            if ((z >= cut && !(NO_CLIP_STAIRS.has(piece) && z < cut + STAIR_REACH)) || opts.hidden?.(x,y,z)) return false;
 
             if (straight(Math.round(x + dx), Math.round(y + dy)) && !piece.startsWith('square_') && !piece.startsWith('double_curve_')) piece = `${piece}@sharp`;
             const parts = this.kit.piece(piece); if (!parts) return false;
@@ -209,12 +210,13 @@ export class KitView {
             }
         };
         const ctx = { store, get, wallLike, add, cut, hidden: opts.hidden, intact, objectHidden, groundDzAt, emitInteriorLiners };
-        for (let z = z0; z < Math.min(z0 + CHUNK, store.height, cut); z++)
+        for (let z = z0; z < Math.min(z0 + CHUNK, store.height, cut + STAIR_REACH); z++)
             for (let y = y0; y < Math.min(y0 + CHUNK, store.depth); y++)
                 for (let x = x0; x < Math.min(x0 + CHUNK, store.width); x++) {
                     if(opts.hidden?.(x,y,z))continue;
                     const id = store.get(x, y, z);
                     if (id === AIR) continue;
+                    if (z >= cut && !(STAIR_KEYS.has(keyOf(id)) && stairBase(store, x, y, z) < cut)) continue;
                     if ((id === MAT.lawn || id === MAT.grass) && store.get(x,y,z+1) === AIR && hash(x,y,z) < .54) {
                         const dx = .44*(hash(x,y,53)-.5), dy = .44*(hash(x,y,27)-.5);
                         add('grass_clump', x,y,z+1, hash(x,y,85)*6.28,'grass', {
@@ -511,14 +513,14 @@ export class KitView {
                 break;
             }
             case 'stairs': {
-                if (hint?.stairTop != null && (hint.stairTop >= cut || hidden?.(x,y,hint.stairTop))) break;
+                if (hint?.stairTop != null && (hint.stairTop >= cut + STAIR_REACH || hidden?.(x,y,hint.stairTop))) break;
 
                 const isStairMat = id => ['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(id));
                 let topZ = z;
                 while (isStairMat(store.get(x, y, topZ + 1))) topZ++;
                 const yaw = stairYaw(store, x, y, z, hint);
                 if (topZ > z) {
-                    const topVisible = (topZ < cut) && !hidden?.(x, y, topZ);
+                    const topVisible = (topZ < cut + STAIR_REACH) && !hidden?.(x, y, topZ);
                     if (topVisible) add('stair_block', x, y, z, yaw, k);
                     break;
                 }
@@ -644,6 +646,13 @@ function neighbourWall(store, x, y, z) {
     return null;
 }
 
+const NO_CLIP_STAIRS = new Set(['stair_block', 'stair_step']);
+const STAIR_KEYS = new Set(['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair']);
+export function stairBase(store, x, y, z) {
+    let b = z;
+    while (b > 0 && STAIR_KEYS.has(keyOf(store.get(x, y, b - 1)))) b--;
+    return b;
+}
 function stairYaw(store, x, y, z, hint = null) {
     if (hint && Number.isFinite(hint.stairYaw)) return hint.stairYaw;
     const isStair = id => ['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(id));

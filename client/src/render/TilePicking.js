@@ -1,9 +1,18 @@
 import { castRay } from '../../../shared/voxel/Raycast.js';
 import { AIR, MAT, materialById } from '../../../shared/voxel/Materials.js';
+import { STAIR_REACH } from './FloorCutaway.js';
+
+const STAIR_IDS = new Set(['stairs_stone', 'stairs_wood', 'steel_stair', 'sidewalk_stair'].map(k => MAT[k]).filter(v => v != null));
+function belowCut(store, x, y, z, cutZ) {
+    if (z < cutZ) return true;
+    if (z >= cutZ + STAIR_REACH || !STAIR_IDS.has(store.get(x, y, z))) return false;
+    let b = z; while (b > 0 && STAIR_IDS.has(store.get(x, y, b - 1))) b--;
+    return b < cutZ;
+}
 
 export function pickVisibleTile(store,from,to,{cutZ=Infinity,buildingView=null,preferredFloor=null,reachable=null,origin=null}={}) {
     const hidden=(x,y,z)=>(buildingView?.pickHiddenAt?.(x,y,z)??buildingView?.hiddenAt(x,y,z))||false;
-    const r=castRay(store,from,to,{skipStart:false,blocks:(s,x,y,z)=>z<cutZ&&!hidden(x,y,z)&&s.get(x,y,z)!==AIR&&s.get(x,y,z)!==MAT.glass&&materialById(s.get(x,y,z)).render!=='none'});
+    const r=castRay(store,from,to,{skipStart:false,blocks:(s,x,y,z)=>belowCut(s,x,y,z,cutZ)&&!hidden(x,y,z)&&s.get(x,y,z)!==AIR&&s.get(x,y,z)!==MAT.glass&&materialById(s.get(x,y,z)).render!=='none'});
 
     if(Number.isFinite(preferredFloor)&&r.hit&&r.normal?.[2]===1&&r.hit.z>preferredFloor) {
         const v=r.hit,surface=store.surfaces(v.x,v.y).find(s=>s.z===v.z&&s.headroom>=2);
@@ -35,7 +44,7 @@ export function pickVisibleTile(store,from,to,{cutZ=Infinity,buildingView=null,p
     }
     let cx=v.x,cy=v.y;
     if(r.normal&&(r.normal[0]||r.normal[1])){cx+=r.normal[0];cy+=r.normal[1];}
-    const surface=(x,y)=>store.surfaces(x,y).filter(s=>s.z<=v.z&&s.z<cutZ&&!hidden(x,y,s.z)).at(-1);
+    const surface=(x,y)=>store.surfaces(x,y).filter(s=>s.z<=v.z&&belowCut(store,x,y,s.z,cutZ)&&!hidden(x,y,s.z)).at(-1);
     const surf=surface(cx,cy)||surface(v.x,v.y);
     const cell=surf?{x:surf.x,y:surf.y,z:surf.z}:null;
     if(Number.isFinite(preferredFloor)&&(!cell||(cell.z<preferredFloor&&!reachable?.has(`${cell.x},${cell.y},${cell.z}`))))return null;
@@ -46,7 +55,7 @@ export function pickReachableAlongRay(store, from, to, reachable, { cutZ = Infin
     if (!reachable?.size) return null;
     let found = null;
     const take = (x, y, z, t) => {
-        if (found || z >= cutZ || !reachable.has(`${x},${y},${z}`)) return;
+        if (found || !belowCut(store, x, y, z, cutZ) || !reachable.has(`${x},${y},${z}`)) return;
         if (buildingView?.hiddenAt?.(x, y, z)) return;
         if (!store.surfaces(x, y).some(s => s.z === z && s.headroom >= 2)) return;
         found = { cell: { x, y, z }, voxel: { x, y, z }, t };

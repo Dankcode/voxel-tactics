@@ -119,3 +119,12 @@ test('the debug preview draws all layers and reports the formula audits', () => 
     assert.ok(svg.includes('polyline'), 'play lines');
     for (const k of ['railings', 'vehicles', 'enclosures', 'storeys']) assert.equal(typeof audit[k], 'number');
 });
+
+test('closed lots inside the map get their own pit mesh, kept apart from the continuation city', async () => {
+    const { generateOperation } = await import('../../../../shared/mapgen/Generator.js');
+    const { buildWorldRing } = await import('../WorldRing.js');
+    const { mission } = generateOperation({ plot: 'downtown', seed: 2 });
+    const ring = buildWorldRing(mission.meta.backdrop.world, { ground: mission.meta.streetDatum });
+    const pit = ring.getObjectByName('ring-pit:concrete_wall');
+    assert.ok(pit && pit.geometry.attributes.position.count > 0, 'retaining walls for the in-map excavation');
+});

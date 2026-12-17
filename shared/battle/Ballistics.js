@@ -2,7 +2,7 @@ import { WALKERS, walkerContacts } from './Walker.js';
 import { legPose, rayCapsule } from './WalkerIK.js';
 import { intersectCellShape } from '../voxel/ConnectedShapes.js';
 
-import { castRay, fitArc } from '../voxel/Raycast.js';
+import { castRay, fitArc, traceArc } from '../voxel/Raycast.js';
 import { materialById, MAT } from '../voxel/Materials.js';
 import { coverAgainst, COVER } from '../voxel/Cover.js';
 import { createRng, hashString } from '../util/Rng.js';
@@ -141,6 +141,9 @@ export function stepOutTiles(store, u, aimPoint, { occupied = null } = {}) {
     return out.sort((a, b) => a.rank - b.rank).map(({ rank, ...t }) => t);
 }
 
+export const UNDERHAND_H = 1.05;
+export const UNDERHAND_APEXES = Object.freeze([0.9, 0.6, 0.4, 0.25, 0.12]);
+
 export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOut = true, requestedApex = 2.8 } = {}) {
     const base = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + 1.6 };
     const blocks = (s, x, y, z) => materialById(s.get(x, y, z)).projectile !== 'pass';
@@ -160,6 +163,17 @@ export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOu
     };
     const baseArc = fitArc(store, base, land, requestedApex);
     if (baseArc.ok) return { hand: base, land, lean: null, side: null, step: null, ...baseArc };
+    const underhand = () => {
+        const hand = { x: base.x + fx * 0.3, y: base.y + fy * 0.3, h: u.z + 1 + UNDERHAND_H };
+        if (!validHand(base, hand, false)) return null;
+        for (const apex of UNDERHAND_APEXES) {
+            const r = traceArc(store, hand, land, apex);
+            if (r.ok) return { hand, land, lean: null, side: 'right', step: null, underhand: true, apex, ...r };
+        }
+        return null;
+    };
+    const roofed = materialById(store.get(u.x, u.y, u.z + 3)).solid;
+    if (roofed) { const r = underhand(); if (r) return r; }
 
     const tryCands = (anchor, cands, crossTile = true) => {
         for (const c of cands) {
@@ -216,6 +230,8 @@ export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOu
         }
     }
 
+    const lastTry = roofed ? null : underhand();
+    if (lastTry) return lastTry;
     return { hand: base, land, lean: null, side: null, step: null, ...baseArc };
 }
 
