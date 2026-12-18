@@ -74,7 +74,7 @@ export const GROUPED = {
     hedge: { slot: 'hedge', top: 0.86 },
     planter: { slot: 'self', top: 0.6, soil: true },
     sandbag: { slot: 'sandbag', top: 0.9 },
-    drystone: { slot: 'drystone', top: 0.92 }
+    drystone: { slot: 'drystone', top: 0.78, coping: 0.12 }
 };
 for (const [family, def] of Object.entries(GROUPED)) {
     const band = BANDS[family];
@@ -82,6 +82,7 @@ for (const [family, def] of Object.entries(GROUPED)) {
         const poly = bandFootprint(mask, band.thickness, band.radius);
         CONNECTED_PIECES[`joined_${family}_${mask}_top`] = { meta: { group: 'connected-cover', text: `Connected ${family} run, top module` }, build: () => {
             const parts = [{ slot: def.slot, geometry: prismGeometry(poly, 0, def.top) }];
+            if (def.coping) parts.push({ slot: 'coping', geometry: prismGeometry(bandFootprint(mask, band.thickness + 0.12, band.radius), def.top, def.top + def.coping) });
             if (def.soil) parts.push({ slot: 'soil', geometry: prismGeometry(bandFootprint(mask, band.thickness - 0.14, band.radius * 0.6), def.top - 0.04, def.top + 0.014, false) });
             return parts;
         } };

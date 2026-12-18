@@ -90,15 +90,15 @@ test('a floor cut keeps the ascending flight in view as a solid stair, hides fre
     view.setVisual({ hints, decor:[{kind:'wall_sconce',x:6,y:5,z:7,free:true}] });
     const count = (opts, name) => view.buildChunk(store,0,0,0,opts)
         .filter(m=>m.geometry===pieces.get(name)[0].geometry).reduce((n,m)=>n+m.count,0);
-    assert.equal(count({},'stair_step'),6);
+    assert.equal(count({},'stair_solid_step'),6);
     assert.equal(count({},'wall_sconce'),1);
-    assert.equal(count({cutZ:7},'stair_step'),6,'the stairs up to the next floor stay visible below the cut');
-    assert.equal(count({cutZ:7},'stair_block'),6,'each step stands on a solid column');
+    assert.equal(count({cutZ:7},'stair_solid_step'),6,'the stairs up to the next floor stay visible below the cut');
+    assert.equal(count({cutZ:7},'stair_solid_block'),6,'each step stands on a solid column');
     assert.equal(count({cutZ:7},'wall_sconce'),0);
-    assert.equal(count({cutZ:4},'stair_step'),3,'a flight starting above the cut stays hidden');
+    assert.equal(count({cutZ:4},'stair_solid_step'),3,'a flight starting above the cut stays hidden');
     const hidden = {hidden:(_x,_y,z)=>z>=7};
-    assert.equal(count(hidden,'stair_step'),3);
-    assert.equal(count(hidden,'stair_block'),3);
+    assert.equal(count(hidden,'stair_solid_step'),3);
+    assert.equal(count(hidden,'stair_solid_block'),3);
     assert.equal(count(hidden,'wall_sconce'),0);
 });
 
@@ -110,5 +110,20 @@ test('wall ends at a cell boundary have triangles facing both ways along each ax
         const sides = new Set(Array.from(mesh.index.array,i=>[n.getX(i),n.getY(i),n.getZ(i)].join(',')));
         assert.equal(sides.size,6);
         assert.equal(mesh.index.count,36);
+    }
+});
+
+test('every flight, stone, wood or steel, is drawn solid to the ground with no see-through stairs', async () => {
+    const { buildAllPieces } = await import('./KitPieces.js');
+    const pieces = buildAllPieces();
+    const kit = { piece: id => pieces.get(id.replace(/@sharp$/, '')), material: () => new THREE.MeshBasicMaterial() };
+    const count = (meshes, id) => { const geo = pieces.get(id)[0].geometry; return meshes.filter(m => m.geometry === geo).reduce((n, m) => n + m.count, 0); };
+    for (const [mat, step, block] of [['stairs_stone', 'stair_solid_step', 'stair_solid_block'], ['stairs_wood', 'stair_solid_step', 'stair_solid_block'], ['steel_stair', 'stair_solid_step', 'stair_solid_block']]) {
+        const store = new VoxelStore(8, 8, 8);
+        store.fill(0, 0, 0, 7, 7, 1, 'concrete');
+        store.set(2, 3, 2, MAT[mat]); store.set(3, 3, 2, MAT[mat]); store.set(3, 3, 3, MAT[mat]);
+        const meshes = new KitView(kit, []).buildChunk(store, 0, 0, 0, { cutZ: Infinity });
+        assert.equal(count(meshes, step), 2, `${mat} treads`);
+        assert.equal(count(meshes, block), 1, `${mat} core under the upper tread`);
     }
 });

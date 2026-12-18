@@ -232,8 +232,15 @@ export function dressRoof(m,out) {
     for(let y=out.y0+2+oy;y<=out.y0+out.d-3;y+=5)for(let x=out.x0+2+ox;x<=out.x0+out.w-3;x+=5) {
         const alongX=((x+y+h)&1)===0,cells=[[x,y],alongX?[x+1,y]:[x,y+1]];
         if(cells.some(([cx,cy])=>cx>out.x0+out.w-3||cy>out.y0+out.d-3||nearEntry(cx,cy)||s.get(cx,cy,z)!==AIR||!s.isSolid(cx,cy,z-1)))continue;
-        const kind=((x+y+h)%5===0)?'rooftop_ac':'hvac';
-        for(const [cx,cy] of cells){s.set(cx,cy,z,MAT.appliance);m.ctx.hints[`${cx},${cy},${z}`]={piece:kind,yaw:alongX?0:Math.PI/2};}
+        const block=[[x,y],[x+1,y],[x,y+1],[x+1,y+1]];
+        const blockFree=block.every(([cx,cy])=>cx<=out.x0+out.w-3&&cy<=out.y0+out.d-3&&!nearEntry(cx,cy)&&s.get(cx,cy,z)===AIR&&s.isSolid(cx,cy,z-1));
+        if(((x+y+h)%5===0)&&blockFree&&typeof m.object==='function'){
+            for(const [cx,cy] of block)s.set(cx,cy,z,MAT.appliance);
+            m.object('rooftop_ac',block.map(([cx,cy])=>[cx,cy,z]),{axis:'x',dir:1,size:[2,2]});
+            out.roofPlant.push(block);
+            continue;
+        }
+        for(const [cx,cy] of cells){s.set(cx,cy,z,MAT.appliance);m.ctx.hints[`${cx},${cy},${z}`]={piece:'hvac',yaw:alongX?0:Math.PI/2};}
         out.roofPlant.push(cells);
     }
     const vx=out.x0+2,vy=out.y0+out.d-3;

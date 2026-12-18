@@ -6,7 +6,7 @@ import { LOT, BAY, STOREY } from './KitMetric.js';
 import { createPlot, familyForSite, PLOT_FAMILIES, plotLot, SIDE_VEC, OPPOSITE } from './PlotCatalogue.js';
 import { LOT_KINDS, DISTRICT_WALLS, DISTRICT_PALETTE, lotKindsFor } from './LotCatalogue.js';
 import { Field, picturePrior, lineOfPlay, sightlineField, heightIntent, noiseField, gridPath, fbm, NOISE_LAYERS } from './Fields.js';
-import { roadLotCells, solveDistricts, solveLots, placeBuildings, classifyBays, solveBays, piecesFromBays, planPockets } from './ExteriorSolver.js';
+import { roadLotCells, solveDistricts, solveLots, placeBuildings, classifyBays, solveBays, piecesFromBays, planPockets, bayCompatible } from './ExteriorSolver.js';
 import { planParcelPins, planStreetTrees, planRoadsideCover } from './ParcelTemplates.js';
 import { placeCore, solveInteriorPlan, bayGridOf } from './InteriorPlanSolver.js';
 import { solveFacadeV3 } from './FacadeSolver.js';
@@ -18,6 +18,7 @@ import { fireEscapeTemplate, FIRE_ESCAPE, SIDE_FRAME, facadeOrigin, facadeLength
 import { hashString } from '../util/Rng.js';
 import { solveWaveFunctionCollapse } from '../generation/WaveFunctionCollapse.js';
 import { buildWithRepair } from './Repair.js';
+import { gradeMap } from './MapGrade.js';
 import { planLotTerraces, planTerrainFeatures, OPERATION_FLOWS } from './TerrainFeatures.js';
 import { planPrisonComplex } from './PrisonComplex.js';
 import { planSkyscraperRooftop } from './RooftopComplex.js';
@@ -514,6 +515,16 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
         const layoutPins = new Map([...roadPins, ...treePins, ...planParcelPins(plot, bayGrid, lotKindAt, kind => LOT_KINDS[kind]?.pool, { parcels, seed })]);
         solveArgs.soft = new Set();
         for (const [id, piece] of layoutPins) if (!pins.has(id)) { pins.set(id, piece); solveArgs.soft.add(id); }
+        const order = [...solveArgs.soft].sort((a, b) => (roadPins.has(b) ? 1 : 0) - (roadPins.has(a) ? 1 : 0));
+        for (const id of order) {
+            const t = pins.get(id); if (!t) continue;
+            const [bx, by] = id.split(',').map(Number);
+            const clash = Object.entries(SIDE_VEC).some(([side, [dx, dy]]) => {
+                const n = pins.get(`${bx + dx},${by + dy}`);
+                return n && !(side === 'e' || side === 's' ? bayCompatible(t, n, side) : bayCompatible(n, t, side === 'w' ? 'e' : 's'));
+            });
+            if (clash) { pins.delete(id); solveArgs.soft.delete(id); }
+        }
     }
     const bays = solveBays({ ...solveArgs, pins });
     const pieces = piecesFromBays(bays, bayGrid);
@@ -760,10 +771,12 @@ export function operationOptions(o = {}) {
     return opt;
 }
 
-export function generateOperation({ plot: family = 'downtown', seed = 1, objective = null, verticalFlow = 'auto', timeOfDay = null, forceLevel = null, compile = true } = {}) {
+export const GRADE_RETRIES = 4;
+
+export function generateOperation({ plot: family = 'downtown', seed = 1, objective = null, verticalFlow = 'auto', timeOfDay = null, forceLevel = null, compile = true, grade = false } = {}) {
     if (!PLOT_FAMILIES[family]) throw Error(`operation.plot: unknown plot ${family}`);
     if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw Error('operation.seed: integer 0–4294967295 required');
-    let last;
+    let last, best = null;
     for (let attempt = 0; attempt < 16; attempt++) {
         const s = (seed + attempt * 7919) >>> 0;
         try {
@@ -776,9 +789,19 @@ export function generateOperation({ plot: family = 'downtown', seed = 1, objecti
             const op = { site, layout, design, context };
             if (compile) op.mission = buildWithRepair(op, { seed: attempt >= 6 ? s : seed });
             delete op.context;
+            if (compile) {
+                const g = gradeMap(op.mission, { layout, family });
+                op.mission.meta.grade = { score: g.score, max: g.max, missed: g.items.filter(i => !i.ok).map(i => i.id) };
+                if (grade && !g.pass && attempt < GRADE_RETRIES) {
+                    if (!best || g.score > best.mission.meta.grade.score) best = op;
+                    last = Error(`grade ${g.score}/${g.max}: ${op.mission.meta.grade.missed.join(', ')}`);
+                    continue;
+                }
+            }
             return op;
         } catch (e) { last = e; }
     }
+    if (best) return best;
     throw Error(`operation.generate: ${last?.message}`);
 }
 

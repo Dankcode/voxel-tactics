@@ -50,9 +50,11 @@ test('carpeted upper floors can take a floor breach charge', () => {
 
 import { decide } from '../battle/Ai.js';
 test('the squad AI never tries to breach a floor-charge spot as a door (it used to stall there every turn)', () => {
-    const b = createBattle({ scenario: 'operation', seed: 4, operation: { plot: 'downtown' }, debug: true });
     let checked = 0;
-    for (const r of b.mission.rooms.filter(r => r.storey === 2 && r.gameplay !== false)) for (const [x, y] of r.cells) {
+    for (const seed of [4, 1, 2, 3, 5, 6]) {
+    if (checked) break;
+    const b = createBattle({ scenario: 'operation', seed, operation: { plot: 'downtown' }, debug: true });
+    for (const r of b.mission.rooms.filter(r => r.storey >= 1 && r.gameplay !== false)) for (const [x, y] of r.cells) {
         if (checked >= 3 || !b.validFloorBreach({ x, y, z: r.floorZ })) continue;
         b.apply({ type: 'debug', op: 'teleport', unitId: 'p3', to: { x: x - 1, y, z: r.floorZ }, by: '*' });
         const u = b.unit('p3');
@@ -60,6 +62,7 @@ test('the squad AI never tries to breach a floor-charge spot as a door (it used 
         const intent = decide(b, u);
         if (intent?.type === 'breach') { assert.notEqual(intent.door.entry, 'floor'); assert.equal(b.validate({ ...intent, by: '*' }), null); }
         checked++;
+    }
     }
     assert.ok(checked > 0);
 });

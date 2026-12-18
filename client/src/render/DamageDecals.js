@@ -213,6 +213,22 @@ export function scorchTexture() {
     return texture(c);
 }
 
+export function impactTexture() {
+    const c = canvas(256), r = rng(29), n = c.n;
+    const holes = Array.from({ length: 7 }, (_, i) => [n * (0.5 + (r() - 0.5) * (i ? 0.62 : 0.1)), n * (0.5 + (r() - 0.5) * (i ? 0.62 : 0.1)), 7 + r() * 6]);
+    for (const [hx, hy, hr] of holes) {
+        for (let y = Math.floor(hy - hr * 3); y < hy + hr * 3; y++) for (let x = Math.floor(hx - hr * 3); x < hx + hr * 3; x++) {
+            if (x < 0 || y < 0 || x >= n || y >= n) continue;
+            const d = Math.hypot(x - hx, y - hy), jag = 1 + 0.25 * Math.sin(Math.atan2(y - hy, x - hx) * 7 + hr);
+            if (d < hr * 0.55) plot(c, x, y, [10, 9, 8], 250);
+            else if (d < hr * 1.15 * jag) plot(c, x, y, [196, 188, 176], Math.round(200 * (1 - (d - hr * 0.55) / (hr * 0.7 * jag))));
+            else if (d < hr * 2.6 * jag) plot(c, x, y, [40, 36, 32], Math.round(70 * (1 - (d - hr * 1.15) / (hr * 1.5 * jag)) * (0.6 + r() * 0.4)));
+        }
+        for (let k = 0; k < 3; k++) crackLine(c, r, hx, hy, hr * (1.6 + r() * 1.4), r() * Math.PI * 2, 0, [26, 22, 20], 170);
+    }
+    return texture(c);
+}
+
 export function sootTexture() {
     const c = canvas(256), r = rng(13), n = c.n;
     const streak = Array.from({ length: n }, () => 0.65 + r() * 0.35);
@@ -276,10 +292,12 @@ function footBox(store, x, y, z) {
 }
 const open = (store, x, y, z) => { const m = materialById(store.get(x, y, z)); return !m.solid || m.shatters; };
 
+export const IMPACT_SCALE = Object.freeze([0, 0.6, 0.78, 0.92, 1]);
+
 export class DamageDecals {
     constructor({ clipping = [] } = {}) {
         this.clipping = clipping;
-        this.tex = { rubble: rubbleTexture(), fray: frayTexture(), scorch: scorchTexture(), soot: sootTexture(), edge: edgeTexture(), breach: breachTexture() };
+        this.tex = { rubble: rubbleTexture(), fray: frayTexture(), scorch: scorchTexture(), soot: sootTexture(), edge: edgeTexture(), breach: breachTexture(), impact: impactTexture() };
         this.materials = new Map();
         this.geometry = new THREE.PlaneGeometry(1, 1);
         this.stats = { decals: 0 };
@@ -303,10 +321,23 @@ export class DamageDecals {
         const scars = store.scars || new Set(), scorch = store.scorch || new Map();
         for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
             const m = materialById(store.get(x, y, z));
-            if (!isDecalSurface(m) || hidden(x, y, z)) continue;
+            if (hidden(x, y, z)) continue;
+            if (m.solid && !m.liquid && !m.shatters && m.render !== 'none') {
+                const isWall = isDecalWall(m), hits = store.impacts?.get(`${x},${y},${z}`);
+                if (hits) {
+                    const box = footBox(store, x, y, z), mask = isWall ? wallMask(store, x, y, z) : 0;
+                    for (const [face, n] of Object.entries(hits)) {
+                        const d = face.split(',').map(Number), [dx, dy, dz] = d;
+                        if (dz < 0 || (dz > 0 && z + 1 >= cutZ)) continue;
+                        if (isWall && !wallFaceAllowed(mask, dx, dy, dz)) continue;
+                        if (dz === 0 ? !open(store, x + dx, y + dy, z) : !open(store, x, y, z + dz)) continue;
+                        out.push({ kind: 'impact', tint: 0xffffff, opacity: 1, matrix: faceMatrix(box, z, d, { scale: IMPACT_SCALE[Math.min(n, IMPACT_SCALE.length - 1)], spin: hashSpin(x + n, y, z), inset: 0.01 }) });
+                    }
+                }
+            }
+            if (!isDecalSurface(m)) continue;
             const isWall = isDecalWall(m);
             const soot = scorch.get(`${x},${y},${z}`) || 0;
-
             const seenScar = (sx, sy, sz) => sz < cutZ && scars.has(`${sx},${sy},${sz}`) && !store.isSolid(sx, sy, sz);
             let nearScar = false;
             if (scars.size) for (const [dx, dy, dz] of DIRS) if (seenScar(x + dx, y + dy, z + dz)) { nearScar = true; break; }

@@ -1,3 +1,4 @@
+import { impactFace } from '../../../shared/voxel/VoxelStore.js';
 import * as THREE from 'three';
 import { EVENT_TO_CLIP, CLIP_HOLD } from './AnimationClips.js';
 import { WEAPONS, THROWABLES } from '../../../shared/content/weapons.js';
@@ -481,6 +482,7 @@ export class EventPlayer {
                     last = Math.max(last, delay + travel / tracerSpeed);
                     fx.tracer(tracerFrom, p.to, color, { delay, speed: tracerSpeed, light: i === 0, arc: p.arc || null, onArrive: () => {
                         const family=p.kind==='voxel'?materialById(p.material ?? g.battle?.store.get(p.voxel?.x, p.voxel?.y, p.voxel?.z) ?? 0).family||'stone':p.kind==='unit'?'unit':null;
+                        if(p.kind==='voxel'&&p.voxel){g.battle?.store.addImpact?.(p.voxel.x,p.voxel.y,p.voxel.z,impactFace(p.voxel,p.to));g.voxelView?.flush({maxMs:4});}
                         if(family){fx.impact(p.to,family);if(audible&&i%perRound===0)g.audio.play(impactSound(family),{volume:.28});}
                         if (isEnemyShooter && p.kind !== 'unit' && i % perRound === 0) this.cue('miss', { at: { x: p.to.x, y: p.to.y } });
                         if (p.kind === 'unit') {

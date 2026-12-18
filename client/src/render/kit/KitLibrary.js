@@ -78,7 +78,8 @@ export const SLOTS = {
     barrel: { tex: 'self', uv: 'mesh', rough: 0.7 },
     hay: { tex: 'hay', uv: 'mesh', rough: 1 },
     sandbag: { tex: 'sandbag', uv: 'world', scale: 0.8, rough: 1 },
-    drystone: { tex: 'stone', uv: 'world', scale: 1.2, color: 0xb8b0a0, rough: 0.95 },
+    drystone: { tex: 'stone', uv: 'world', scale: 1.2, color: 0xfff6e4, rough: 0.95 },
+    coping: { tex: null, color: 0xd9d2c2, rough: 0.75 },
     rock: { tex: 'stone_floor', uv: 'world', scale: 1.2, color: 0xa8a294, rough: 0.95 },
     leaves: { tex: 'leaves', uv: 'world', scale: 1.2, rough: 0.9, color: 0xd8ecc0 },
     hedge: { tex: 'hedge', uv: 'world', scale: 1, rough: 0.9, color: 0xe0f0c8 },
@@ -138,6 +139,8 @@ export class KitLibrary {
         for (const id of RUNTIME_CONNECTED) this.pieces.set(id, CONNECTED_PIECES[id].build());
         this.pieces.set('stair_block',PIECES.stair_block.build());
         this.pieces.set('stair_step',PIECES.stair_step.build());
+        this.pieces.set('stair_solid_step',PIECES.stair_solid_step.build());
+        this.pieces.set('stair_solid_block',PIECES.stair_solid_block.build());
         this.pieces.set('road_ramp',PIECES.road_ramp.build());
         this.pieces.set('sf_stair_step',PIECES.sf_stair_step.build());
         this.pieces.set('bollard',PIECES.bollard.build());
@@ -150,7 +153,7 @@ export class KitLibrary {
             'highway_gantry_sign', 'highway_exit_sign',
             'climb_pipe', 'climb_pipe_bottom', 'climb_pipe_top', 'climb_pipe_foot',
             'ladder', 'ladder_bottom', 'ladder_top', 'ladder_foot', 'ladder_wall_brace',
-            'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'metro_track_tie', 'metro_catenary', 'metro_car',
+            'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'metro_track_tie', 'metro_catenary', 'metro_car', 'metro_carriage',
             'escape_rail', 'stair_rail', ...Object.keys(RAILING_PIECES),
             'column', 'crate', 'jersey', 'dumpster', 'hvac', 'fountain'
         ]) {

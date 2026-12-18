@@ -20,6 +20,9 @@ function borderMaterial(color, opacity = 0.9, clipping = null) {
     if (clipping) m.clippingPlanes = clipping;
     return m;
 }
+function ghostMaterial(color, opacity) {
+    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false });
+}
 let _glowRamp = null;
 export function glowRampTexture() {
     if (_glowRamp) return _glowRamp;
@@ -113,13 +116,17 @@ export class Overlays {
         this.objectiveGroup = new THREE.Group(); this.group.add(this.objectiveGroup);
         const hoverTex = hoverTileTexture();
         this.mats = {
-            blueLine: borderMaterial(0x5fd2ff, 0.92, clip), yellowLine: borderMaterial(0xf0c050, 0.88, clip),
+            blueLine: borderMaterial(0x5fd2ff, 0.85, clip), yellowLine: borderMaterial(0xf0c050, 0.8, clip),
             blueGlow: innerGlowMaterial(ZONE.blue, 0.9, clip), yellowGlow: innerGlowMaterial(ZONE.yellow, 0.8, clip),
-            blueFill: new THREE.MeshBasicMaterial({ color: ZONE.blue, transparent: true, opacity: 0.06, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-            yellowFill: new THREE.MeshBasicMaterial({ color: ZONE.yellow, transparent: true, opacity: 0.05, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+            blueFill: new THREE.MeshBasicMaterial({ color: ZONE.blue, transparent: true, opacity: ZONE_FILL_OPACITY, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+            yellowFill: new THREE.MeshBasicMaterial({ color: ZONE.yellow, transparent: true, opacity: ZONE_FILL_OPACITY * 0.8, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
             path: glowMaterial(ZONE.blue, 0.9, clip), pathDash: glowMaterial(ZONE.yellow, 0.9, clip),
             hover: new THREE.MeshBasicMaterial({ map: hoverTex, color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
             objLine: borderMaterial(ZONE.teal, 0.88, clip),
+            blueRamp: new THREE.MeshBasicMaterial({ color: ZONE.blue, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+            yellowRamp: new THREE.MeshBasicMaterial({ color: ZONE.yellow, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+            chevron: borderMaterial(0xffffff, 0.85, clip),
+            blueGhost: ghostMaterial(0x5fd2ff, 0.5), yellowGhost: ghostMaterial(0xf0c050, 0.42),
             objFill: new THREE.MeshBasicMaterial({ color: ZONE.teal, transparent: true, opacity: 0.1, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
             objBeam: glowMaterial(ZONE.teal, 0.5, clip),
             objCase: new THREE.MeshStandardMaterial({ color: 0xd08a2c, roughness: 0.5, metalness: 0.2 })
@@ -216,29 +223,38 @@ export class Overlays {
 
     static flag(o) { o.traverse?.(c => { c.userData.noAO = true; }); return o; }
 
-    showZones(nodes, zones, portals = null) {
+    showZones(nodes, zones, portals = null, { inclines = null, ghost = null } = {}) {
         this.clearRange();
         const fills = { blue: [], yellow: [] };
+        const surf = deckSurface(nodes, inclines);
         for (const [k, zone] of zones) {
             const n = nodes.get(k); if (!n) continue;
             fills[zone]?.push(n);
         }
         if (fills.yellow.length) {
-            const yf = tileMesh(fills.yellow, this.mats.yellowFill, 1 + ZONE_HOVER, true);
+            const yf = tileMesh(fills.yellow, this.mats.yellowFill, 1 + ZONE_HOVER, surf);
             yf.renderOrder = 40;
             this.rangeGroup.add(yf);
         }
         if (fills.blue.length) {
-            const bf = tileMesh(fills.blue, this.mats.blueFill, 1 + ZONE_HOVER + 0.004, true);
+            const bf = tileMesh(fills.blue, this.mats.blueFill, 1 + ZONE_HOVER + 0.004, surf);
             bf.renderOrder = 41;
             this.rangeGroup.add(bf);
         }
         for (const zone of ['yellow', 'blue']) {
             if (!fills[zone].length) continue;
-            const glow = zoneGlowMesh(nodes, zones, zone, zone === 'blue' ? this.mats.blueGlow : this.mats.yellowGlow, 0.38);
-            if (glow) { glow.renderOrder = zone === 'blue' ? 43 : 42; this.rangeGroup.add(glow); }
-            const line = zoneBorderMesh(nodes, zones, zone, zone === 'blue' ? this.mats.blueLine : this.mats.yellowLine);
+            const line = zoneBorderMesh(nodes, zones, zone, zone === 'blue' ? this.mats.blueLine : this.mats.yellowLine, null, inclines);
             if (line) { line.renderOrder = zone === 'blue' ? 45 : 44; this.rangeGroup.add(line); }
+        }
+        if (inclines?.size) {
+            const ramps = inclineMeshes(nodes, zones, inclines, this.mats);
+            for (const m of ramps) this.rangeGroup.add(m);
+        }
+        if (ghost?.size) {
+            for (const zone of ['yellow', 'blue']) {
+                const line = zoneBorderMesh(nodes, ghost, zone, zone === 'blue' ? this.mats.blueGhost : this.mats.yellowGhost);
+                if (line) { line.renderOrder = zone === 'blue' ? 47 : 46; line.userData.ghostFloor = true; this.rangeGroup.add(line); }
+            }
         }
         if (portals?.length) {
             for (const p of portals) {
@@ -621,15 +637,66 @@ function damageTag(text, color) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 export const ZONE_HOVER = 0.14;
+export const ZONE_FILL_OPACITY = 0.035;
 export function zoneDeckY(n) { return overlayHeightAt(n.x + 0.5, n.y + 0.5, n.z); }
+export const BLEND_STEP = 0.6;
+const surfaceCache = new WeakMap();
+export function inclineCorner(n, dir, low, high, vx, vy) {
+    const t = dir.dx * (vx - n.x - 0.5) * 2 + dir.dy * (vy - n.y - 0.5) * 2;
+    return t > 0 ? high : low;
+}
+export function deckSurface(nodes, inclines = null) {
+    let byInc = surfaceCache.get(nodes);
+    if (!byInc) surfaceCache.set(nodes, byInc = new Map());
+    if (byInc.has(inclines)) return byInc.get(inclines);
+    const byXY = new Map(), deck = new Map(), slope = new Map();
+    for (const n of nodes.values()) { const k = `${n.x},${n.y}`; if (!byXY.has(k)) byXY.set(k, []); byXY.get(k).push(n); }
+    const keyOf = n => `${n.x},${n.y},${n.z}`;
+    const deckOf = n => { const k = keyOf(n); if (!deck.has(k)) deck.set(k, zoneDeckY(n)); return deck.get(k); };
+    const slopeOf = n => {
+        const k = keyOf(n), dir = inclines?.get(k);
+        if (!dir) return null;
+        if (!slope.has(k)) slope.set(k, { dir, ...inclineEnds(nodes, inclines, n, dir) });
+        return slope.get(k);
+    };
+    const heightAt = (m, vx, vy) => { const sl = slopeOf(m); return sl ? inclineCorner(m, sl.dir, sl.low, sl.high, vx, vy) : deckOf(m); };
+    const vertex = (n, vx, vy) => {
+        const own = heightAt(n, vx, vy);
+        if (slopeOf(n)) return own;
+        let sum = 0, count = 0;
+        for (const [cx, cy] of [[vx - 1, vy - 1], [vx, vy - 1], [vx - 1, vy], [vx, vy]]) {
+            let best = null;
+            for (const m of byXY.get(`${cx},${cy}`) || []) {
+                if (Math.abs(m.z - n.z) > 1) continue;
+                const d = heightAt(m, vx, vy);
+                if (Math.abs(d - own) <= BLEND_STEP && (best === null || Math.abs(d - own) < Math.abs(best - own))) best = d;
+            }
+            if (best !== null) { sum += best; count++; }
+        }
+        return count ? sum / count : own;
+    };
+    const corners = new Map();
+    const cornersOf = n => {
+        const k = keyOf(n);
+        if (!corners.has(k)) corners.set(k, [vertex(n, n.x, n.y), vertex(n, n.x + 1, n.y), vertex(n, n.x, n.y + 1), vertex(n, n.x + 1, n.y + 1)]);
+        return corners.get(k);
+    };
+    const at = (n, x, z) => {
+        const [h00, h10, h01, h11] = cornersOf(n), u = Math.max(0, Math.min(1, x - n.x)), v = Math.max(0, Math.min(1, z - n.y));
+        return (h00 * (1 - u) + h10 * u) * (1 - v) + (h01 * (1 - u) + h11 * u) * v;
+    };
+    const out = { at, corners: cornersOf };
+    byInc.set(inclines, out);
+    return out;
+}
 function tileMesh(cells, material, yOffset = 1.024, flat = false) {
     const pos = [], uv = [], idx = [], lift = yOffset - 1;
     for (const n of cells) {
-        const b = pos.length / 3, deck = flat ? zoneDeckY(n) + lift : null;
-        const y00 = deck ?? overlayHeightAt(n.x, n.y, n.z) + lift;
-        const y10 = deck ?? overlayHeightAt(n.x + 1, n.y, n.z) + lift;
-        const y11 = deck ?? overlayHeightAt(n.x + 1, n.y + 1, n.z) + lift;
-        const y01 = deck ?? overlayHeightAt(n.x, n.y + 1, n.z) + lift;
+        const b = pos.length / 3, c = flat?.corners ? flat.corners(n) : null, deck = flat && !c ? zoneDeckY(n) + lift : null;
+        const y00 = c ? c[0] + lift : deck ?? overlayHeightAt(n.x, n.y, n.z) + lift;
+        const y10 = c ? c[1] + lift : deck ?? overlayHeightAt(n.x + 1, n.y, n.z) + lift;
+        const y11 = c ? c[3] + lift : deck ?? overlayHeightAt(n.x + 1, n.y + 1, n.z) + lift;
+        const y01 = c ? c[2] + lift : deck ?? overlayHeightAt(n.x, n.y + 1, n.z) + lift;
         pos.push(n.x, y00, n.y, n.x + 1, y10, n.y, n.x + 1, y11, n.y + 1, n.x, y01, n.y + 1);
         uv.push(0, 0, 1, 0, 1, 1, 0, 1);
         idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
@@ -687,23 +754,25 @@ export function zoneHoles(nodes, zones, zone, maxHole = ZONE_HOLE_MAX) {
     return holes;
 }
 
-export function zoneGlowMesh(nodes, zones, zone, material, depth = 0.42) {
+export function zoneGlowMesh(nodes, zones, zone, material, depth = 0.42, skip = null) {
     const pos = [], uv = [], idx = [], lift = ZONE_HOVER + (zone === 'blue' ? 0.008 : 0.006);
     const key = (x, y, z) => `${x},${y},${z}`;
     const holes = zoneHoles(nodes, zones, zone);
     const inSetAt = (x, y, z) => holes.has(`${x},${y}`) || [0, 1, -1].some(dz => { const zv = zones.get(key(x, y, z + dz)); return zone === 'blue' ? zv === 'blue' : !!zv; });
-    let deck = 0;
+    const surf = deckSurface(nodes);
+    let cur = null;
     const band = (ax, az, bx, bz, ix, iz) => {
         const b = pos.length / 3;
         const pts = [[ax, az, 0], [bx, bz, 0], [bx + ix * depth, bz + iz * depth, 1], [ax + ix * depth, az + iz * depth, 1]];
-        for (const [x, z, v] of pts) { pos.push(x, deck + lift, z); uv.push(0.5, v); }
+        for (const [x, z, v] of pts) { pos.push(x, surf.at(cur, x, z) + lift, z); uv.push(0.5, v); }
         idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
     };
     for (const [k, zVal] of zones) {
         if (zone === 'blue' && zVal !== 'blue') continue;
+        if (skip?.has(k)) continue;
         const n = nodes.get(k); if (!n) continue;
         const x0 = n.x, z0 = n.y, x1 = x0 + 1, z1 = z0 + 1;
-        deck = zoneDeckY(n);
+        cur = n;
         if (!inSetAt(n.x, n.y - 1, n.z)) band(x0, z0, x1, z0, 0, 1, n.z);
         if (!inSetAt(n.x, n.y + 1, n.z)) band(x0, z1, x1, z1, 0, -1, n.z);
         if (!inSetAt(n.x - 1, n.y, n.z)) band(x0, z0, x0, z1, 1, 0, n.z);
@@ -720,8 +789,52 @@ export function zoneGlowMesh(nodes, zones, zone, material, depth = 0.42) {
 }
 
 
-export function zoneBorderMesh(nodes, zones, zone, material) {
-    const pos = [], idx = [], w = 0.07, lift = ZONE_HOVER + (zone === 'blue' ? 0.012 : 0.008);
+export const RAMP_EDGE = 0.07;
+
+export function inclineEnds(nodes, inclines, n, dir) {
+    return { low: n.z, high: n.z + 1 };
+}
+
+export function inclineMeshes(nodes, zones, inclines, mats) {
+    const out = [];
+    for (const zone of ['yellow', 'blue']) {
+        const fill = [], fillIdx = [], rail = [], railIdx = [], chev = [], chevIdx = [];
+        const quad = (arr, ix, a, b, c, d) => { const base = arr.length / 3; arr.push(...a, ...b, ...c, ...d); ix.push(base, base + 2, base + 1, base, base + 3, base + 2); };
+        const inSet = (x, y, z) => [0, 1, -1].some(dz => { const v = zones.get(`${x},${y},${z + dz}`); return zone === 'blue' ? v === 'blue' : !!v; });
+        for (const [k, dir] of inclines) {
+            const zv = zones.get(k);
+            if (!zv || (zone === 'blue' ? zv !== 'blue' : zv !== 'yellow')) continue;
+            const n = nodes.get(k); if (!n) continue;
+            const { low, high } = inclineEnds(nodes, inclines, n, dir);
+            const lift = ZONE_HOVER + (zone === 'blue' ? 0.014 : 0.01);
+            const cx = n.x + 0.5, cz = n.y + 0.5, ux = dir.dx * 0.5, uz = dir.dy * 0.5, px = -dir.dy * 0.5, pz = dir.dx * 0.5;
+            const at = (s, t) => { const y = low + (high - low) * (s + 1) / 2 + lift; return [cx + ux * s + px * t, y, cz + uz * s + pz * t]; };
+            const lift2 = 0.01, t = 0.09;
+            for (const side of [-1, 1]) {
+                const a = at(-0.15, side * 0.5), b = at(0.35, 0);
+                const a2 = at(-0.15 + t * 2, side * 0.5), b2 = at(0.35 + t * 2, 0);
+                for (const v of [a, b, a2, b2]) v[1] += lift2;
+                quad(chev, chevIdx, a, b, b2, a2);
+            }
+        }
+        const mesh = (pos, idx, mat, order) => {
+            if (!pos.length) return null;
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+            const m = new THREE.Mesh(g, mat); m.renderOrder = order; m.userData.incline = zone; return m;
+        };
+        for (const m of [
+            mesh(fill, fillIdx, zone === 'blue' ? mats.blueRamp : mats.yellowRamp, zone === 'blue' ? 43 : 42),
+            mesh(rail, railIdx, zone === 'blue' ? mats.blueLine : mats.yellowLine, zone === 'blue' ? 45 : 44),
+            mesh(chev, chevIdx, mats.chevron, 48)
+        ]) if (m) out.push(m);
+    }
+    return out;
+}
+
+export const ZONE_LINE_W = 0.055;
+export const ZONE_JOIN_MAX = 1.05;
+export function zoneBorderMesh(nodes, zones, zone, material, skip = null, inclines = null) {
+    const pos = [], idx = [], w = ZONE_LINE_W, lift = ZONE_HOVER + (zone === 'blue' ? 0.012 : 0.008);
     const key = (x, y, z) => `${x},${y},${z}`;
     const rawAt = (x, y, z) => [0, 1, -1].some(dz => {
         const zv = zones.get(key(x, y, z + dz));
@@ -729,22 +842,49 @@ export function zoneBorderMesh(nodes, zones, zone, material) {
     });
     const holes = zoneHoles(nodes, zones, zone);
     const inSetAt = (x, y, z) => rawAt(x, y, z) || holes.has(`${x},${y}`) || (rawAt(x + 1, y, z) && rawAt(x - 1, y, z) && rawAt(x, y + 1, z) && rawAt(x, y - 1, z));
-    let deck = 0;
-    const rect = (x0, z0, x1, z1) => {
-        const b = pos.length / 3, y = deck + lift;
-        pos.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1);
-        idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    const zoneOk = zv => zone === 'blue' ? zv === 'blue' : !!zv;
+    const linked = (n, dx, dy) => {
+        const own = inclines?.get(key(n.x, n.y, n.z));
+        for (const dz of [0, 1, -1]) {
+            const k = key(n.x + dx, n.y + dy, n.z + dz);
+            if (!zoneOk(zones.get(k))) continue;
+            const other = inclines?.get(k);
+            const along = d => d && (d.dx === dx || d.dx === -dx) && (d.dy === dy || d.dy === -dy) && (dx || dy);
+            if (own && !along(own)) { if (dz === 0 && other && other.dx === own.dx && other.dy === own.dy) return true; continue; }
+            if (!own && other && !along(other)) continue;
+            return true;
+        }
+        if (own || [0, 1, -1].some(dz => inclines?.has(key(n.x + dx, n.y + dy, n.z + dz)))) return false;
+        return inSetAt(n.x + dx, n.y + dy, n.z);
     };
+    const surf = deckSurface(nodes, inclines);
+    const quad = (a, b, c, d) => { const base = pos.length / 3; pos.push(...a, ...b, ...c, ...d); idx.push(base, base + 2, base + 1, base, base + 3, base + 2); };
+    const ends = new Map();
+    const endAt = (x, z, y) => { const k = `${x},${z}`; if (!ends.has(k)) ends.set(k, []); ends.get(k).push(y); };
     for (const [k, zVal] of zones) {
         if (zone === 'blue' && zVal !== 'blue') continue;
+        if (skip?.has(k)) continue;
         const n = nodes.get(k); if (!n) continue;
-        const x0 = n.x, z0 = n.y, x1 = x0 + 1, z1 = z0 + 1, at = (dx, dy) => inSetAt(n.x + dx, n.y + dy, n.z);
-        deck = zoneDeckY(n);
+        const y = (x, z) => surf.at(n, x, z) + lift;
+        const x0 = n.x, z0 = n.y, x1 = x0 + 1, z1 = z0 + 1;
+        const rect = (ax, az, bx, bz) => quad([ax, y(ax, az), az], [bx, y(bx, az), az], [bx, y(bx, bz), bz], [ax, y(ax, bz), bz]);
+        const at = (dx, dy) => (dx && dy) ? inSetAt(n.x + dx, n.y + dy, n.z) : linked(n, dx, dy);
         const hasN = at(0, -1), hasS = at(0, 1), hasW = at(-1, 0), hasE = at(1, 0);
-        if (!hasN) rect(x0 - (hasW && at(-1, -1) ? w : 0), z0, x1 + (hasE && at(1, -1) ? w : 0), z0 + w, n.z);
-        if (!hasS) rect(x0 - (hasW && at(-1, 1) ? w : 0), z1 - w, x1 + (hasE && at(1, 1) ? w : 0), z1, n.z);
-        if (!hasW) rect(x0, z0 + (hasN ? 0 : w), x0 + w, z1 - (hasS ? 0 : w), n.z);
-        if (!hasE) rect(x1 - w, z0 + (hasN ? 0 : w), x1, z1 - (hasS ? 0 : w), n.z);
+        const mark = (...pts) => { for (const [px, pz] of pts) endAt(px, pz, y(px, pz)); };
+        if (!hasN) { rect(x0 - (hasW && at(-1, -1) ? w : 0), z0, x1 + (hasE && at(1, -1) ? w : 0), z0 + w); mark([x0, z0], [x1, z0]); }
+        if (!hasS) { rect(x0 - (hasW && at(-1, 1) ? w : 0), z1 - w, x1 + (hasE && at(1, 1) ? w : 0), z1); mark([x0, z1], [x1, z1]); }
+        if (!hasW) { rect(x0, z0 + (hasN ? 0 : w), x0 + w, z1 - (hasS ? 0 : w)); mark([x0, z0], [x0, z1]); }
+        if (!hasE) { rect(x1 - w, z0 + (hasN ? 0 : w), x1, z1 - (hasS ? 0 : w)); mark([x1, z0], [x1, z1]); }
+    }
+    for (const [k, ys] of ends) {
+        const [x, z] = k.split(',').map(Number);
+        const levels = [...new Set(ys.map(v => Math.round(v * 1000) / 1000))].sort((p, q) => p - q);
+        for (let i = 1; i < levels.length; i++) {
+            const lo = levels[i - 1], hi = levels[i];
+            if (hi - lo < 0.01 || hi - lo > ZONE_JOIN_MAX) continue;
+            quad([x - w, lo, z], [x + w, lo, z], [x + w, hi, z], [x - w, hi, z]);
+            quad([x, lo, z - w], [x, lo, z + w], [x, hi, z + w], [x, hi, z - w]);
+        }
     }
     if (!pos.length) return null;
     const g = new THREE.BufferGeometry();

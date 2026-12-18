@@ -512,18 +512,62 @@ export function piecesFromBays(bays, bayGrid) {
     return out;
 }
 
-const POCKET_COVER = Object.freeze({
-    lawn: ['low_wall', 'hedge', 'planter', 'bench'], grass: ['low_wall', 'hedge', 'planter', 'bench'],
-    forest_floor: ['drystone', 'low_wall', 'hedge'], yard: ['low_wall', 'planter', 'bench'],
-    sidewalk: ['planter', 'tall_planter', 'low_wall', 'bench'], paving: ['planter', 'tall_planter', 'low_wall', 'bench'],
-    cobble: ['planter', 'tall_planter', 'low_wall', 'bench'], stone_floor: ['planter', 'low_wall', 'bench'],
-    concrete: ['low_wall', 'drystone', 'planter', 'bollard'], gravel: ['low_wall', 'drystone', 'planter', 'bollard'],
-    deck: ['low_wall', 'planter', 'bench'], snow: ['drystone', 'low_wall', 'planter'],
-    sand: ['drystone', 'low_wall'], road: ['bollard', 'low_wall', 'planter'], asphalt: ['bollard', 'planter']
+export const POCKET_STORIES = Object.freeze({
+    street: [
+        { story: 'bus_stop', centre: 'bus_stop', side: 'planter' },
+        { story: 'cafe_terrace', centre: 'cafe_patio', side: 'planter' },
+        { story: 'bench_row', centre: 'bench', side: 'tall_planter' },
+        { story: 'planting_strip', centre: 'tall_planter', side: 'planter' }
+    ],
+    square: [
+        { story: 'market', centre: 'market_stall', side: 'planter' },
+        { story: 'cafe_terrace', centre: 'cafe_patio', side: 'planter' },
+        { story: 'fountain_seating', centre: 'tall_planter', side: 'bench' }
+    ],
+    yard: [
+        { story: 'security_post', centre: 'checkpoint', side: 'jersey' },
+        { story: 'roadworks', centre: 'jersey', side: 'bollard' },
+        { story: 'barrier_line', centre: 'jersey', side: 'jersey' }
+    ],
+    green: [
+        { story: 'park_bench', centre: 'bench', side: 'hedge' },
+        { story: 'garden_wall', centre: 'hedge', side: 'low_wall' }
+    ],
+    deck: [{ story: 'waterfront_seating', centre: 'bench', side: 'planter' }],
+    wild: [{ story: 'field_wall', centre: 'drystone', side: 'drystone' }],
+    road: [{ story: 'roadworks', centre: 'jersey', side: 'bollard' }]
 });
+const STORY_CLASS = Object.freeze({
+    sidewalk: 'street', paving: 'street', cobble: 'square', stone_floor: 'square',
+    concrete: 'yard', gravel: 'yard', lawn: 'green', grass: 'green', yard: 'green', forest_floor: 'wild',
+    deck: 'deck', snow: 'wild', sand: 'wild', road: 'road', asphalt: 'road'
+});
+export const WALL_STORY = Object.freeze({
+    sidewalk: ['planter'], paving: ['planter'], cobble: ['drystone', 'planter'], deck: ['planter'],
+    concrete: ['jersey'], gravel: ['jersey'], snow: ['drystone'],
+    sand: ['drystone'], forest_floor: ['drystone'], lawn: ['drystone'], asphalt: ['jersey'], road: ['jersey']
+});
+export const QUIET_LOTS = Object.freeze(new Set(['pocket_park', 'plaza', 'civic_green', 'courtyard_park', 'backyard', 'civic_plaza', 'overlook_plaza', 'subway_plaza']));
+export function storyWall(piece, surf, salt = 0, lotKind = null) {
+    if (!piece || piece.base !== 'low_wall' || !/^low_wall_[nsew]$/.test(piece.piece || '')) return null;
+    const options = (WALL_STORY[surf] || []).filter(b => !(QUIET_LOTS.has(lotKind) && b === 'jersey'));
+    if (!options.length) return null;
+    const base = options[Math.abs(salt) % options.length], id = `${base}_${piece.piece.slice(-1)}`, q = BAY_PIECES[id];
+    if (!q || !q.surfaces?.includes(surf) || q.cover !== 'half' || q.cells.length !== piece.cells.length) return null;
+    return { ...piece, base, piece: id, cells: piece.cells.map(([cx, cy, stack], i) => [cx, cy, q.cells[i]?.[2] || stack]) };
+}
+export function storyPiece(base, facing) {
+    if (base === 'dumpster') return BAY_PIECES[facing === 'n' || facing === 's' ? 'dumpster_x' : 'dumpster_y'];
+    return BAY_PIECES[`${base}_${facing}`] || BAY_PIECES[base] || null;
+}
+const SIDE_STEP = Object.freeze({ n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] });
 const bayCls = b => b.cls.startsWith('parking_') || b.cls === 'carriageway' ? 'asphalt' : b.cls.startsWith('lane_') ? 'lane' : b.cls;
 const onRoad = b => b.cls === 'carriageway' || b.cls.startsWith('lane_') || b.cls.startsWith('parking_');
-const pocketCover = b => POCKET_COVER[bayCls(b)] || [];
+const pocketStories = b => POCKET_STORIES[STORY_CLASS[bayCls(b)]] || [];
+const kerbFacing = (bay, bayGrid) => {
+    for (const [f, [ox, oy]] of Object.entries(SIDE_STEP)) { const nb = bayGrid.at(bay.bx + ox, bay.by + oy); if (nb && onRoad(nb)) return f; }
+    return null;
+};
 const EDGE_ANCHOR_BASES = new Set(['planter', 'tall_planter', 'bench', 'bollard']);
 const hasBayEdgeAnchor = (bay, bayGrid) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ox, oy]) => {
     const nb = bayGrid.at(bay.bx + ox, bay.by + oy);
@@ -539,28 +583,53 @@ export function planPockets(main, bayGrid, { seed, spacing = null } = {}) {
         const p = main[i], q = main[Math.min(main.length - 1, i + 3)], dx = q.x - p.x, dy = q.y - p.y;
         const len = Math.hypot(dx, dy) || 1;
         const toward = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
-        const fits = (base, b, anchored = hasBayEdgeAnchor(b, bayGrid)) => {
+        const fits = (base, b, facing, anchored = hasBayEdgeAnchor(b, bayGrid)) => {
             if (!anchored && EDGE_ANCHOR_BASES.has(base)) return false;
-            const id = `${base}_${toward}`, piece = BAY_PIECES[id];
+            const piece = storyPiece(base, facing);
             return piece && piece.surfaces?.includes(bayCls(b)) && !piece.cells.some(([x, y]) => b.protected.some(([px, py]) => px === x && py === y));
+        };
+        const free = b => b && !b.blocked && !onRoad(b) && !pins.has(`${b.bx},${b.by}`);
+        const runOf = (c, facing) => {
+            const along = facing === 'n' || facing === 's' ? [1, 0] : [0, 1];
+            const sides = [along, [-along[0], -along[1]]].map(([ox, oy]) => bayGrid.at(c.bx + ox, c.by + oy));
+            return { centre: c, sides };
+        };
+        const membersOf = (set, c, facing) => {
+            const { centre, sides } = runOf(c, facing), anchored = hasBayEdgeAnchor(centre, bayGrid);
+            if (!fits(set.centre, centre, facing, anchored)) return null;
+            const okSides = sides.filter(b => free(b) && fits(set.side, b, facing, anchored));
+            if (okSides.length === 2) return [[centre, set.centre], ...okSides.map(b => [b, set.side])];
+            const sameSides = sides.filter(b => free(b) && fits(set.centre, b, facing, anchored));
+            if (sameSides.length === 2) return [[centre, set.centre], ...sameSides.map(b => [b, set.centre])];
+            if (sameSides.length === 1) return [[centre, set.centre], [sameSides[0], set.centre]];
+            if (okSides.length === 1) return [[centre, set.side], [okSides[0], set.side]];
+            return [[centre, set.centre]];
+        };
+        const placeSet = (set, c, facing) => {
+            const members = membersOf(set, c, facing);
+            if (!members) return null;
+            for (const [b, base] of members) pins.set(`${b.bx},${b.by}`, storyPiece(base, facing).id);
+            return members.map(([b]) => [b.bx, b.by]);
         };
         let centre = null;
         for (const sd of [side, -side]) for (const r of [2, 3, 4, 5, 6]) {
             if (centre) break;
             const cx = Math.round(p.x - dy / len * sd * r), cy = Math.round(p.y + dx / len * sd * r), c = bayGrid.at(Math.floor(cx / BAY), Math.floor(cy / BAY));
-            if (c && !c.blocked && !onRoad(c) && !pins.has(`${c.bx},${c.by}`) && pocketCover(c).some(base => fits(base, c))) centre = c;
+            if (!free(c)) continue;
+            const facing = kerbFacing(c, bayGrid) || toward;
+            if (pocketStories(c).some(set => fits(set.centre, c, facing))) centre = c;
         }
         let placed = false;
         if (centre) {
-
-            const along = toward === 'n' || toward === 's' ? [1, 0] : [0, 1];
-            const run = [[0, 0], along, [-along[0], -along[1]]].map(([ox, oy]) => bayGrid.at(centre.bx + ox, centre.by + oy)).filter(b => b && !b.blocked && !onRoad(b) && !pins.has(`${b.bx},${b.by}`));
-            const anchored = run.length ? hasBayEdgeAnchor(run[0], bayGrid) : false;
-            const options = run.length ? pocketCover(run[0]).filter(base => fits(base, run[0], anchored)) : [];
-            const base = options.length ? options[Math.floor(unit(`${seed}:pocket:${k}`) * Math.min(options.length, 3))] : null;
-            const members = base ? run.filter(b => fits(base, b, anchored)) : [];
-            for (const b of members) pins.set(`${b.bx},${b.by}`, `${base}_${toward}`);
-            if (members.length) { pockets.push({ id: k, x: centre.x + 1, y: centre.y + 1, facing: toward, along: i / Math.max(1, main.length - 1), bays: members.map(b => [b.bx, b.by]) }); placed = true; }
+            const facing = kerbFacing(centre, bayGrid) || toward;
+            const scored = pocketStories(centre).map(set => ({ set, n: membersOf(set, centre, facing)?.length || 0 })).filter(o => o.n);
+            const best = Math.max(0, ...scored.map(o => o.n)), sets = scored.filter(o => o.n === best).map(o => o.set);
+            const set = sets.length ? sets[Math.floor(unit(`${seed}:pocket:${k}`) * sets.length)] : null;
+            const bays = set ? placeSet(set, centre, facing) : null;
+            if (bays) {
+                pockets.push({ id: k, x: centre.x + 1, y: centre.y + 1, facing: toward, story: set.story, along: i / Math.max(1, main.length - 1), bays });
+                placed = true;
+            }
         }
         if (placed) {
             k++; side = -side;

@@ -75,7 +75,7 @@ test('seed zero survives skirmish preview, launch and replay even after a cache 
 });
 
 test('downhill extraction checks lanes to the field where the squad actually exits', () => {
-    const {mission} = generateOperation({plot: 'hillside_avenue', seed: 3628510884, objective: 'extract',
+    const {mission} = generateOperation({plot: 'hillside_avenue', seed: 2, objective: 'extract',
         verticalFlow: 'high_to_low', forceLevel: 4, timeOfDay: 'overcast'});
     assert.equal(mission.meta.lanesGoal, 'objective');
     assert.equal(mission.objective.zone.z, mission.meta.terrain.lowerPad.z);

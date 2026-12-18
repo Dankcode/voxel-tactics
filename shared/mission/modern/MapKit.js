@@ -1,5 +1,8 @@
 import { organizeStreetLights } from '../../mapgen/StreetLighting.js';
 import { enforcePropRules } from '../../mapgen/placement/PropRules.js';
+import { resolveDecorCollisions } from '../../mapgen/placement/DecorCollisions.js';
+import { settleStructures } from '../../mapgen/placement/Structures.js';
+export const TALL_DECOR = new Set(['sodium_mast', 'street_sign', 'utility_pole', 'park_lamp', 'speed_sign', 'streetlight', 'streetlight_double', 'metro_roundel', 'floodlight', 'work_light', 'traffic_signal', 'signal_post', 'stop_sign', 'no_entry_sign', 'roundabout_sign', 'bollard_light', 'hydrant', 'bus_stop']);
 import { enforceVehicleAccess } from '../../mapgen/DesignFormula.js';
 
 import { ladderAttachment, validateLadders } from '../../world/LadderAttachment.js';
@@ -21,7 +24,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
     const store = new VoxelStore(width, depth, height);
     const rng = createRng(hashString(`${id}:${seed}`));
     let next = 0;
-    const ctx = { rng, rooms: [], nextRoomId: () => next++, hints: {}, decor: [] };
+    const ctx = { rng, rooms: [], nextRoomId: () => next++, hints: {}, decor: [], structureTags: new Map() };
     const m = {
         id, seed, store, rng, ctx, buildings: [], keep: new Set(), G: datum,
         hints: ctx.hints, decor: ctx.decor,
@@ -101,6 +104,18 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
             m.object('dumpster', cells, { axis, dir: 1, size: [2, 1] });
         },
 
+        pillar(x, y, z0, z1, { tag = 'pillar', material = 'stone' } = {}) {
+            for (let z = z0; z <= z1; z++) if (store.inBounds(x, y, z)) store.set(x, y, z, MAT[material]);
+            ctx.structureTags.set(`${x},${y}`, tag);
+        },
+
+        beam(cells, { tag = 'beam', material = 'stone' } = {}) {
+            for (const [x, y, z] of cells) if (store.inBounds(x, y, z) && !store.isSolid(x, y, z)) store.set(x, y, z, MAT[material]);
+            for (const [x, y] of cells) if (!ctx.structureTags.has(`${x},${y}`)) ctx.structureTags.set(`${x},${y}`, tag);
+        },
+
+        tagStructure(x, y, tag) { ctx.structureTags.set(`${x},${y}`, tag); },
+
         object(piece, cells, { axis, dir, size, tint = null }) {
             const anchor = cells.reduce((a, c) => (c[2] < a[2] || (c[2] === a[2] && (c[1] < a[1] || (c[1] === a[1] && c[0] < a[0]))) ? c : a));
             const ak = anchor.join(',');
@@ -166,11 +181,23 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
                 if (store.get(Math.floor(d.x + 0.5), Math.floor(d.y + 0.5), d.z) !== 0) ctx.decor.splice(i, 1);
             }
 
+            const structures = settleStructures(m, { tags: ctx.structureTags, origins: m.district?.origins });
             const vehicleAccess = meta?.plot?.family ? enforceVehicleAccess(store, ctx.hints) : [];
             const props = enforcePropRules(m);
+            props.collisions = resolveDecorCollisions(m);
             const lightCount = streetLights.filter(l => ctx.decor.includes(l)).length;
-            return finalizeMission({ id, name, store, rooms: ctx.rooms, buildings: m.buildings, spawns, rng, objective, secure,
-                meta: { seed, ...meta, streetLighting:{algorithm:"curb-arclength-v1",count:lightCount}, timeOfDay: meta.timeOfDay || meta.lighting || 'day' }, visual: { hints: ctx.hints, decor: ctx.decor, props, vehicleAccess } });
+            const done = finalizeMission({ id, name, store, rooms: ctx.rooms, buildings: m.buildings, spawns, rng, objective, secure,
+                meta: { seed, ...meta, streetLighting:{algorithm:"curb-arclength-v1",count:lightCount}, timeOfDay: meta.timeOfDay || meta.lighting || 'day' }, visual: { hints: ctx.hints, decor: ctx.decor, props, vehicleAccess, structures: structures.list, structureReport: structures.report } });
+            const spawnCells = new Set(Object.values(spawns || {}).flat().map(p => p?.pos || p).filter(Boolean).map(p => `${p.x},${p.y}`));
+            for (const d of ctx.decor) {
+                if (!TALL_DECOR.has(d.kind) || d.mounted) continue;
+                const x = Math.floor(d.x + 0.5), y = Math.floor(d.y + 0.5), z = d.z;
+                if (!store.inBounds(x, y, z) || spawnCells.has(`${x},${y}`)) continue;
+                if (store.get(x, y, z) !== 0 || !store.isSolid(x, y, z - 1)) continue;
+                if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => store.isSolid(x + dx, y + dy, z))) continue;
+                store.addPost(x, y, z);
+            }
+            return done;
         }
     };
     store.fill(0, 0, 0, width - 1, depth - 1, 0, 'bedrock');

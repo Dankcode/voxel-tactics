@@ -1,0 +1,1029 @@
+diff --git a/client/src/Game.js b/client/src/Game.js
+index 5fd2603..a8366df 100644
+--- a/client/src/Game.js
++++ b/client/src/Game.js
+@@ -1,3 +1,4 @@
++import { stairDirection } from './render/kit/KitView.js';
+ import { FORMATIONS } from '../../shared/content/formations.js';
+ import { TacticalMarks } from './render/TacticalMarks.js';
+ import { SightingMarks } from './render/SightingMarks.js';
+@@ -748,7 +749,7 @@ export class Game {
+             }
+             zones.set(k, zoneOf);
+         }
+-        const inclines = inclineDirections(store, this.search.nodes, zones, new Set([...stairKeys, 'road_slope', 'cobble_slope']));
++        const inclines = inclineDirections(store, this.search.nodes, zones, new Set([...stairKeys, 'road_slope', 'cobble_slope']), this.voxelView?.kitView?.hints);
+         this.zones = zones;
+         this.overlays.showZones(this.search.nodes, zones, portals, { inclines, ghost });
+     }
+@@ -2070,16 +2071,13 @@ export function clipToBox(o, d, store) {
+ 
+ export const ENEMY_FOCUS_LINGER = 0.6;
+ 
+-export function inclineDirections(store, nodes, zones, stairKeys) {
+-    const out = new Map(), D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+-    const has = (x, y, z) => nodes.has(`${x},${y},${z}`);
++export function inclineDirections(store, nodes, zones, stairKeys, hints = null) {
++    const out = new Map();
+     for (const k of zones.keys()) {
+         const n = nodes.get(k);
+         if (!n || !stairKeys.has(store.material(n.x, n.y, n.z).key)) continue;
+-        let dir = D4.find(([dx, dy]) => has(n.x + dx, n.y + dy, n.z + 1));
+-        dir ||= D4.find(([dx, dy]) => has(n.x - dx, n.y - dy, n.z - 1) && !stairKeys.has(store.material(n.x + dx, n.y + dy, n.z + 1).key));
+-        dir ||= D4.find(([dx, dy]) => stairKeys.has(store.material(n.x - dx, n.y - dy, n.z - 1).key));
+-        if (dir) out.set(k, { dx: dir[0], dy: dir[1] });
++        const dir = stairDirection(store, n.x, n.y, n.z, hints?.[k] || null);
++        if (dir.dx || dir.dy) out.set(k, dir);
+     }
+     return out;
+ }
+diff --git a/client/src/render/Overlays.js b/client/src/render/Overlays.js
+index b559f79..e14fc05 100644
+--- a/client/src/render/Overlays.js
++++ b/client/src/render/Overlays.js
+@@ -792,15 +792,7 @@ export function zoneGlowMesh(nodes, zones, zone, material, depth = 0.42, skip =
+ export const RAMP_EDGE = 0.07;
+ 
+ export function inclineEnds(nodes, inclines, n, dir) {
+-    const deck = zoneDeckY(n), key = (x, y, z) => `${x},${y},${z}`;
+-    const find = (dx, dy, dzs) => { for (const dz of dzs) { const m = nodes.get(key(n.x + dx, n.y + dy, n.z + dz)); if (m) return m; } return null; };
+-    const up = find(dir.dx, dir.dy, [1, 0]), down = find(-dir.dx, -dir.dy, [-1, 0]);
+-    const edge = (m, step) => {
+-        if (!m) return deck + step * 0.5;
+-        const md = zoneDeckY(m);
+-        return inclines.has(key(m.x, m.y, m.z)) ? (deck + md) / 2 : md;
+-    };
+-    return { low: edge(down, -1), high: edge(up, 1) };
++    return { low: n.z, high: n.z + 1 };
+ }
+ 
+ export function inclineMeshes(nodes, zones, inclines, mats) {
+@@ -840,7 +832,7 @@ export function inclineMeshes(nodes, zones, inclines, mats) {
+ }
+ 
+ export const ZONE_LINE_W = 0.055;
+-export const ZONE_JOIN_MAX = 1.6;
++export const ZONE_JOIN_MAX = 1.05;
+ export function zoneBorderMesh(nodes, zones, zone, material, skip = null, inclines = null) {
+     const pos = [], idx = [], w = ZONE_LINE_W, lift = ZONE_HOVER + (zone === 'blue' ? 0.012 : 0.008);
+     const key = (x, y, z) => `${x},${y},${z}`;
+@@ -850,6 +842,21 @@ export function zoneBorderMesh(nodes, zones, zone, material, skip = null, inclin
+     });
+     const holes = zoneHoles(nodes, zones, zone);
+     const inSetAt = (x, y, z) => rawAt(x, y, z) || holes.has(`${x},${y}`) || (rawAt(x + 1, y, z) && rawAt(x - 1, y, z) && rawAt(x, y + 1, z) && rawAt(x, y - 1, z));
++    const zoneOk = zv => zone === 'blue' ? zv === 'blue' : !!zv;
++    const linked = (n, dx, dy) => {
++        const own = inclines?.get(key(n.x, n.y, n.z));
++        for (const dz of [0, 1, -1]) {
++            const k = key(n.x + dx, n.y + dy, n.z + dz);
++            if (!zoneOk(zones.get(k))) continue;
++            const other = inclines?.get(k);
++            const along = d => d && (d.dx === dx || d.dx === -dx) && (d.dy === dy || d.dy === -dy) && (dx || dy);
++            if (own && !along(own)) { if (dz === 0 && other && other.dx === own.dx && other.dy === own.dy) return true; continue; }
++            if (!own && other && !along(other)) continue;
++            return true;
++        }
++        if (own || [0, 1, -1].some(dz => inclines?.has(key(n.x + dx, n.y + dy, n.z + dz)))) return false;
++        return inSetAt(n.x + dx, n.y + dy, n.z);
++    };
+     const surf = deckSurface(nodes, inclines);
+     const quad = (a, b, c, d) => { const base = pos.length / 3; pos.push(...a, ...b, ...c, ...d); idx.push(base, base + 2, base + 1, base, base + 3, base + 2); };
+     const ends = new Map();
+@@ -861,7 +868,7 @@ export function zoneBorderMesh(nodes, zones, zone, material, skip = null, inclin
+         const y = (x, z) => surf.at(n, x, z) + lift;
+         const x0 = n.x, z0 = n.y, x1 = x0 + 1, z1 = z0 + 1;
+         const rect = (ax, az, bx, bz) => quad([ax, y(ax, az), az], [bx, y(bx, az), az], [bx, y(bx, bz), bz], [ax, y(ax, bz), bz]);
+-        const at = (dx, dy) => inSetAt(n.x + dx, n.y + dy, n.z);
++        const at = (dx, dy) => (dx && dy) ? inSetAt(n.x + dx, n.y + dy, n.z) : linked(n, dx, dy);
+         const hasN = at(0, -1), hasS = at(0, 1), hasW = at(-1, 0), hasE = at(1, 0);
+         const mark = (...pts) => { for (const [px, pz] of pts) endAt(px, pz, y(px, pz)); };
+         if (!hasN) { rect(x0 - (hasW && at(-1, -1) ? w : 0), z0, x1 + (hasE && at(1, -1) ? w : 0), z0 + w); mark([x0, z0], [x1, z0]); }
+diff --git a/client/src/render/kit/KitView.js b/client/src/render/kit/KitView.js
+index 790bbcb..c5cfaf1 100644
+--- a/client/src/render/kit/KitView.js
++++ b/client/src/render/kit/KitView.js
+@@ -661,7 +661,7 @@ export function stairBase(store, x, y, z) {
+     while (b > 0 && STAIR_KEYS.has(keyOf(store.get(x, y, b - 1)))) b--;
+     return b;
+ }
+-function stairYaw(store, x, y, z, hint = null) {
++export function stairYaw(store, x, y, z, hint = null) {
+     if (hint && Number.isFinite(hint.stairYaw)) return hint.stairYaw;
+     const isStair = id => ['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(id));
+     for (const [dx, dy, yaw] of DIRS) {
+@@ -716,3 +716,8 @@ export function freeColumn(store, x, y, z, cut) {
+     }
+     return true;
+ }
++
++export function stairDirection(store, x, y, z, hint = null) {
++    const yaw = stairYaw(store, x, y, z, hint);
++    return { dx: Math.round(Math.cos(yaw)), dy: Math.round(-Math.sin(yaw)) };
++}
+diff --git a/client/src/render/kit/plan25.test.js b/client/src/render/kit/plan25.test.js
+index 7f3f106..4d7a59b 100644
+--- a/client/src/render/kit/plan25.test.js
++++ b/client/src/render/kit/plan25.test.js
+@@ -67,3 +67,9 @@ test('the move outline joins across a height step with a vertical link and no gl
+     assert.ok(vertical >= 2, 'a vertical link at the step on each side');
+     assert.ok(ZONE_FILL_OPACITY <= 0.05, 'fill is only a faint tint');
+ });
++
++test('the shared decor footprint table matches the kit pieces the renderer draws', async () => {
++    const { execFileSync } = await import('node:child_process');
++    const out = execFileSync(process.execPath, [new URL('../../../../tools/kit/decor-footprints.mjs', import.meta.url).pathname, '--check'], { encoding: 'utf8' });
++    assert.match(out, /up to date/);
++});
+diff --git a/shared/mapgen/ExteriorCompiler.js b/shared/mapgen/ExteriorCompiler.js
+index 806ac94..cece06d 100644
+--- a/shared/mapgen/ExteriorCompiler.js
++++ b/shared/mapgen/ExteriorCompiler.js
+@@ -1,4 +1,5 @@
+ import { dressStory } from './StoryDressing.js';
++import { resolveDecorCollisions } from './placement/DecorCollisions.js';
+ import { guardDrops } from './DesignFormula.js';
+ import { streetClearance } from '../world/RoadMarkingFormula.js';
+ import { carveAtriums, addBalconies, addColonnades, addExtensionTerraces, addExteriorCatwalks } from './Atriums.js';
+@@ -52,6 +53,7 @@ const TREE_BIOME = {
+ const VEH_LEN = { car: 4, abandoned_car: 4, truck: 6, bus: 8, container: 6 };
+ const EDGE_BACK_KEYS = new Set(['hedge', 'privacy_fence', 'fence', 'chainlink', 'drystone']);
+ const FACE_DIR = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
++export const BUS_STOP_SPAN = 3;
+ 
+ function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
+     const s = m.store, W = s.width, D = s.depth, baseG = zAt(p.x, p.y);
+@@ -85,7 +87,14 @@ function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
+             }
+         });
+     }
+-    if (p.base === 'bus_stop') m.decorAt('bus_stop', p.x + 1, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
++    if (p.base === 'bus_stop') {
++        const cells = p.cells?.length ? p.cells : [[p.x, p.y], [p.x + 1, p.y]];
++        const cx = cells.reduce((a, c) => a + c[0], 0) / cells.length, cy = cells.reduce((a, c) => a + c[1], 0) / cells.length;
++        const alongY = new Set(cells.map(c => c[0])).size === 1 && cells.length > 1;
++        const [fx, fy] = FACE_DIR[p.facing] || (alongY ? [1, 0] : [0, 1]);
++        const span = Math.max(1, ...cells.map(c => alongY ? c[1] : c[0])) - Math.min(...cells.map(c => alongY ? c[1] : c[0])) + 1;
++        m.decorAt('bus_stop', cx, cy, { z: baseG + 1, yaw: Math.atan2(fx, fy), w: span / BUS_STOP_SPAN, free: true, over: cells.map(([x, y]) => `${x},${y}`) });
++    }
+     if (p.base === 'planter' && unit(`${m.id}:${p.x},${p.y}:flowers`) < 0.4) m.decorAt('flowers', p.cells[0][0], p.cells[0][1], { z: zAt(p.cells[0][0], p.cells[0][1]) + 2, free: true });
+     if (p.base === 'market_stall') m.decorAt('storefront_awning', p.x + 0.5, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
+     return true;
+@@ -588,6 +597,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
+         mission.visual.wear = wearOf(layout);
+     }
+     dressStory(mission, { family, seed: layout.plot?.seed ?? 1 });
++    if (mission.visual?.decor) mission.visual.props = { ...(mission.visual.props || {}), dressCollisions: resolveDecorCollisions({ store: mission.store, ctx: { decor: mission.visual.decor } }) };
+ 
+     if (mission.visual.props) mission.visual.props.pieces = auditPieceRules(mission, finalPieces);
+     return mission;
+diff --git a/shared/mapgen/StoreyCompiler.js b/shared/mapgen/StoreyCompiler.js
+index b966ae3..6d00aac 100644
+--- a/shared/mapgen/StoreyCompiler.js
++++ b/shared/mapgen/StoreyCompiler.js
+@@ -232,8 +232,15 @@ export function dressRoof(m,out) {
+     for(let y=out.y0+2+oy;y<=out.y0+out.d-3;y+=5)for(let x=out.x0+2+ox;x<=out.x0+out.w-3;x+=5) {
+         const alongX=((x+y+h)&1)===0,cells=[[x,y],alongX?[x+1,y]:[x,y+1]];
+         if(cells.some(([cx,cy])=>cx>out.x0+out.w-3||cy>out.y0+out.d-3||nearEntry(cx,cy)||s.get(cx,cy,z)!==AIR||!s.isSolid(cx,cy,z-1)))continue;
+-        const kind=((x+y+h)%5===0)?'rooftop_ac':'hvac';
+-        for(const [cx,cy] of cells){s.set(cx,cy,z,MAT.appliance);m.ctx.hints[`${cx},${cy},${z}`]={piece:kind,yaw:alongX?0:Math.PI/2};}
++        const block=[[x,y],[x+1,y],[x,y+1],[x+1,y+1]];
++        const blockFree=block.every(([cx,cy])=>cx<=out.x0+out.w-3&&cy<=out.y0+out.d-3&&!nearEntry(cx,cy)&&s.get(cx,cy,z)===AIR&&s.isSolid(cx,cy,z-1));
++        if(((x+y+h)%5===0)&&blockFree&&typeof m.object==='function'){
++            for(const [cx,cy] of block)s.set(cx,cy,z,MAT.appliance);
++            m.object('rooftop_ac',block.map(([cx,cy])=>[cx,cy,z]),{axis:'x',dir:1,size:[2,2]});
++            out.roofPlant.push(block);
++            continue;
++        }
++        for(const [cx,cy] of cells){s.set(cx,cy,z,MAT.appliance);m.ctx.hints[`${cx},${cy},${z}`]={piece:'hvac',yaw:alongX?0:Math.PI/2};}
+         out.roofPlant.push(cells);
+     }
+     const vx=out.x0+2,vy=out.y0+out.d-3;
+diff --git a/shared/mapgen/placement/DecorCollisions.js b/shared/mapgen/placement/DecorCollisions.js
+new file mode 100644
+index 0000000..f30cef7
+--- /dev/null
++++ b/shared/mapgen/placement/DecorCollisions.js
+@@ -0,0 +1,124 @@
++import { materialById } from '../../voxel/Materials.js';
++import { DECOR_FOOTPRINTS } from './DecorFootprints.js';
++import { PROP_RULES } from './PropRules.js';
++
++export const SOLID_OVERLAP_MAX = 0.12;
++export const DECOR_OVERLAP_MAX = 0.03;
++export const FLAT_DECOR_H = 0.06;
++const NUDGES = Object.freeze([[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25], [0.25, 0.25], [-0.25, 0.25], [0.25, -0.25], [-0.25, -0.25], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]);
++const TURNS = Object.freeze([0, Math.PI / 2, -Math.PI / 2, Math.PI]);
++export const HUNG_DECOR = new Set(['pendant_lamp', 'wall_sconce', 'wall_sign', 'wall_vent', 'storefront_awning', 'highway_gantry_sign', 'motel_sign']);
++export const FIXED_DECOR = new Set(['metro_track_tie']);
++export const FREE_STANDING = new Set(['bus_stop']);
++export const STRUCTURAL_DECOR = new Set(['highway_portal_bent', 'highway_gantry_light', 'road_scaffold_bent', 'hospital_entry', 'rug']);
++export const AWNINGS = new Set(['storefront_awning']);
++export const HUNG_CLASH = new Set(['stairs_stone', 'stairs_wood', 'steel_stair', 'sidewalk_stair', 'railing']);
++
++export function decorFootprint(d, at = d) {
++    const b = DECOR_FOOTPRINTS[d.kind];
++    if (!b) return null;
++    const [x0, x1, z0, z1, h] = b, sx = d.w || 1, sz = d.d || 1, yaw = at.yaw ?? d.yaw ?? 0, c = Math.cos(yaw), s = Math.sin(yaw);
++    const cx = at.x + 0.5, cy = at.y + 0.5;
++    const poly = [[x0 * sx, z0 * sz], [x1 * sx, z0 * sz], [x1 * sx, z1 * sz], [x0 * sx, z1 * sz]].map(([lx, lz]) => [cx + c * lx + s * lz, cy - s * lx + c * lz]);
++    return { poly, h };
++}
++
++const signedArea = P => { let a = 0; for (let i = 0; i < P.length; i++) { const [x1, y1] = P[i], [x2, y2] = P[(i + 1) % P.length]; a += x1 * y2 - x2 * y1; } return a / 2; };
++
++export function overlapArea(A, B) {
++    let out = A.slice();
++    const sgn = signedArea(B) > 0 ? 1 : -1;
++    for (let i = 0; i < B.length && out.length; i++) {
++        const [ax, ay] = B[i], [bx, by] = B[(i + 1) % B.length];
++        const inside = ([x, y]) => sgn * ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) >= -1e-9;
++        const cross = ([px, py], [qx, qy]) => {
++            const a1 = by - ay, b1 = ax - bx, c1 = a1 * ax + b1 * ay, a2 = qy - py, b2 = px - qx, c2 = a2 * px + b2 * py, det = a1 * b2 - a2 * b1;
++            return [(b2 * c1 - b1 * c2) / det, (a1 * c2 - a2 * c1) / det];
++        };
++        const prev = out; out = [];
++        for (let j = 0; j < prev.length; j++) {
++            const p = prev[j], q = prev[(j + 1) % prev.length];
++            if (inside(q)) { if (!inside(p)) out.push(cross(p, q)); out.push(q); } else if (inside(p)) out.push(cross(p, q));
++        }
++    }
++    return out.length > 2 ? Math.abs(signedArea(out)) : 0;
++}
++
++function solidHit(store, fp, z, over = null, only = null) {
++    const xs = fp.poly.map(p => p[0]), ys = fp.poly.map(p => p[1]), top = z + Math.max(1, Math.ceil(fp.h - 0.05));
++    for (let x = Math.floor(Math.min(...xs)); x <= Math.floor(Math.max(...xs) - 1e-6); x++) for (let y = Math.floor(Math.min(...ys)); y <= Math.floor(Math.max(...ys) - 1e-6); y++) for (let cz = z; cz < top; cz++) {
++        if (!store.inBounds(x, y, cz) || !store.isSolid(x, y, cz) || over?.has(`${x},${y}`)) continue;
++        const mat = materialById(store.get(x, y, cz));
++        if (mat.render === 'none' || (only && !only.has(mat.key))) continue;
++        if (overlapArea(fp.poly, [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]]) > SOLID_OVERLAP_MAX) return true;
++    }
++    return false;
++}
++
++export function decorChecked(d) {
++    const anchor = PROP_RULES[d.kind]?.anchor;
++    return !d.mounted && !d.side && !HUNG_DECOR.has(d.kind) && !STRUCTURAL_DECOR.has(d.kind) && anchor !== 'wall' && (anchor !== 'attached' || FREE_STANDING.has(d.kind)) && !!DECOR_FOOTPRINTS[d.kind];
++}
++
++export function isFlatDecor(d) {
++    return (DECOR_FOOTPRINTS[d.kind]?.[4] ?? 0) <= FLAT_DECOR_H;
++}
++
++export function resolveDecorCollisions(m, { apply = true } = {}) {
++    const store = m.store, decor = m.ctx?.decor || [];
++    const report = { checked: 0, moved: 0, turned: 0, dropped: 0, byKind: {} };
++    const kept = [];
++    const fits = (d, at) => {
++        const fp = decorFootprint(d, at);
++        if (!fp) return null;
++        const cx = Math.floor(at.x + 0.5), cy = Math.floor(at.y + 0.5), z = Math.round(d.z);
++        if (!store.inBounds(cx, cy, z) || (store.isSolid(cx, cy, z) && !d.over?.includes(`${cx},${cy}`)) || !(d.free ? store.isSolid(cx, cy, z - 1) || !store.inBounds(cx, cy, z - 1) : store.isSolid(cx, cy, z - 1))) return null;
++        if (!isFlatDecor(d) && solidHit(store, fp, z, d.over ? new Set(d.over) : null)) return null;
++        for (const o of kept) if (Math.abs(o.z - d.z) < 1 && overlapArea(fp.poly, o.fp.poly) > DECOR_OVERLAP_MAX) return null;
++        return fp;
++    };
++    const order = decor.map((d, i) => ({ d, i })).filter(e => decorChecked(e.d))
++        .sort((a, b) => (isFlatDecor(a.d) ? 1 : 0) - (isFlatDecor(b.d) ? 1 : 0) || (FIXED_DECOR.has(b.d.kind) ? 1 : 0) - (FIXED_DECOR.has(a.d.kind) ? 1 : 0) || (b.d.planned ? 1 : 0) - (a.d.planned ? 1 : 0) || areaOf(b.d) - areaOf(a.d) || a.i - b.i);
++    const drop = new Set();
++    const bump = (kind, what) => { const r = report.byKind[kind] ||= { moved: 0, turned: 0, dropped: 0 }; r[what]++; report[what]++; };
++    for (const { d } of order) {
++        report.checked++;
++        let placed = null;
++        const pinned = FIXED_DECOR.has(d.kind) || !!d.over;
++        const turns = pinned ? [0] : TURNS, nudges = pinned ? [[0, 0]] : NUDGES;
++        search: for (const turn of turns) for (const [ox, oy] of nudges) {
++            const at = { x: d.x + ox, y: d.y + oy, yaw: (d.yaw || 0) + turn };
++            const fp = fits(d, at);
++            if (fp) { placed = { at, fp, turn, moved: ox || oy }; break search; }
++        }
++        if (!placed) { drop.add(d); bump(d.kind, 'dropped'); continue; }
++        if (apply) { d.x = placed.at.x; d.y = placed.at.y; d.yaw = placed.at.yaw; }
++        if (placed.moved) bump(d.kind, 'moved'); else if (placed.turn) bump(d.kind, 'turned');
++        kept.push({ z: d.z, fp: placed.fp });
++    }
++    for (const d of decor) {
++        if (drop.has(d) || !DECOR_FOOTPRINTS[d.kind] || !AWNINGS.has(d.kind)) continue;
++        const fp = decorFootprint(d);
++        if (fp && solidHit(store, fp, Math.round(d.z), null, HUNG_CLASH)) { drop.add(d); bump(d.kind, 'dropped'); }
++    }
++    if (apply && drop.size) for (let i = decor.length - 1; i >= 0; i--) if (drop.has(decor[i])) decor.splice(i, 1);
++    return report;
++}
++
++function areaOf(d) {
++    const b = DECOR_FOOTPRINTS[d.kind];
++    return b ? (b[1] - b[0]) * (b[3] - b[2]) * (d.w || 1) * (d.d || 1) : 0;
++}
++
++export function decorClashes(store, decor) {
++    const out = [], placed = [];
++    for (const d of decor) {
++        if (!decorChecked(d) || isFlatDecor(d)) continue;
++        const fp = decorFootprint(d);
++        if (!fp) continue;
++        if (solidHit(store, fp, Math.round(d.z), d.over ? new Set(d.over) : null)) out.push({ kind: d.kind, with: 'solid', at: [d.x, d.y, d.z] });
++        for (const o of placed) if (Math.abs(o.d.z - d.z) < 1 && overlapArea(fp.poly, o.fp.poly) > DECOR_OVERLAP_MAX) out.push({ kind: d.kind, with: o.d.kind, at: [d.x, d.y, d.z] });
++        placed.push({ d, fp });
++    }
++    return out;
++}
+diff --git a/shared/mapgen/placement/DecorFootprints.js b/shared/mapgen/placement/DecorFootprints.js
+new file mode 100644
+index 0000000..d307041
+--- /dev/null
++++ b/shared/mapgen/placement/DecorFootprints.js
+@@ -0,0 +1,590 @@
++export const DECOR_FOOTPRINTS = Object.freeze({
++    abandoned_car: [-1.94, 1.87, -0.96, 0.96, 1.23],
++    aid_station: [-0.46, 0.46, -0.32, 0.33, 0.89],
++    air_pump: [-0.15, 0.15, -0.12, 0.12, 1.1],
++    bakery_case: [-0.5, 0.5, -0.4, 0.4, 0.98],
++    banner: [-0.45, 0.45, -0.02, 0.02, 0.97],
++    barrel: [-0.36, 0.36, -0.36, 0.36, 0.92],
++    bed_foot: [-0.51, 0.51, -0.5, 0.5, 0.53],
++    bed_foot_single: [-0.45, 0.45, -0.5, 0.5, 0.5],
++    bed_head: [-0.5, 0.5, -0.5, 0.5, 0.89],
++    bed_head_single: [-0.45, 0.45, -0.5, 0.5, 0.74],
++    bench: [-0.5, 0.5, -0.38, 0.23, 0.82],
++    bike_rack: [-0.93, 0.93, -0.28, 0.28, 0.76],
++    bin: [-0.32, 0.32, -0.35, 0.34, 0.97],
++    bollard: [-0.19, 0.19, -0.2, 0.2, 0.56],
++    bollard_light: [-0.14, 0.14, -0.14, 0.14, 0.86],
++    bookcase_lower: [-0.5, 0.5, -0.49, -0.12, 1],
++    bookcase_upper: [-0.5, 0.5, -0.49, -0.12, 0.92],
++    booth: [-0.5, 0.5, -0.45, 0.35, 0.96],
++    bus: [-3.98, 3.98, -0.96, 0.97, 2.09],
++    bus_stop: [-1.5, 1.5, -0.6, 0.6, 2.28],
++    cable_spool: [-0.36, 0.36, -0.36, 0.36, 0.66],
++    cafe_table: [-0.32, 0.32, -0.32, 0.32, 0.74],
++    canopy: [-0.5, 0.5, -0.5, 0.5, 0.4],
++    cap_arm: [0.2, 0.5, -0.25, 0.25, 1.03],
++    cap_core: [-0.25, 0.25, -0.25, 0.25, 1.03],
++    car: [-1.99, 1.98, -0.94, 0.94, 1.33],
++    car_pickup: [-2.01, 1.99, -1, 1, 1.43],
++    car_sedan: [-1.99, 1.98, -0.94, 0.94, 1.33],
++    cart_body: [-0.5, 0.5, -0.48, 0.48, 0.94],
++    cart_corral: [-1.4, 1.7, -0.41, 0.41, 1.45],
++    cart_end: [0.44, 0.5, -0.43, 0.43, 0.88],
++    cart_shaft: [0.45, 1.35, -0.33, 0.33, 0.42],
++    cart_wheels: [-0.32, 0.32, -0.59, 0.59, 0.66],
++    cash_stack: [-0.21, 0.19, -0.15, -0.01, 0.12],
++    ceiling_pendant: [-0.22, 0.22, -0.22, 0.22, 1],
++    chainlink: [-0.5, 0.5, -0.03, 0.03, 1],
++    chainlink_top: [-0.5, 0.5, -0.03, 0.03, 0.9],
++    checkout: [-0.5, 0.5, -0.35, 0.37, 0.83],
++    checkpoint_sign: [-0.4, 0.4, -0.02, 0.02, 0.9],
++    chest_freezer: [-0.5, 0.5, -0.45, 0.45, 0.92],
++    climb_pipe: [-0.14, 0.14, -0.56, -0.2, 1.02],
++    climb_pipe_bottom: [-0.14, 0.14, -0.58, -0.2, 1.02],
++    climb_pipe_foot: [-0.23, 0.23, -0.57, -0.11, 0.5],
++    climb_pipe_top: [-0.22, 0.22, -0.94, -0.2, 1.38],
++    coffee_table: [-0.45, 0.45, -0.25, 0.25, 0.37],
++    column: [-0.2, 0.2, -0.2, 0.2, 1],
++    container: [-2.46, 2.49, -0.97, 0.97, 1.96],
++    conveyor: [-0.5, 0.5, -0.38, 0.38, 0.94],
++    cooler_lower: [-0.5, 0.5, -0.44, 0.4, 1],
++    cooler_upper: [-0.5, 0.5, -0.44, 0.42, 0.9],
++    coping_arm: [0.2, 0.5, -0.26, 0.26, 1.08],
++    coping_core: [-0.26, 0.26, -0.26, 0.26, 1.08],
++    cordon: [-0.5, 0.5, -0.15, 0.15, 1],
++    counter: [-0.5, 0.5, -0.38, 0.46, 0.91],
++    cracks: [-0.31, 0.31, -0.18, 0.43, 0.01],
++    crane_leg: [-0.2, 0.2, -0.2, 4.07, 6.1],
++    crate: [-0.42, 0.42, -0.36, 0.36, 0.95],
++    crystal: [-0.3, 0.3, -0.31, 0.26, 1.09],
++    debris: [-0.31, 0.27, -0.28, 0.32, 0.12],
++    desk_end_l: [-0.5, 0.5, -0.36, 0.36, 0.75],
++    desk_end_r: [-0.5, 0.5, -0.36, 0.36, 0.75],
++    desk_mid: [-0.5, 0.5, -0.36, 0.36, 0.75],
++    door_lower: [-0.5, 0.5, -0.22, 0.22, 1],
++    door_open_lower: [-0.5, 0.5, -0.22, 0.82, 1],
++    door_open_upper: [-0.5, 0.5, -0.23, 0.82, 1],
++    door_upper: [-0.5, 0.5, -0.23, 0.23, 1],
++    double_curve_apron_0_0_0: [-0.5, 0.5, -0.5, 0.5, 1],
++    double_curve_apron_0_0_1: [-0.5, 0.13, -0.5, 0.5, 1],
++    double_curve_apron_0_1_0: [-0.5, 0.5, -0.5, 0.13, 1],
++    double_curve_apron_1_0_0: [-0.5, 0.5, -0.5, 0.13, 1],
++    double_curve_apron_1_1_0: [-0.5, 0.5, -0.5, 0.5, 1],
++    double_curve_apron_1_1_1: [-0.13, 0.5, -0.5, 0.5, 1],
++    double_curve_apron_2_0_1: [-0.5, 0.5, -0.13, 0.5, 1],
++    double_curve_apron_2_1_0: [-0.13, 0.5, -0.5, 0.5, 1],
++    double_curve_apron_2_1_1: [-0.5, 0.5, -0.5, 0.5, 1],
++    double_curve_apron_3_0_0: [-0.5, 0.13, -0.5, 0.5, 1],
++    double_curve_apron_3_0_1: [-0.5, 0.5, -0.5, 0.5, 1],
++    double_curve_apron_3_1_1: [-0.5, 0.5, -0.13, 0.5, 1],
++    double_curve_floor_0_0_0: [0.13, 0.5, 0.13, 0.5, 1],
++    double_curve_floor_0_0_1: [-0.2, 0.5, -0.5, 0.5, 1],
++    double_curve_floor_0_1_0: [-0.5, 0.5, -0.2, 0.5, 1],
++    double_curve_floor_0_1_1: [-0.5, 0.5, -0.5, 0.5, 1],
++    double_curve_floor_1_0_0: [-0.5, 0.5, -0.2, 0.5, 1],
++    double_curve_floor_1_0_1: [-0.5, 0.5, -0.5, 0.5, 1],
++    double_curve_floor_1_1_0: [-0.5, -0.13, 0.13, 0.5, 1],
++    double_curve_floor_1_1_1: [-0.5, 0.2, -0.5, 0.5, 1],
++    double_curve_floor_2_0_0: [-0.5, 0.5, -0.5, 0.5, 1],
++    double_curve_floor_2_0_1: [-0.5, 0.5, -0.5, 0.2, 1],
++    double_curve_floor_2_1_0: [-0.5, 0.2, -0.5, 0.5, 1],
++    double_curve_floor_2_1_1: [-0.5, -0.13, -0.5, -0.13, 1],
++    double_curve_floor_3_0_0: [-0.2, 0.5, -0.5, 0.5, 1],
++    double_curve_floor_3_0_1: [0.13, 0.5, -0.5, -0.13, 1],
++    double_curve_floor_3_1_0: [-0.5, 0.5, -0.5, 0.5, 1],
++    double_curve_floor_3_1_1: [-0.5, 0.5, -0.5, 0.2, 1],
++    double_curve_glass_0_0_0: [0.13, 0.5, 0.13, 0.5, 1],
++    double_curve_glass_0_0_1: [-0.2, 0.5, -0.5, 0.5, 1],
++    double_curve_glass_0_1_0: [-0.5, 0.5, -0.2, 0.5, 1],
++    double_curve_glass_0_1_1: [-0.5, -0.33, -0.5, -0.33, 1],
++    double_curve_glass_1_0_0: [-0.5, 0.5, -0.2, 0.5, 1],
++    double_curve_glass_1_0_1: [0.33, 0.5, -0.5, -0.33, 1],
++    double_curve_glass_1_1_0: [-0.5, -0.13, 0.13, 0.5, 1],
++    double_curve_glass_1_1_1: [-0.5, 0.2, -0.5, 0.5, 1],
++    double_curve_glass_2_0_0: [0.33, 0.5, 0.33, 0.5, 1],
++    double_curve_glass_2_0_1: [-0.5, 0.5, -0.5, 0.2, 1],
++    double_curve_glass_2_1_0: [-0.5, 0.2, -0.5, 0.5, 1],
++    double_curve_glass_2_1_1: [-0.5, -0.13, -0.5, -0.13, 1],
++    double_curve_glass_3_0_0: [-0.2, 0.5, -0.5, 0.5, 1],
++    double_curve_glass_3_0_1: [0.13, 0.5, -0.5, -0.13, 1],
++    double_curve_glass_3_1_0: [-0.5, -0.33, 0.33, 0.5, 1],
++    double_curve_glass_3_1_1: [-0.5, 0.5, -0.5, 0.2, 1],
++    double_curve_ground_base: [-0.5, 0.5, -0.5, 0.5, 0.85],
++    double_curve_wall_0_0_0: [0.13, 0.5, 0.13, 0.5, 1],
++    double_curve_wall_0_0_1: [-0.2, 0.5, -0.5, 0.5, 1],
++    double_curve_wall_0_1_0: [-0.5, 0.5, -0.2, 0.5, 1],
++    double_curve_wall_0_1_1: [-0.5, -0.33, -0.5, -0.33, 1],
++    double_curve_wall_1_0_0: [-0.5, 0.5, -0.2, 0.5, 1],
++    double_curve_wall_1_0_1: [0.33, 0.5, -0.5, -0.33, 1],
++    double_curve_wall_1_1_0: [-0.5, -0.13, 0.13, 0.5, 1],
++    double_curve_wall_1_1_1: [-0.5, 0.2, -0.5, 0.5, 1],
++    double_curve_wall_2_0_0: [0.33, 0.5, 0.33, 0.5, 1],
++    double_curve_wall_2_0_1: [-0.5, 0.5, -0.5, 0.2, 1],
++    double_curve_wall_2_1_0: [-0.5, 0.2, -0.5, 0.5, 1],
++    double_curve_wall_2_1_1: [-0.5, -0.13, -0.5, -0.13, 1],
++    double_curve_wall_3_0_0: [-0.2, 0.5, -0.5, 0.5, 1],
++    double_curve_wall_3_0_1: [0.13, 0.5, -0.5, -0.13, 1],
++    double_curve_wall_3_1_0: [-0.5, -0.33, 0.33, 0.5, 1],
++    double_curve_wall_3_1_1: [-0.5, 0.5, -0.5, 0.2, 1],
++    drain: [-0.25, 0.25, -0.16, 0.16, 0.01],
++    drystone: [-0.51, 0.51, -0.33, 0.33, 0.96],
++    dumpster: [-1.04, 1.04, -0.47, 0.48, 0.91],
++    eighteen_wheeler: [-5.98, 5.97, -1, 1, 2.05],
++    emergency_beacon: [-0.21, 0.21, -0.13, 0.24, 1.09],
++    emergency_wall: [-0.11, 0.11, -0.49, 0.5, 0.64],
++    escape_rail: [-0.52, 0.52, 0.38, 0.5, 0.92],
++    facade_concrete_0: [-0.2, 0.2, -0.2, 0.2, 1],
++    facade_concrete_1: [-0.2, 0.5, -0.2, 0.2, 1],
++    facade_concrete_10: [-0.2, 0.2, -0.5, 0.5, 1],
++    facade_concrete_11: [-0.2, 0.5, -0.5, 0.5, 1],
++    facade_concrete_12: [-0.5, 0.2, -0.5, 0.2, 1],
++    facade_concrete_13: [-0.5, 0.5, -0.5, 0.2, 1],
++    facade_concrete_14: [-0.5, 0.2, -0.5, 0.5, 1],
++    facade_concrete_15: [-0.5, 0.5, -0.5, 0.5, 1],
++    facade_concrete_2: [-0.2, 0.2, -0.2, 0.5, 1],
++    facade_concrete_3: [-0.2, 0.5, -0.2, 0.5, 1],
++    facade_concrete_4: [-0.5, 0.2, -0.2, 0.2, 1],
++    facade_concrete_5: [-0.5, 0.5, -0.2, 0.2, 1],
++    facade_concrete_6: [-0.5, 0.2, -0.2, 0.5, 1],
++    facade_concrete_7: [-0.5, 0.5, -0.2, 0.5, 1],
++    facade_concrete_8: [-0.2, 0.2, -0.5, 0.2, 1],
++    facade_concrete_9: [-0.2, 0.5, -0.5, 0.2, 1],
++    facade_metal_0: [-0.2, 0.2, -0.2, 0.2, 1],
++    facade_metal_1: [-0.2, 0.5, -0.2, 0.2, 1],
++    facade_metal_10: [-0.2, 0.2, -0.5, 0.5, 1],
++    facade_metal_11: [-0.2, 0.5, -0.5, 0.5, 1],
++    facade_metal_12: [-0.5, 0.2, -0.5, 0.2, 1],
++    facade_metal_13: [-0.5, 0.5, -0.5, 0.2, 1],
++    facade_metal_14: [-0.5, 0.2, -0.5, 0.5, 1],
++    facade_metal_15: [-0.5, 0.5, -0.5, 0.5, 1],
++    facade_metal_2: [-0.2, 0.2, -0.2, 0.5, 1],
++    facade_metal_3: [-0.2, 0.5, -0.2, 0.5, 1],
++    facade_metal_4: [-0.5, 0.2, -0.2, 0.2, 1],
++    facade_metal_5: [-0.5, 0.5, -0.2, 0.2, 1],
++    facade_metal_6: [-0.5, 0.2, -0.2, 0.5, 1],
++    facade_metal_7: [-0.5, 0.5, -0.2, 0.5, 1],
++    facade_metal_8: [-0.2, 0.2, -0.5, 0.2, 1],
++    facade_metal_9: [-0.2, 0.5, -0.5, 0.2, 1],
++    facade_stucco_0: [-0.2, 0.2, -0.2, 0.2, 1],
++    facade_stucco_1: [-0.2, 0.5, -0.2, 0.2, 1],
++    facade_stucco_10: [-0.2, 0.2, -0.5, 0.5, 1],
++    facade_stucco_11: [-0.2, 0.5, -0.5, 0.5, 1],
++    facade_stucco_12: [-0.5, 0.2, -0.5, 0.2, 1],
++    facade_stucco_13: [-0.5, 0.5, -0.5, 0.2, 1],
++    facade_stucco_14: [-0.5, 0.2, -0.5, 0.5, 1],
++    facade_stucco_15: [-0.5, 0.5, -0.5, 0.5, 1],
++    facade_stucco_2: [-0.2, 0.2, -0.2, 0.5, 1],
++    facade_stucco_3: [-0.2, 0.5, -0.2, 0.5, 1],
++    facade_stucco_4: [-0.5, 0.2, -0.2, 0.2, 1],
++    facade_stucco_5: [-0.5, 0.5, -0.2, 0.2, 1],
++    facade_stucco_6: [-0.5, 0.2, -0.2, 0.5, 1],
++    facade_stucco_7: [-0.5, 0.5, -0.2, 0.5, 1],
++    facade_stucco_8: [-0.2, 0.2, -0.5, 0.2, 1],
++    facade_stucco_9: [-0.2, 0.5, -0.5, 0.2, 1],
++    fence: [-0.5, 0.5, -0.06, 0.06, 0.98],
++    floodlight: [-0.47, 0.47, -1.02, 0.22, 4.47],
++    floor_lamp: [-0.17, 0.17, -0.17, 0.17, 1.64],
++    flowers: [-0.31, 0.34, -0.36, 0.35, 0.27],
++    foliage: [-0.78, 0.73, -0.71, 0.79, 1.12],
++    fountain: [-1.85, 1.85, -1.85, 1.85, 0.69],
++    fridge_lower: [-0.45, 0.45, -0.47, 0.31, 1.02],
++    fridge_upper: [-0.45, 0.45, -0.47, 0.31, 0.9],
++    gate_sign: [-0.55, 0.55, -0.03, 0.03, 1.9],
++    gdoor_lower: [-0.5, 0.5, -0.2, 0.2, 1],
++    gdoor_open_lower: [-0.5, 0.5, -0.2, 0.87, 1],
++    gdoor_open_upper: [-0.5, 0.5, -0.2, 0.83, 0.95],
++    gdoor_upper: [-0.5, 0.5, -0.2, 0.2, 1],
++    glaze: [-0.5, 0.5, -0.05, 0.05, 1],
++    glaze_curve_12: [-0.5, 0.02, -0.5, 0.02, 1],
++    glaze_curve_3: [-0.02, 0.5, -0.02, 0.5, 1],
++    glaze_curve_6: [-0.5, 0.02, -0.02, 0.5, 1],
++    glaze_curve_9: [-0.02, 0.5, -0.5, 0.02, 1],
++    glaze_curve_head_12: [-0.5, 0.04, -0.5, 0.04, 1],
++    glaze_curve_head_3: [-0.04, 0.5, -0.04, 0.5, 1],
++    glaze_curve_head_6: [-0.5, 0.04, -0.04, 0.5, 1],
++    glaze_curve_head_9: [-0.04, 0.5, -0.5, 0.04, 1],
++    glaze_curve_sill_12: [-0.5, 0.04, -0.5, 0.04, 0.05],
++    glaze_curve_sill_3: [-0.04, 0.5, -0.04, 0.5, 0.05],
++    glaze_curve_sill_6: [-0.5, 0.04, -0.04, 0.5, 0.05],
++    glaze_curve_sill_9: [-0.04, 0.5, -0.5, 0.04, 0.05],
++    glaze_head: [-0.5, 0.5, -0.05, 0.05, 1],
++    glaze_sill: [-0.5, 0.5, -0.26, 0.26, 0.06],
++    graffiti: [-0.56, 0.67, -0.49, -0.47, 1.17],
++    grass_clump: [-0.14, 0.1, -0.21, 0.12, 0.14],
++    grate: [-0.5, 0.5, -0.5, 0.5, 1],
++    hay: [-0.46, 0.46, -0.33, 0.33, 0.86],
++    hedge: [-0.5, 0.5, -0.43, 0.43, 0.93],
++    highway_exit_sign: [-0.82, 0.82, -0.05, 0.05, 2.7],
++    highway_gantry_light: [-0.16, 0.16, -0.16, 1.38, 4.68],
++    highway_gantry_sign: [-0.21, 0.21, -2.18, 3.17, 4.56],
++    highway_portal_bent: [-0.56, 0.56, -4.14, 4.14, 1.04],
++    highway_y_strut: [-0.85, 0.85, -0.28, 1.8, 2.35],
++    hospital_entry: [-1.42, 1.42, -0.03, 1.11, -0.07],
++    hvac: [-0.48, 0.48, -0.43, 0.43, 0.82],
++    hydrant: [-0.18, 0.18, -0.12, 0.12, 0.6],
++    interior_liner_arm_l: [-0.5, -0.2, 0.2, 0.22, 1],
++    interior_liner_arm_l_base: [-0.5, -0.2, 0.2, 0.23, 1],
++    interior_liner_arm_r: [0.2, 0.5, 0.2, 0.22, 1],
++    interior_liner_arm_r_base: [0.2, 0.5, 0.2, 0.23, 1],
++    interior_liner_core: [-0.2, 0.2, 0.2, 0.22, 1],
++    interior_liner_core_base: [-0.2, 0.2, 0.2, 0.23, 1],
++    island: [-0.51, 0.51, -0.47, 0.51, 0.9],
++    jersey: [-0.49, 0.49, -0.33, 0.33, 0.82],
++    joined_cap_0: [-0.2, 0.2, -0.2, 0.2, 1.02],
++    joined_cap_1: [-0.2, 0.5, -0.2, 0.2, 1.02],
++    joined_cap_10: [-0.2, 0.2, -0.5, 0.5, 1.02],
++    joined_cap_11: [-0.2, 0.5, -0.5, 0.5, 1.02],
++    joined_cap_12: [-0.5, 0.2, -0.5, 0.2, 1.02],
++    joined_cap_13: [-0.5, 0.5, -0.5, 0.2, 1.02],
++    joined_cap_14: [-0.5, 0.2, -0.5, 0.5, 1.02],
++    joined_cap_15: [-0.5, 0.5, -0.5, 0.5, 1.02],
++    joined_cap_2: [-0.2, 0.2, -0.2, 0.5, 1.02],
++    joined_cap_3: [-0.2, 0.5, -0.2, 0.5, 1.02],
++    joined_cap_4: [-0.5, 0.2, -0.2, 0.2, 1.02],
++    joined_cap_5: [-0.5, 0.5, -0.2, 0.2, 1.02],
++    joined_cap_6: [-0.5, 0.2, -0.2, 0.5, 1.02],
++    joined_cap_7: [-0.5, 0.5, -0.2, 0.5, 1.02],
++    joined_cap_8: [-0.2, 0.2, -0.5, 0.2, 1.02],
++    joined_cap_9: [-0.2, 0.5, -0.5, 0.2, 1.02],
++    joined_drystone_0_full: [-0.31, 0.31, -0.31, 0.31, 1],
++    joined_drystone_0_top: [-0.37, 0.37, -0.37, 0.37, 0.9],
++    joined_drystone_1_full: [-0.31, 0.5, -0.31, 0.31, 1],
++    joined_drystone_1_top: [-0.37, 0.5, -0.37, 0.37, 0.9],
++    joined_drystone_10_full: [-0.31, 0.31, -0.5, 0.5, 1],
++    joined_drystone_10_top: [-0.37, 0.37, -0.5, 0.5, 0.9],
++    joined_drystone_11_full: [-0.31, 0.5, -0.5, 0.5, 1],
++    joined_drystone_11_top: [-0.37, 0.5, -0.5, 0.5, 0.9],
++    joined_drystone_12_full: [-0.5, 0.31, -0.5, 0.31, 1],
++    joined_drystone_12_top: [-0.5, 0.37, -0.5, 0.37, 0.9],
++    joined_drystone_13_full: [-0.5, 0.5, -0.5, 0.31, 1],
++    joined_drystone_13_top: [-0.5, 0.5, -0.5, 0.37, 0.9],
++    joined_drystone_14_full: [-0.5, 0.31, -0.5, 0.5, 1],
++    joined_drystone_14_top: [-0.5, 0.37, -0.5, 0.5, 0.9],
++    joined_drystone_15_full: [-0.5, 0.5, -0.5, 0.5, 1],
++    joined_drystone_15_top: [-0.5, 0.5, -0.5, 0.5, 0.9],
++    joined_drystone_2_full: [-0.31, 0.31, -0.31, 0.5, 1],
++    joined_drystone_2_top: [-0.37, 0.37, -0.37, 0.5, 0.9],
++    joined_drystone_3_full: [-0.31, 0.5, -0.31, 0.5, 1],
++    joined_drystone_3_top: [-0.37, 0.5, -0.37, 0.5, 0.9],
++    joined_drystone_4_full: [-0.5, 0.31, -0.31, 0.31, 1],
++    joined_drystone_4_top: [-0.5, 0.37, -0.37, 0.37, 0.9],
++    joined_drystone_5_full: [-0.5, 0.5, -0.31, 0.31, 1],
++    joined_drystone_5_top: [-0.5, 0.5, -0.37, 0.37, 0.9],
++    joined_drystone_6_full: [-0.5, 0.31, -0.31, 0.5, 1],
++    joined_drystone_6_top: [-0.5, 0.37, -0.37, 0.5, 0.9],
++    joined_drystone_7_full: [-0.5, 0.5, -0.31, 0.5, 1],
++    joined_drystone_7_top: [-0.5, 0.5, -0.37, 0.5, 0.9],
++    joined_drystone_8_full: [-0.31, 0.31, -0.5, 0.31, 1],
++    joined_drystone_8_top: [-0.37, 0.37, -0.5, 0.37, 0.9],
++    joined_drystone_9_full: [-0.31, 0.5, -0.5, 0.31, 1],
++    joined_drystone_9_top: [-0.37, 0.5, -0.5, 0.37, 0.9],
++    joined_hedge_0_full: [-0.43, 0.43, -0.43, 0.43, 1],
++    joined_hedge_0_top: [-0.43, 0.43, -0.43, 0.43, 0.86],
++    joined_hedge_1_full: [-0.43, 0.5, -0.43, 0.43, 1],
++    joined_hedge_1_top: [-0.43, 0.5, -0.43, 0.43, 0.86],
++    joined_hedge_10_full: [-0.43, 0.43, -0.5, 0.5, 1],
++    joined_hedge_10_top: [-0.43, 0.43, -0.5, 0.5, 0.86],
++    joined_hedge_11_full: [-0.43, 0.5, -0.5, 0.5, 1],
++    joined_hedge_11_top: [-0.43, 0.5, -0.5, 0.5, 0.86],
++    joined_hedge_12_full: [-0.5, 0.43, -0.5, 0.43, 1],
++    joined_hedge_12_top: [-0.5, 0.43, -0.5, 0.43, 0.86],
++    joined_hedge_13_full: [-0.5, 0.5, -0.5, 0.43, 1],
++    joined_hedge_13_top: [-0.5, 0.5, -0.5, 0.43, 0.86],
++    joined_hedge_14_full: [-0.5, 0.43, -0.5, 0.5, 1],
++    joined_hedge_14_top: [-0.5, 0.43, -0.5, 0.5, 0.86],
++    joined_hedge_15_full: [-0.5, 0.5, -0.5, 0.5, 1],
++    joined_hedge_15_top: [-0.5, 0.5, -0.5, 0.5, 0.86],
++    joined_hedge_2_full: [-0.43, 0.43, -0.43, 0.5, 1],
++    joined_hedge_2_top: [-0.43, 0.43, -0.43, 0.5, 0.86],
++    joined_hedge_3_full: [-0.43, 0.5, -0.43, 0.5, 1],
++    joined_hedge_3_top: [-0.43, 0.5, -0.43, 0.5, 0.86],
++    joined_hedge_4_full: [-0.5, 0.43, -0.43, 0.43, 1],
++    joined_hedge_4_top: [-0.5, 0.43, -0.43, 0.43, 0.86],
++    joined_hedge_5_full: [-0.5, 0.5, -0.43, 0.43, 1],
++    joined_hedge_5_top: [-0.5, 0.5, -0.43, 0.43, 0.86],
++    joined_hedge_6_full: [-0.5, 0.43, -0.43, 0.5, 1],
++    joined_hedge_6_top: [-0.5, 0.43, -0.43, 0.5, 0.86],
++    joined_hedge_7_full: [-0.5, 0.5, -0.43, 0.5, 1],
++    joined_hedge_7_top: [-0.5, 0.5, -0.43, 0.5, 0.86],
++    joined_hedge_8_full: [-0.43, 0.43, -0.5, 0.43, 1],
++    joined_hedge_8_top: [-0.43, 0.43, -0.5, 0.43, 0.86],
++    joined_hedge_9_full: [-0.43, 0.5, -0.5, 0.43, 1],
++    joined_hedge_9_top: [-0.43, 0.5, -0.5, 0.43, 0.86],
++    joined_planter_0_full: [-0.4, 0.4, -0.4, 0.4, 1],
++    joined_planter_0_top: [-0.4, 0.4, -0.4, 0.4, 0.61],
++    joined_planter_1_full: [-0.4, 0.5, -0.4, 0.4, 1],
++    joined_planter_1_top: [-0.4, 0.5, -0.4, 0.4, 0.61],
++    joined_planter_10_full: [-0.4, 0.4, -0.5, 0.5, 1],
++    joined_planter_10_top: [-0.4, 0.4, -0.5, 0.5, 0.61],
++    joined_planter_11_full: [-0.4, 0.5, -0.5, 0.5, 1],
++    joined_planter_11_top: [-0.4, 0.5, -0.5, 0.5, 0.61],
++    joined_planter_12_full: [-0.5, 0.4, -0.5, 0.4, 1],
++    joined_planter_12_top: [-0.5, 0.4, -0.5, 0.4, 0.61],
++    joined_planter_13_full: [-0.5, 0.5, -0.5, 0.4, 1],
++    joined_planter_13_top: [-0.5, 0.5, -0.5, 0.4, 0.61],
++    joined_planter_14_full: [-0.5, 0.4, -0.5, 0.5, 1],
++    joined_planter_14_top: [-0.5, 0.4, -0.5, 0.5, 0.61],
++    joined_planter_15_full: [-0.5, 0.5, -0.5, 0.5, 1],
++    joined_planter_15_top: [-0.5, 0.5, -0.5, 0.5, 0.61],
++    joined_planter_2_full: [-0.4, 0.4, -0.4, 0.5, 1],
++    joined_planter_2_top: [-0.4, 0.4, -0.4, 0.5, 0.61],
++    joined_planter_3_full: [-0.4, 0.5, -0.4, 0.5, 1],
++    joined_planter_3_top: [-0.4, 0.5, -0.4, 0.5, 0.61],
++    joined_planter_4_full: [-0.5, 0.4, -0.4, 0.4, 1],
++    joined_planter_4_top: [-0.5, 0.4, -0.4, 0.4, 0.61],
++    joined_planter_5_full: [-0.5, 0.5, -0.4, 0.4, 1],
++    joined_planter_5_top: [-0.5, 0.5, -0.4, 0.4, 0.61],
++    joined_planter_6_full: [-0.5, 0.4, -0.4, 0.5, 1],
++    joined_planter_6_top: [-0.5, 0.4, -0.4, 0.5, 0.61],
++    joined_planter_7_full: [-0.5, 0.5, -0.4, 0.5, 1],
++    joined_planter_7_top: [-0.5, 0.5, -0.4, 0.5, 0.61],
++    joined_planter_8_full: [-0.4, 0.4, -0.5, 0.4, 1],
++    joined_planter_8_top: [-0.4, 0.4, -0.5, 0.4, 0.61],
++    joined_planter_9_full: [-0.4, 0.5, -0.5, 0.4, 1],
++    joined_planter_9_top: [-0.4, 0.5, -0.5, 0.4, 0.61],
++    joined_sandbag_0_full: [-0.31, 0.31, -0.31, 0.31, 1],
++    joined_sandbag_0_top: [-0.31, 0.31, -0.31, 0.31, 0.9],
++    joined_sandbag_1_full: [-0.31, 0.5, -0.31, 0.31, 1],
++    joined_sandbag_1_top: [-0.31, 0.5, -0.31, 0.31, 0.9],
++    joined_sandbag_10_full: [-0.31, 0.31, -0.5, 0.5, 1],
++    joined_sandbag_10_top: [-0.31, 0.31, -0.5, 0.5, 0.9],
++    joined_sandbag_11_full: [-0.31, 0.5, -0.5, 0.5, 1],
++    joined_sandbag_11_top: [-0.31, 0.5, -0.5, 0.5, 0.9],
++    joined_sandbag_12_full: [-0.5, 0.31, -0.5, 0.31, 1],
++    joined_sandbag_12_top: [-0.5, 0.31, -0.5, 0.31, 0.9],
++    joined_sandbag_13_full: [-0.5, 0.5, -0.5, 0.31, 1],
++    joined_sandbag_13_top: [-0.5, 0.5, -0.5, 0.31, 0.9],
++    joined_sandbag_14_full: [-0.5, 0.31, -0.5, 0.5, 1],
++    joined_sandbag_14_top: [-0.5, 0.31, -0.5, 0.5, 0.9],
++    joined_sandbag_15_full: [-0.5, 0.5, -0.5, 0.5, 1],
++    joined_sandbag_15_top: [-0.5, 0.5, -0.5, 0.5, 0.9],
++    joined_sandbag_2_full: [-0.31, 0.31, -0.31, 0.5, 1],
++    joined_sandbag_2_top: [-0.31, 0.31, -0.31, 0.5, 0.9],
++    joined_sandbag_3_full: [-0.31, 0.5, -0.31, 0.5, 1],
++    joined_sandbag_3_top: [-0.31, 0.5, -0.31, 0.5, 0.9],
++    joined_sandbag_4_full: [-0.5, 0.31, -0.31, 0.31, 1],
++    joined_sandbag_4_top: [-0.5, 0.31, -0.31, 0.31, 0.9],
++    joined_sandbag_5_full: [-0.5, 0.5, -0.31, 0.31, 1],
++    joined_sandbag_5_top: [-0.5, 0.5, -0.31, 0.31, 0.9],
++    joined_sandbag_6_full: [-0.5, 0.31, -0.31, 0.5, 1],
++    joined_sandbag_6_top: [-0.5, 0.31, -0.31, 0.5, 0.9],
++    joined_sandbag_7_full: [-0.5, 0.5, -0.31, 0.5, 1],
++    joined_sandbag_7_top: [-0.5, 0.5, -0.31, 0.5, 0.9],
++    joined_sandbag_8_full: [-0.31, 0.31, -0.5, 0.31, 1],
++    joined_sandbag_8_top: [-0.31, 0.31, -0.5, 0.31, 0.9],
++    joined_sandbag_9_full: [-0.31, 0.5, -0.5, 0.31, 1],
++    joined_sandbag_9_top: [-0.31, 0.5, -0.5, 0.31, 0.9],
++    joined_wall_0: [-0.2, 0.2, -0.2, 0.2, 1],
++    joined_wall_1: [-0.2, 0.5, -0.2, 0.2, 1],
++    joined_wall_10: [-0.2, 0.2, -0.5, 0.5, 1],
++    joined_wall_11: [-0.2, 0.5, -0.5, 0.5, 1],
++    joined_wall_12: [-0.5, 0.2, -0.5, 0.2, 1],
++    joined_wall_13: [-0.5, 0.5, -0.5, 0.2, 1],
++    joined_wall_14: [-0.5, 0.2, -0.5, 0.5, 1],
++    joined_wall_15: [-0.5, 0.5, -0.5, 0.5, 1],
++    joined_wall_2: [-0.2, 0.2, -0.2, 0.5, 1],
++    joined_wall_3: [-0.2, 0.5, -0.2, 0.5, 1],
++    joined_wall_4: [-0.5, 0.2, -0.2, 0.2, 1],
++    joined_wall_5: [-0.5, 0.5, -0.2, 0.2, 1],
++    joined_wall_6: [-0.5, 0.2, -0.2, 0.5, 1],
++    joined_wall_7: [-0.5, 0.5, -0.2, 0.5, 1],
++    joined_wall_8: [-0.2, 0.2, -0.5, 0.2, 1],
++    joined_wall_9: [-0.2, 0.5, -0.5, 0.2, 1],
++    kitchen: [-0.5, 0.5, -0.5, 0.16, 1.86],
++    kitchen_hob: [-0.5, 0.5, -0.5, 0.16, 1.86],
++    kitchen_sink: [-0.5, 0.5, -0.5, 0.16, 1.86],
++    ladder: [-0.25, 0.25, -0.56, -0.33, 1.02],
++    ladder_bottom: [-0.25, 0.25, -0.56, -0.33, 1.02],
++    ladder_foot: [-0.31, 0.31, -0.5, -0.2, 0.5],
++    ladder_top: [-0.33, 0.33, -0.8, -0.33, 1.24],
++    ladder_wall_brace: [-0.25, 0.25, -0.84, -0.36, 0.5],
++    lamp_base: [-0.2, 0.2, -0.2, 0.2, 1],
++    lamp_post: [-0.07, 0.07, -0.07, 0.07, 1],
++    lantern: [-0.15, 0.15, -0.15, 0.15, 0.82],
++    litter: [-0.19, 0.34, -0.23, 0.37, 0.06],
++    locker_lower: [-0.54, 0.54, -0.49, 0.02, 1],
++    locker_upper: [-0.49, 0.49, -0.49, 0.02, 0.86],
++    mailbox: [-0.11, 0.11, -0.2, 0.2, 1.16],
++    market_stall: [-0.5, 0.5, -0.43, 0.43, 0.97],
++    mcap_arm: [0.2, 0.5, -0.25, 0.25, 1.06],
++    mcap_core: [-0.25, 0.25, -0.25, 0.25, 1.06],
++    mdoor_lower: [-0.5, 0.5, -0.21, 0.21, 1],
++    mdoor_open_lower: [-0.5, 0.5, -0.21, 0.87, 1],
++    mdoor_open_upper: [-0.5, 0.5, -0.21, 0.87, 1],
++    mdoor_upper: [-0.5, 0.5, -0.21, 0.21, 1],
++    metro_car: [-4.98, 4.97, -0.97, 0.97, 2.09],
++    metro_carriage: [-7.09, 7.09, -2.01, 2.01, 4],
++    metro_catenary: [-1.1, 1.1, -1.83, 1.83, 3.17],
++    metro_roundel: [-0.46, 0.46, -0.16, 0.16, 3.5],
++    metro_track_tie: [-1, 1, -1.2, 1.2, 0.22],
++    monitor: [-0.25, 0.25, -0.21, -0.09, 0.42],
++    motel_sign: [-0.8, 0.8, -0.1, 0.1, 4.6],
++    nightstand: [-0.21, 0.21, -0.44, -0.06, 0.76],
++    no_entry_sign: [-0.37, 0.37, -0.13, 0.13, 2.75],
++    office_chair: [-0.27, 0.27, -0.24, 0.28, 0.95],
++    packing_table: [-0.5, 0.5, -0.4, 0.4, 0.99],
++    pallet: [-0.48, 0.48, -0.48, 0.48, 0.91],
++    pallet_stack: [-0.45, 0.45, -0.45, 0.25, 0.33],
++    pallet_top: [-0.45, 0.45, -0.45, 0.45, 0.7],
++    papers: [-0.26, 0.37, -0.2, 0.33, 0.01],
++    parcel_locker: [-0.93, 0.93, -0.37, 0.41, 0.92],
++    park_lamp: [-0.19, 0.19, -0.19, 0.19, 3.06],
++    parts_bin: [-0.5, 0.5, -0.44, 0.4, 0.81],
++    patio_set: [-0.6, 0.6, -0.82, 0.82, 0.86],
++    pegboard_lower: [-0.5, 0.5, -0.46, 0, 1],
++    pegboard_upper: [-0.5, 0.5, -0.46, -0.31, 0.9],
++    pendant_lamp: [-0.23, 0.23, -0.24, 0.24, 0.96],
++    pipe_run: [-0.05, 0.45, -0.48, -0.36, 3.9],
++    plant: [-0.23, 0.24, -0.25, 0.24, 0.84],
++    plant_tall: [-0.31, 0.3, -0.27, 0.28, 1.59],
++    planter: [-0.54, 0.49, -0.4, 0.4, 1.01],
++    planter_plants: [-0.5, 0.46, -0.25, 0.3, 0.99],
++    plaza_sign: [-1.2, 1.2, -0.3, 0.3, 6.7],
++    plinth_arm: [0.2, 0.5, -0.22, 0.22, 0.1],
++    plinth_core: [-0.22, 0.22, -0.22, 0.22, 0.1],
++    price_sign: [-0.7, 0.7, -0.06, 0.06, 3.7],
++    privacy_fence: [-0.5, 0.5, -0.05, 0.05, 1],
++    privacy_fence_top: [-0.5, 0.5, -0.05, 0.05, 0.87],
++    produce_display: [-0.5, 0.5, -0.43, 0.43, 0.96],
++    puddle: [-0.44, 0.49, -0.27, 0.33, 0.01],
++    pump: [-0.45, 0.45, -0.35, 0.35, 1],
++    rail_canal_post: [-0.1, 0.1, -0.1, 0.1, 0.95],
++    rail_canal_span: [0, 1, -0.08, 0.08, 0.92],
++    rail_highway_post: [-0.11, 0.11, -0.11, 0.11, 0.92],
++    rail_highway_span: [0, 1, -0.09, 0.09, 0.9],
++    rail_industrial_post: [-0.09, 0.09, -0.09, 0.09, 0.94],
++    rail_industrial_span: [0, 1, -0.05, 0.05, 0.93],
++    rail_prison_post: [-0.11, 0.11, -0.11, 0.11, 0.9],
++    rail_prison_span: [0, 1, -0.09, 0.09, 0.9],
++    rail_transit_post: [-0.09, 0.09, -0.09, 0.09, 0.93],
++    rail_transit_span: [0, 1, -0.08, 0.08, 0.93],
++    register: [-0.15, 0.15, -0.23, 0.03, 0.3],
++    rifle_rack: [-0.4, 0.42, -0.17, 0.11, 0.1],
++    road_ramp: [-0.5, 0.5, -0.5, 0.5, 0.87],
++    road_scaffold_bent: [-0.54, 0.54, -3.04, 3.04, 1.04],
++    rock: [-0.72, 0.81, -0.87, 0.84, 0.97],
++    rock_top: [-0.68, 0.63, -0.82, 0.59, 0.86],
++    roller_lower: [-0.5, 0.5, -0.22, 0.22, 1],
++    roller_open_lower: [-0.5, 0.5, -0.22, 0.22, 1],
++    roller_open_upper: [-0.5, 0.5, -0.22, 0.22, 1],
++    roller_upper: [-0.5, 0.5, -0.22, 0.22, 1],
++    rooftop_ac: [-0.93, 0.93, -0.94, 0.94, 1.88],
++    rooftop_vent: [-0.35, 0.35, -0.35, 0.35, 0.63],
++    roundabout_sign: [-0.37, 0.37, -0.13, 0.13, 2.75],
++    rug: [-0.5, 0.5, -0.5, 0.5, 0.02],
++    sandbags: [-0.5, 0.5, -0.31, 0.31, 0.84],
++    sconce: [-0.07, 0.07, -0.43, 0.43, 0.7],
++    semitrailer: [-4.98, 4.97, -1, 1, 2.05],
++    server_lower: [-0.39, 0.39, -0.35, 0.37, 1],
++    server_upper: [-0.39, 0.39, -0.35, 0.39, 1],
++    sf_stair_step: [-0.5, 0.5, -0.49, 0.49, 1],
++    shelf: [-0.33, 0.33, -0.45, 0.45, 1],
++    shelf_unit: [-0.5, 0.5, -0.25, 0.25, 1],
++    shopping_cart: [-0.32, 0.27, -0.44, 0.31, 0.96],
++    shower: [-0.43, 0.43, -0.46, 0.43, 1.76],
++    shrub: [-0.56, 0.52, -0.53, 0.46, 0.7],
++    signal_post: [-0.19, 0.19, -0.2, 0.38, 3.45],
++    sodium_mast: [-0.24, 0.24, -0.18, 1.02, 3.98],
++    sofa: [-0.5, 0.5, -0.42, 0.44, 0.78],
++    sofa_end_l: [-0.5, 0.5, -0.42, 0.44, 0.78],
++    sofa_end_r: [-0.5, 0.5, -0.42, 0.44, 0.78],
++    speed_sign: [-0.37, 0.37, -0.13, 0.13, 2.75],
++    square_cap_0: [-0.2, 0.2, -0.2, 0.2, 1.02],
++    square_cap_1: [-0.2, 0.5, -0.2, 0.2, 1.02],
++    square_cap_10: [-0.2, 0.2, -0.5, 0.5, 1.02],
++    square_cap_11: [-0.2, 0.5, -0.5, 0.5, 1.02],
++    square_cap_12: [-0.5, 0.2, -0.5, 0.2, 1.02],
++    square_cap_13: [-0.5, 0.5, -0.5, 0.2, 1.02],
++    square_cap_14: [-0.5, 0.2, -0.5, 0.5, 1.02],
++    square_cap_15: [-0.5, 0.5, -0.5, 0.5, 1.02],
++    square_cap_2: [-0.2, 0.2, -0.2, 0.5, 1.02],
++    square_cap_3: [-0.2, 0.5, -0.2, 0.5, 1.02],
++    square_cap_4: [-0.5, 0.2, -0.2, 0.2, 1.02],
++    square_cap_5: [-0.5, 0.5, -0.2, 0.2, 1.02],
++    square_cap_6: [-0.5, 0.2, -0.2, 0.5, 1.02],
++    square_cap_7: [-0.5, 0.5, -0.2, 0.5, 1.02],
++    square_cap_8: [-0.2, 0.2, -0.5, 0.2, 1.02],
++    square_cap_9: [-0.2, 0.5, -0.5, 0.2, 1.02],
++    square_wall_0: [-0.2, 0.2, -0.2, 0.2, 1],
++    square_wall_1: [-0.2, 0.5, -0.2, 0.2, 1],
++    square_wall_10: [-0.2, 0.2, -0.5, 0.5, 1],
++    square_wall_11: [-0.2, 0.5, -0.5, 0.5, 1],
++    square_wall_12: [-0.5, 0.2, -0.5, 0.2, 1],
++    square_wall_13: [-0.5, 0.5, -0.5, 0.2, 1],
++    square_wall_14: [-0.5, 0.2, -0.5, 0.5, 1],
++    square_wall_15: [-0.5, 0.5, -0.5, 0.5, 1],
++    square_wall_2: [-0.2, 0.2, -0.2, 0.5, 1],
++    square_wall_3: [-0.2, 0.5, -0.2, 0.5, 1],
++    square_wall_4: [-0.5, 0.2, -0.2, 0.2, 1],
++    square_wall_5: [-0.5, 0.5, -0.2, 0.2, 1],
++    square_wall_6: [-0.5, 0.2, -0.2, 0.5, 1],
++    square_wall_7: [-0.5, 0.5, -0.2, 0.5, 1],
++    square_wall_8: [-0.2, 0.2, -0.5, 0.2, 1],
++    square_wall_9: [-0.2, 0.5, -0.5, 0.2, 1],
++    stair_block: [0.27, 0.45, -0.44, 0.44, 1],
++    stair_rail: [-0.52, 0.52, 0.38, 0.5, 1.67],
++    stair_solid_block: [-0.5, 0.5, -0.5, 0.5, 1],
++    stair_solid_step: [-0.5, 0.5, -0.5, 0.5, 1.12],
++    stair_step: [-0.5, 0.5, -0.47, 0.47, 1.16],
++    stall: [-0.51, 0.51, -0.61, 0.45, 2.12],
++    steel_post: [-0.08, 0.08, -0.08, 0.08, 1],
++    stepping: [-0.25, 0.25, -0.2, 0.2, 0.03],
++    stool: [-0.16, 0.16, -0.16, 0.16, 0.67],
++    stop_sign: [-0.4, 0.4, -0.13, 0.13, 2.78],
++    store_shelf_lower: [-0.5, 0.5, -0.4, 0.4, 1],
++    store_shelf_upper: [-0.5, 0.5, -0.35, 0.35, 0.76],
++    storefront_awning: [-0.5, 0.5, -0.47, 1.63, 2.52],
++    street_sign: [-0.13, 1.18, -0.14, 1.18, 3.11],
++    streetlight: [-0.16, 0.16, -0.16, 1.29, 3.55],
++    streetlight_double: [-0.2, 0.2, -1.33, 1.33, 4.51],
++    supply_crates: [-0.95, 0.95, -0.43, 0.43, 0.8],
++    table: [-0.5, 0.5, -0.45, 0.45, 0.74],
++    toilet: [-0.18, 0.18, -0.29, 0.22, 0.7],
++    tool_chest: [-0.45, 0.45, -0.34, 0.35, 0.91],
++    traffic_signal: [-0.26, 0.24, -0.24, 2.6, 4.8],
++    transit_shelter: [-1.45, 1.45, -0.45, 0.45, 1.97],
++    trash_bags: [-0.4, 0.35, -0.48, 0.11, 0.35],
++    tree_birch: [-0.65, 0.81, -0.76, 0.42, 5.8],
++    tree_conifer: [-1.05, 1.01, -0.95, 1.08, 5.7],
++    tree_cypress: [-0.66, 0.66, -0.66, 0.6, 5.83],
++    tree_oak: [-1.73, 2.3, -2.22, 2.29, 4.21],
++    tree_ornamental: [-0.91, 0.97, -0.95, 0.81, 3.36],
++    tree_round: [-1.12, 1.17, -1.33, 1.49, 4.72],
++    truck: [-2.98, 2.97, -1, 1, 2.05],
++    trunk: [-0.2, 0.2, -0.19, 0.2, 1],
++    trunk_base: [-0.41, 0.41, -0.39, 0.42, 1],
++    tv: [-0.47, 0.47, -0.23, -0.07, 0.65],
++    tv_unit: [-0.5, 0.5, -0.45, 0.06, 0.52],
++    umbrella: [-1.1, 1.1, -1.1, 1.1, 2.28],
++    utility_cabinet: [-0.93, 0.93, -0.37, 0.43, 0.9],
++    utility_pole: [-1.1, 1.1, -0.45, 0.45, 9],
++    vanity: [-0.45, 0.45, -0.5, 0.03, 1.75],
++    wall_arm: [0.2, 0.5, -0.2, 0.2, 1],
++    wall_art: [-0.35, 0.35, -0.05, -0.01, 0.7],
++    wall_beam: [0, 0.5, -0.23, 0.23, 0.99],
++    wall_beam_core: [-0.23, 0.23, -0.23, 0.23, 0.99],
++    wall_brace: [-0.48, 0.48, -0.22, 0.22, 0.96],
++    wall_core: [-0.2, 0.2, -0.2, 0.2, 1],
++    wall_post: [-0.24, 0.24, -0.24, 0.24, 0.99],
++    wall_quoin: [-0.23, 0.23, -0.23, 0.23, 0.97],
++    wall_sconce: [-0.11, 0.11, -0.48, -0.28, 0.46],
++    wall_sign: [-0.45, 0.45, -0.04, 0.05, 0.68],
++    wall_vent: [-0.25, 0.25, -0.02, 0.3, 0.6],
++    wardrobe_lower: [-0.49, 0.49, -0.48, 0.16, 1],
++    wardrobe_upper: [-0.49, 0.49, -0.48, 0.13, 0.9],
++    warehouse_rack_lower: [-0.5, 0.5, -0.42, 0.42, 1],
++    warehouse_rack_upper: [-0.5, 0.5, -0.42, 0.42, 0.95],
++    washer: [-0.43, 0.43, -0.45, 0.29, 0.86],
++    weeds: [-0.33, 0.33, -0.32, 0.34, 0.23],
++    window: [-0.5, 0.5, -0.3, 0.3, 1],
++    window_divided: [-0.51, 0.51, -0.07, 0.12, 1],
++    window_factory: [-0.5, 0.5, -0.04, 0.04, 1],
++    window_hopper: [-0.48, 0.48, -0.28, 0.1, 1],
++    window_ribbon: [-0.5, 0.5, -0.04, 0.04, 1],
++    window_sash: [-0.45, 0.45, -0.04, 0.04, 1],
++    window_shuttered: [-0.52, 0.52, -0.19, 0.1, 1],
++    work_light: [-0.34, 0.34, -0.17, 0.32, 1.78],
++    workbench: [-0.5, 0.5, -0.49, 0.23, 1.56],
++    wreck: [-0.46, 0.44, -0.38, 0.38, 0.41],
++    wreck_cabin: [-0.43, 0.43, -0.38, 0.38, 0.39]
++});
+diff --git a/shared/mapgen/plan25-props.test.js b/shared/mapgen/plan25-props.test.js
+new file mode 100644
+index 0000000..8e1abef
+--- /dev/null
++++ b/shared/mapgen/plan25-props.test.js
+@@ -0,0 +1,37 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { generateOperation } from './Generator.js';
++import { decorClashes, resolveDecorCollisions, decorFootprint, overlapArea } from './placement/DecorCollisions.js';
++import { VoxelStore } from '../voxel/VoxelStore.js';
++import { MAT } from '../voxel/Materials.js';
++
++test('generated maps have no decor standing inside walls, cover or other decor', () => {
++    for (const [plot, seed] of [['downtown', 1], ['harbor', 1], ['metro_line', 1], ['cartel_compound', 2]]) {
++        const { mission } = generateOperation({ plot, seed });
++        const clashes = decorClashes(mission.store, mission.visual.decor);
++        assert.deepEqual(clashes, [], `${plot} ${seed}`);
++    }
++});
++
++test('a lamp placed inside a planter is nudged clear, and a second lamp on the same spot moves aside', () => {
++    const store = new VoxelStore(12, 12, 6);
++    for (let x = 0; x < 12; x++) for (let y = 0; y < 12; y++) store.set(x, y, 0, MAT.concrete ?? MAT.stone);
++    store.set(5, 5, 1, MAT.planter);
++    const decor = [{ kind: 'park_lamp', x: 4.6, y: 5, z: 1, free: true }, { kind: 'park_lamp', x: 8, y: 8, z: 1, free: true }, { kind: 'park_lamp', x: 8, y: 8, z: 1, free: true }];
++    resolveDecorCollisions({ store, ctx: { decor } });
++    assert.deepEqual(decorClashes(store, decor), []);
++    assert.ok(decor.length >= 2);
++    const [a, b] = decor.slice(-2).map(d => decorFootprint(d).poly);
++    assert.ok(overlapArea(a, b) <= 0.03);
++});
++
++test('roof plant units never overlap and bus shelters sit over their own benches', () => {
++    const { mission } = generateOperation({ plot: 'downtown', seed: 2 });
++    const acs = Object.entries(mission.visual.hints).filter(([, h]) => h.piece === 'rooftop_ac');
++    for (const [, h] of acs) assert.equal(h.cells.length, 4, 'a 2x2 plant unit');
++    for (const d of mission.visual.decor.filter(d => d.kind === 'bus_stop' && d.over)) {
++        const cx = d.x + 0.5, cy = d.y + 0.5;
++        const xs = d.over.map(c => +c.split(',')[0]), ys = d.over.map(c => +c.split(',')[1]);
++        assert.ok(Math.abs(cx - (Math.min(...xs) + Math.max(...xs) + 1) / 2) < 1e-9 && Math.abs(cy - (Math.min(...ys) + Math.max(...ys) + 1) / 2) < 1e-9, 'shelter centred on its bench row');
++    }
++});
+diff --git a/shared/mission/modern/MapKit.js b/shared/mission/modern/MapKit.js
+index b0ddbdf..7f4311c 100644
+--- a/shared/mission/modern/MapKit.js
++++ b/shared/mission/modern/MapKit.js
+@@ -1,5 +1,6 @@
+ import { organizeStreetLights } from '../../mapgen/StreetLighting.js';
+ import { enforcePropRules } from '../../mapgen/placement/PropRules.js';
++import { resolveDecorCollisions } from '../../mapgen/placement/DecorCollisions.js';
+ export const TALL_DECOR = new Set(['sodium_mast', 'street_sign', 'utility_pole', 'park_lamp', 'speed_sign', 'streetlight', 'streetlight_double', 'metro_roundel', 'floodlight', 'work_light', 'traffic_signal', 'signal_post', 'stop_sign', 'no_entry_sign', 'roundabout_sign', 'bollard_light', 'hydrant', 'bus_stop']);
+ import { enforceVehicleAccess } from '../../mapgen/DesignFormula.js';
+ 
+@@ -169,6 +170,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
+ 
+             const vehicleAccess = meta?.plot?.family ? enforceVehicleAccess(store, ctx.hints) : [];
+             const props = enforcePropRules(m);
++            props.collisions = resolveDecorCollisions(m);
+             const lightCount = streetLights.filter(l => ctx.decor.includes(l)).length;
+             const done = finalizeMission({ id, name, store, rooms: ctx.rooms, buildings: m.buildings, spawns, rng, objective, secure,
+                 meta: { seed, ...meta, streetLighting:{algorithm:"curb-arclength-v1",count:lightCount}, timeOfDay: meta.timeOfDay || meta.lighting || 'day' }, visual: { hints: ctx.hints, decor: ctx.decor, props, vehicleAccess } });
+diff --git a/shared/session/ContentContract.js b/shared/session/ContentContract.js
+index 103987d..83e88c5 100644
+--- a/shared/session/ContentContract.js
++++ b/shared/session/ContentContract.js
+@@ -1 +1 @@
+-export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: 'c44b38c5bc75c6af8d35aac780ee16436bb1736a2d9017b2322a6b6b895aaf3f' });
++export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '7427165ae59bcf74e270d0ced8ebac01b94bef1b20fb8aa9b8e6ab99eb7f79d6' });
+diff --git a/tools/kit/decor-footprints.mjs b/tools/kit/decor-footprints.mjs
+new file mode 100644
+index 0000000..8e86d54
+--- /dev/null
++++ b/tools/kit/decor-footprints.mjs
+@@ -0,0 +1,28 @@
++// Builds shared/mapgen/placement/DecorFootprints.js from the kit pieces, so map generation
++// can test decor against walls, cover and other decor with the sizes the renderer draws.
++// Run: node tools/kit/decor-footprints.mjs   (or --check to fail when the table is stale)
++import * as THREE from 'three';
++import { readFileSync, writeFileSync } from 'node:fs';
++import { PIECES } from '../../client/src/render/kit/KitPieces.js';
++
++const out = {};
++for (const [id, def] of Object.entries(PIECES).sort(([a], [b]) => a.localeCompare(b))) {
++    let parts;
++    try { parts = def.build(); } catch { continue; }
++    if (!parts?.length) continue;
++    const box = new THREE.Box3();
++    for (const p of parts) { p.geometry.computeBoundingBox(); box.union(p.geometry.boundingBox); }
++    const r = v => Math.round(v * 100) / 100;
++    out[id] = [r(box.min.x), r(box.max.x), r(box.min.z), r(box.max.z), r(box.max.y)];
++}
++const body = Object.entries(out).map(([k, v]) => `    ${k}: [${v.join(', ')}]`).join(',\n');
++const text = `export const DECOR_FOOTPRINTS = Object.freeze({\n${body}\n});\n`;
++const file = new URL('../../shared/mapgen/placement/DecorFootprints.js', import.meta.url);
++if (process.argv.includes('--check')) {
++    const now = readFileSync(file, 'utf8');
++    if (now !== text) { console.error('DecorFootprints.js is stale: run node tools/kit/decor-footprints.mjs'); process.exit(1); }
++    console.log('decor footprints up to date');
++} else {
++    writeFileSync(file, text);
++    console.log(`wrote ${Object.keys(out).length} footprints`);
++}

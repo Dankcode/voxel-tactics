@@ -175,6 +175,41 @@ function pinVehicle(pins, bayGrid, bx0, by0, u, v, F, base, dir, bayOk) {
     }
 }
 
+export const LOW_WALL_SWAP = Object.freeze({
+    plaza: 'planter', civic_plaza: 'planter', overlook_plaza: 'planter', subway_plaza: 'planter', market_square: 'planter',
+    parking_lot: 'planter', depot_yard: 'jersey', container_depot: 'jersey', loading_yard: 'jersey', motor_pool: 'jersey',
+    checkpoint_yard: 'jersey', pocket_park: 'hedge'
+});
+const MIRROR_SIDE = Object.freeze({ left: 'right', right: 'left' });
+const VEHICLE_PARTS = Object.freeze({ bus: 4, truck: 3, container: 3 });
+
+export function shapeLayout(kind, layout) {
+    if (!layout) return layout;
+    const swap = LOW_WALL_SWAP[kind];
+    const items = layout.map(it => Array.isArray(it) && it[2] === 'low_wall' && swap ? [it[0], it[1], swap, it[3]] : it);
+    const taken = new Set();
+    for (const it of items) {
+        if (Array.isArray(it)) { taken.add(`${it[0]},${it[1]}`); continue; }
+        if (!it?.vehicle) continue;
+        const parts = VEHICLE_PARTS[it.vehicle] || 2, along = (it.dir || 'front') === 'front' || it.dir === 'back';
+        for (let k = 0; k < parts; k++) taken.add(along ? `${Math.min(it.u, LB - parts) + k},${it.v}` : `${it.u},${Math.min(it.v, LB - parts) + k}`);
+    }
+    const left = new Map(items.filter(it => Array.isArray(it) && it[0] < LB / 2).map(it => [`${it[0]},${it[1]}`, it]));
+    const out = items.map(it => {
+        if (!Array.isArray(it) || it[0] < LB / 2) return it;
+        const twin = left.get(`${LB - 1 - it[0]},${it[1]}`);
+        return twin ? [it[0], it[1], twin[2], MIRROR_SIDE[twin[3]] || twin[3]] : it;
+    });
+    for (const it of items) {
+        if (!Array.isArray(it)) continue;
+        const [u, v, base, side] = it, mu = LB - 1 - u;
+        if (mu === u || taken.has(`${mu},${v}`)) continue;
+        taken.add(`${mu},${v}`);
+        out.push([mu, v, base, MIRROR_SIDE[side] || side]);
+    }
+    return out;
+}
+
 export function planParcelPins(plot, bayGrid, lotKindAt, lotPoolOf, opts = {}) {
     const seed = opts?.seed ?? plot?.seed ?? 1;
     const pins = new Map();
@@ -200,7 +235,7 @@ export function planParcelPins(plot, bayGrid, lotKindAt, lotPoolOf, opts = {}) {
         const bx0 = lot.lx * LB, by0 = lot.ly * LB;
         if (kind === 'container_yard') { containerYard(pins, bayGrid, bx0, by0, F, `${seed}:${lot.lx},${lot.ly}`); continue; }
         const variants = PARCEL_VARIANTS[kind];
-        const layout = variants ? variants[hashString(`${seed}:${lot.lx},${lot.ly}:${kind}`) % variants.length] : PARCEL_LAYOUTS[kind];
+        const layout = shapeLayout(kind, variants ? variants[hashString(`${seed}:${lot.lx},${lot.ly}:${kind}`) % variants.length] : PARCEL_LAYOUTS[kind]);
         if (layout) {
             for (const item of layout) {
                 if (!Array.isArray(item) && item?.vehicle) { pinVehicle(pins, bayGrid, bx0, by0, item.u, item.v, F, item.vehicle, item.dir || 'front', bayOk); continue; }
@@ -290,7 +325,7 @@ export function planRoadsideCover(plot, bayGrid, buildings = [], seed = 1) {
             aprons.add(`${b.x0 + d.x + out[0] * depth + sv[0] * sd},${b.y0 + d.y + out[1] * depth + sv[1] * sd}`);
         }
     }
-    const bases = ['planter', 'bollard', 'low_wall', 'tall_planter'];
+    const bases = ['planter', 'bollard', 'tall_planter', 'bench'];
     for (const b of bayGrid.bays) {
         if (b.blocked || b.cls !== 'sidewalk' || b.protected.length) continue;
         const lot = plotLot(plot, b.bx >> 2, b.by >> 2);
@@ -298,13 +333,14 @@ export function planRoadsideCover(plot, bayGrid, buildings = [], seed = 1) {
         const dirs = Object.entries(SIDE_VEC).filter(([, [ox, oy]]) => isRoad(bayGrid.at(b.bx + ox, b.by + oy)));
         if (dirs.length !== 1) continue;
         const [side] = dirs[0];
-        const phase = (b.bx + b.by + hashString(`${plot.family}:${seed}:${b.bx >> 2},${b.by >> 2}`)) % 3;
-        if (phase !== 0) continue;
+        const ns = side === 'n' || side === 's', along = ns ? b.bx : b.by, block = along >> 2;
+        const street = `${plot.family}:${seed}:${ns ? 'h' : 'v'}:${block}`;
+        if ((along + hashString(street)) % 3 !== 0) continue;
         const cells = [[b.x, b.y], [b.x + 1, b.y], [b.x, b.y + 1], [b.x + 1, b.y + 1]];
         if (cells.some(([x, y]) => aprons.has(`${x},${y}`))) continue;
         const nbs = Object.values(SIDE_VEC).map(([ox, oy]) => bayGrid.at(b.bx + ox, b.by + oy));
         if (nbs.some(nb => nb && pins.has(`${nb.bx},${nb.by}`))) continue;
-        const base = bases[hashString(`${seed}:kerb:${b.bx},${b.by}`) % bases.length];
+        const base = bases[hashString(`${street}:kerb`) % bases.length];
         const id = `${base}_${side}`;
         if (BAY_PIECES[id]) pins.set(`${b.bx},${b.by}`, id);
     }

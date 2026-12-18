@@ -1,3 +1,4 @@
+import { stairDirection } from './render/kit/KitView.js';
 import { FORMATIONS } from '../../shared/content/formations.js';
 import { TacticalMarks } from './render/TacticalMarks.js';
 import { SightingMarks } from './render/SightingMarks.js';
@@ -330,6 +331,7 @@ export class Game {
         const yaw = this.scene.yaw;
         this.stepAim(dt);
         this.cameraDirector.update(dt);
+        this.returnFromEnemyFocus?.(dt);
         this.scene.rig.rotationSpeed=this.options.rotateSpeed;
         this.tacticalMarks.update(this.battle,this.cutLevel,this.time,this.selected);
         this.sightings.update(this,this.time,dt);
@@ -546,6 +548,14 @@ export class Game {
         if (u && !(this.levelLocked && this.levelSource === 'manual')) this.focusFloor?.(u);
     }
 
+    returnFromEnemyFocus(dt) {
+        if (!this._inEnemyTurn || this.battle?.activeSide !== 'player' || this.battle?.outcome || this.cameraDirector?.active) { this._enemyFocusIdle = 0; return; }
+        if (this.player && !this.player.idle()) { this._enemyFocusIdle = 0; return; }
+        this._enemyFocusIdle = (this._enemyFocusIdle || 0) + dt;
+        if (this._enemyFocusIdle < ENEMY_FOCUS_LINGER) return;
+        this._enemyFocusIdle = 0;
+        this.restoreTurnCamera(this.selectedUnit() || this.readyUnits?.()?.[0] || null);
+    }
     restoreTurnCamera(unit = null) {
         if (!this._inEnemyTurn && !this._savedTurnCamera) return;
         const saved = this._savedTurnCamera || this._baseTurnCamera;
@@ -700,7 +710,7 @@ export class Game {
             if (!store.isSolid(x, y, z)) return false;
             return store.surfaces(x, y).some(s => s.z === z && s.headroom >= 2 && s.info?.walkable !== false);
         };
-        const minAct = this.minActionAp(u), zones = new Map(), portals = [], portalSeen = new Set();
+        const minAct = this.minActionAp(u), zones = new Map(), portals = [], portalSeen = new Set(), ghost = new Map();
         const addPortal = (cell, dir) => {
             if (!cell) return;
             const pk = `${cell.x},${cell.y},${cell.z}:${dir}`;
@@ -715,27 +725,33 @@ export class Game {
             if (!n) continue;
             const pKey = this.search.parents?.get(k);
             const p = pKey ? this.search.nodes.get(pKey) : null;
+            const spentAp = Math.max(0, ap - u.moveOnlyAp);
+            const zoneOf = u.ap - spentAp >= minAct ? 'blue' : 'yellow';
+            const offFloor = () => { if (!this.buildingView?.hiddenAt?.(n.x, n.y, n.z) && store.isSolid(n.x, n.y, n.z)) ghost.set(k, zoneOf); };
             if (!isPlayableVisibleCell(n.x, n.y, n.z)) {
                 if (p && isPlayableVisibleCell(p.x, p.y, p.z) && Math.abs(n.z - p.z) >= 2) {
                     addPortal(p, n.z > p.z ? 1 : -1);
                 }
+                if (Math.abs(n.z - viewZ) >= 2) offFloor();
                 continue;
             }
             if (multiFloor) {
-                if (n.z >= viewZ + 3 && (Number.isFinite(this.cutLevel) || uInBld || inBuilding(n.x, n.y))) {
+                if (n.z >= viewZ + 3 && !visibleStair(n.x, n.y, n.z) && (Number.isFinite(this.cutLevel) || uInBld || inBuilding(n.x, n.y))) {
                     if (p && p.z < viewZ + 3 && isPlayableVisibleCell(p.x, p.y, p.z)) addPortal(p, 1);
+                    offFloor();
                     continue;
                 }
                 if (n.z <= viewZ - 3 && (uInBld || inBuilding(n.x, n.y) || viewZ > datum)) {
                     if (p && p.z > viewZ - 3 && isPlayableVisibleCell(p.x, p.y, p.z)) addPortal(p, -1);
+                    offFloor();
                     continue;
                 }
             }
-            const spentAp = Math.max(0, ap - u.moveOnlyAp);
-            zones.set(k, u.ap - spentAp >= minAct ? 'blue' : 'yellow');
+            zones.set(k, zoneOf);
         }
+        const inclines = inclineDirections(store, this.search.nodes, zones, new Set([...stairKeys, 'road_slope', 'cobble_slope']), this.voxelView?.kitView?.hints);
         this.zones = zones;
-        this.overlays.showZones(this.search.nodes, zones, portals);
+        this.overlays.showZones(this.search.nodes, zones, portals, { inclines, ghost });
     }
 
     renderCut(top = this.cutLevel) {
@@ -2051,4 +2067,17 @@ export function clipToBox(o, d, store) {
     }
     const at = t => ({ x: O[0] + Dv[0] * t, y: O[1] + Dv[1] * t, h: O[2] + Dv[2] * t });
     return { from: at(Math.max(0, t0 - 0.01)), to: at(t1 + 0.01) };
+}
+
+export const ENEMY_FOCUS_LINGER = 0.6;
+
+export function inclineDirections(store, nodes, zones, stairKeys, hints = null) {
+    const out = new Map();
+    for (const k of zones.keys()) {
+        const n = nodes.get(k);
+        if (!n || !stairKeys.has(store.material(n.x, n.y, n.z).key)) continue;
+        const dir = stairDirection(store, n.x, n.y, n.z, hints?.[k] || null);
+        if (dir.dx || dir.dy) out.set(k, dir);
+    }
+    return out;
 }

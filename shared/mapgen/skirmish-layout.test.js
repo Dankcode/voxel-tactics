@@ -15,21 +15,21 @@ test('streetless skirmishes have no hidden road parcels and campus is outside th
     }
 });
 
-test('station halls respect adjacency and seed choices vary structural layouts', () => {
+test('station halls mirror across the tracks and seed choices vary structural layouts', () => {
     const layouts = new Set();
     for (let seed=1; seed<=32; seed++) {
         const plot = createPlot('metro_line',seed);
         const metro = planMetroTrack(plot);
         assert.deepEqual(metro, planMetroTrack(plot));
-        layouts.add([metro.spanWestX0,metro.spanEastX0,metro.islandY0].join(','));
-        const halls = metro.halls;
-        for (let i=0; i<halls.length; i++) {
-            if (i%5 !== 0) assert.notEqual(halls[i-1].kind,halls[i].kind);
-            if (i < 5) assert.notEqual(halls[i].kind,halls[i+5].kind);
-        }
-        assert.deepEqual(new Set([halls[2].kind,halls[7].kind]),new Set(['tickets','information']));
+        layouts.add([metro.spanWestX0,metro.spanEastX0].join(','));
+        assert.equal(metro.spanEastX1, plot.W - 1 - metro.spanWestX0, 'the two mezzanine spans mirror each other');
+        assert.equal(metro.trackSouthY0 + metro.trackW - 1, plot.D - 1 - metro.trackNorthY0, 'the two track beds mirror across the island');
+        const north = metro.halls.filter(h => h.side === 'north'), south = metro.halls.filter(h => h.side === 'south');
+        for (let i=1; i<north.length; i++) assert.notEqual(north[i-1].kind,north[i].kind);
+        for (const h of north) assert.ok(south.some(o => o.x === plot.W - 1 - h.x && o.kind === h.kind), 'each hall has its mirror across the station');
+        assert.ok(['tickets','information'].includes(north[1].kind) && ['tickets','information'].includes(north[2].kind));
     }
-    assert.ok(layouts.size >= 8);
+    assert.ok(layouts.size >= 4);
 });
 
 test('the hospital reserves nine lots beside one through drive across orientations', () => {

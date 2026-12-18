@@ -1,6 +1,7 @@
+import { DEAD_GROUND_MAX } from '../mission/MissionMetrics.js';
 import { compileV3Map, computeFlowRoutes, wearOf } from './ExteriorCompiler.js';
 import { evaluateGeneratedGates } from './Gates.js';
-import { solveBays, piecesFromBays } from './ExteriorSolver.js';
+import { solveBays, piecesFromBays, bayCompatible } from './ExteriorSolver.js';
 import { BAY_PIECES } from './LotCatalogue.js';
 import { castRay, blocksSight } from '../voxel/Raycast.js';
 import { reachable, fullSearch, nodeKey } from '../world/PathSearch.js';
@@ -11,8 +12,9 @@ import { DEFAULT_GATES } from '../mission/MissionMetrics.js';
 import { designSlate } from './DesignSlate.js';
 
 const BAY = 2;
+const SIDE_STEP4 = Object.freeze({ e: [1, 0], s: [0, 1], w: [-1, 0], n: [0, -1] });
 const LAB_EXEMPT = ['flanksWalkable', 'pockets', 'lanes', 'worldEdges', 'firstContact'];
-const OUTDOOR_GATES = new Set(['advanceCover', 'coverGap', 'killingField', 'outdoorCover', 'coverDensity', 'fullCoverShare', 'sightlineMedian', 'destructibleCover']);
+const OUTDOOR_GATES = new Set(['advanceCover', 'coverGap', 'killingField', 'deadGround', 'outdoorCover', 'coverDensity', 'fullCoverShare', 'sightlineMedian', 'destructibleCover']);
 
 export function compileEvaluated(op, seed) {
     const m = compileV3Map(op, { seed, gates: false });
@@ -87,6 +89,11 @@ function pinCoverNear(op, cell, { full = false, destructible = false } = {}) {
             const id = `${base}_${facing}`, p = BAY_PIECES[id];
             if (!p || p.cells.some(([x, y]) => bay.protected.some(([px, py]) => px === x && py === y))) continue;
             if (p.surfaces && !p.surfaces.includes(bay.cls.startsWith('parking_')||bay.cls==='carriageway'?'asphalt':bay.cls === 'lane_x' || bay.cls === 'lane_y' ? 'lane' : bay.cls) && !(bay.cls.startsWith('lane') && p.surfaces.includes('asphalt'))) continue;
+            const clashes = Object.entries(SIDE_STEP4).some(([side, [dx, dy]]) => {
+                const k = `${bay.bx + dx},${bay.by + dy}`, n = ctx.pins.get(k) || ctx.bays?.get?.(k);
+                return n && n !== 'open' && !(side === 'e' || side === 's' ? bayCompatible(id, n, side) : bayCompatible(n, id, side === 'w' ? 'e' : 's'));
+            });
+            if (clashes) continue;
             const wCells = p.cells.map(([x, y]) => [bay.x + x, bay.y + y]);
             const baseDz0 = terrain?.baseDz?.[wCells[0][0] + wCells[0][1] * W] ?? 0;
             if (wCells.some(([wx, wy]) => {
@@ -235,10 +242,43 @@ function movePod(op, m) {
     return true;
 }
 
+export const DEAD_ROUNDS = 5;
+export const DEAD_FILL_TARGET = DEAD_GROUND_MAX;
+
+function fillDeadGround(op, m, seed) {
+    const ctx = op.context;
+    if (!ctx || op.layout.plot?.picture) return m;
+    let best = m, rolledBack = false;
+    for (let r = 0; r < DEAD_ROUNDS && (best.metrics.deadGround ?? 0) > DEAD_FILL_TARGET && best.metrics.deadGroundAt; r++) {
+        const c = best.metrics.deadGroundAt, spots = [];
+        for (const [ox, oy] of DEAD_OFFSETS) { const p = pinCoverNear(op, { x: c.x + ox, y: c.y + oy, z: c.z, d: 8 }); if (p?.size) spots.push(p); }
+
+        if (!spots.length) break;
+        const tries = [new Map(spots.flatMap(p => [...p])), ...(spots.length > 1 ? spots : [])];
+        let improved = null;
+        for (const pins of tries) {
+            const saved = { pieces: op.layout.pieces.slice(), bays: new Map(ctx.bays), pins: new Map(ctx.pins), soft: ctx.solveArgs?.soft ? new Set(ctx.solveArgs.soft) : null, repairs: op.layout.repairs.length };
+            const restore = () => { op.layout.pieces = saved.pieces; ctx.bays = saved.bays; ctx.pins = saved.pins; if (saved.soft) ctx.solveArgs.soft = saved.soft; op.layout.repairs.length = saved.repairs; };
+            if (!resolveLots(op, pins, 'deadGround')) { restore(); rolledBack = true; continue; }
+            const next = compileEvaluated(op, seed);
+
+            if (next.failures.length || (next.m.metrics.deadGround ?? 0) >= best.metrics.deadGround) { restore(); rolledBack = true; continue; }
+            improved = next.m; break;
+        }
+        if (!improved) break;
+        best = improved;
+    }
+    if (!rolledBack) return best;
+    const settled = compileEvaluated(op, seed);
+    return settled.failures.length ? best : settled.m;
+}
+
+export const DEAD_OFFSETS = Object.freeze([[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]);
+
 export function buildWithRepair(op, { seed = 1, budget = Math.min(28, 5 * Math.ceil(Math.max(op.layout.width, op.layout.depth) / 64)) } = {}) {
     let last = null, prevGap = Infinity, prevAdv = Infinity, stale = 0;
     for (let i = 0; i <= budget; i++) {
-        const { m, failures } = compileEvaluated(op, seed);
+        let { m, failures } = compileEvaluated(op, seed);
         const misplaced = m.visual?.props?.pieces?.breaks;
         if (!failures.length && misplaced?.length && op.layout.id === 'operation' && !op.layout.plot?.picture) {
             const key = p => `${p.base}:${p.x},${p.y}`;
@@ -251,6 +291,7 @@ export function buildWithRepair(op, { seed = 1, budget = Math.min(28, 5 * Math.c
             continue;
         }
         if (!failures.length) {
+            m = fillDeadGround(op, m, seed);
             computeFlowRoutes(m, op.layout.flow, m.meta.streetDatum ?? 4);
             m.meta.critic = critiqueMission(m, op.layout);
             m.visual.slate = designSlate(m);
@@ -293,6 +334,10 @@ export function buildWithRepair(op, { seed = 1, budget = Math.min(28, 5 * Math.c
                     if (failures.includes('advanceCover') && m.metrics.advanceExposureAt) spots.push({ ...m.metrics.advanceExposureAt, d: 9 });
                     const list = failures.includes('coverGap') || failures.includes('killingField') ? cells.filter(c => c.d >= 3) : cells.filter((_, k) => k % 11 === i % 11).slice(0, 30);
                     for (const c of list) if (spots.length < 5 && spots.every(o => Math.hypot(o.x - c.x, o.y - c.y) > 5)) spots.push(c);
+                    if (failures.includes('deadGround') && m.metrics.deadGroundAt) {
+                        const c = m.metrics.deadGroundAt;
+                        for (const [ox, oy] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) if (spots.length < 6 && spots.every(o => Math.hypot(o.x - c.x - ox, o.y - c.y - oy) > 2.5)) spots.push({ x: c.x + ox, y: c.y + oy, z: c.z, d: 8 });
+                    }
                     for (const c of spots) { const p = pinCoverNear(op, c, { full: failures.includes('fullCoverShare'), destructible: failures.includes('destructibleCover') }); if (p) for (const [k, v] of p) (pins ||= new Map()).set(k, v); }
                 }
                 if (globalThis.MAPGEN_TRACE) console.log('  pins', JSON.stringify(pins && [...pins]));

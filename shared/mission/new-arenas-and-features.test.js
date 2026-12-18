@@ -92,7 +92,7 @@ test('Pillar 2: Lowered ROOF_CUT_DIST gives fluid floor cutaway transitions acro
     assert.equal(zoomCutLevel(mission, 15), 7);
 });
 
-test('Pillar 3: KitView omits stair_block directly beneath cutaway-hidden stair treads (no strange block on top of stairs)', () => {
+test('Pillar 3: a flight that starts below the cut stays whole, so the climb is always visible', () => {
     const pieces = buildAllPieces();
     const kit = { piece: id => pieces.get(id.replace(/@sharp$/, '')), material: () => new THREE.MeshBasicMaterial() };
     const store = new VoxelStore(12, 12, 10);
@@ -109,10 +109,10 @@ test('Pillar 3: KitView omits stair_block directly beneath cutaway-hidden stair 
     const view = new KitView(kit, []);
 
     const cutMeshes = view.buildChunk(store, 0, 0, 0, { cutZ: 4 });
-    const stairBlockGeo = pieces.get('stair_block')[0].geometry;
+    const stairBlockGeo = pieces.get('stair_solid_block')[0].geometry;
     const stairBlockCountCut = cutMeshes.filter(m => m.geometry === stairBlockGeo).reduce((n, m) => n + m.count, 0);
 
-    assert.equal(stairBlockCountCut, 1, 'dangling stair_block under cutaway-hidden step is omitted');
+    assert.equal(stairBlockCountCut, 3, 'every block of a flight rising through the cut is drawn');
 
     const fullMeshes = view.buildChunk(store, 0, 0, 0, { cutZ: Infinity });
     const stairBlockCountFull = fullMeshes.filter(m => m.geometry === stairBlockGeo).reduce((n, m) => n + m.count, 0);
@@ -178,12 +178,12 @@ test('Pillar 3 & 4: Procedural maps mix closed roofs, 3+ block elevation deltas,
     assert.ok(mt && mt.kind === 'station', 'metro_line builds dedicated station metadata');
     assert.equal(mt.trackZ, metro.meta.streetDatum - 1, 'metro_line sunken tracks sit 1 voxel below concourse datum');
     assert.equal(mt.platZ, metro.meta.streetDatum, 'metro_line platforms sit flush at concourse datum');
-    assert.equal(mt.mezzZ, metro.meta.streetDatum + 3, 'metro_line mezzanine spans 1 storey above concourse');
+    assert.equal(mt.mezzZ, metro.meta.streetDatum + 4, 'metro_line mezzanine clears the walk-in carriage roof');
     assert.equal(metro.buildings.length, 0, 'metro_line contains zero surface filler houses');
     assert.equal(mt.x0, 0);
     assert.equal(mt.x1, metro.store.width - 1);
     assert.ok(validateLadders(metro.store), 'metro_line maintenance pipes/ladders valid');
-    assert.ok(Object.values(metro.visual?.hints || {}).some(h => h.piece === 'metro_car'), 'metro_line parks metro_car trains');
+    assert.ok(Object.values(metro.visual?.hints || {}).some(h => h.piece === 'metro_carriage'), 'metro_line parks walk-in carriages');
     assert.ok((metro.visual?.decor || []).some(d => d.kind === 'metro_roundel'), 'metro_line places circular metro_roundel signs');
 });
 
@@ -240,11 +240,11 @@ test('Overhaul regressions: canal sky light & samplePoint, dual-track metro stat
     assert.ok(mt.trackSouthY0 > mt.trackNorthY0 && Number.isInteger(mt.carNorthX) && Number.isInteger(mt.carSouthX), 'metro builds dual tracks bracketing central platform');
     let mezzStairCount = 0;
     for (let y = 0; y < metro.store.depth; y++) for (let x = 0; x < metro.store.width; x++) {
-        if (metro.store.get(x, y, mt.mezzZ) === MAT.steel_stair) mezzStairCount++;
+        if (metro.store.get(x, y, mt.mezzZ) === MAT.stairs_stone) mezzStairCount++;
     }
-    assert.ok(mezzStairCount >= 4, 'metro station provides short 3-step stairs onto mezzanine overpasses');
+    assert.ok(mezzStairCount >= 4, 'metro station provides solid stone stairs onto mezzanine overpasses');
     assert.ok(!metro.visual.decor.some(d => (d.kind === 'no_entry_sign' || d.kind === 'cordon') && d.y >= mt.y0 && d.y <= mt.y1), 'no invalid signs block tracks');
-    const metroCars = Object.values(metro.visual?.hints || {}).filter(h => h.piece === 'metro_car');
+    const metroCars = Object.values(metro.visual?.hints || {}).filter(h => h.piece === 'metro_carriage');
     assert.ok(metroCars.length >= 2, 'dual-track metro stations place cars on both directions');
 
     const { mission: sewer, layout: sewerLayout } = generateOperation({ plot: 'sewer_works', seed: 1 });

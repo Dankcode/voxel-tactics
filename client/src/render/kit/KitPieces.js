@@ -5,6 +5,11 @@ import { CONNECTED_PIECES } from './ConnectedPieces.js';
 import { MODERN_PIECES } from './ModernPieces.js';
 import { VEHICLE_PIECES } from './VehiclePieces.js';
 
+export const STAIR_PITCH = 1;
+export const STRINGER_RISE = 0.16;
+export const STRINGER = Object.freeze([[-0.5, STRINGER_RISE - 0.26], [0.5, STRINGER_RISE - 0.26 + STAIR_PITCH], [0.5, STRINGER_RISE + STAIR_PITCH], [-0.5, STRINGER_RISE]]);
+export const CHEEK = Object.freeze([[-0.5, 0], [0.5, 0], [0.5, 0.12 + STAIR_PITCH], [-0.5, 0.12]]);
+
 export { WALL_T, ARM } from './Geo.js';
 import { WALL_T, ARM } from './Geo.js';
 
@@ -66,15 +71,27 @@ export const PIECES = {
         box(0.08, 1, 0.08, 0.36, 0, 0.4),
         box(0.18, 0.08, 0.88, 0.36, 0.88, 0)
     ]) }] },
-    stair_step: { meta: { group: 'stairs', text: 'Architectural open-riser flight of six treads rising toward +X' }, build: () => [{ slot: 'self', geometry: merge([
+    stair_step: { meta: { group: 'stairs', overhang: true, text: 'Architectural open-riser flight of six treads rising toward +X' }, build: () => [{ slot: 'self', geometry: merge([
 
-        profileX([[-0.5, 0], [-0.32, 0], [0.5, 0.82], [0.5, 1.0], [-0.5, 0.16]], 0.07).translate(0, 0, -0.43),
-        profileX([[-0.5, 0], [-0.32, 0], [0.5, 0.82], [0.5, 1.0], [-0.5, 0.16]], 0.07).translate(0, 0, 0.43),
+        profileX(STRINGER, 0.07).translate(0, 0, -0.43),
+        profileX(STRINGER, 0.07).translate(0, 0, 0.43),
 
         ...Array.from({ length: 6 }, (_, i) => box(1 / 6, 0.055, 0.86, -0.5 + (i + 0.5) / 6, (i + 1) / 6 - 0.055))
     ]) }] },
+    stair_solid_step: { meta: { group: 'stairs', overhang: true, text: 'Solid masonry flight of six closed risers rising toward +X, filled to the ground' }, build: () => [
+        { slot: 'self', geometry: merge(Array.from({ length: 6 }, (_, i) => box(1 / 6, (i + 1) / 6, 0.84, -0.5 + (i + 0.5) / 6, 0))) },
+        { slot: 'plinth', geometry: merge([
+            profileX(CHEEK, 0.08).translate(0, 0, -0.46),
+            profileX(CHEEK, 0.08).translate(0, 0, 0.46),
+            ...Array.from({ length: 6 }, (_, i) => box(0.03, 0.02, 0.84, -0.5 + (i + 1) / 6 - 0.015, (i + 1) / 6))
+        ]) }
+    ] },
+    stair_solid_block: { meta: { group: 'stairs', text: 'Solid masonry core under a closed flight, with cheek walls' }, build: () => [
+        { slot: 'self', geometry: box(1, 1, 0.84) },
+        { slot: 'plinth', geometry: merge([box(1, 1, 0.08, 0, 0, -0.46), box(1, 1, 0.08, 0, 0, 0.46)]) }
+    ] },
     road_ramp: { meta: { group: 'stairs', text: 'Smooth sloped road wedge rising toward +X' }, build: () => [{ slot: 'self', geometry: merge([profileX([[-0.5, 0], [0.5, 0], [0.5, 0.87], [-0.5, 0.04]], 1)]) }] },
-    sf_stair_step: { meta: { group: 'stairs', text: 'San Francisco stepped street sidewalk with flanking cheek curbs rising toward +X' }, build: () => [
+    sf_stair_step: { meta: { group: 'stairs', overhang: true, text: 'San Francisco stepped street sidewalk with flanking cheek curbs rising toward +X' }, build: () => [
         { slot: 'self', geometry: merge([
             profileX([[-0.5, 0], [0.5, 0], [0.5, 0.86], [-0.5, 0.02]], 0.88),
             ...Array.from({ length: 6 }, (_, i) => box(1 / 6, 0.05, 0.88, -0.5 + (i + 0.5) / 6, (i + 1) / 6 - 0.05))

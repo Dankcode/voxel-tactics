@@ -23,9 +23,10 @@ const FURNITURE = new Set(['sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelv
 const PROPS = new Set(['planter', 'privacy_fence', 'chainlink', 'railing', 'jersey', 'bench', 'bin', 'pump']);
 const CAR_COLORS = [[.74,.80,.78],[.13,.27,.32],[.47,.16,.12],[.22,.29,.22],[.40,.44,.48]];
 const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
+export const SOLID_STAIRS = new Set(['stairs_stone', 'stairs_wood', 'steel_stair']);
 const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_strip', 'hospital_entry', 'metro_track_tie', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
 
-const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign', 'stair_block', 'stair_step']);
+const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign', 'stair_block', 'stair_step', 'stair_solid_block', 'stair_solid_step']);
 const DIRS = [[1, 0, 0], [0, 1, -Math.PI / 2], [-1, 0, Math.PI], [0, -1, Math.PI / 2]];
 const LINER_FACES = [
     { dx: 0, dy: 1, yaw: 0, rBit: 1, lBit: 4, rDir: [1, 0], lDir: [-1, 0] },
@@ -225,6 +226,9 @@ export class KitView {
                     }
                     const h = kitHandler(store, x, y, z, id);
                     if (h) { this.emit(h, keyOf(id), x, y, z, ctx); continue; }
+                    const oh = this.hints[`${x},${y},${z}`];
+                    if (oh?.member && intact(oh.member)) continue;
+                    if (oh?.cells && oh?.centre && intact(`${x},${y},${z}`)) { this.emit(null, keyOf(id), x, y, z, ctx); continue; }
                     if (isBuildingSlab(store, x, y, z, id)) {
                         const sw = slabWallInfo(store, x, y, z);
                         if (sw) {
@@ -303,6 +307,7 @@ export class KitView {
             const [ccx,ccy]=hint.centre;
             add(this.vehicle(hint.piece,ccx,ccy),x,y,z,hint.yaw||0,k,{dx:ccx-x-.5,dy:ccy-y-.5,dz:groundDzAt(ccx,ccy,z),tint:hint.tint || (hint.piece==='car' ? CAR_COLORS[Math.floor(hash(ccx,ccy,19)*CAR_COLORS.length)%CAR_COLORS.length] : null),tintSlots:['carpaint','self']});return;
         }
+        if (!h) return;
 
         const emitRailing = (rx, ry, rz) => {
             const underKey = store.inBounds(rx, ry, rz - 1) ? keyOf(store.get(rx, ry, rz - 1)) : null;
@@ -519,12 +524,13 @@ export class KitView {
                 let topZ = z;
                 while (isStairMat(store.get(x, y, topZ + 1))) topZ++;
                 const yaw = stairYaw(store, x, y, z, hint);
+                const solid = SOLID_STAIRS.has(k);
                 if (topZ > z) {
                     const topVisible = (topZ < cut + STAIR_REACH) && !hidden?.(x, y, topZ);
-                    if (topVisible) add('stair_block', x, y, z, yaw, k);
+                    if (topVisible) add(solid ? 'stair_solid_block' : 'stair_block', x, y, z, yaw, k);
                     break;
                 }
-                add(k === 'sidewalk_stair' ? 'sf_stair_step' : 'stair_step', x, y, z, yaw, k === 'sidewalk_stair' ? 'paving' : k);
+                add(k === 'sidewalk_stair' ? 'sf_stair_step' : solid ? 'stair_solid_step' : 'stair_step', x, y, z, yaw, k === 'sidewalk_stair' ? 'paving' : k);
                 break;
             }
             case 'road_slope': {
@@ -646,14 +652,14 @@ function neighbourWall(store, x, y, z) {
     return null;
 }
 
-const NO_CLIP_STAIRS = new Set(['stair_block', 'stair_step']);
+const NO_CLIP_STAIRS = new Set(['stair_block', 'stair_step', 'stair_solid_block', 'stair_solid_step']);
 const STAIR_KEYS = new Set(['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair']);
 export function stairBase(store, x, y, z) {
     let b = z;
     while (b > 0 && STAIR_KEYS.has(keyOf(store.get(x, y, b - 1)))) b--;
     return b;
 }
-function stairYaw(store, x, y, z, hint = null) {
+export function stairYaw(store, x, y, z, hint = null) {
     if (hint && Number.isFinite(hint.stairYaw)) return hint.stairYaw;
     const isStair = id => ['stairs_wood', 'stairs_stone', 'steel_stair', 'sidewalk_stair', 'road_slope', 'cobble_slope'].includes(keyOf(id));
     for (const [dx, dy, yaw] of DIRS) {
@@ -690,3 +696,8 @@ function furnitureYaw(store, x, y, z, key) {
     return -Math.PI / 2;
 }
 export { MAT };
+
+export function stairDirection(store, x, y, z, hint = null) {
+    const yaw = stairYaw(store, x, y, z, hint);
+    return { dx: Math.round(Math.cos(yaw)), dy: Math.round(-Math.sin(yaw)) };
+}

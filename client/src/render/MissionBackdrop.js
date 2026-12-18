@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildWorldRing } from './WorldRing.js';
+import { buildMetroTunnels } from './MetroTunnels.js';
 
 export const BACKDROP_ASSETS = Object.freeze({
     urban: '/assets/backgrounds/urban.webp',
@@ -71,6 +72,8 @@ export function missionBackdrop(w, d, id, backdrop = null) {
     group.userData.stats = { meshes: 0, textures: 0, family: asset.family, asset: asset.key };
     const ring = backdrop?.world ? buildWorldRing(backdrop.world, { ground: backdrop.streetDatum ?? backdrop.world.datum, store: backdrop.store || null, library: backdrop.library || null }) : null;
     if (ring) { group.add(ring); group.userData.stats.meshes = 1; group.userData.stats.ring = ring.userData.stats; }
-    group.userData.dispose = () => { ring?.traverse?.(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); ring?.userData?.shroud?.tex?.dispose?.(); };
+    const tunnels = backdrop?.metro?.kind === 'station' ? buildMetroTunnels(backdrop.metro, backdrop.clipping || null) : null;
+    if (tunnels) { group.add(tunnels); group.userData.stats.tunnels = tunnels.userData.stats; }
+    group.userData.dispose = () => { for (const part of [ring, tunnels]) part?.traverse?.(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); ring?.userData?.shroud?.tex?.dispose?.(); };
     return group;
 }

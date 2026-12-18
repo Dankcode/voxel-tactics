@@ -1,0 +1,440 @@
+diff --git a/client/src/render/kit/KitView.js b/client/src/render/kit/KitView.js
+index c5cfaf1..d260768 100644
+--- a/client/src/render/kit/KitView.js
++++ b/client/src/render/kit/KitView.js
+@@ -23,7 +23,7 @@ const FURNITURE = new Set(['sofa', 'cabinet', 'bed', 'desk', 'appliance', 'shelv
+ const PROPS = new Set(['planter', 'privacy_fence', 'chainlink', 'railing', 'jersey', 'bench', 'bin', 'pump']);
+ const CAR_COLORS = [[.74,.80,.78],[.13,.27,.32],[.47,.16,.12],[.22,.29,.22],[.40,.44,.48]];
+ const OBJECTS = new Set(['car_body', 'car_cabin', 'container', 'dumpster']);
+-export const SOLID_STAIRS = new Set(['stairs_stone', 'stairs_wood']);
++export const SOLID_STAIRS = new Set(['stairs_stone', 'stairs_wood', 'steel_stair']);
+ const FREE_CANTILEVER_DECOR = new Set(['wall_sconce', 'wall_sign', 'wall_vent', 'wall_art', 'storefront_awning', 'highway_y_strut', 'highway_portal_bent', 'road_scaffold_bent', 'canopy', 'cordon', 'highway_gantry_light', 'highway_gantry_sign', 'highway_exit_sign', 'speed_sign', 'no_entry_sign', 'metro_strip', 'hospital_entry', 'metro_track_tie', 'metro_catenary', 'metro_roundel', 'emergency_wall', 'ceiling_pendant', 'roof_sign', 'antenna', 'ac']);
+ 
+ const NO_CLIP = new Set([...STREET_PROP_TALL, 'canopy', 'tree_round', 'tree_conifer', 'tree_oak', 'tree_birch', 'tree_ornamental', 'tree_cypress', 'streetlight', 'streetlight_double', 'highway_gantry_light', 'park_lamp', 'sodium_mast', 'work_light', 'floodlight', 'price_sign', 'motel_sign', 'crane_leg', 'bus_stop', 'umbrella', 'gate_sign', 'stair_block', 'stair_step', 'stair_solid_block', 'stair_solid_step']);
+@@ -156,9 +156,8 @@ export class KitView {
+             if (surface?.isTerrainCell(ix, iy, gz - 1)) return surface.heightAt(wx, wy, gz - 1, terrainDropOf) - gz;
+             return -(renderFor(underKey).drop || 0);
+         };
+-        let columnPass = false;
+         const add = (piece, x, y, z, yaw = 0, selfKey = 'stone', { scale = 1, sx = 1, sy = 1, sz = 1, dx = 0, dy = 0, dz = 0, tint = null, tintSlots = null } = {}) => {
+-            if ((z >= cut && !columnPass && !(NO_CLIP_STAIRS.has(piece) && z < cut + STAIR_REACH)) || opts.hidden?.(x,y,z)) return false;
++            if ((z >= cut && !(NO_CLIP_STAIRS.has(piece) && z < cut + STAIR_REACH)) || opts.hidden?.(x,y,z)) return false;
+ 
+             if (straight(Math.round(x + dx), Math.round(y + dy)) && !piece.startsWith('square_') && !piece.startsWith('double_curve_')) piece = `${piece}@sharp`;
+             const parts = this.kit.piece(piece); if (!parts) return false;
+@@ -218,8 +217,7 @@ export class KitView {
+                     if(opts.hidden?.(x,y,z))continue;
+                     const id = store.get(x, y, z);
+                     if (id === AIR) continue;
+-                    columnPass = z >= cut && freeColumn(store, x, y, z, cut);
+-                    if (z >= cut && !columnPass && !(STAIR_KEYS.has(keyOf(id)) && stairBase(store, x, y, z) < cut)) continue;
++                    if (z >= cut && !(STAIR_KEYS.has(keyOf(id)) && stairBase(store, x, y, z) < cut)) continue;
+                     if ((id === MAT.lawn || id === MAT.grass) && store.get(x,y,z+1) === AIR && hash(x,y,z) < .54) {
+                         const dx = .44*(hash(x,y,53)-.5), dy = .44*(hash(x,y,27)-.5);
+                         add('grass_clump', x,y,z+1, hash(x,y,85)*6.28,'grass', {
+@@ -699,24 +697,6 @@ function furnitureYaw(store, x, y, z, key) {
+ }
+ export { MAT };
+ 
+-export function freeColumn(store, x, y, z, cut) {
+-    const key = (cx, cy, cz) => store.inBounds(cx, cy, cz) ? keyOf(store.get(cx, cy, cz)) : null;
+-    const own = key(x, y, z);
+-    if (!WALLS.has(own) || z >= cut + STAIR_REACH) return false;
+-    for (let cz = cut - 2; cz <= z; cz++) {
+-        if (key(x, y, cz) !== own) return false;
+-        const mates = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => store.isSolid(x + dx, y + dy, cz));
+-        if (mates.length > 1) return false;
+-        if (mates.length === 1) {
+-            const [dx, dy] = mates[0];
+-            if (key(x + dx, y + dy, cz) !== own) return false;
+-            const far = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([ex, ey]) => (ex !== -dx || ey !== -dy) && store.isSolid(x + dx + ex, y + dy + ey, cz));
+-            if (far.length) return false;
+-        }
+-    }
+-    return true;
+-}
+-
+ export function stairDirection(store, x, y, z, hint = null) {
+     const yaw = stairYaw(store, x, y, z, hint);
+     return { dx: Math.round(Math.cos(yaw)), dy: Math.round(-Math.sin(yaw)) };
+diff --git a/client/src/render/kit/architecture.test.js b/client/src/render/kit/architecture.test.js
+index 90425ec..e57aca9 100644
+--- a/client/src/render/kit/architecture.test.js
++++ b/client/src/render/kit/architecture.test.js
+@@ -113,12 +113,12 @@ test('wall ends at a cell boundary have triangles facing both ways along each ax
+     }
+ });
+ 
+-test('stone and wood flights are drawn solid to the ground; steel flights stay open', async () => {
++test('every flight, stone, wood or steel, is drawn solid to the ground with no see-through stairs', async () => {
+     const { buildAllPieces } = await import('./KitPieces.js');
+     const pieces = buildAllPieces();
+     const kit = { piece: id => pieces.get(id.replace(/@sharp$/, '')), material: () => new THREE.MeshBasicMaterial() };
+     const count = (meshes, id) => { const geo = pieces.get(id)[0].geometry; return meshes.filter(m => m.geometry === geo).reduce((n, m) => n + m.count, 0); };
+-    for (const [mat, step, block] of [['stairs_stone', 'stair_solid_step', 'stair_solid_block'], ['steel_stair', 'stair_step', 'stair_block']]) {
++    for (const [mat, step, block] of [['stairs_stone', 'stair_solid_step', 'stair_solid_block'], ['stairs_wood', 'stair_solid_step', 'stair_solid_block'], ['steel_stair', 'stair_solid_step', 'stair_solid_block']]) {
+         const store = new VoxelStore(8, 8, 8);
+         store.fill(0, 0, 0, 7, 7, 1, 'concrete');
+         store.set(2, 3, 2, MAT[mat]); store.set(3, 3, 2, MAT[mat]); store.set(3, 3, 3, MAT[mat]);
+diff --git a/client/src/render/kit/plan25.test.js b/client/src/render/kit/plan25.test.js
+index 4d7a59b..e579cbf 100644
+--- a/client/src/render/kit/plan25.test.js
++++ b/client/src/render/kit/plan25.test.js
+@@ -33,15 +33,6 @@ test('shot playback records impacts on the battle store', async () => {
+     assert.match(src, /addImpact\?\.\(p\.voxel\.x/);
+ });
+ 
+-test('free-standing columns stay drawn above the floor cut, walls do not', async () => {
+-    const { freeColumn } = await import('./KitView.js');
+-    const s = yard();
+-    for (let z = 1; z <= 6; z++) { s.set(4, 4, z, MAT.concrete_wall); s.set(4, 5, z, MAT.concrete_wall); }
+-    for (let z = 1; z <= 6; z++) for (let x = 8; x <= 12; x++) s.set(x, 9, z, MAT.concrete_wall);
+-    assert.equal(freeColumn(s, 4, 4, 4, 3), true);
+-    assert.equal(freeColumn(s, 4, 4, 6, 3), false);
+-    assert.equal(freeColumn(s, 10, 9, 4, 3), false);
+-});
+ 
+ test('stair stringers and cheeks follow one 45 degree line, so one piece repeats into a flight', async () => {
+     const { STRINGER, CHEEK } = await import('./KitPieces.js');
+@@ -73,3 +64,17 @@ test('the shared decor footprint table matches the kit pieces the renderer draws
+     const out = execFileSync(process.execPath, [new URL('../../../../tools/kit/decor-footprints.mjs', import.meta.url).pathname, '--check'], { encoding: 'utf8' });
+     assert.match(out, /up to date/);
+ });
++
++test('the move highlight sits exactly on every flat walkable floor', async () => {
++    const { generateOperation } = await import('../../../../shared/mapgen/Generator.js');
++    const Ground = await import('../Ground.js');
++    for (const [plot, seed] of [['downtown', 1], ['hillside_avenue', 1]]) {
++        const { mission } = generateOperation({ plot, seed });
++        const s = mission.store; Ground.setGroundStore(s);
++        for (let y = 0; y < s.depth; y++) for (let x = 0; x < s.width; x++) for (const q of s.surfaces(x, y)) {
++            if (q.headroom < 2 || /stair|slope/.test(s.material(x, y, q.z).key)) continue;
++            const d = Ground.overlayHeightAt(x + 0.5, y + 0.5, q.z) - Ground.surfaceHeightAt(x + 0.5, y + 0.5, q.z);
++            assert.ok(Math.abs(d) <= 0.02, `${plot} ${x},${y},${q.z} off by ${d}`);
++        }
++    }
++});
+diff --git a/shared/mapgen/Atriums.js b/shared/mapgen/Atriums.js
+index 4bc5485..826752c 100644
+--- a/shared/mapgen/Atriums.js
++++ b/shared/mapgen/Atriums.js
+@@ -368,7 +368,7 @@ export function addExteriorCatwalks(store, layoutBuildings, { hints = null, G =
+     return out;
+ }
+ 
+-export function addColonnades(store, layoutBuildings, { hints = null, G = 4 } = {}) {
++export function addColonnades(store, layoutBuildings, { hints = null, G = 4, tags = null } = {}) {
+     const out = [];
+     for (const b of layoutBuildings || []) {
+         if (b.archetype !== 'colonnade' || (b.storeys ?? 1) < 2 || !b.front) continue;
+@@ -393,7 +393,7 @@ export function addColonnades(store, layoutBuildings, { hints = null, G = 4 } =
+         for (let t = t0; t <= t1; t++) {
+             const [wx, wy] = wallAt(t);
+             for (const k of [1, 2]) store.set(wx + dx * k, wy + dy * k, slabZ, MAT.concrete);
+-            if ((t - t0) % 3 === 0 || t === t1) for (let z = base + 1; z < slabZ; z++) store.set(wx + dx * 2, wy + dy * 2, z, MAT.stone);
++            if ((t - t0) % 3 === 0 || t === t1) { for (let z = base + 1; z < slabZ; z++) store.set(wx + dx * 2, wy + dy * 2, z, MAT.stone); tags?.set(`${wx + dx * 2},${wy + dy * 2}`, 'colonnade'); }
+         }
+         const mid = Math.round((t0 + t1) / 2), [dxw, dyw] = wallAt(mid);
+         store.set(dxw, dyw, slabZ + 1, MAT.door_open); store.set(dxw, dyw, slabZ + 2, MAT.door_open);
+diff --git a/shared/mapgen/ExteriorCompiler.js b/shared/mapgen/ExteriorCompiler.js
+index cece06d..2b89127 100644
+--- a/shared/mapgen/ExteriorCompiler.js
++++ b/shared/mapgen/ExteriorCompiler.js
+@@ -399,7 +399,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
+ 
+     const designedComplex = !!(layout.plot?.rooftop || layout.plot?.prison || layout.plot?.sewer || layout.plot?.metro === 'station');
+     const atriums = designedComplex ? [] : carveAtriums(m.store, m.ctx.rooms, m.buildings, { hints: m.ctx.hints, decor: m.ctx.decor });
+-    const colonnades = designedComplex ? [] : addColonnades(m.store, layout.buildings, { hints: m.ctx.hints, G });
++    const colonnades = designedComplex ? [] : addColonnades(m.store, layout.buildings, { hints: m.ctx.hints, G, tags: m.ctx.structureTags });
+     const balconies = designedComplex ? [] : addBalconies(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
+     const terraces = designedComplex ? [] : addExtensionTerraces(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
+     const catwalks = designedComplex ? [] : addExteriorCatwalks(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
+diff --git a/shared/mapgen/MetroTrack.js b/shared/mapgen/MetroTrack.js
+index 27f9030..88df6d2 100644
+--- a/shared/mapgen/MetroTrack.js
++++ b/shared/mapgen/MetroTrack.js
+@@ -4,7 +4,7 @@ import { solveWaveFunctionCollapse } from '../generation/WaveFunctionCollapse.js
+ import { createRng, hashString } from '../util/Rng.js';
+ 
+ export const TRACK_W = 4;
+-export const ISLAND_COLUMNS = Object.freeze([0.4]);
++export const ISLAND_COLUMNS = Object.freeze([0.33]);
+ export const CAR_LEN = 14;
+ export const CAR_DOORS = Object.freeze([2, 3, 6, 7, 10, 11]);
+ export const PORTAL_DEPTH = 3;
+@@ -172,11 +172,6 @@ export function compileMetroTrack(m, metro, layout) {
+         }
+     }
+ 
+-    const buildPillar = (x, y, hTop = mezzZ + 1) => {
+-        if (!s.inBounds(x, y, hTop)) return;
+-        s.set(x, y, 0, MAT.bedrock);
+-        for (let z = 1; z <= hTop; z++) s.set(x, y, z, MAT.concrete_wall);
+-    };
+     const placeLineIfClear = (lx, ly, count, axis, matKey, h = 1, baseZ = platZ) => {
+         for (let i = 0; i < count; i++) {
+             const x = lx + (axis === 'x' ? i : 0);
+@@ -218,10 +213,6 @@ export function compileMetroTrack(m, metro, layout) {
+         placeLineIfClear(lx, platY0, 2, 'x', 'bench', 1, platZ);
+         placeLineIfClear(lx, platY1, 2, 'x', 'bench', 1, platZ);
+     }
+-    for (const px of [9, mx(9)]) {
+-        if (isFlankClear(px, islandY0 + 2)) buildPillar(px, islandY0 + 2, platZ + 3);
+-        if (isFlankClear(px, islandY1 - 2)) buildPillar(px, islandY1 - 2, platZ + 3);
+-    }
+     for (const x of [6, cx - 5, mx(cx - 4), mx(7)]) {
+         for (const dx of [0,1]) {
+             fixture(x+dx,islandY0+1,'metro_seat',Math.PI,MAT.bench);
+@@ -229,12 +220,18 @@ export function compileMetroTrack(m, metro, layout) {
+         }
+     }
+     for (const x of [cx-8, mx(cx-8)]) for (const y of [midY, my(midY)]) fixture(x,y,'metro_ticket',y === midY ? 0 : Math.PI);
+-    for (const px of ISLAND_COLUMNS.map(f => Math.round(W * f)).flatMap(x => [x, mx(x)])) {
+-        const cells = [[px, midY - 1], [px, midY]];
+-        if (cells.some(([x, y]) => !isFlankClear(x, y) || s.get(x, y, platZ + 1) !== AIR)) continue;
+-        for (const [x, y] of cells) buildPillar(x, y, mezzZ + 1);
+-        fixture(px, midY - 2, 'metro_seat', Math.PI, MAT.bench);
+-        fixture(px, midY + 1, 'metro_seat', 0, MAT.bench);
++    const beamY = [midY - 1, midY];
++    const beamX0 = spanWestX0, beamX1 = spanEastX1;
++    m.beam(beamY.flatMap(y => Array.from({ length: beamX1 - beamX0 + 1 }, (_, i) => [beamX0 + i, y, mezzZ])), { tag: 'metro-beam', material: 'concrete_wall' });
++    for (const fx of ISLAND_COLUMNS.map(f => beamX0 + Math.round((beamX1 - beamX0) * f))) {
++        for (const px of [fx, mx(fx)]) {
++            if (px <= spanWestX1 || px >= spanEastX0) continue;
++            const cells = beamY.map(y => [px, y]);
++            if (cells.some(([x, y]) => !isFlankClear(x, y) || s.get(x, y, platZ + 1) !== AIR)) continue;
++            for (const [x, y] of cells) m.pillar(x, y, platZ + 1, mezzZ - 1, { tag: 'metro-column' });
++            fixture(px, midY - 2, 'metro_seat', Math.PI, MAT.bench);
++            fixture(px, midY + 1, 'metro_seat', 0, MAT.bench);
++        }
+     }
+     fixture(cx - 1, midY - 1, 'metro_ticket', Math.PI);
+     fixture(mx(cx - 1), my(midY - 1), 'metro_ticket', 0);
+@@ -250,7 +247,8 @@ export function compileMetroTrack(m, metro, layout) {
+         }
+         for (const py of [northGalleryY0, platY0 + 1, islandY0 + 1, islandY1 - 1, platY1 - 1, southGalleryY1]) {
+             for (const px of [spanX0, spanX1]) {
+-                for (let z = 1; z < mezzZ; z++) s.set(px, py, z, MAT.concrete_wall);
++                for (let z = 1; z <= platZ; z++) s.set(px, py, z, MAT.concrete_wall);
++                m.pillar(px, py, platZ + 1, mezzZ - 1, { tag: 'metro-span-support' });
+             }
+         }
+     }
+@@ -259,9 +257,9 @@ export function compileMetroTrack(m, metro, layout) {
+         for (let y = southGalleryY0; y <= southGalleryY1; y++) buildMezzCell(x, y);
+     }
+     for (const gx of [cx - 4, mx(cx - 4)]) {
+-        for (let z = 1; z < mezzZ; z++) {
+-            s.set(gx, northGalleryY0, z, MAT.concrete_wall);
+-            s.set(gx, southGalleryY1, z, MAT.concrete_wall);
++        for (const gy of [northGalleryY0, southGalleryY1]) {
++            for (let z = 1; z <= platZ; z++) s.set(gx, gy, z, MAT.concrete_wall);
++            m.pillar(gx, gy, platZ + 1, mezzZ - 1, { tag: 'metro-gallery-column' });
+         }
+     }
+     for (const x of [cx-5, mx(cx-5)]) {
+diff --git a/shared/mapgen/placement/Structures.js b/shared/mapgen/placement/Structures.js
+new file mode 100644
+index 0000000..9957e16
+--- /dev/null
++++ b/shared/mapgen/placement/Structures.js
+@@ -0,0 +1,75 @@
++import { MAT, materialById } from '../../voxel/Materials.js';
++
++export const PILLAR_MATS = new Set(['stone', 'concrete_wall', 'brick', 'stucco', 'plaster_wall', 'steel_wall']);
++export const POST_MAX = 2;
++export const PILLAR_REACH = 4;
++const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
++
++function freeAt(store, x, y, z, own) {
++    const key = (cx, cy) => store.inBounds(cx, cy, z) ? materialById(store.get(cx, cy, z)).key : null;
++    if (key(x, y) !== own) return false;
++    const mates = D4.filter(([dx, dy]) => store.get(x + dx, y + dy, z) !== 0);
++    if (mates.length > 1) return false;
++    if (mates.length === 1) {
++        const [dx, dy] = mates[0];
++        if (key(x + dx, y + dy) !== own) return false;
++        if (D4.some(([ex, ey]) => (ex !== -dx || ey !== -dy) && store.get(x + dx + ex, y + dy + ey, z) !== 0)) return false;
++    }
++    return true;
++}
++
++export function findPillars(store) {
++    const out = [];
++    for (let y = 0; y < store.depth; y++) for (let x = 0; x < store.width; x++) {
++        let z = 1;
++        while (z < store.height) {
++            const own = materialById(store.get(x, y, z)).key;
++            if (!PILLAR_MATS.has(own) || !freeAt(store, x, y, z, own)) { z++; continue; }
++            let top = z;
++            while (top + 1 < store.height && freeAt(store, x, y, top + 1, own)) top++;
++            out.push({ x, y, z0: z, z1: top, material: own });
++            z = top + 1;
++        }
++    }
++    return out;
++}
++
++function topSupport(store, p) {
++    if (store.isSolid(p.x, p.y, p.z1 + 1)) return 'above';
++    const mate = D4.find(([dx, dy]) => store.isSolid(p.x + dx, p.y + dy, p.z1) && materialById(store.get(p.x + dx, p.y + dy, p.z1)).key !== p.material);
++    return mate ? 'side' : null;
++}
++
++export function settleStructures(m, { tags = null, origins = null } = {}) {
++    const store = m.store, report = { pillars: 0, posts: 0, extended: 0, removed: 0, byTag: {} };
++    const list = [];
++    const tagOf = (p, supported) => tags?.get(`${p.x},${p.y}`) ?? origins?.get(`${p.x},${p.y},${p.z0}`) ?? (supported ? 'pillar' : 'post');
++    for (const p of findPillars(store)) {
++        const height = p.z1 - p.z0 + 1;
++        let support = topSupport(store, p);
++        const tag = tagOf(p, support === 'above' || height > POST_MAX);
++        if (height <= POST_MAX && support !== 'above') {
++            report.posts++;
++            if (tag !== 'post') list.push({ kind: 'post', tag, ...p, support: 'ground' });
++            continue;
++        }
++        if (!support) {
++            let reach = 0;
++            for (let k = 1; k <= PILLAR_REACH; k++) if (store.isSolid(p.x, p.y, p.z1 + 1 + k)) { reach = k; break; }
++            if (reach) {
++                for (let z = p.z1 + 1; z <= p.z1 + reach; z++) store.set(p.x, p.y, z, MAT[p.material]);
++                p.z1 += reach; support = 'extended'; report.extended++;
++            }
++        }
++        if (!support) {
++            for (let z = p.z0; z <= p.z1; z++) if (materialById(store.get(p.x, p.y, z)).key === p.material) store.set(p.x, p.y, z, 0);
++            report.removed++;
++            const t = report.byTag[tag] ||= { kept: 0, removed: 0 }; t.removed++;
++            continue;
++        }
++        list.push({ kind: 'pillar', tag, ...p, support });
++        report.pillars++;
++        const t = report.byTag[tag] ||= { kept: 0, removed: 0 }; t.kept++;
++    }
++    return { list, report };
++}
+diff --git a/shared/mapgen/plan27-structures.test.js b/shared/mapgen/plan27-structures.test.js
+new file mode 100644
+index 0000000..b2c7828
+--- /dev/null
++++ b/shared/mapgen/plan27-structures.test.js
+@@ -0,0 +1,56 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { generateOperation } from './Generator.js';
++import { findPillars, settleStructures } from './placement/Structures.js';
++import { VoxelStore } from '../voxel/VoxelStore.js';
++import { MAT } from '../voxel/Materials.js';
++
++function yard() {
++    const s = new VoxelStore(12, 12, 10);
++    for (let x = 0; x < 12; x++) for (let y = 0; y < 12; y++) s.set(x, y, 0, MAT.concrete ?? MAT.stone);
++    return s;
++}
++
++test('every pillar on every plot is tied to a slab, beam or wall and carries a tag', () => {
++    for (const [plot, seed] of [['metro_line', 1], ['metro_line', 2], ['old_quarter', 1], ['prison_complex', 1]]) {
++        const { mission } = generateOperation({ plot, seed });
++        const pillars = mission.visual.structures.filter(p => p.kind === 'pillar');
++        for (const p of pillars) {
++            assert.ok(['above', 'side', 'extended'].includes(p.support), `${plot} ${seed} pillar at ${p.x},${p.y} is tied to something`);
++            assert.ok(typeof p.tag === 'string' && p.tag.length, 'tagged');
++        }
++        for (const p of findPillars(mission.store)) {
++            const h = p.z1 - p.z0 + 1, roof = mission.store.isSolid(p.x, p.y, p.z1 + 1);
++            assert.ok(h <= 2 || roof || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => mission.store.isSolid(p.x + dx, p.y + dy, p.z1)), `${plot} no free-standing tower at ${p.x},${p.y}`);
++        }
++    }
++});
++
++test('metro island columns stand under the mezzanine beam and are tagged for tuning', () => {
++    const { mission } = generateOperation({ plot: 'metro_line', seed: 2 });
++    const cols = mission.visual.structures.filter(p => p.tag === 'metro-column');
++    assert.ok(cols.length >= 2);
++    for (const c of cols) assert.equal(c.support, 'above');
++    const tags = new Set(mission.visual.structures.map(p => p.tag));
++    for (const t of ['metro-span-support', 'metro-gallery-column', 'metro-column']) assert.ok(tags.has(t), t);
++});
++
++test('a free-standing pillar is extended to the slab above it, and one with nothing above is removed', () => {
++    const s = yard();
++    for (let z = 1; z <= 3; z++) s.set(3, 3, z, MAT.stone);
++    for (let x = 2; x <= 5; x++) for (let y = 2; y <= 5; y++) s.set(x, y, 6, MAT.concrete);
++    for (let z = 1; z <= 4; z++) s.set(9, 9, z, MAT.stone);
++    const { list, report } = settleStructures({ store: s }, { tags: new Map([['3,3', 'test-column']]) });
++    assert.equal(report.extended, 1);
++    assert.equal(report.removed, 1);
++    assert.ok(s.isSolid(3, 3, 5) && !s.isSolid(9, 9, 2));
++    assert.equal(list.find(p => p.x === 3).tag, 'test-column');
++});
++
++test('low gate posts and bollard stubs stay as posts', () => {
++    const s = yard();
++    s.set(4, 4, 1, MAT.brick); s.set(4, 4, 2, MAT.brick);
++    const { report } = settleStructures({ store: s });
++    assert.equal(report.removed, 0);
++    assert.equal(report.posts, 1);
++});
+diff --git a/shared/mission/modern/MapKit.js b/shared/mission/modern/MapKit.js
+index 7f4311c..3724594 100644
+--- a/shared/mission/modern/MapKit.js
++++ b/shared/mission/modern/MapKit.js
+@@ -1,6 +1,7 @@
+ import { organizeStreetLights } from '../../mapgen/StreetLighting.js';
+ import { enforcePropRules } from '../../mapgen/placement/PropRules.js';
+ import { resolveDecorCollisions } from '../../mapgen/placement/DecorCollisions.js';
++import { settleStructures } from '../../mapgen/placement/Structures.js';
+ export const TALL_DECOR = new Set(['sodium_mast', 'street_sign', 'utility_pole', 'park_lamp', 'speed_sign', 'streetlight', 'streetlight_double', 'metro_roundel', 'floodlight', 'work_light', 'traffic_signal', 'signal_post', 'stop_sign', 'no_entry_sign', 'roundabout_sign', 'bollard_light', 'hydrant', 'bus_stop']);
+ import { enforceVehicleAccess } from '../../mapgen/DesignFormula.js';
+ 
+@@ -23,7 +24,7 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
+     const store = new VoxelStore(width, depth, height);
+     const rng = createRng(hashString(`${id}:${seed}`));
+     let next = 0;
+-    const ctx = { rng, rooms: [], nextRoomId: () => next++, hints: {}, decor: [] };
++    const ctx = { rng, rooms: [], nextRoomId: () => next++, hints: {}, decor: [], structureTags: new Map() };
+     const m = {
+         id, seed, store, rng, ctx, buildings: [], keep: new Set(), G: datum,
+         hints: ctx.hints, decor: ctx.decor,
+@@ -103,6 +104,18 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
+             m.object('dumpster', cells, { axis, dir: 1, size: [2, 1] });
+         },
+ 
++        pillar(x, y, z0, z1, { tag = 'pillar', material = 'stone' } = {}) {
++            for (let z = z0; z <= z1; z++) if (store.inBounds(x, y, z)) store.set(x, y, z, MAT[material]);
++            ctx.structureTags.set(`${x},${y}`, tag);
++        },
++
++        beam(cells, { tag = 'beam', material = 'stone' } = {}) {
++            for (const [x, y, z] of cells) if (store.inBounds(x, y, z) && !store.isSolid(x, y, z)) store.set(x, y, z, MAT[material]);
++            for (const [x, y] of cells) if (!ctx.structureTags.has(`${x},${y}`)) ctx.structureTags.set(`${x},${y}`, tag);
++        },
++
++        tagStructure(x, y, tag) { ctx.structureTags.set(`${x},${y}`, tag); },
++
+         object(piece, cells, { axis, dir, size, tint = null }) {
+             const anchor = cells.reduce((a, c) => (c[2] < a[2] || (c[2] === a[2] && (c[1] < a[1] || (c[1] === a[1] && c[0] < a[0]))) ? c : a));
+             const ak = anchor.join(',');
+@@ -168,12 +181,13 @@ export function createMap({ id, width, depth, height = 14, seed = 1, ground = 'l
+                 if (store.get(Math.floor(d.x + 0.5), Math.floor(d.y + 0.5), d.z) !== 0) ctx.decor.splice(i, 1);
+             }
+ 
++            const structures = settleStructures(m, { tags: ctx.structureTags, origins: m.district?.origins });
+             const vehicleAccess = meta?.plot?.family ? enforceVehicleAccess(store, ctx.hints) : [];
+             const props = enforcePropRules(m);
+             props.collisions = resolveDecorCollisions(m);
+             const lightCount = streetLights.filter(l => ctx.decor.includes(l)).length;
+             const done = finalizeMission({ id, name, store, rooms: ctx.rooms, buildings: m.buildings, spawns, rng, objective, secure,
+-                meta: { seed, ...meta, streetLighting:{algorithm:"curb-arclength-v1",count:lightCount}, timeOfDay: meta.timeOfDay || meta.lighting || 'day' }, visual: { hints: ctx.hints, decor: ctx.decor, props, vehicleAccess } });
++                meta: { seed, ...meta, streetLighting:{algorithm:"curb-arclength-v1",count:lightCount}, timeOfDay: meta.timeOfDay || meta.lighting || 'day' }, visual: { hints: ctx.hints, decor: ctx.decor, props, vehicleAccess, structures: structures.list, structureReport: structures.report } });
+             const spawnCells = new Set(Object.values(spawns || {}).flat().map(p => p?.pos || p).filter(Boolean).map(p => `${p.x},${p.y}`));
+             for (const d of ctx.decor) {
+                 if (!TALL_DECOR.has(d.kind) || d.mounted) continue;
+diff --git a/shared/session/ContentContract.js b/shared/session/ContentContract.js
+index 83e88c5..2b5d5d4 100644
+--- a/shared/session/ContentContract.js
++++ b/shared/session/ContentContract.js
+@@ -1 +1 @@
+-export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '7427165ae59bcf74e270d0ced8ebac01b94bef1b20fb8aa9b8e6ab99eb7f79d6' });
++export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: '9f95686882465fa3767e27758ccf17dd5d5af88e836fbf0f8957f9fde7986204' });

@@ -93,7 +93,7 @@ export function cloneMission(m) {
 export function operationFor(desc) {
     const key = operationKey(desc);
     if (!hasOperation(desc)) {
-        const { site, layout, design, mission } = generateOperation({ ...operationOptions(desc.operation), seed: desc.seed ?? 1 });
+        const { site, layout, design, mission } = generateOperation({ ...operationOptions(desc.operation), seed: desc.seed ?? 1, grade: true });
         setLru(operationCache, key, { site, layout, design });
         if (mission) setLru(missionCache, missionKey({ ...desc, scenario: OPERATION_ID }), mission);
     }

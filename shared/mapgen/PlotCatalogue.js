@@ -167,7 +167,7 @@ export const PLOT_FAMILIES = Object.freeze({
         }
     },
     metro_line: {
-        name: 'Metro Central Station', theme: 'Metro', size: [56, 48], metro: 'station', interiorOnly: true, openEdges: false, times: ['noir', 'dusk', 'overcast', 'night-ops'],
+        name: 'Metro Central Station', theme: 'Metro', size: [40, 48], metro: 'station', interiorOnly: true, openEdges: false, times: ['noir', 'dusk', 'overcast', 'night-ops'],
         districts: { commercial: 2.8, plaza: 1.2 },
         text: 'Twin trains flank an island platform. Cross via the mezzanine or the terminal halls beyond the tracks.'
     },

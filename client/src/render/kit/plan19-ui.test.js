@@ -128,3 +128,39 @@ test('closed lots inside the map get their own pit mesh, kept apart from the con
     const pit = ring.getObjectByName('ring-pit:concrete_wall');
     assert.ok(pit && pit.geometry.attributes.position.count > 0, 'retaining walls for the in-map excavation');
 });
+
+test('stair cells get a continuous sloped strip with chevrons instead of stacked squares', async () => {
+    const { inclineMeshes, inclineEnds } = await import('../Overlays.js');
+    const nodes = new Map(), zones = new Map(), inclines = new Map();
+    const put = (x, y, z, incline) => { const k = `${x},${y},${z}`; nodes.set(k, { x, y, z }); zones.set(k, 'blue'); if (incline) inclines.set(k, { dx: 1, dy: 0 }); };
+    put(0, 0, 1); put(1, 0, 2, true); put(2, 0, 3, true); put(3, 0, 4, true); put(4, 0, 4);
+    const a = inclineEnds(nodes, inclines, nodes.get('1,0,2'), { dx: 1, dy: 0 });
+    const b = inclineEnds(nodes, inclines, nodes.get('2,0,3'), { dx: 1, dy: 0 });
+    assert.ok(Math.abs(a.high - b.low) < 1e-6, 'each step meets the next');
+    assert.ok(a.low < a.high && b.low < b.high, 'the strip rises up the flight');
+    const meshes = inclineMeshes(nodes, zones, inclines, { blueRamp: new THREE.MeshBasicMaterial(), yellowRamp: new THREE.MeshBasicMaterial(), blueLine: new THREE.MeshBasicMaterial(), yellowLine: new THREE.MeshBasicMaterial(), chevron: new THREE.MeshBasicMaterial() });
+    assert.equal(meshes.length, 1, 'only chevrons: fill and outline come from the shared sloped surface');
+});
+
+test('movement continuing on another floor is outlined through the cut', () => {
+    const ov = new Overlays({ scene: new THREE.Scene(), clipping: [] });
+    const nodes = new Map([['0,0,1', { x: 0, y: 0, z: 1 }], ['5,5,4', { x: 5, y: 5, z: 4 }]]);
+    ov.showZones(nodes, new Map([['0,0,1', 'blue']]), [], { ghost: new Map([['5,5,4', 'blue']]) });
+    const ghost = ov.rangeGroup.children.filter(m => m.userData.ghostFloor);
+    assert.ok(ghost.length >= 1);
+    assert.ok(ghost.every(m => m.material.depthTest === false), 'the outline shows through the floor above');
+});
+
+test('after enemy reaction fire in the player turn the camera returns to the selected soldier', async () => {
+    const { Game, ENEMY_FOCUS_LINGER } = await import('../../Game.js');
+    let restored = null;
+    const g = { _inEnemyTurn: true, battle: { activeSide: 'player', outcome: null }, cameraDirector: { active: false }, player: { idle: () => true },
+        selectedUnit: () => ({ id: 'p1' }), restoreTurnCamera(u) { restored = u; this._inEnemyTurn = false; } };
+    Game.prototype.returnFromEnemyFocus.call(g, ENEMY_FOCUS_LINGER / 2);
+    assert.equal(restored, null, 'lingers briefly on the enemy');
+    Game.prototype.returnFromEnemyFocus.call(g, ENEMY_FOCUS_LINGER);
+    assert.equal(restored?.id, 'p1');
+    g._inEnemyTurn = true; g.battle.activeSide = 'enemy'; restored = null;
+    Game.prototype.returnFromEnemyFocus.call(g, 5);
+    assert.equal(restored, null, 'stays with the enemy during the enemy turn');
+});

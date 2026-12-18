@@ -34,7 +34,7 @@ function buildAll(cut = Infinity, m = mission) {
 }
 
 test('every piece builds within its cell (except the documented overhangs)', () => {
-    const overhang = new Set(['cart_shaft', 'stall', 'foliage', 'hedge', 'stair_rail', 'rock#0', 'rock#1', 'rock#2', 'rock_top', 'door_open_lower', 'door_open_upper', 'cart_wheels', 'mdoor_open_lower', 'mdoor_open_upper', 'gdoor_open_lower', 'gdoor_open_upper', ...MODERN_OVERHANG, ...VEHICLE_OVERHANG]);
+    const overhang = new Set(['cart_shaft', 'stall', 'foliage', 'hedge', 'stair_rail', 'stair_step', 'stair_solid_step', 'rock#0', 'rock#1', 'rock#2', 'rock_top', 'door_open_lower', 'door_open_upper', 'cart_wheels', 'mdoor_open_lower', 'mdoor_open_upper', 'gdoor_open_lower', 'gdoor_open_upper', ...MODERN_OVERHANG, ...VEHICLE_OVERHANG]);
     for (const [id, parts] of pieces) {
         for (const { geometry } of parts) {
             geometry.computeBoundingBox();
@@ -59,8 +59,9 @@ test('vehicle pillars follow the cabin instead of protruding through its roof', 
 
 test('the training facility draws walls, glazing, doors, stairs, roofs, furniture, vehicles and cover with tile-set pieces', () => {
     const { byPiece, roofs } = buildAll();
-    for (const id of ['joined_wall_5', 'joined_wall_10', 'glaze', 'glaze_head', 'mdoor_lower', 'mdoor_upper', 'stair_step', 'crate', 'barrel', 'car', 'tree_round', 'jersey', 'column'].filter(id => id !== 'column'))
+    for (const id of ['joined_wall_5', 'joined_wall_10', 'glaze', 'glaze_head', 'mdoor_lower', 'mdoor_upper', 'crate', 'barrel', 'car', 'tree_round', 'jersey', 'column'].filter(id => id !== 'column'))
         assert.ok((byPiece.get(id) || 0) > 0, `no ${id} instances`);
+    assert.ok((byPiece.get('stair_step') || 0) + (byPiece.get('stair_solid_step') || 0) > 0, 'no stair treads');
     for (const family of ['sandbag'])
         assert.ok([...byPiece].some(([id, n]) => id?.startsWith(`joined_${family}_`) && n > 0), `no connected ${family} modules`);
     assert.ok(roofs > 0, 'the fuel store has a pitched roof surface');

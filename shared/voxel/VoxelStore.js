@@ -23,6 +23,8 @@ export class VoxelStore {
 
         this.scars = new Set();
         this.scorch = new Map();
+        this.impacts = new Map();
+        this.posts = new Set();
         this.marksVersion = 0;
         this.listeners = new Set();
         this.recording = null;
@@ -52,7 +54,17 @@ export class VoxelStore {
         return true;
     }
 
+    addPost(x, y, z) { this.posts.add(`${x},${y},${z}`); this.surfaceCache.delete(x + y * this.width); this.profileSurfaceCache?.clear?.(); }
+
     markScar(x, y, z) { const k = `${x},${y},${z}`; if (!this.scars.has(k)) { this.scars.add(k); this.marksVersion++; this.markDirty(x, y, z); } }
+
+    addImpact(x, y, z, [dx, dy, dz]) {
+        if (!this.inBounds(x, y, z) || !this.isSolid(x, y, z)) return;
+        const k = `${x},${y},${z}`, face = `${dx},${dy},${dz}`, cur = this.impacts.get(k) || {};
+        const next = Math.min(IMPACT_MAX, (cur[face] || 0) + 1);
+        if (next === cur[face]) return;
+        this.impacts.set(k, { ...cur, [face]: next }); this.marksVersion++; this.markDirty(x, y, z);
+    }
 
     addScorch(x, y, z, level) {
         if (!this.inBounds(x, y, z) || level <= 0) return;
@@ -103,7 +115,7 @@ export class VoxelStore {
             const curve=curveCell(this,x,y,z);
             if(curve&&curve.underlay==null&&!containsPoint(doubleCurveFootprint(curve),.5,.5))continue;
             const above = materialById(this.get(x, y, z + 1));
-            if (above.solid || above.liquid) continue;
+            if (above.solid || above.liquid || this.posts.has(`${x},${y},${z + 1}`)) continue;
             let headroom = 0;
             while (headroom < 8 && z + headroom + 1 < this.height + 2 && !materialById(this.get(x, y, z + headroom + 1)).solid) headroom++;
             out.push({ x, y, z, headroom,
@@ -134,9 +146,16 @@ export class VoxelStore {
         c.curveCells=new Map(structuredClone([...this.curveCells]));
         c.windowOpenings=new Map(this.windowOpenings);
         c.vehicleCollision=new Map(this.vehicleCollision);
-        c.scars=new Set(this.scars);c.scorch=new Map(this.scorch);
+        c.scars=new Set(this.scars);c.scorch=new Map(this.scorch);c.impacts=new Map(this.impacts);c.posts=new Set(this.posts);
         c.datum=this.datum;c.supportGroups=structuredClone(this.supportGroups||[]);
         c.mat.set(this.mat); c.hp.set(this.hp); c.rooms.set(this.rooms);
         return c;
     }
+}
+
+export const IMPACT_MAX = 4;
+
+export function impactFace(voxel, point) {
+    const o = [point.x - (voxel.x + 0.5), point.y - (voxel.y + 0.5), point.h - (voxel.z + 0.5)], i = o.reduce((b, v, j) => Math.abs(v) > Math.abs(o[b]) ? j : b, 0);
+    return [0, 1, 2].map(j => j === i ? Math.sign(o[j]) || 1 : 0);
 }

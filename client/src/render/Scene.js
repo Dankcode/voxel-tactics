@@ -165,7 +165,8 @@ export class Scene {
                 streetDatum: mission.meta?.streetDatum ?? 1,
                 world: mission.meta?.backdrop?.world || null,
                 store: mission.store,
-                library: this.materialLibrary || null
+                library: this.materialLibrary || null,
+                clipping: this.clipping
             };
             this.backdrop = missionBackdrop(mission.store.width, mission.store.depth, mission.id || 'mission', metaBackdrop);
             this.scene.add(this.backdrop);

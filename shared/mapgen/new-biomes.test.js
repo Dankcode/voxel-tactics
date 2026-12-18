@@ -25,7 +25,7 @@ test('PLOT_IDS registers all 21 active operation biomes without retired arid or 
 test('all 12 expanded biomes build at 56x48 and pass operation generation gates without clutter', () => {
     for (const plot of NEW_BIOMES) {
         const { mission: m } = generateOperation({ plot, seed: 1 });
-        const [w, d] = plot === 'sewer_works' ? [48, 40] : [56, 48];
+        const [w, d] = plot === 'sewer_works' ? [48, 40] : plot === 'metro_line' ? [40, 48] : [56, 48];
         assert.equal(m.store.width, w, `${plot} width (PLAN-19: the sewer is 48 × 40)`);
         assert.equal(m.store.depth, d, `${plot} depth`);
         assert.equal(m.metrics.pass, true, `${plot} failed gates: ${JSON.stringify(m.metrics.gates)}`);
@@ -81,7 +81,8 @@ test('dynamic elevation biomes produce real height variation, flat roads, tunnel
             }
             if (plot === 'metro_line') {
                 assert.ok(dz.some(v => v <= -1), `${plot}:${seed} has sunken metro track trenches`);
-                assert.ok(dz.some(v => v >= 3), `${plot}:${seed} has mezzanine overpass decks`);
+                const mt = m.meta.terrain.metro;
+                assert.ok([...Array(m.store.width * m.store.depth).keys()].some(i => m.store.get(i % m.store.width, Math.floor(i / m.store.width), mt.mezzZ) === MAT.concrete), `${plot}:${seed} has mezzanine overpass decks`);
                 assert.equal(m.buildings.length, 0, `${plot}:${seed} is a dedicated metro station with 0 house buildings`);
                 assert.ok(m.meta.terrain?.metro?.kind === 'station', `${plot}:${seed} includes station metro metadata`);
                 assert.ok(!m.meta.underground, `${plot}:${seed} uses station cutaways without legacy maze tunnels`);

@@ -4,6 +4,9 @@ import { coverAt, COVER } from '../voxel/Cover.js';
 import { castRay, blocksSight } from '../voxel/Raycast.js';
 import { materialById, coverWeight } from '../voxel/Materials.js';
 
+export const DEAD_GROUND_MAX = 60;
+export const DEAD_REACH = 3;
+
 export const DEFAULT_GATES = Object.freeze({
     coverDensity: [0.18, 0.6], outdoorCover: [0.2, 1], coverGap: [0, 6], fullCoverShare: [0.05, 1], killingField: [0, 14], sightlineMedian: [5, 22],
     lanes: [2, 99], breachability: [0.5, 1], destructibleCover: [0.4, 1], spawnSafe: [1, 1]
@@ -45,6 +48,27 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
     let coverGap = 0, outdoorCovered = 0;
     for (const n of outdoorNodes) { const d = gap.get(covKey(n)); if (d === 0) outdoorCovered++; coverGap = Math.max(coverGap, d ?? 99); }
 
+    let deadGround = 0, deadGroundAt = null;
+    {
+        const seen = new Set(), dead = k => (gap.get(k) ?? 99) >= DEAD_REACH;
+        for (const n of outdoorNodes) {
+            const k0 = covKey(n);
+            if (!dead(k0) || seen.has(k0)) continue;
+            const q = [n]; seen.add(k0);
+            for (let i = 0; i < q.length; i++) {
+                const c = q[i];
+                for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const dz of [0, 1, -1]) {
+                    const k = `${c.x + dx},${c.y + dy},${c.z + dz}`, m = outdoorSet.get(k);
+                    if (m && dead(k) && !seen.has(k)) { seen.add(k); q.push(m); }
+                }
+            }
+            if (q.length > deadGround) {
+                deadGround = q.length;
+                const cx = q.reduce((a, c) => a + c.x, 0) / q.length, cy = q.reduce((a, c) => a + c.y, 0) / q.length;
+                deadGroundAt = q.reduce((b, c) => Math.hypot(c.x - cx, c.y - cy) < Math.hypot(b.x - cx, b.y - cy) ? c : b, q[0]);
+            }
+        }
+    }
     let killingField = 0;
     const dp = new Map();
     for (let y = 0; y < store.depth; y++) for (let x = 0; x < store.width; x++) {
@@ -74,7 +98,8 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
     const targetBuilding=mission.meta?.imageGenerated?mission.buildings.find(b=>b.id===mission.objective?.item?.building)||mission.buildings.find(inZone)||mission.buildings.find(b=>b.id===mission.meta?.objectiveBuilding)||mission.buildings[0]:null;
     const z0=mission.meta?.lanesGoal==='objective'&&mission.objective?.zone,g0=typeof mission.meta?.lanesGoal==='object'?mission.meta.lanesGoal:null;
     const enemyCentre = g0?g0:z0?{x:(z0.x0+z0.x1)/2,y:(z0.y0+z0.y1)/2,z:z0.z??0}:targetBuilding?{x:targetBuilding.x0-2,y:targetBuilding.entry.y,z:targetBuilding.baseZ}:centroid(mission.spawns.enemy.map(e => e.pos));
-    const goal = nodes.reduce((b, n) => (!b || dist(n, enemyCentre) < dist(b, enemyCentre) ? n : b), null);
+    const near = g0 ? (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 2) : dist;
+    const goal = nodes.reduce((b, n) => (!b || near(n, enemyCentre) < near(b, enemyCentre) ? n : b), null);
     let lanes = 0, shortest = Infinity, advance = { run: 0, at: null };
     const blocked = new Set();
     for (let attempt = 0; attempt < 4 && goal && lanes < Math.max(2, gates.lanes?.[0] ?? 2); attempt++) {
@@ -102,13 +127,13 @@ export function measureMission(mission, { search = null, gates = DEFAULT_GATES }
 
     let spawnSafe = 1, firstContact = Infinity;
     for (const e of mission.spawns.enemy) for (const p of mission.spawns.player) {
-        firstContact = Math.min(firstContact, Math.hypot(e.pos.x - p.x, e.pos.y - p.y));
+        firstContact = Math.min(firstContact, Math.hypot(e.pos.x - p.x, e.pos.y - p.y, e.pos.z - p.z));
         const r = castRay(store, { x: e.pos.x + 0.5, y: e.pos.y + 0.5, h: e.pos.z + 2.5 }, { x: p.x + 0.5, y: p.y + 0.5, h: p.z + 2 }, { blocks: blocksSight });
         if (!r.hit && Math.hypot(e.pos.x - p.x, e.pos.y - p.y) < 24) spawnSafe = 0;
     }
     const n = Math.max(1, nodes.length);
     const metrics = {
-        reachableTiles: nodes.length, coverDensity: covered / n, outdoorCover: outdoorNodes.length ? outdoorCovered / outdoorNodes.length : 1, coverGap, fullCoverShare: full / n, interiorShare: indoor / n, killingField,
+        reachableTiles: nodes.length, coverDensity: covered / n, outdoorCover: outdoorNodes.length ? outdoorCovered / outdoorNodes.length : 1, coverGap, fullCoverShare: full / n, interiorShare: indoor / n, killingField, deadGround, deadGroundAt,
         sightlineMedian, lanes, breachability, advanceExposure: advance.run, advanceExposureAt: advance.at, destructibleCover: coverVoxels ? destructible / coverVoxels : 0, spawnSafe, firstContact,
         rooms: rooms.length, buildings: (mission.buildings || []).length
     };

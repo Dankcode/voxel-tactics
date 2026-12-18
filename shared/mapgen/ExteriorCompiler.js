@@ -1,4 +1,5 @@
 import { dressStory } from './StoryDressing.js';
+import { resolveDecorCollisions } from './placement/DecorCollisions.js';
 import { guardDrops } from './DesignFormula.js';
 import { streetClearance } from '../world/RoadMarkingFormula.js';
 import { carveAtriums, addBalconies, addColonnades, addExtensionTerraces, addExteriorCatwalks } from './Atriums.js';
@@ -26,7 +27,7 @@ import { auditPieceRules } from './placement/PropRules.js';
 import { themeProfile } from '../content/ThemeProfiles.js';
 import { meldAdjacentBuildings, seamBetween } from './BuildingMeld.js';
 import { roundRoadCorners } from '../voxel/DoubleTileCurves.js';
-import { bayCompatible } from './ExteriorSolver.js';
+import { bayCompatible, storyWall } from './ExteriorSolver.js';
 import { BAY_PIECES } from './LotCatalogue.js';
 
 const unit = s => (hashString(s) >>> 0) / 4294967296;
@@ -52,6 +53,7 @@ const TREE_BIOME = {
 const VEH_LEN = { car: 4, abandoned_car: 4, truck: 6, bus: 8, container: 6 };
 const EDGE_BACK_KEYS = new Set(['hedge', 'privacy_fence', 'fence', 'chainlink', 'drystone']);
 const FACE_DIR = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+export const BUS_STOP_SPAN = 3;
 
 function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
     const s = m.store, W = s.width, D = s.depth, baseG = zAt(p.x, p.y);
@@ -85,7 +87,14 @@ function placeCompiledPiece(m, p, district, family, zAt, onSlope) {
             }
         });
     }
-    if (p.base === 'bus_stop') m.decorAt('bus_stop', p.x + 1, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
+    if (p.base === 'bus_stop') {
+        const cells = p.cells?.length ? p.cells : [[p.x, p.y], [p.x + 1, p.y]];
+        const cx = cells.reduce((a, c) => a + c[0], 0) / cells.length, cy = cells.reduce((a, c) => a + c[1], 0) / cells.length;
+        const alongY = new Set(cells.map(c => c[0])).size === 1 && cells.length > 1;
+        const [fx, fy] = FACE_DIR[p.facing] || (alongY ? [1, 0] : [0, 1]);
+        const span = Math.max(1, ...cells.map(c => alongY ? c[1] : c[0])) - Math.min(...cells.map(c => alongY ? c[1] : c[0])) + 1;
+        m.decorAt('bus_stop', cx, cy, { z: baseG + 1, yaw: Math.atan2(fx, fy), w: span / BUS_STOP_SPAN, free: true, over: cells.map(([x, y]) => `${x},${y}`) });
+    }
     if (p.base === 'planter' && unit(`${m.id}:${p.x},${p.y}:flowers`) < 0.4) m.decorAt('flowers', p.cells[0][0], p.cells[0][1], { z: zAt(p.cells[0][0], p.cells[0][1]) + 2, free: true });
     if (p.base === 'market_stall') m.decorAt('storefront_awning', p.x + 0.5, p.y + 0.5, { z: baseG + 1, yaw: 0, free: true });
     return true;
@@ -296,6 +305,8 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
     const compiledPieces = [];
     if (!layout.plot?.lab && family !== 'metro_line' && family !== 'sewer_works' && family !== 'prison_complex' && family !== 'skyscraper_rooftop') {
         for (const p of orderedPieces) {
+            const story = storyWall(p, mats?.[p.x + p.y * layout.width], (p.x >> 3) * 7 + (p.y >> 3) * 13, layout.plot?.lots?.find(l => l.lx === p.x >> 3 && l.ly === p.y >> 3)?.kind);
+            if (story && compilePiece(m, story, district(story.x, story.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(story); p.story = story.piece; continue; }
             if (compilePiece(m, p, district(p.x, p.y), family, zAt, onSlope, pieceCtx)) { compiledPieces.push(p); continue; }
             if (!p.junctionBlocked) continue;
             const route = new Set((layout.lineOfPlay?.main || []).map(([x, y]) => `${x},${y}`));
@@ -388,7 +399,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
 
     const designedComplex = !!(layout.plot?.rooftop || layout.plot?.prison || layout.plot?.sewer || layout.plot?.metro === 'station');
     const atriums = designedComplex ? [] : carveAtriums(m.store, m.ctx.rooms, m.buildings, { hints: m.ctx.hints, decor: m.ctx.decor });
-    const colonnades = designedComplex ? [] : addColonnades(m.store, layout.buildings, { hints: m.ctx.hints, G });
+    const colonnades = designedComplex ? [] : addColonnades(m.store, layout.buildings, { hints: m.ctx.hints, G, tags: m.ctx.structureTags });
     const balconies = designedComplex ? [] : addBalconies(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
     const terraces = designedComplex ? [] : addExtensionTerraces(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
     const catwalks = designedComplex ? [] : addExteriorCatwalks(m.store, layout.buildings, { hints: m.ctx.hints, G, rooms: m.ctx.rooms });
@@ -528,7 +539,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         if (e.side === 'n') return { side: 'n', from: [a, 0], to: [b, 0] };
         return { side: 's', from: [a, depth - 1], to: [b, depth - 1] };
     }));
-    const cutLevels = customMeta?.cutLevels || (() => {
+    const cutLevels = customMeta?.cutLevels || (metroMeta?.kind === 'station' ? [G, metroMeta.platZ + 3, metroMeta.mezzZ + 3, Infinity] : null) || (() => {
         const out = [G];
         for (let z = G + 3; z <= topCutMax; z += 3) out.push(z);
         out.push(Infinity);
@@ -553,8 +564,8 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         spawns: { player: playerSpawns, enemy: enemies },
         objective,
         meta: {
-            theme: site.theme || 'Downtown', lighting: design.mission.timeOfDay || site.timeOfDay, timeOfDay: design.mission.timeOfDay || site.timeOfDay, defaultCut: customMeta?.defaultCut ?? G + 3, streetDatum: G,
-            cutLevels, ...(metroMeta?.kind === 'station' ? {floorNames: {[G+3]: 'Platforms', [G+6]: 'Mezzanine'}} : {}),
+            theme: site.theme || 'Downtown', lighting: design.mission.timeOfDay || site.timeOfDay, timeOfDay: design.mission.timeOfDay || site.timeOfDay, defaultCut: customMeta?.defaultCut ?? (metroMeta?.kind === 'station' ? metroMeta.platZ + 3 : G + 3), streetDatum: G,
+            cutLevels, ...(metroMeta?.kind === 'station' ? {floorNames: {[metroMeta.platZ + 3]: 'Platforms', [metroMeta.mezzZ + 3]: 'Mezzanine'}} : {}),
             ...(customMeta?.lab ? {lab: customMeta.lab} : {}), ...(customMeta?.floorNames ? { floorNames: customMeta.floorNames } : {}), ...(lanesGoal ? { lanesGoal } : {}), imageGenerated: true, generatorVersion: layout.generatorVersion, underground, source: site.source,
             flow, briefing: design.mission.briefing, storyBeats: design.beats, congruence: layout.congruence, repairs: layout.repairs, packageId: manifest?.id, concepts: manifest?.concepts || [],
             interiorOnly: !!((layout.plot?.sewer && !layout.plot?.lab) || layout.plot?.metro === 'station'),
@@ -570,7 +581,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
                 world: worldRingMeta(layout, G),
                 atriums, balconies, colonnades, terraces, catwalks, railings,
                 overpass: overpassMeta ? { y0: overpassMeta.y0, y1: overpassMeta.y1, deckZ: overpassMeta.deckZ, wide: !!overpassMeta.wide } : null,
-                metro: metroMeta && metroMeta.kind !== 'station' ? { y0: metroMeta.y0, y1: metroMeta.y1, trackZ: metroMeta.trackZ } : null
+                metro: metroMeta && metroMeta.kind !== 'station' ? { y0: metroMeta.y0, y1: metroMeta.y1, trackZ: metroMeta.trackZ } : metroMeta ? { kind: 'station', width: layout.width, tunnels: metroMeta.tunnels } : null
             }
         }
     });
@@ -586,6 +597,7 @@ export function compileV3Map({ site, layout, design, manifest }, { seed = 1, gat
         mission.visual.wear = wearOf(layout);
     }
     dressStory(mission, { family, seed: layout.plot?.seed ?? 1 });
+    if (mission.visual?.decor) mission.visual.props = { ...(mission.visual.props || {}), dressCollisions: resolveDecorCollisions({ store: mission.store, ctx: { decor: mission.visual.decor } }) };
 
     if (mission.visual.props) mission.visual.props.pieces = auditPieceRules(mission, finalPieces);
     return mission;

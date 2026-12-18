@@ -4,6 +4,7 @@ import { createRng, hashString } from '../util/Rng.js';
 
 export const LAB_LEVELS = Object.freeze({ hall: 10, labs: [7, 4, 1] });
 const RADIUS = 14.25, WELL = 6.5;
+export const LAB_ROOM_BASE = 900;
 
 export function planLabDescent(plot, seed = 1) {
     const W = plot.W || 32, D = plot.D || 32;
@@ -14,13 +15,14 @@ export function planLabDescent(plot, seed = 1) {
     const parking = { x0: cx - 13, x1: cx + 13, y0: foot.y1 + 3, y1: D - 2 };
     const insertion = { x: cx, y: parking.y0 + 4, side: 's', z: LAB_LEVELS.hall };
     const hatch = { x: cx - 1, y: cy - 9 };
-    const spaces = [-1, 1].flatMap(side => {
-        const empty = rng.pick([0, 1, 2]);
+    const rowRng = [rng, createRng(hashString(`lab_descent:${seed}:south-row`))];
+    const spaces = [parking.y0, parking.y1 - 3].flatMap((row, r) => [-1, 1].flatMap(side => {
+        const R = rowRng[r], empty = R.pick([0, 1, 2]);
         return [0, 1, 2].map(i => ({
-            x: cx + side * (5 + i * 3) - (side < 0 ? 1 : 0), y: parking.y0,
-            occupied: empty !== i, dir: rng.pick([-1, 1])
+            x: cx + side * (5 + i * 3) - (side < 0 ? 1 : 0), y: row,
+            occupied: empty !== i, dir: R.pick([-1, 1])
         }));
-    });
+    }));
     const suites = Array.from({length: 3}, () => ({split: rng.pick([4, 5, 6]), island: rng.pick([9, 10]), bank: rng.next() < 0.5 ? -1 : 1}));
     return { kind: 'lab_descent', seed, W, D, mirrorX, mirrorY, cx, cy, foot, parking, spaces, hatch, suites, insertion,
         goal: { x: cx, y: cy }, chambers: [], connectors: [],
@@ -93,7 +95,8 @@ export function compileLabDescent(m, lab, layout, design) {
             const border = y < foot.y1 && (a >= 14 || y < foot.y0 - 1);
             if (drive) s.squareCorners.delete(`${x},${y}`);
             s.set(x, y, L.hall, drive ? MAT.asphalt : border ? MAT.lawn : MAT.paving);
-            if (border && (a === 14 || y === foot.y0 - 2)) s.set(x, y, L.hall + 1, MAT.hedge);
+            if (border && (a === 14 || y === foot.y0 - 2)) s.set(x, y, L.hall + 1, MAT.brick);
+            if (!border && !(drive && a <= 2) && (a === 14 || y === D - 1)) s.set(x, y, L.hall + 1, MAT.brick);
             continue;
         }
         s.set(x, y, L.hall, a < 5 ? MAT.stone_floor : MAT.oak_floor);
@@ -109,10 +112,14 @@ export function compileLabDescent(m, lab, layout, design) {
 
     for (const bay of spaces) {
         if (bay.occupied) m.car(bay.x, bay.y, 'y', bay.dir, null, L.hall);
-        m.decorAt('lab_parking_bay', bay.x + .5, bay.y + 4, { z: L.hall + 1 });
+        m.decorAt('lab_parking_bay', bay.x + .5, bay.y === parking.y0 ? bay.y + 4 : bay.y, { z: L.hall + 1, ...(bay.y === parking.y0 ? {} : { yaw: Math.PI }) });
     }
     for (let i = 0; i < 4; i++) {
         m.decorAt('lab_crossing', cx, parking.y0 + i, { z: L.hall + 1 });
+    }
+    for (const side of [-1, 1]) for (const y of [parking.y0 + 2, parking.y0 + 3]) {
+        const x = cx + side * 4;
+        if (s.get(x, y, L.hall + 1) === AIR) s.set(x, y, L.hall + 1, MAT.planter);
     }
     for (const side of [-1, 1]) {
         const post = cx + side * 2;
@@ -133,6 +140,18 @@ export function compileLabDescent(m, lab, layout, design) {
                 if (lo === storage) for (const [x, y] of cells) previewSteps.add(`${x},${y}`);
             }
         }
+    }
+    const service = [];
+    for (const side of [-1, 1]) {
+        const x = cx + side * 10, cells = [0, 1, 2].map(d => [x, cy + 6 + d]);
+        if (!cells.every(([cxx, cyy]) => s.get(cxx, cyy, analysis) !== AIR && s.get(cxx, cyy, analysis + 1) === AIR)) continue;
+        stairRun(m, cells, analysis);
+        stairs.push(cells);
+        service.push(cells);
+        for (const y of [cy + 5, cy + 6, cy + 7]) for (const rx of [x - 1, x + 1]) {
+            if (s.get(rx, y, L.hall) !== AIR && s.get(rx, y, L.hall + 1) === AIR) s.set(rx, y, L.hall + 1, MAT.railing);
+        }
+        m.decorAt('lab_threshold', x, cy + 9, { z: L.hall + 1, yaw: 0 });
     }
     const hatch = [];
     for (const x of [lab.hatch.x, lab.hatch.x + 1]) for (const y of [lab.hatch.y, lab.hatch.y - 1]) {
@@ -192,6 +211,15 @@ export function compileLabDescent(m, lab, layout, design) {
         else if ((Math.hypot(x - cx, y - cy) <= RADIUS || above === MAT.concrete_wall) && base !== AIR) preview.push([x, y, above === MAT.glass ? 'glass' :
             above === MAT.concrete_wall ? 'wall' : above !== AIR ? 'equipment' : 'floor']);
     }
+    for (const [i, z] of [...L.labs.entries(), [L.labs.length, L.hall]]) {
+        const rid = LAB_ROOM_BASE + i;
+        for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
+            const inside = z === L.hall ? x > foot.x0 && x < foot.x1 && y > foot.y0 && y < foot.y1 : Math.hypot(x - cx, y - cy) <= RADIUS;
+            if (!inside || s.get(x, y, z) === AIR) continue;
+            for (const h of [1, 2]) if (s.inBounds(x, y, z + h)) s.rooms[s.index(x, y, z + h)] = rid;
+        }
+    }
+    lab.service = service;
     lab.preview = preview;
     lab.surface = surface;
     const player = Array.from({length: 6}, (_, i) => ({x: lab.insertion.x + sx * [0, -3, 3][i % 3], y: lab.insertion.y + 3 * Math.floor(i / 3), z: L.hall}));
@@ -199,10 +227,12 @@ export function compileLabDescent(m, lab, layout, design) {
     const spawns = [[-9, 7], [9, 7], [-8, -8], [8, -8], [3, 11], [-3, 11], [9, 0], [-9, 0], [2, 9], [-2, 9]];
     const floors = [bottom, storage, analysis];
     const used = new Set();
+    const far = [...spawns].sort((a, b) => a[1] - b[1]);
     for (const e of design.encounters) for (const type of e.types) {
         const z = floors[enemy.length % floors.length];
         const offset = enemy.length % spawns.length;
-        const at = [...spawns.slice(offset), ...spawns.slice(0, offset)].map(([x, y]) => ({x: cx + sx * x, y: cy + sy * y, z})).find(p =>
+        const order = [...far.slice(offset % 4), ...far.slice(0, offset % 4)];
+        const at = order.map(([x, y]) => ({x: cx + sx * x, y: cy + y, z})).find(p =>
             !used.has(`${p.x},${p.y},${p.z}`) && s.get(p.x, p.y, z + 1) === AIR && s.get(p.x, p.y, z + 2) === AIR);
         if (!at) throw Error('lab.spawn: insufficient clear floor space');
         used.add(`${at.x},${at.y},${at.z}`);
@@ -211,8 +241,9 @@ export function compileLabDescent(m, lab, layout, design) {
     return {
         spawns: {player, enemy}, objectiveZone: {x0: cx - 3, y0: cy - 3, x1: cx + 3, y1: cy + 3, z: bottom, dz: 0},
         tunnels: [], dz: new Array(W * D).fill(0), bridges: [], culvertBridges: [], ladders: [],
+        lanesGoal: { x: cx, y: cy - 4, z: bottom },
         cutLevels: [storage, analysis, L.hall, Infinity],
         floorNames: { [storage]: 'L3 · Atrium', [analysis]: 'L2 · Cold storage', [L.hall]: 'L1 · Analysis', Infinity: 'Embassy' },
-        defaultCut: Infinity, lab: {hatch, stairs, parking, oneWay: {from: L.hall, to: analysis}}
+        defaultCut: Infinity, lab: {hatch, stairs, service, parking, oneWay: {from: L.hall, to: analysis}}
     };
 }

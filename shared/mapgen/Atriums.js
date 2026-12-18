@@ -368,7 +368,7 @@ export function addExteriorCatwalks(store, layoutBuildings, { hints = null, G = 
     return out;
 }
 
-export function addColonnades(store, layoutBuildings, { hints = null, G = 4 } = {}) {
+export function addColonnades(store, layoutBuildings, { hints = null, G = 4, tags = null } = {}) {
     const out = [];
     for (const b of layoutBuildings || []) {
         if (b.archetype !== 'colonnade' || (b.storeys ?? 1) < 2 || !b.front) continue;
@@ -393,7 +393,7 @@ export function addColonnades(store, layoutBuildings, { hints = null, G = 4 } = 
         for (let t = t0; t <= t1; t++) {
             const [wx, wy] = wallAt(t);
             for (const k of [1, 2]) store.set(wx + dx * k, wy + dy * k, slabZ, MAT.concrete);
-            if ((t - t0) % 3 === 0 || t === t1) for (let z = base + 1; z < slabZ; z++) store.set(wx + dx * 2, wy + dy * 2, z, MAT.stone);
+            if ((t - t0) % 3 === 0 || t === t1) { for (let z = base + 1; z < slabZ; z++) store.set(wx + dx * 2, wy + dy * 2, z, MAT.stone); tags?.set(`${wx + dx * 2},${wy + dy * 2}`, 'colonnade'); }
         }
         const mid = Math.round((t0 + t1) / 2), [dxw, dyw] = wallAt(mid);
         store.set(dxw, dyw, slabZ + 1, MAT.door_open); store.set(dxw, dyw, slabZ + 2, MAT.door_open);

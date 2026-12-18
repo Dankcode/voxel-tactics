@@ -13,7 +13,7 @@ export function packMission(mission) {
     return { ...structuredClone(data), store: {
         width: store.width, depth: store.depth, height: store.height,
         datum: store.datum, version: store.version,
-        supportGroups: structuredClone(store.supportGroups || []), windowOpenings: [...store.windowOpenings], squareCorners:[...store.squareCorners], curveCells:structuredClone([...store.curveCells]), vehicleCollision:structuredClone([...store.vehicleCollision]), voxels,
+        supportGroups: structuredClone(store.supportGroups || []), windowOpenings: [...store.windowOpenings], squareCorners:[...store.squareCorners], posts:[...(store.posts||[])], curveCells:structuredClone([...store.curveCells]), vehicleCollision:structuredClone([...store.vehicleCollision]), voxels,
     } };
 }
 export function unpackMission(snapshot) {
@@ -33,6 +33,7 @@ export function unpackMission(snapshot) {
     store.supportGroups = structuredClone(packed.supportGroups || []);
     store.windowOpenings = new Map(packed.windowOpenings || []);
     store.squareCorners=new Set(packed.squareCorners||[]);
+    store.posts=new Set(packed.posts||[]);
     store.curveCells=new Map(packed.curveCells||[]);
     store.vehicleCollision=new Map(packed.vehicleCollision||[]);
     if(!packed.vehicleCollision)for(const hint of Object.values(data.visual?.hints||{}))if(hint.cells)registerVehicleCollision(store,hint.piece,hint.cells,hint.materials||[]);
