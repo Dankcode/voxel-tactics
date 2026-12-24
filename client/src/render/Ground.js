@@ -3,8 +3,10 @@ import { ensureMapSurface } from '../../../shared/world/MapSurface.js';
 
 let store = null;
 export function setGroundStore(s) { store = s; }
+export const onShapes = () => !!store?.heightAt;
 const terrainDropOf = key => renderFor(key === 'road_slope' ? 'asphalt' : key === 'cobble_slope' ? 'cobble' : key).drop || 0;
 export function surfaceHeightAt(wx, wy, z) {
+    if (store?.heightAt) return store.heightAt(wx, wy, z);
     const zi = Math.round(z);
     if (!store) return zi + 1;
     const ix = Math.max(0, Math.min(store.width - 1, Math.floor(wx)));
@@ -15,6 +17,7 @@ export function surfaceHeightAt(wx, wy, z) {
     return z + 1 - groundDrop(store, ix, iy, zi);
 }
 export function overlayHeightAt(wx, wy, z) {
+    if (store?.heightAt) return store.heightAt(wx, wy, z);
     const zi = Math.round(z);
     if (!store) return zi + 1;
     const ix = Math.max(0, Math.min(store.width - 1, Math.floor(wx)));
@@ -27,5 +30,5 @@ export function overlayHeightAt(wx, wy, z) {
 export function surfaceY(x, y, z) {
     return surfaceHeightAt(x, y, z);
 }
-export const dropAt = (x, y, z, max = Infinity) => (store ? Math.min(max, groundDrop(store, Math.round(x), Math.round(y), Math.round(z))) : 0);
+export const dropAt = (x, y, z, max = Infinity) => (store && !store.heightAt ? Math.min(max, groundDrop(store, Math.round(x), Math.round(y), Math.round(z))) : 0);
 export const overlayDropAt = (x, y, z) => dropAt(x, y, z, 0.18);

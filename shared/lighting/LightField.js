@@ -7,10 +7,10 @@ const chunk=(x,y,z)=>`${Math.floor(x/CHUNK)},${Math.floor(y/CHUNK)},${Math.floor
 
 export class LightField {
  constructor(store,{timeOfDay='day',decor=[],fires=null}={}) {
-  this.store=store;this.timeOfDay=timeOfDay;this.decor=decor;this.fires=fires;this.values=new Uint8Array(store.mat.length);this.colors=new Uint32Array(store.mat.length);this.sources=new Map();this.dirty=new Set();this.fireSignature='';
+  this.store=store;this.timeOfDay=timeOfDay;this.decor=decor;this.fires=fires;this.values=new Uint8Array(store.size);this.colors=new Uint32Array(store.size);this.sources=new Map();this.dirty=new Set();this.fireSignature='';
   this._cw=Math.ceil(store.width/CHUNK);this._cd=Math.ceil(store.depth/CHUNK);this._ch=Math.ceil(store.height/CHUNK);
   this._dirtyGrid=new Uint8Array(this._cw*this._cd*this._ch);
-  this._stamp=new Int32Array(store.mat.length);this._stampId=0;
+  this._stamp=new Int32Array(store.size);this._stampId=0;
   this._qx=new Int16Array(10000);this._qy=new Int16Array(10000);this._qz=new Int16Array(10000);this._qn=new Int8Array(10000);this._qr=new Int8Array(10000);
   this._emitters=[];
   this._skyAmbient=['night','night-ops','noir'].includes(this.timeOfDay)?2:['dawn','dusk'].includes(this.timeOfDay)?4:7;

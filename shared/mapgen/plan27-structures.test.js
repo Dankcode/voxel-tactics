@@ -54,3 +54,22 @@ test('low gate posts and bollard stubs stay as posts', () => {
     assert.equal(report.removed, 0);
     assert.equal(report.posts, 1);
 });
+
+test('every skirmish map follows the structure, stair and prop rules', async () => {
+    const { operationOptions } = await import('./Generator.js');
+    const { SKIRMISH_IDS } = await import('./PlotCatalogue.js');
+    const { decorClashes } = await import('./placement/DecorCollisions.js');
+    for (const plot of SKIRMISH_IDS) {
+        const { mission } = generateOperation({ ...operationOptions({ plot }), seed: 1, grade: true });
+        const r = mission.visual.structureReport, list = mission.visual.structures;
+        assert.ok(r, `${plot} ran the structure pass`);
+        assert.equal(r.stairsOpen, 0, `${plot} every flight lands on a floor at both ends`);
+        for (const s of list) assert.ok(s.tag && s.support !== 'open', `${plot} ${s.kind} at ${s.x},${s.y} is tagged and tied`);
+        for (const p of findPillars(mission.store)) {
+            const h = p.z1 - p.z0 + 1, st = mission.store;
+            assert.ok(h <= 2 || st.isSolid(p.x, p.y, p.z1 + 1) || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => st.isSolid(p.x + dx, p.y + dy, p.z1)), `${plot} no loose pillar at ${p.x},${p.y}`);
+        }
+        assert.deepEqual(decorClashes(mission.store, mission.visual.decor), [], `${plot} no prop clashes`);
+        assert.ok(mission.visual.props?.collisions, `${plot} ran the prop collision pass`);
+    }
+});

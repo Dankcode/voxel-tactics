@@ -482,7 +482,8 @@ export class EventPlayer {
                     last = Math.max(last, delay + travel / tracerSpeed);
                     fx.tracer(tracerFrom, p.to, color, { delay, speed: tracerSpeed, light: i === 0, arc: p.arc || null, onArrive: () => {
                         const family=p.kind==='voxel'?materialById(p.material ?? g.battle?.store.get(p.voxel?.x, p.voxel?.y, p.voxel?.z) ?? 0).family||'stone':p.kind==='unit'?'unit':null;
-                        if(p.kind==='voxel'&&p.voxel){g.battle?.store.addImpact?.(p.voxel.x,p.voxel.y,p.voxel.z,impactFace(p.voxel,p.to));g.voxelView?.flush({maxMs:4});}
+                        if(p.kind==='voxel'&&p.voxel?.part!=null)g.voxelView?.addImpact?.(p.to,p.voxel.part);
+                        else if(p.kind==='voxel'&&p.voxel){g.battle?.store.addImpact?.(p.voxel.x,p.voxel.y,p.voxel.z,impactFace(p.voxel,p.to));g.voxelView?.flush({maxMs:4});}
                         if(family){fx.impact(p.to,family);if(audible&&i%perRound===0)g.audio.play(impactSound(family),{volume:.28});}
                         if (isEnemyShooter && p.kind !== 'unit' && i % perRound === 0) this.cue('miss', { at: { x: p.to.x, y: p.to.y } });
                         if (p.kind === 'unit') {
@@ -580,6 +581,7 @@ export class EventPlayer {
             case 'explosion': {
                 g.audio?.play(explosionSound(e, g.scene.target), { volume: e.of > 1 ? 0.7 / Math.sqrt(e.of) : 0.7 });
                 fx.explosion(e, e.radius, e.element);
+                if (e.radius > 0.5 && g.battle?.store.heightAt) g.voxelView?.addScorch?.(e.x, e.y, g.battle.store.heightAt(e.x, e.y, (e.h ?? 1) - 1), e.radius * 0.9);
                 this._lastBlast = { x: e.x, y: e.y, h: e.h ?? e.z ?? 1.5, at: performance.now() };
                 if (e.salvo === 0 || !(e.of > 1)) {
                     this.observeAt('alert', e.element ? `${e.element} blast` : 'Explosion', e, {

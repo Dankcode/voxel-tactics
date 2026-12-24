@@ -1,3 +1,4 @@
+import { isSquare } from './Elevation.js';
 import { reachable, nodeKey } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { MAT } from '../voxel/Materials.js';
@@ -30,7 +31,7 @@ export function peekCells(battle, u, range = B.peekRange ?? 1) {
 }
 
 export function isPeekCell(battle, u, cell, range = B.peekRange ?? 1) {
-    if (!cell || ![cell.x, cell.y, cell.z].every(Number.isInteger)) return false;
+    if (!cell || !isSquare(battle.store, cell)) return false;
     return peekCells(battle, u, range).some(c => same(c, cell));
 }
 

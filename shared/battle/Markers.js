@@ -1,3 +1,4 @@
+import { isSquare } from './Elevation.js';
 import { materialById } from '../voxel/Materials.js';
 import { alive } from './Units.js';
 import { tagMissionBuildings, buildingAt, nearestBuilding } from '../mission/BuildingTags.js';
@@ -12,7 +13,7 @@ export function validateMark(b,u,i){
         if(!t||!alive(t)||t.side===u.side||!b.visibleTo(u.side).has(t.id))return 'no_target';
         p=p||{x:t.x,y:t.y,z:t.z};
     }
-    if(!p||![p.x,p.y,p.z].every(Number.isInteger)||!b.store.inBounds(p.x,p.y,p.z)||!b.store.isSolid(p.x,p.y,p.z))return 'bad_intent';
+    if(!p||!isSquare(b.store,p)||!b.store.inBounds(p.x,p.y,p.z)||!b.store.isSolid(p.x,p.y,p.z))return 'bad_intent';
     return null;
 }
 export function putMark(b,u,i){

@@ -6,6 +6,7 @@ COPY server/package.json ./server/package.json
 RUN npm ci --workspace=client --workspace=server --include-workspace-root=false --no-audit --no-fund
 COPY client ./client
 COPY shared ./shared
+COPY maps ./maps
 COPY tools/net ./tools/net
 RUN npm run build && npm prune --omit=dev --workspace=client --workspace=server --include-workspace-root=false --no-audit --no-fund
 
@@ -19,6 +20,7 @@ COPY --from=build --chown=node:node /app/client/dist ./client/dist
 # The shared map catalog imports these JSON packages at runtime.
 COPY --from=build --chown=node:node /app/client/public/maps ./client/public/maps
 COPY --from=build --chown=node:node /app/shared ./shared
+COPY --from=build --chown=node:node /app/maps ./maps
 COPY --chown=node:node server/package.json ./server/package.json
 COPY --chown=node:node server/src ./server/src
 RUN mkdir -p server/data && chown node:node server/data

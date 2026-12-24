@@ -17,6 +17,7 @@ const PORT = Number(process.env.PORT) || 2567;
 const development = process.argv.includes('--dev');
 
 const app = express();
+if (development) (await import('./BuilderRoutes.js')).builderRoutes(app);
 app.use(express.json({ limit: '64kb' }));
 app.get('/health', (_, res) => res.json({ ok: true }));
 registerLobbyRoutes(app, matchMaker);

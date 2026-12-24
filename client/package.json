@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "colyseus.js": "^0.15.28",
+    "earcut": "^3.0.0",
+    "polygon-clipping": "^0.15.7",
     "three": "^0.183.2"
   },
   "devDependencies": {

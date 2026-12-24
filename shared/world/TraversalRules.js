@@ -66,9 +66,11 @@ function cornerClear(world, from, to, x, y, profile) {
     return false;
 }
 export function canStep(world, from, to, profile = AGENT_PROFILES.player) {
+    if (world.link) return world.link(from, to)?.kind === 'walk';
     return stepTarget(world, from, to, profile) !== null;
 }
 export function stepCost(world, from, to, profile = AGENT_PROFILES.player) {
+    if (world.link) return world.link(from, to)?.cost ?? Infinity;
     const destination = stepTarget(world, from, to, profile);
     if (!destination) return Infinity;
     const info = destination.info;

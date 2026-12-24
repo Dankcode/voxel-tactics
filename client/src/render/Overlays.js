@@ -1,7 +1,8 @@
 import { buildWatchPreview, WATCH_COLORS } from '../../../shared/battle/WatchPreview.js';
 
 import * as THREE from 'three';
-import { overlayDropAt as dropAt, overlayHeightAt } from './Ground.js';
+import { overlayDropAt as dropAt, overlayHeightAt, onShapes } from './Ground.js';
+import { squareZone } from '../build/SquareZone.js';
 import { coverAt, softAt } from '../../../shared/voxel/Cover.js';
 
 export const ZONE = { blue: 0x46c8ff, yellow: 0xffc845, red: 0xff5a4a, white: 0xffffff, teal: 0x5ff2d6 };
@@ -64,6 +65,19 @@ function hoverTileTexture() {
     return t;
 }
 
+function squareTileTexture() {
+    const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d'); g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillRect(6, 6, S - 12, S - 12); g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeRect(10, 10, S - 20, S - 20);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function viewTexture(edge) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'), col = edge > 0 ? '#8dffe0' : edge < 0 ? '#ffb347' : '#dfeaf0';
+    g.fillStyle = 'rgba(11,22,34,0.86)'; g.beginPath(); g.roundRect(edge ? 4 : 30, 8, edge ? 120 : 68, 48, 12); g.fill();
+    const x = edge ? 40 : 64; g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(x - 24, 32); g.quadraticCurveTo(x, 8, x + 24, 32); g.quadraticCurveTo(x, 56, x - 24, 32); g.stroke();
+    g.fillStyle = col; g.beginPath(); g.arc(x, 32, 7, 0, 7); g.fill();
+    if (edge) { g.beginPath(); const s = edge > 0 ? 1 : -1; g.moveTo(94, 32 - 15 * s); g.lineTo(112, 32 + 13 * s); g.lineTo(76, 32 + 13 * s); g.closePath(); g.fill(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 export function alertTexture(color = '#ff4a3d') {
     if (typeof document === 'undefined') {
         const t = new THREE.DataTexture(new Uint8Array([255, 74, 61, 220]), 1, 1, THREE.RGBAFormat);
@@ -126,6 +140,7 @@ export class Overlays {
             blueRamp: new THREE.MeshBasicMaterial({ color: ZONE.blue, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
             yellowRamp: new THREE.MeshBasicMaterial({ color: ZONE.yellow, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
             chevron: borderMaterial(0xffffff, 0.85, clip),
+            squares: Object.assign(borderMaterial(0xffffff, 1, clip), { vertexColors: true }), squaresGhost: Object.assign(ghostMaterial(0xffffff, 1), { vertexColors: true }),
             blueGhost: ghostMaterial(0x5fd2ff, 0.5), yellowGhost: ghostMaterial(0xf0c050, 0.42),
             objFill: new THREE.MeshBasicMaterial({ color: ZONE.teal, transparent: true, opacity: 0.1, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
             objBeam: glowMaterial(ZONE.teal, 0.5, clip),
@@ -213,6 +228,17 @@ export class Overlays {
             this.alerts.add(s);
         }
     }
+    showViews(views = []) {
+        const key = views.map(v => `${v.x},${v.y},${v.z},${v.edge}`).join('|'); if (key === this._viewKey) return; this._viewKey = key;
+        this.views ||= this.group.add(new THREE.Group()).children.at(-1);
+        for (const c of [...this.views.children]) { this.views.remove(c); c.material.dispose(); }
+        this.viewTex ||= {};
+        for (const v of views) {
+            const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.viewTex[v.edge] ||= viewTexture(v.edge), depthTest: false, transparent: true, toneMapped: false }));
+            s.scale.set(0.9, 0.45, 1); s.position.set(v.x + 0.5, v.z + 3.35, v.y + 0.5); s.renderOrder = 33; this.views.add(s);
+        }
+        Overlays.flag(this.views);
+    }
     clearRange() {
         for (const c of [...this.rangeGroup.children]) {
             this.rangeGroup.remove(c);
@@ -223,8 +249,16 @@ export class Overlays {
 
     static flag(o) { o.traverse?.(c => { c.userData.noAO = true; }); return o; }
 
-    showZones(nodes, zones, portals = null, { inclines = null, ghost = null } = {}) {
+    showZones(nodes, zones, portals = null, { inclines = null, ghost = null, from = null, store = null } = {}) {
         this.clearRange();
+        if (onShapes()) {
+            for (const [set, mat, order] of [[zones, this.mats.squares, 44], [ghost, this.mats.squaresGhost, 46]]) {
+                const g = set?.size && squareZone(nodes, set, { from, store, ghost: set === ghost });
+                if (g) { const m = new THREE.Mesh(g, mat); m.renderOrder = order; m.userData.ghostFloor = set === ghost; this.rangeGroup.add(m); }
+            }
+            Overlays.flag(this.rangeGroup);
+            return;
+        }
         const fills = { blue: [], yellow: [] };
         const surf = deckSurface(nodes, inclines);
         for (const [k, zone] of zones) {
@@ -270,7 +304,7 @@ export class Overlays {
         }
         Overlays.flag(this.rangeGroup);
     }
-    clearPath() { this.showAlerts([]); for (const c of [...this.pathGroup.children]) { this.pathGroup.remove(c); c.geometry?.dispose(); } this.marker.visible = false; }
+    clearPath() { this.showAlerts([]); this.showViews([]); for (const c of [...this.pathGroup.children]) { this.pathGroup.remove(c); c.geometry?.dispose(); } this.marker.visible = false; }
 
     showPath(path, dash = false) {
         this.clearPath();
@@ -288,6 +322,7 @@ export class Overlays {
         const target = new THREE.Vector3(cell.x + 0.5, overlayHeightAt(cell.x + 0.5, cell.y + 0.5, cell.z) + ZONE_HOVER + 0.03, cell.y + 0.5);
         const wasHidden = !this.hover.visible;
         this.hover.visible = true;
+        const square = onShapes(); if (this._square !== square) { this._square = square; this.hover.material.map = square ? squareTileTexture() : this.mats.hoverRound ||= hoverTileTexture(); this.hover.material.needsUpdate = true; }
         this.hover.material.color.setHex(color);
         if (wasHidden || !this._hoverTarget || this.hover.position.distanceTo(target) > 3.5) {
             this.hover.position.copy(target);
@@ -787,7 +822,6 @@ export function zoneGlowMesh(nodes, zones, zone, material, depth = 0.42, skip = 
     m.userData.zoneGlow = zone;
     return m;
 }
-
 
 export const RAMP_EDGE = 0.07;
 

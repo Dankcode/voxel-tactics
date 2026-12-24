@@ -1,0 +1,71 @@
+import * as THREE from 'three';
+
+const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 } };
+export const lightUniforms = uniforms;
+
+export class Looks {
+    constructor(library) { this.library = library; this.cache = new Map(); this.waiting = new Set(); }
+    key(look, extra = '') { return `${JSON.stringify(look)}|${extra}`; }
+    get(look, { glass = false, instanced = false } = {}) {
+        const key = this.key(look, `${glass}${instanced}`);
+        let m = this.cache.get(key);
+        if (m) return m;
+        const opacity = look.opacity ?? 1;
+        m = new THREE.MeshStandardMaterial({
+            color: look.color || '#ffffff', roughness: look.rough ?? 0.88, metalness: 0, vertexColors: true,
+            emissive: look.emissive || '#000000', emissiveIntensity: look.glow ?? 0,
+            transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: glass ? THREE.DoubleSide : THREE.FrontSide
+        });
+        if (look.gain) m.color.multiplyScalar(look.gain);
+        if (look.tex) {
+            for (const [slot, normal] of [['map', false], ['normalMap', true]]) {
+                const p = this.library.texture(look.tex, normal).then(t => { if (t) { m[slot] = t; m.needsUpdate = true; } this.waiting.delete(p); });
+                this.waiting.add(p);
+            }
+            m.normalScale.set(0.55, 0.55);
+        }
+        litByGrid(m);
+        this.cache.set(key, m);
+        return m;
+    }
+    ready() { return Promise.all([...this.waiting]); }
+    dispose() { for (const m of this.cache.values()) m.dispose(); this.cache.clear(); }
+}
+
+export function litByGrid(m) {
+    const before = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, renderer) => {
+        before?.call(m, shader, renderer);
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = 'varying vec3 vGridPos;\nvarying vec2 vRise;\nuniform vec3 uLightSize;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+            vec4 gridP = vec4(transformed, 1.0); vec3 gridN = objectNormal;
+            #ifdef USE_INSTANCING
+                gridP = instanceMatrix * gridP; gridN = mat3(instanceMatrix) * gridN;
+            #endif
+            vec3 riseN = normalize(mat3(modelMatrix) * gridN); vRise = vec2((modelMatrix * gridP).y, riseN.y);
+            vGridPos = ((modelMatrix * gridP).xyz + normalize(mat3(modelMatrix) * gridN) * 0.35) / uLightSize;`);
+        shader.fragmentShader = 'precision highp sampler3D;\nvarying vec3 vGridPos;\nvarying vec2 vRise;\nuniform float uStreet;\nuniform sampler3D uLight;\nuniform float uLightOn;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            if (uLightOn > 0.5) diffuseColor.rgb *= texture(uLight, vGridPos).rgb * 2.0;
+            // floors and ground grow lighter with height above the street, so a storey reads from straight above
+            float rise = clamp((vRise.x - uStreet) / 3.4, -1.0, 2.0) * smoothstep(0.7, 0.95, vRise.y);
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`);
+    };
+    m.customProgramCacheKey = () => 'grid-lit-2';
+    return m;
+}
+
+export class LightGrid {
+    constructor(w, h, d) {
+        this.size = [w, h, d]; this.data = new Uint8Array(w * h * d * 4);
+        this.texture = new THREE.Data3DTexture(this.data, w, h, d);
+        Object.assign(this.texture, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1 });
+        this.texture.needsUpdate = true;
+    }
+    fill(at) {
+        const [w, h, d] = this.size, a = this.data; let i = 0;
+        for (let y = 0; y < d; y++) for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) { const c = at(x, y, z); a[i++] = Math.min(255, c[0] * 127.5); a[i++] = Math.min(255, c[1] * 127.5); a[i++] = Math.min(255, c[2] * 127.5); a[i++] = 255; }
+        this.texture.needsUpdate = true;
+    }
+    use() { uniforms.uLight.value = this.texture; uniforms.uLightSize.value.set(...this.size); uniforms.uLightOn.value = 1; }
+    dispose() { this.texture.dispose(); if (uniforms.uLight.value === this.texture) { uniforms.uLightOn.value = 0; } }
+}

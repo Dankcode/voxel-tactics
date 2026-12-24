@@ -215,6 +215,7 @@ export function containsPoint(poly, x, y) {
 }
 
 export function intersectCellShape(store, x, y, z, origin, dir, enter, exit, { shapedVehicles = false } = {}) {
+    if (store.castRay) return { t: enter, normal: null };
     const slab=shapedVehicles?store.vehicleCollision?.get(`${x},${y},${z}`):null;
     let slabNormal=null;
     if(slab){

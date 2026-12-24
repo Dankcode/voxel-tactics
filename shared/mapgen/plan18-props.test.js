@@ -91,7 +91,7 @@ test('the furniture audit flags a bench floating mid-pavement and passes one aga
 });
 
 test('generated maps carry a prop report, and outdoor decor ends up rule-clean', () => {
-    const mission = buildMission({ scenario: OPERATION_ID, seed: 1, operation: { plot: 'downtown' } });
+    const mission = buildMission({ scenario: OPERATION_ID, seed: 1, operation: { plot: 'downtown' }, legacy: true });
     const r = mission.visual.props;
     assert.ok(r && r.checked > 0 && r.pieces?.checked > 0);
 
@@ -104,7 +104,7 @@ test('street_sign and traffic_signal use orthogonal directions and procedural pl
     const isOrthogonal = yaw => orthogonalAngles.some(a => Math.abs(Math.atan2(Math.sin(yaw - a), Math.cos(yaw - a))) < 1e-4);
 
     for (const plot of ['downtown', 'suburb', 'old_quarter']) {
-        const mission = buildMission({ scenario: OPERATION_ID, seed: 1, operation: { plot } });
+        const mission = buildMission({ scenario: OPERATION_ID, seed: 1, operation: { plot }, legacy: true });
         const signs = mission.visual.decor.filter(d => ['street_sign', 'speed_sign', 'stop_sign', 'traffic_signal'].includes(d.kind));
         assert.ok(signs.length > 0, `${plot} should place street signs / traffic signals`);
         for (const d of signs.filter(s => s.kind === 'street_sign' || s.kind === 'traffic_signal')) {

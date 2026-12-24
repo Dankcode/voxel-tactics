@@ -9,7 +9,10 @@ import { OnlineSession } from './net/OnlineSession.js';
 import { getViewerId, notifyLobbyLeave } from './net/CoopTransport.js';
 import { SOLO_ONLY } from './net/Hosting.js';
 import { SQUADS, CLASSES } from '../../shared/content/units.js';
-import { scenarioSeed, SCENARIOS, OPERATION_ID, operationFor, hasOperation, plotForMap, sanitizeDesc } from '../../shared/session/Scenarios.js';
+import { scenarioSeed, SCENARIOS, OPERATION_ID, BUILDER_ID, operationFor, hasOperation, plotForMap, sanitizeDesc } from '../../shared/session/Scenarios.js';
+import { interiorStyle, setInteriorStyle } from './build/Interiors.js';
+import { MAPS } from '../../shared/mission/Maps.js';
+import { drawBuiltPreview } from './ui/BuiltPreview.js';
 import { PLOT_FAMILIES, SKIRMISH_IDS } from '../../shared/mapgen/PlotCatalogue.js';
 import { OPERATION_OBJECTIVES, OPERATION_TIMES, OPERATION_FLOWS } from '../../shared/mapgen/Generator.js';
 import { FLOW_LABELS } from '../../shared/mapgen/TerrainFeatures.js';
@@ -137,6 +140,7 @@ function ensureGame() {
     return game;
 }
 
+const BUILT = MAPS.filter(m => m.built);
 async function showMenu(opts = {}) {
     loading.hide();
     activePrep?.dispose?.(); activePrep = null;
@@ -153,9 +157,10 @@ async function showMenu(opts = {}) {
         forceLevel: Number(params.get('force')) || opts.desc?.operation?.forceLevel || 0
     };
     if (!SKIRMISH_IDS.includes(op.plot)) op.plot = 'downtown';
+    op.built = BUILT.some(m => m.id === linked) ? linked : '';
     const validTabs = ['campaign', 'play', 'squad', 'test', ...(SOLO_ONLY ? [] : ['coop'])];
     const reqTab = opts.tab || params.get('tab');
-    let tab = validTabs.includes(reqTab) ? reqTab : (opts.desc || params.get('plot') || linked ? 'play' : 'campaign');
+    let tab = validTabs.includes(reqTab) ? reqTab : 'play';
 
     let theaterState = loadTheater();
     let catalog = theaterCatalog(theaterState);
@@ -190,7 +195,7 @@ async function showMenu(opts = {}) {
 
         <nav class="menu-tabs" role="tablist">
           <button data-tab="campaign" role="tab">Operations Theater <small>${theaterState.completedIds.length}/${THEATER_OPERATIONS.length}</small></button>
-          <button data-tab="play" role="tab">Skirmish <small>${SKIRMISH_IDS.length} maps</small></button>
+          <button data-tab="play" role="tab">Skirmish <small>${SKIRMISH_IDS.length + BUILT.length} maps</small></button>
           <button data-tab="squad" role="tab">Squad</button>
           <button data-tab="test" role="tab">Test Ground</button>
           ${SOLO_ONLY ? '' : '<button data-tab="coop" role="tab">Co-op</button>'}
@@ -260,11 +265,14 @@ async function showMenu(opts = {}) {
 
         <div data-tab-panel="play" role="tabpanel" hidden>
           <section class="operation on" id="m-op" data-map="${OPERATION_ID}">
-            <div class="op-head"><b>Operational Arena Pool</b><span>${SKIRMISH_IDS.length} procedural maps, from city streets and rooftop offices to the underground atrium.</span></div>
+            <div class="op-head"><b>Operational Arena Pool</b><span>${SKIRMISH_IDS.length} sites, each laid out afresh for every seed. Raised ground, floors and roofs give height.</span></div>
             <div class="plots">${SKIRMISH_IDS.map(id => `<button class="plot ${id === op.plot ? 'on' : ''}" data-plot="${id}" title="${esc(PLOT_FAMILIES[id].text)}"><em class="ptag">${esc(PLOT_TAGS[id] || PLOT_FAMILIES[id].theme)}</em><b>${esc(PLOT_FAMILIES[id].name)}</b><span>${esc(PLOT_FAMILIES[id].text)}</span></button>`).join('')}</div>
+            <h4 class="plots-head">More generated maps</h4><div class="plots">${BUILT.map(m => `<button class="plot" data-built="${m.id}" title="${esc(m.text)}"><em class="ptag">${esc(m.made ? `${m.theme} · new each seed` : m.theme)}</em><b>${esc(m.name)}</b><span>${esc(m.text)}</span></button>`).join('')}</div>
             <div class="row">
               <label>Seed <input id="m-seed" type="number" value="${seedInit}" min="0" max="4294967295"></label>
               <button id="m-dice" title="Random seed" aria-label="Random seed">🎲</button>
+              <label>Interiors <select id="m-interiors">${[['blank', 'Blank blocks'], ['furnished', 'Furniture']].map(([v, t]) => `<option value="${v}" ${v === interiorStyle() ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+              <label>Dimension <select id="m-dimension"><option value="">Ours</option><option value="rift">Consumed by the rift</option><option value="ember">Burnt sky</option></select></label>
               <label>Objective <select id="m-objective"><option value="">Auto</option>${OPERATION_OBJECTIVES.map(o => `<option value="${o}" ${o === op.objective ? 'selected' : ''}>${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
               <label>Flow <select id="m-flow">${OPERATION_FLOWS.map(f => `<option value="${f}" ${f === op.verticalFlow ? 'selected' : ''}>${esc(FLOW_LABELS[f] || f)}</option>`).join('')}</select></label>
               <label>Threat <select id="m-threat"><option value="0" ${!op.forceLevel ? 'selected' : ''}>Auto</option><option value="1" ${op.forceLevel === 1 ? 'selected' : ''}>1 · Standard</option><option value="2" ${op.forceLevel === 2 ? 'selected' : ''}>2 · High</option><option value="3" ${op.forceLevel === 3 ? 'selected' : ''}>3 · Severe</option><option value="4" ${op.forceLevel === 4 ? 'selected' : ''}>4 · Critical</option></select></label>
@@ -408,15 +416,16 @@ async function showMenu(opts = {}) {
     const labRoute = 'Parking lot → Reception → Analysis → Cold storage → Atrium';
     const chosenObjective = () => labSelected() && op.objective === 'recover' ? '' : op.objective || '';
     const select = () => {
-        scenario = OPERATION_ID;
+        scenario = op.built || OPERATION_ID;
         const lab = labSelected(), flow = $('#m-flow'), objective = $('#m-objective');
-        flow.disabled = lab;
+        flow.disabled = lab || !!op.built; objective.disabled = $('#m-dimension').disabled = $('#m-time').disabled = $('#m-threat').disabled = !!op.built;
         flow.value = lab ? 'auto' : op.verticalFlow || 'auto';
         flow.querySelector('[value="auto"]').textContent = lab ? 'Parking lot → Atrium' : FLOW_LABELS.auto;
         objective.querySelector('[value="recover"]').disabled = lab;
         objective.value = chosenObjective();
         menu.querySelectorAll('[data-map]').forEach(o => o.classList.toggle('on', o.dataset.map === OPERATION_ID));
-        menu.querySelectorAll('[data-plot]').forEach(o => o.classList.toggle('on', o.dataset.plot === op.plot));
+        menu.querySelectorAll('[data-plot]').forEach(o => o.classList.toggle('on', !op.built && o.dataset.plot === op.plot));
+        menu.querySelectorAll('[data-built]').forEach(o => o.classList.toggle('on', o.dataset.built === op.built));
     };
     select();
 
@@ -438,7 +447,7 @@ async function showMenu(opts = {}) {
         inventories: prep.inventories(),
         primaries: prep.primaries(),
         ...($('#m-arsenal').checked ? { test: {} } : {}),
-        operation: operation()
+        ...(op.built ? {} : { operation: operation(), ...($('#m-dimension').value ? { dimension: $('#m-dimension').value } : {}) })
     });
 
     let skirmishReq = 0;
@@ -449,6 +458,11 @@ async function showMenu(opts = {}) {
         await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
         if (myReq !== skirmishReq) return;
         try {
+            if (op.built) {
+                const m = BUILT.find(b => b.id === op.built), t0 = performance.now(), mission = drawBuiltPreview($('#m-canvas'), desc());
+                $('#m-op-info').innerHTML = `<b>${esc(m.name)}</b> · ${esc(mission.objective.text)}<br>${esc(m.text)}<br><span>${mission.buildings.length} buildings · ${mission.spawns.enemy.length} hostiles · ${Math.round(performance.now() - t0)} ms</span>`;
+                status(''); return;
+            }
             const t = performance.now(), data = await ensureOperation(desc());
             if (myReq !== skirmishReq) return;
             drawOperationPreview($('#m-canvas'), data);
@@ -470,8 +484,10 @@ async function showMenu(opts = {}) {
     };
 
     menu.querySelectorAll('[data-plot]').forEach(b => b.onclick = () => {
-        op.plot = b.dataset.plot; select(); preview();
+        op.plot = b.dataset.plot; op.built = ''; select(); preview();
     });
+    menu.querySelectorAll('[data-built]').forEach(b => b.onclick = () => { op.built = b.dataset.built; select(); preview(); });
+    $('#m-interiors').onchange = e => setInteriorStyle(e.target.value);
     $('#m-objective').onchange = e => { op.objective = e.target.value; select(); preview(); };
     $('#m-flow').onchange = e => { op.verticalFlow = e.target.value; select(); preview(); };
     $('#m-threat').onchange = e => { op.forceLevel = Number(e.target.value) || 0; select(); preview(); };
@@ -563,7 +579,7 @@ async function showMenu(opts = {}) {
         return launch(() => LocalSession.create(d), {
             generating: d.scenario === OPERATION_ID,
             skipReview: true,
-            loadingInfo: { title: PLOT_FAMILIES[op.plot]?.name || op.plot, badges: [PLOT_FAMILIES[op.plot]?.theme, chosenObjective() || 'Auto', labSelected() ? 'Parking lot → Atrium' : FLOW_LABELS[op.verticalFlow] || op.verticalFlow] }
+            loadingInfo: op.built ? { title: BUILT.find(m => m.id === op.built).name, badges: [BUILT.find(m => m.id === op.built).theme] } : { title: PLOT_FAMILIES[op.plot]?.name || op.plot, badges: [PLOT_FAMILIES[op.plot]?.theme, chosenObjective() || 'Auto', labSelected() ? 'Parking lot → Atrium' : FLOW_LABELS[op.verticalFlow] || op.verticalFlow] }
         });
     };
     $('#m-brief').onclick = () => {
@@ -645,7 +661,11 @@ const playOperation = () => (fixture || isTutorialLink) ? undefined : {
     timeOfDay: params.get('time'),
     ...(params.get('force') ? { forceLevel: Number(params.get('force')) } : {})
 };
-if (isTutorialLink) {
+if (playId === BUILDER_ID) {
+    let map = null; try { map = JSON.parse(localStorage.getItem('fireteam.builder.play')); } catch { map = null; }
+    if (map) startBattle(() => LocalSession.create(sanitizeDesc({ scenario: BUILDER_ID, map, seed: params.get('seed'), debug: !!params.get('debug') })), { skipReview: true });
+    else showMenu();
+} else if (isTutorialLink) {
     ensureGame();
     loading.show('world', {
         title: 'Field Training Compound',

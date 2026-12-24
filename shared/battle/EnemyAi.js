@@ -1,3 +1,4 @@
+import { sightRangeOf } from './Elevation.js';
 import { WALKERS, occupiedCells } from './Walker.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { FIRE_MODES, fireModes, shotRange } from './FireControl.js';
@@ -303,7 +304,7 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
             const d = dist2(t, n);
             const ew = ballisticOf(t.u);
             const tEye = { x: t.x + 0.5, y: t.y + 0.5, h: t.z + 2.55 };
-            const los = d <= B.sightRange && battle.sightLine(tEye, chest);
+            const los = d <= sightRangeOf(t, n) && battle.sightLine(tEye, chest);
             if (los) {
                 seenBy++;
                 if (ew && d <= shotRange(ew)) danger += evaluateBallisticShot(battle, t.u, u, ew, { from: t, at: n, samples: 10 }).effectiveHitRate * (t.ghost ? 0.6 : 1);

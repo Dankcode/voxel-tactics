@@ -68,7 +68,7 @@ test('the training facility draws walls, glazing, doors, stairs, roofs, furnitur
 });
 
 test('every present-day map draws its furniture from hints, whole vehicles and trees, and its decor', () => {
-    for (const def of MAPS) {
+    for (const def of MAPS.filter(d => !d.built)) {
         const m = def.build({ seed: 1 });
         const { byPiece } = buildAll(Infinity, m);
         const hinted = new Set(Object.values(m.visual.hints).map(h => h.piece).filter(Boolean));

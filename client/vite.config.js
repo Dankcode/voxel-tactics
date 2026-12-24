@@ -18,5 +18,5 @@ export default defineConfig(({ command, mode }) => ({
     server: { fs: { allow: [path.resolve(__dirname, '..')] } },
 
     worker: { format: 'es' },
-    build: { rollupOptions: { input: { battle: path.resolve(__dirname, 'index.html'), staging: path.resolve(__dirname, 'staging.html'), campaign: path.resolve(__dirname, 'campaign.html'), spriteParts: path.resolve(__dirname, 'sprite-parts.html') } }, outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 4000 }
+    build: { rollupOptions: { input: { battle: path.resolve(__dirname, 'index.html'), staging: path.resolve(__dirname, 'staging.html'), campaign: path.resolve(__dirname, 'campaign.html'), builder: path.resolve(__dirname, 'builder.html'), spriteParts: path.resolve(__dirname, 'sprite-parts.html') } }, outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 4000 }
 }));

@@ -140,6 +140,8 @@ def('sidewalk_stair', { label: 'Street stairway', color: 0xb9bcb8, hp: 9, part: 
 def('cobble_slope', { label: 'Sloped cobblestone', color: 0x9b958a, hp: 8, part: 4, family: 'stone' });
 def('vault', { label: 'Vaulted ceiling', color: 0x8e8a82, hp: 14, family: 'stone', walkable: false });
 
+def('wreck', { label: 'Burnt-out wreck', color: 0x3a3330, hp: 14, family: 'metal', structural: false, walkable: false });
+
 export const MATERIALS = Object.freeze(M);
 export const MAT = Object.freeze(Object.fromEntries(M.map(m => [m.key, m.id])));
 export const materialById = id => M[id] || M[0];

@@ -39,6 +39,7 @@ function stairRun(m, cells, zLo) {
             s.set(x, y, z, MAT.stairs_stone);
             m.ctx.hints[`${x},${y},${z}`] = { stairTop: zLo + cells.length, stairYaw: -dir * Math.PI / 2 };
         }
+        m.tagStructure(x, y, 'lab-stair');
     });
     const before = [cells[0][0], cells[0][1] - dir];
     for (const [x, y] of [before, ...cells.slice(0, 2)]) {

@@ -8,6 +8,7 @@ export const DIRS4 = Object.freeze([
 export const COVER = Object.freeze({ NONE: 0, HALF: 1, FULL: 2 });
 
 export function coverToward(store, x, y, z, d, travel = null, elevated = false) {
+    if (store.coverToward) return store.coverToward(x, y, z, d, travel, elevated);
     const nx = x + d.dx, ny = y + d.dy;
     const direction=travel||[-d.dx,-d.dy,0];
     const low = Math.max(curveProtection(store,x,y,z+1,direction),travel ? protectionAlong(store, x, y, nx, ny, z + 1, travel) : protection(store, nx, ny, z + 1, d));
@@ -44,6 +45,7 @@ export function coverAgainst(store, x, y, z, sx, sy, sz = z) {
 export const STANDARD_ROUND_ENERGY = 6;
 
 export function softToward(store, x, y, z, d, energy = STANDARD_ROUND_ENERGY, travel = [-d.dx,-d.dy,0]) {
+    if (store.softToward) return store.softToward(x, y, z, [-travel[0], -travel[1]], energy);
     let any = false;
     for (const h of [1, 2]) {
         const cells=[[x+d.dx,y+d.dy]];

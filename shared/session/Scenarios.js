@@ -1,4 +1,7 @@
 import {districtParameters,DISTRICT_MAP_IDS} from '../mission/LargeDistricts.js';
+import { FORMAT } from '../build/Edit.js';
+import { missionFromMap } from '../build/Mission.js';
+import { checked, planToMap, REBUILT } from '../build/FromPlan.js';
 import { spreadInsertion } from './Insertion.js';
 import { normalizeInventory } from '../inventory/Inventory.js';
 
@@ -24,7 +27,9 @@ export function playerLabel(id) {
     return m ? `Player ${m[1]}` : 'Player 1';
 }
 
-export function scenarioId(id) { return id === OPERATION_ID || mapById(id) ? id : OPERATION_ID; }
+export const BUILDER_ID = 'builder';
+
+export function scenarioId(id) { return id === OPERATION_ID || id === BUILDER_ID || mapById(id) ? id : OPERATION_ID; }
 
 export function scenarioSeed(value, fallback = 1) {
     if (value == null || typeof value === 'boolean' || String(value).trim() === '') return fallback;
@@ -44,6 +49,9 @@ export function sanitizeDesc(d = {}) {
     }
     if (DISTRICT_MAP_IDS.includes(scenario)&&d.district) out.district=districtParameters(scenario==='terrace-district'?{...d.district,shape:'rectangle'}:d.district);
     if (scenario === OPERATION_ID) out.operation = operationOptions(d.operation);
+    if (scenario === OPERATION_ID && DIMENSIONS.includes(d.dimension)) out.dimension = d.dimension;
+    if (d.legacy === true) out.legacy = true;
+    if (scenario === BUILDER_ID) { if (d.map?.format !== FORMAT) throw Error('A builder battle needs a map'); out.map = d.map; }
     if (typeof d.campaignOpId === 'string' && /^[a-z0-9-]+$/.test(d.campaignOpId) && d.campaignOpId.length <= 40) out.campaignOpId = d.campaignOpId;
     if (d.inventories!==undefined) {
         const size=Array.isArray(out.squad)?out.squad.length:(SQUADS[out.squad]||SQUADS.standard).length;
@@ -69,7 +77,7 @@ const missionCache = new Map();
 const operationKey = desc => JSON.stringify({ ...operationOptions(desc.operation), seed: desc.seed ?? 1 });
 const missionKey = desc => {
     const id = scenarioId(desc.scenario);
-    return JSON.stringify({ id, seed: desc.seed ?? 1, ...(id === OPERATION_ID ? operationOptions(desc.operation) : desc.district || {}) });
+    return JSON.stringify({ id, seed: desc.seed ?? 1, ...(id === OPERATION_ID ? operationOptions(desc.operation) : id === BUILDER_ID ? { map: desc.map } : desc.district || {}) });
 };
 const setLru = (map, k, v, max = 4) => {
     if (map.has(k)) map.delete(k);
@@ -105,11 +113,35 @@ export function hasOperation(desc) {
 }
 
 export function primeOperation(desc, op, mission) {
+    if (op.map) setLru(mapCache, missionKey(desc), op.map);
     setLru(operationCache, operationKey(desc), { site: op.site, layout: op.layout, design: op.design });
     if (mission) setLru(missionCache, missionKey({ ...desc, scenario: OPERATION_ID }), mission);
 }
 
+export const DIMENSIONS = Object.freeze(['rift', 'ember']);
+const mapCache = new Map(), rebuiltCache = new Map();
+const rebuiltKey = desc => `${missionKey(desc)}|${desc.dimension || ''}`;
+
+export function operationMap(desc) {
+    const plot = operationOptions(desc.operation).plot;
+    if (desc.legacy || scenarioId(desc.scenario) !== OPERATION_ID || !REBUILT[plot]) return null;
+    const key = missionKey(desc);
+    if (!mapCache.has(key)) { operationFor(desc); setLru(mapCache, key, planToMap(cloneMission(missionCache.get(key)), { family: plot, id: `site-${plot}`, name: PLOT_FAMILIES[plot].name })); }
+    return mapCache.get(key);
+}
+function rebuiltMission(desc, map) {
+    const key = rebuiltKey(desc);
+    if (!rebuiltCache.has(key)) {
+        const ready = checked.get(map), built = ready ? (desc.dimension ? { ...ready, map: { ...map, skin: desc.dimension } } : ready) : missionFromMap(desc.dimension ? { ...map, skin: desc.dimension } : map, { seed: desc.seed ?? 1 }), plan = missionCache.get(missionKey(desc)) || {}, keep = plan.meta || {};
+        setLru(rebuiltCache, key, { ...built, id: plan.id || built.id, meta: { ...built.meta, ...Object.fromEntries(['briefing', 'timeOfDay', 'lighting', 'theme', 'objectiveBuilding', 'plot', 'generatorVersion', 'grade', 'imageGenerated', 'flanks', 'pockets', 'lineOfPlay', 'flow', 'flowRoutes', 'storyBeats'].filter(k => keep[k] !== undefined).map(k => [k, keep[k]])) } });
+    }
+    return cloneMission(rebuiltCache.get(key));
+}
+
 export function buildMission(desc) {
+    const rebuilt = operationMap(desc);
+    if (rebuilt) return rebuiltMission(desc, rebuilt);
+    if (scenarioId(desc.scenario) === BUILDER_ID) return missionFromMap(desc.map, { seed: desc.seed ?? 1 });
     const key = missionKey(desc);
     if (!missionCache.has(key)) {
         const id = scenarioId(desc.scenario);

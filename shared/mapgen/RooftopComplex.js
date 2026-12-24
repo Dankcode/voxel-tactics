@@ -173,6 +173,7 @@ export function compileSkyscraperRooftop(m, rooftop, layout, design) {
             s.set(wx, wy, z, MAT.steel_stair);
             m.ctx.hints[`${wx},${wy},${z}`] = { stairTop: G, stairYaw: stepYaw };
         }
+        m.tagStructure(wx, wy, 'rooftop-stair');
     }
 
     const ladders = [];
@@ -275,6 +276,7 @@ export function compileSkyscraperRooftop(m, rooftop, layout, design) {
                 s.set(x, y, z, MAT.steel_stair);
                 m.ctx.hints[`${x},${y},${z}`] = { stairTop: baseZ + 3, stairYaw: yaw };
             }
+            m.tagStructure(x, y, 'rooftop-stair');
             for (let z = sz + 1; z <= baseZ + 5 && z < s.height; z++) s.set(x, y, z, AIR);
             cells.push({ x, y, z: sz });
         }

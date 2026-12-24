@@ -25,6 +25,8 @@ export const BALANCE = {
     dimRoomSpreadMult: { value: 1.25, min: 1, max: 2 },
     smokeSpreadMult: { value: 1.6, min: 1, max: 3 },
     heightAccuracyBonus: { value: 0.85, min: 0.6, max: 1 },
+    heightSightPerMetre: { value: 1.5, min: 0, max: 3 },
+    heightSightMax: { value: 9, min: 0, max: 16 },
     stressOnWound: { value: 12, min: 0, max: 30 },
     stressOnAllyDown: { value: 22, min: 0, max: 40 },
     stressOnNearMiss: { value: 4, min: 0, max: 10 },

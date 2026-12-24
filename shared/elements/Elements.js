@@ -135,8 +135,9 @@ export class ElementField {
                 if (m.explosive) explosions.push({ x: x + 0.5, y: y + 0.5, h: z + 0.5, ...m.explosive, source: m.key });
                 changes.push({ t: 'burned', x, y, z });
             } else {
-                store.hp[store.index(x, y, z)] = hp;
-                if (damageBand(m, hp + 1) !== damageBand(m, hp)) store.markDirty(x, y, z);
+                const max = store.maxHpAt?.(x, y, z) ?? m.hp;
+                store.setHp(x, y, z, hp);
+                if (damageBand(m, hp + 1, max) !== damageBand(m, hp, max)) store.markDirty(x, y, z);
                 const left = this.fires.get(k) - 1;
                 if (left <= 0) { this.fires.delete(k); changes.push({ t: 'burnout', x, y, z }); }
                 else this.fires.set(k, left);

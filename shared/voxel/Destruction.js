@@ -22,9 +22,9 @@ export function damageVoxel(store, x, y, z, amount, { element = null } = {}) {
     if (dmg <= 0) return { destroyed: false, material: m };
     const before = store.hpAt(x, y, z), hp = before - dmg;
     if (hp > 0) {
-        store.hp[store.index(x, y, z)] = hp;
-
-        if (damageBand(m, before) !== damageBand(m, hp)) store.markDirty(x, y, z);
+        const max = store.maxHpAt?.(x, y, z) ?? m.hp;
+        store.setHp(x, y, z, hp);
+        if (damageBand(m, before, max) !== damageBand(m, hp, max)) store.markDirty(x, y, z);
         return { destroyed: false, material: m, hp };
     }
     destroyVoxel(store, x, y, z);
@@ -33,7 +33,7 @@ export function damageVoxel(store, x, y, z, amount, { element = null } = {}) {
     return result;
 }
 
-export function damageBand(m, hp) { if (!Number.isFinite(m.hp) || m.hp <= 1) return 0; const r = hp / m.hp; return r <= 0.33 ? 2 : r <= 0.66 ? 1 : 0; }
+export function damageBand(m, hp, max = m.hp) { if (!Number.isFinite(max) || max <= 1) return 0; const r = hp / max; return r <= 0.33 ? 2 : r <= 0.66 ? 1 : 0; }
 
 export function destroyVoxel(store, x, y, z) {
     store.set(x, y, z, AIR);
@@ -52,6 +52,7 @@ export function scorchBlast(store, b) {
 }
 
 export function groundFloorLevels(mission) {
+    if (mission.store.build) return new Int16Array(mission.store.width * mission.store.depth).fill(mission.store.datum);
     const { store } = mission, { width: W, depth: D, height: H } = store;
     const levels = new Int16Array(W * D).fill(-1);
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
@@ -91,8 +92,8 @@ export function explodeVoxels(store, blast, { maxChain = 8, maxVoxels = 900, can
         const r = b.radius, r2 = r * r;
         const x0 = Math.floor(b.x - r), x1 = Math.floor(b.x + r), y0 = Math.floor(b.y - r), y1 = Math.floor(b.y + r);
         const z0 = Math.floor(b.h - r), z1 = Math.floor(b.h + r);
-        const cells = [];
-        for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const cells = store.blastCells?.(b) || [];
+        if (!store.blastCells) for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
             const d2 = (x + 0.5 - b.x) ** 2 + (y + 0.5 - b.y) ** 2 + (z + 0.5 - b.h) ** 2;
             if (d2 <= r2 && store.get(x, y, z) !== AIR) cells.push([x, y, z, Math.sqrt(d2)]);
         }
@@ -113,6 +114,7 @@ export function explodeVoxels(store, blast, { maxChain = 8, maxVoxels = 900, can
 }
 
 export function settleUnsupported(store, { preserveFloors = false } = {}) {
+    if (store.settle) return store.settle();
     let standRemoved=0;
 
     for(const group of store.supportGroups||[]) {
@@ -128,14 +130,14 @@ export function settleUnsupported(store, { preserveFloors = false } = {}) {
 
     const hangs = new Uint8Array(W * D * H);
 
-    for (let i = 0; i < store.mat.length; i++) if (store.mat[i] !== AIR && (!MATERIALS[store.mat[i]].solid || store.mat[i] === MAT.railing)) hangs[i] = 1;
+    for (let i = 0; i < store.size; i++) if (store.matAt(i) !== AIR && (!MATERIALS[store.matAt(i)].solid || store.matAt(i) === MAT.railing)) hangs[i] = 1;
     for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) {
         const i = store.index(x, y, 0);
-        if (attached(store.mat[i])) { seen[i] = 1; stack.push(i); }
+        if (attached(store.matAt(i))) { seen[i] = 1; stack.push(i); }
     }
     if (preserveFloors) {
-        for (let i = 0; i < store.mat.length; i++) {
-            const id = store.mat[i];
+        for (let i = 0; i < store.size; i++) {
+            const id = store.matAt(i);
             if (!attached(id)) continue;
             const m = MATERIALS[id];
             if (m.solid && m.walkable !== false && m.structural !== false) {
@@ -149,7 +151,7 @@ export function settleUnsupported(store, { preserveFloors = false } = {}) {
         if (!store.inBounds(...p)) continue;
         const i = store.index(...p);
         hangs[i] = 1;
-        if (!seen[i] && attached(store.mat[i])) { seen[i] = 1; stack.push(i); }
+        if (!seen[i] && attached(store.matAt(i))) { seen[i] = 1; stack.push(i); }
     }
     const WD = W * D;
     let bears = true;
@@ -161,7 +163,7 @@ export function settleUnsupported(store, { preserveFloors = false } = {}) {
         if (y > 0) push(i - W); if (y < D - 1) push(i + W);
         if (z > 0) push(i - WD); if (z < H - 1) push(i + WD);
     }
-    function push(j) { if (!seen[j] && attached(store.mat[j]) && (bears || hangs[j])) { seen[j] = 1; stack.push(j); } }
+    function push(j) { if (!seen[j] && attached(store.matAt(j)) && (bears || hangs[j])) { seen[j] = 1; stack.push(j); } }
 
     for(const group of store.supportGroups||[]) {
         if((group.posts||[]).length||(group.columns||[]).length||!group.anchors?.length)continue;
@@ -169,13 +171,13 @@ export function settleUnsupported(store, { preserveFloors = false } = {}) {
         for(const p of group.members)if(store.get(...p)!==AIR){store.set(...p,AIR);standRemoved++;}
     }
     const loose = [];
-    for (let i = 0; i < store.mat.length; i++) if (!seen[i] && attached(store.mat[i])) loose.push(i);
+    for (let i = 0; i < store.size; i++) if (!seen[i] && attached(store.matAt(i))) loose.push(i);
     if (!loose.length) return { fallen: [], removed: standRemoved };
 
     const columns = new Map();
     for (const i of loose) {
         const z = Math.floor(i / WD), rem = i - z * WD, y = Math.floor(rem / W), x = rem - y * W;
-        const m = MATERIALS[store.mat[i]];
+        const m = MATERIALS[store.matAt(i)];
         store.set(x, y, z, AIR);
         if (m.structural && m.family !== 'glass') {
             const key = x + y * W;

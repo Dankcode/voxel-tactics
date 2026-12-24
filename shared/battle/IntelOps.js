@@ -1,3 +1,5 @@
+import { B } from '../content/balance.js';
+import { elevationEdge, isSquare } from './Elevation.js';
 import { sensorMarks } from './Markers.js';
 import { executeStrike } from './Strikes.js';
 import { occupiedCells } from './Walker.js';
@@ -12,13 +14,13 @@ export function validateIntel(b,u,intent) {
     const a=ABILITIES[intent.abilityId],t=intent.to;
     if(!b.intelMode||u.side!=='player')return 'bad_intent';
     if(SUPPORT_IDS.includes(a.id)) {
-        if(!t||!Number.isInteger(t.x)||!Number.isInteger(t.y)||(t.z!=null&&!Number.isInteger(t.z))||!b.store.inBounds(t.x,t.y,0))return 'bad_intent';
+        if(!t||!Number.isInteger(t.x)||!Number.isInteger(t.y)||(t.z!=null&&!isSquare(b.store,t))||!b.store.inBounds(t.x,t.y,0))return 'bad_intent';
         if(intent.dir!=null&&!Number.isInteger(intent.dir))return 'bad_intent';
         if(b.supportChoices[u.owner]!==a.id)return 'bad_intent';
         if((b.personalTurns[u.owner]||0)<(b.supportReady[u.owner]||0))return 'support_cooldown';
         return null;
     }
-    if(a.targeting==='tile' && (!t || ![t.x,t.y,t.z].every(Number.isInteger)||!b.store.inBounds(t.x,t.y,t.z)))return 'bad_intent';
+    if(a.targeting==='tile' && (!t || !isSquare(b.store,t)||!b.store.inBounds(t.x,t.y,t.z)))return 'bad_intent';
     if(a.range && b.distance(u,t)>a.range)return 'out_of_range';
     if(a.id==='quiet_cut') {
         if(![1,2].some(h=>{const m=b.store.material(t.x,t.y,t.z+h);return m.solid&&Number.isFinite(m.hp);}))return 'no_target';
@@ -67,6 +69,7 @@ export function intelSpread(u,weapon,b,target) {
     for(const [id,k] of [['suppressed',2],['staggered',1.6]])if(hasStatus(u,id)){spread*=k;mods.push([id,k]);}
     if(u.parts.armL.disabled||u.parts.armR.disabled){spread*=1.8;mods.push(['arm injury',1.8]);}
     if(target&&(b.field.isSmoke(target.x,target.y,target.z+1)||b.field.isSmoke(target.x,target.y,target.z+2))){spread*=2;mods.push(['smoke',2]);}
+    if(target&&elevationEdge(u,target)>0){spread*=B.heightAccuracyBonus;mods.push(['height',B.heightAccuracyBonus]);}
     return {spread,mods};
 }
 

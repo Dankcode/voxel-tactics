@@ -32,7 +32,9 @@ test('ensureOperation primes the caches from the worker and the battle matches a
         assert.equal(hasOperation(desc), true);
         assert.equal(globalThis.__vtMapgen.where, 'worker');
         const direct = generateOperation({ ...operationOptions(desc.operation), seed: 11 }).mission;
-        assert.equal(createBattle(desc).hash(), createBattle(desc, cloneMission(direct)).hash(), 'same battle as a main-thread build');
+        assert.equal(createBattle({ ...desc, legacy: true }).hash(), createBattle(desc, cloneMission(direct)).hash(), 'same battle as a main-thread build');
+        const { planToMap } = await import('../build/FromPlan.js'), { operationMap } = await import('./Scenarios.js');
+        assert.deepEqual(operationMap(desc), planToMap(cloneMission(direct), { family: 'industrial', id: 'site-industrial', name: operationMap(desc).name }), 'the plan survives the trip and gives the same site');
         FakeWorker.fail = true;
         const desc2 = { ...desc, seed: 12 };
         const op2 = await ensureOperation(desc2);

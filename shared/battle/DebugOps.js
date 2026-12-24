@@ -99,7 +99,8 @@ export function applyDebug(b, i) {
         case 'destroy': {
             const r = i.radius ?? 0;
             const changes = b.store.record(() => {
-                for (let dz = -r; dz <= r; dz++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+                if (b.store.blastCells) for (const c of b.store.blastCells({ x: i.at.x + 0.5, y: i.at.y + 0.5, h: i.at.z + 0.5, radius: Math.max(0.5, r) })) { b.store.breakPart(c[4]); b.stats.voxelsDestroyed++; }
+                else for (let dz = -r; dz <= r; dz++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
                     if (Math.hypot(dx, dy, dz) > r + 0.01) continue;
                     const x = i.at.x + dx, y = i.at.y + dy, z = i.at.z + dz;
                     if (z <= 0 || !b.store.inBounds(x, y, z) || b.store.get(x, y, z) === AIR) continue;

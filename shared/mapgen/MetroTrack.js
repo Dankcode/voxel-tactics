@@ -277,6 +277,7 @@ export function compileMetroTrack(m, metro, layout) {
                 s.set(sx, sy, z, MAT.stairs_stone);
                 m.ctx.hints[`${sx},${sy},${z}`] = {stairTop: mezzZ, stairYaw: dirX > 0 ? 0 : Math.PI, solid: true};
             }
+            m.tagStructure(sx, sy, 'metro-stair');
         }
         stairEntries.add(`${xBottom+dirX*steps},${sy}`);
     }

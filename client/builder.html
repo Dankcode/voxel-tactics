@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fireteam · Map builder</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/src/builder/builder.css"></head>
+<body>
+<canvas id="stage"></canvas>
+<header id="bar">
+  <strong>Map builder</strong>
+  <select id="maps" aria-label="Open a map"></select>
+  <button id="new">New</button><select id="make" aria-label="Generate a map"></select><button id="save">Save</button><button id="import">Import</button><button id="export">Export</button>
+  <span class="gap"></span>
+  <button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button>
+  <span class="gap"></span>
+  <label>Skin <select id="skin"></select></label>
+  <label>Light <select id="light"></select></label>
+  <button id="play" class="go">Play this map</button>
+</header>
+<aside id="palette"><nav id="tabs"></nav><div id="tiles"></div><p id="hint"></p></aside>
+<aside id="inspector"></aside>
+<nav id="floors" aria-label="Floor shown"></nav>
+<footer id="review"></footer>
+<div id="toast" role="status"></div>
+<input type="file" id="file" accept=".json,.js" hidden>
+<script type="module" src="/src/builder/main.js"></script>
+</body></html>

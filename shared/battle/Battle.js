@@ -14,6 +14,7 @@ import { createRng, hashString } from '../util/Rng.js';
 import { reachable, pathTo, nodeKey, stepKind, isWindowVault } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { MAT, AIR, materialById, isSolidWallMaterial } from '../voxel/Materials.js';
+import { elevationEdge, isSquare, sightRangeOf } from './Elevation.js';
 import { castRay, fitArc, blocksSight } from '../voxel/Raycast.js';
 import { damageVoxel, destroyVoxel, explodeVoxels, settleUnsupported, groundFloorLevels, scorchBlast, isProtectedFloor } from '../voxel/Destruction.js';
 import { coverAgainst, coverAt, COVER } from '../voxel/Cover.js';
@@ -36,7 +37,7 @@ export function detectionRadiusFor(battle, enemy, target = null) {
     if (!battle?.squadConcealed || enemy?.alerted) return B.sightRange;
     if (!target) return Math.ceil(B.sightRange * (B.concealSightMult || 0.6));
     const inCover = Object.values(coverAt(battle.store, target.x, target.y, target.z)).some(v => v > COVER.NONE);
-    return inCover ? (B.concealCoverRadius || 10) : Math.ceil(B.sightRange * (B.concealSightMult || 0.6));
+    return inCover ? (B.concealCoverRadius || 10) : Math.ceil(sightRangeOf(enemy, target) * (B.concealSightMult || 0.6));
 }
 
 const PROFILE = AGENT_PROFILES.player;
@@ -147,7 +148,7 @@ export class Battle {
         return !r.hit;
     }
     sees(a, b) {
-        if (this.distance(a, b) > B.sightRange) return false;
+        if (this.distance(a, b) > sightRangeOf(a, b)) return false;
         const head = { x: b.x + 0.5, y: b.y + 0.5, h: b.z + 1 + 1.5 }, chest = this.chest(b);
         const look = e => this.sightLine(e, head) || this.sightLine(e, chest);
         return look(this.eye(a)) || this.peekEyes(a, b).some(look);
@@ -236,7 +237,7 @@ export class Battle {
         if (breach) { const k = 1 / (B.breachAccuracyMult * this.formations.breachAccuracyMult(shooter)); s *= k; mods.push(['breach', +k.toFixed(2)]); }
         if (shooter.buffs.deadeye) { s *= 0.5; mods.push(['deadeye', 0.5]); }
         if (target) {
-            if (shooter.z - target.z >= 2) { s *= B.heightAccuracyBonus; mods.push(['height', B.heightAccuracyBonus]); }
+            if (elevationEdge(shooter, target) > 0) { s *= B.heightAccuracyBonus; mods.push(['height', B.heightAccuracyBonus]); }
             const room = this.roomOf(target), rec = this.mission.rooms?.[room];
             if(this.mission.meta?.imageGenerated&&dist>4&&this.light.dark(target.x,target.y,target.z)){s*=B.darkSpreadMult;mods.push(['darkness',B.darkSpreadMult]);}
             if (!this.mission.meta?.imageGenerated && room >= 0 && rec && !rec.lit && this.roomOf(shooter) !== room) { s *= B.dimRoomSpreadMult; mods.push(['dim room', B.dimRoomSpreadMult]); }
@@ -296,7 +297,7 @@ export class Battle {
 
     flankedBy(u) {
         if (!alive(u)) return [];
-        return this.enemiesOf(u).filter(e => alive(e) && (u.side !== 'player' || this.visible?.has(e.id)) && this.distance(e, u) <= B.sightRange
+        return this.enemiesOf(u).filter(e => alive(e) && (u.side !== 'player' || this.visible?.has(e.id)) && this.distance(e, u) <= sightRangeOf(e, u)
             && coverAgainst(this.store, u.x, u.y, u.z, e.x, e.y, e.z) === COVER.NONE && this.sees(e, u));
     }
 
@@ -416,12 +417,12 @@ export class Battle {
                 if (u.will < a.wp) return 'no_will';
                 if (u.ap < a.ap) return 'no_ap';
                 if (hasStatus(u, 'panicked')) return 'no_will';
-                if(a.commander){const t=intent.to;if(!t||!Number.isInteger(t.x)||!Number.isInteger(t.y)||(t.z!=null&&!Number.isInteger(t.z))||!this.store.inBounds(t.x,t.y,0))return 'invalid_tile';if(intent.dir!=null&&!Number.isInteger(intent.dir))return 'bad_intent';if(this.round<this.strikeReadyAt)return 'support_cooldown';}
+                if(a.commander){const t=intent.to;if(!t||!Number.isInteger(t.x)||!Number.isInteger(t.y)||(t.z!=null&&!isSquare(this.store,t))||!this.store.inBounds(t.x,t.y,0))return 'invalid_tile';if(intent.dir!=null&&!Number.isInteger(intent.dir))return 'bad_intent';if(this.round<this.strikeReadyAt)return 'support_cooldown';}
                 if (a.id === 'dash' && u.parts.legs.disabled) return 'legs_disabled';
                 if(a.intel)return validateIntel(this,u,intent);
                 if (a.id === 'earth_cover') {
                     const t = intent.to;
-                    if (!t || ![t.x, t.y, t.z].every(Number.isInteger) || !this.store.inBounds(t.x, t.y, t.z + 2)) return 'invalid_tile';
+                    if (!t || !isSquare(this.store, t) || !this.store.inBounds(t.x, t.y, t.z + 2)) return 'invalid_tile';
                     if (this.distance(u, t) > a.range) return 'out_of_range';
                     if (this.occupant(t.x, t.y, t.z) || this.store.get(t.x,t.y,t.z+1) !== AIR || this.store.get(t.x,t.y,t.z+2) !== AIR) return 'occupied';
                     if (!this.store.surfaces(t.x,t.y).some(c => c.z === t.z && c.headroom >= 2) || this.store.material(t.x,t.y,t.z).liquid) return 'unreachable';
@@ -432,7 +433,7 @@ export class Battle {
                 if (a.id === 'smash') {
 
                     const t = intent.to;
-                    if (!t || ![t.x, t.y, t.z].every(Number.isInteger) || !this.store.inBounds(t.x, t.y, t.z)) return 'invalid_tile';
+                    if (!t || !isSquare(this.store, t) || !this.store.inBounds(t.x, t.y, t.z)) return 'invalid_tile';
                     if (Math.abs(t.z - u.z) > 3) return 'out_of_range';
                     if (Math.min(...occupiedCells(u).map(c => Math.hypot(c.x - t.x, c.y - t.y))) > a.range) return 'out_of_range';
                 }
@@ -733,6 +734,7 @@ export class Battle {
     breakGlassOnStep(u,from,to,kind='walk') {
         const steps=Math.max(1,Math.abs(to.x-from.x),Math.abs(to.y-from.y),Math.abs(to.z-from.z))*4;
         const changes=this.store.record(()=>{
+            if(this.store.breakPanes){this.stats.voxelsDestroyed+=this.store.breakPanes(from,to);return;}
             for(let i=0;i<=steps;i++) {
                 const t=i/steps,x=Math.floor(from.x+.5+(to.x-from.x)*t),y=Math.floor(from.y+.5+(to.y-from.y)*t);
                 const z=Math.floor(from.z+(to.z-from.z)*t+(kind==='vault'?Math.sin(Math.PI*t):0));
@@ -1477,7 +1479,7 @@ export class Battle {
         return out;
     }
     validFloorBreach(d) {
-        if(![d.x,d.y,d.z].every(Number.isInteger)||d.z<3)return false;
+        if(!isSquare(this.store,d)||d.z<3)return false;
         for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++) {
             const x=d.x+dx,y=d.y+dy,m=this.store.material(x,y,d.z);
             if(!this.store.inBounds(x,y,d.z)||!['oak_floor','concrete','ceramic','grate','stone_floor','plank','carpet','tile_dark'].includes(m.key)||!Number.isFinite(m.hp))return false;
@@ -1704,7 +1706,7 @@ export class Battle {
         const seen=new Set(),observers=this.unitsOf('player').map(u=>({u,eye:this.eye(u)}));
         for(const room of this.mission.rooms||[])for(const [x,y] of room.cells) {
             const cell={x,y,z:room.floorZ};
-            if(observers.some(({u,eye})=>this.distance(u,cell)<=B.sightRange && (this.sightLine(eye,{x:x+.5,y:y+.5,h:cell.z+2.05})||this.sightLine(eye,{x:x+.5,y:y+.5,h:cell.z+1.3}))))seen.add(`${x},${y},${cell.z}`);
+            if(observers.some(({u,eye})=>this.distance(u,cell)<=sightRangeOf(u,cell) && (this.sightLine(eye,{x:x+.5,y:y+.5,h:cell.z+2.05})||this.sightLine(eye,{x:x+.5,y:y+.5,h:cell.z+1.3}))))seen.add(`${x},${y},${cell.z}`);
         }
         const old=this.visibleInterior||new Set();
         if(old.size!==seen.size||[...seen].some(k=>!old.has(k)))this.emit({t:'vision',cells:[...seen]});
@@ -1749,13 +1751,12 @@ export class Battle {
     weaponStats(id) { return this.stats.weapons[id] ||= { shots: 0, projectiles: 0, hits: 0, damage: 0, kills: 0, ap: 0, voxels: 0, headshots: 0 }; }
 
     hash() {
-        let voxelHp = 0x811c9dc5;
-        for (const hp of this.store.hp) { voxelHp ^= hp; voxelHp = Math.imul(voxelHp, 0x01000193); }
+        const health = this.store.healthHash();
         const state = { squadConcealed:this.squadConcealed, supportUsed:this.supportUsed,strikeReadyAt:this.strikeReadyAt,scanReadyAt:this.scanReadyAt,marks:this.store.marksSnapshot?.(),markers:this.markers,squareCorners:[...this.store.squareCorners].sort(),curveCells:[...this.store.curveCells].sort(([a],[b])=>a<b?-1:a>b?1:0),windowOpenings:[...this.store.windowOpenings].sort(([a],[b])=>a<b?-1:a>b?1:0), intelMode:this.intelMode, asyncCoop:this.asyncCoop, personalTurns:this.personalTurns,supportReady:this.supportReady,supportChoices:this.supportChoices,contacts:this.contacts,drones:this.drones,detected:this.detected,refreshOwner:this.refreshOwner, units: this.units, round: this.round, activeSide: this.activeSide, outcome: this.outcome,
             revealedRooms: [...this.revealedRooms].sort((a, b) => a - b), field: this.field.snapshot(),
             formations: this.formations.snapshot(), nextFormationId: this.formations.nextId,
             objective: this.objective, enemyIntel: this.enemyIntel, aiTuning: this.aiTuning, rng: this.rng.state, debugEnabled: this.debugEnabled, controllers: this.controllers, seq: this.seq };
-        return `${this.store.hash()}:${(voxelHp >>> 0).toString(16)}:${hashString(JSON.stringify(state)).toString(16)}`;
+        return `${this.store.hash()}:${(health >>> 0).toString(16)}:${hashString(JSON.stringify(state)).toString(16)}`;
     }
 }
 
@@ -1764,7 +1765,7 @@ function coverAgainstAll(battle, to, u) {
     const chest = { x: to.x + 0.5, y: to.y + 0.5, h: to.z + 1 + CHEST };
     for (const e of battle.enemiesOf(u)) {
         if (u.side === 'player' && !battle.visible?.has(e.id)) continue;
-        if (battle.distance(e, to) > B.sightRange) continue;
+        if (battle.distance(e, to) > sightRangeOf(e, to)) continue;
         if (!battle.sightLine(battle.eye(e), chest)) continue;
         worst = Math.min(worst, coverAgainst(battle.store, to.x, to.y, to.z, e.x, e.y, e.z));
     }

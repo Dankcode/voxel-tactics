@@ -6,6 +6,7 @@ export const blocksProjectile = (store, x, y, z) => { const m = materialById(sto
 export const blocksSight = (store, x, y, z) => materialById(store.get(x, y, z)).opaque;
 
 export function castRay(store, from, to, { blocks = blocksProjectile, extend = 0, skipStart = true, visit = null, shapedVehicles = blocks === blocksProjectile } = {}) {
+    if (store.castRay) return store.castRay(from, to, { blocks, extend, skipStart, visit });
     const d = [to.x - from.x, to.y - from.y, to.h - from.h];
     const length = Math.hypot(d[0], d[1], d[2]);
     if (length < 1e-9) return { hit: null, t: 0, point: { ...from }, normal: null, length: 0 };

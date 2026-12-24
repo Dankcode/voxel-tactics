@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "map-builder": { "command": "node", "args": ["tools/build/mcp.mjs"] }
+  }
+}

@@ -170,7 +170,7 @@ export class Scene {
             };
             this.backdrop = missionBackdrop(mission.store.width, mission.store.depth, mission.id || 'mission', metaBackdrop);
             this.scene.add(this.backdrop);
-            if (metaBackdrop.world) { this.backdropTexture = null; this.scene.background = new THREE.Color(EDGE_DARK); }
+            if (metaBackdrop.world || mission.meta?.build) { this.backdropTexture = null; this.scene.background = new THREE.Color(EDGE_DARK); }
             else this.applyBackgroundAsset(backdropAssetFor(metaBackdrop), mission);
         } else {
             this.backdropTexture = null;
@@ -252,7 +252,7 @@ export class Scene {
         const distance = this.camera.position.distanceTo(this.rig.target);
         const nearBase = this.fogRange?.near ?? 45;
         const farBase = this.fogRange?.far ?? 145;
-        if (this.scene.fog && this.mission?.meta?.backdrop?.world) { this.scene.fog.color.setHex(EDGE_DARK); this.scene.fog.near = distance + 10; this.scene.fog.far = distance + 42; }
+        if (this.scene.fog && (this.mission?.meta?.backdrop?.world || this.mission?.meta?.build)) { this.scene.fog.color.setHex(EDGE_DARK); this.scene.fog.near = distance + 10; this.scene.fog.far = distance + 42; }
         else if (this.scene.fog) { this.scene.fog.near = Math.max(nearBase, distance + 15); this.scene.fog.far = Math.max(farBase, distance + Math.max(76, farBase - nearBase)); }
     }
     render(dt) {

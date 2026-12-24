@@ -11,11 +11,16 @@ import { buildRoute9, ROUTE9_ID } from './Route9.js';
 import { buildSkyscraperRooftop, SKYSCRAPER_ROOFTOP_ID } from './SkyscraperRooftop.js';
 import { buildPrisonBlock, PRISON_BLOCK_ID } from './PrisonBlock.js';
 
+import { BUILD_MAPS } from '../../maps/index.js';
+import { makeMap, MAP_THEMES } from '../build/MapMaker.js';
+import { missionFromMap } from '../build/Mission.js';
 import { buildPackagedMap } from '../mapgen/PackageBuilder.js';
 import { MAP_PACKAGES } from './generated/PackageCatalog.js';
 import { placeMapDefs } from './PlaceMaps.js';
 
 export const MAPS = Object.freeze([
+    ...Object.entries(MAP_THEMES).map(([id, t]) => ({ id: `made-${id}`, name: t.name, theme: t.theme, text: t.text, built: true, made: id, build: ({ seed = 1 } = {}) => missionFromMap(makeMap({ theme: id, seed }), { seed }) })),
+    ...BUILD_MAPS.map(map => ({ id: map.id, name: map.name, theme: map.theme || 'Built', text: map.text || '', built: true, build: opts => missionFromMap(map, opts) })),
     {id:'park-district',name:'Civic District',theme:'Large districts',text:'96 × 72 rectangle: street-level shop rows, lots and yards solved as parcel mixes.',build:buildParkDistrict},
     {id:'mall-district',name:'Market Arcade',theme:'Large districts',text:'96 × 72 L footprint: merged shopping interiors, retail parcels with their lots and service paths.',build:buildMallDistrict},
     {id:'drainage-district',name:'Drainage Quarter',theme:'Large districts',text:'96 × 72 T footprint: turning water channels, dry banks, stair entrances and shortcut ladders.',build:buildDrainageDistrict},

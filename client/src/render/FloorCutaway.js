@@ -3,6 +3,7 @@ export const MIN_CUT_DIST = 9;
 export const STAIR_REACH = 3;
 
 export function floorCutLevels(mission) {
+    if (mission.meta?.build) return mission.meta.cutLevels;
     const base=mission.meta?.streetDatum??1;
     if (Number.isFinite(mission.meta?.lowestFloor)) {
         const levels = (mission.meta.cutLevels || []).filter(cut => cut > mission.meta.lowestFloor + 1 && Number.isFinite(cut));
@@ -33,6 +34,7 @@ export function unitCutLevel(mission,{x,y,z}) {
     const base=mission.meta?.streetDatum??1,levels=floorCutLevels(mission);
     if (mission.meta?.lab) return levels.find(l => l > z + 1) ?? Infinity;
     const inside=(mission.buildings||[]).some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d);
+    if (mission.meta?.build && !inside) return null;
     const isUnderground = z <= 1 || !!mission.meta?.underground?.cells?.some(c => c.x === x && c.y === y);
     if(z<base && isUnderground)return levels.includes(base)?base:levels.find(l=>l>z+1)??Infinity;
     if(!inside&&z<=base)return null;

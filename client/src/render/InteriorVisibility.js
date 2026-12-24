@@ -5,13 +5,13 @@ export class InteriorVisibility {
         this.roomById=new Map(this.rooms.map(r=>[r.id,{floorZ:r.floorZ,cells:new Set(r.cells.map(([x,y])=>`${x},${y}`))}]));
         const add = (x,y,z,id) => {const k=`${x},${y},${z}`;if(!this.byCell.has(k))this.byCell.set(k,new Set());this.byCell.get(k).add(id);};
         for (const r of this.rooms) for (const [x,y] of r.cells) {
-            for(let z=r.floorZ;z<=r.floorZ+2;z++) add(x,y,z,r.id);
+            for(let z=r.floorZ;z<=r.floorZ+2;z++) add(x,y,Math.floor(z),r.id);
 
             const b=(mission.buildings||[]).find(b=>b.id===r.buildingId||b.rooms?.some(q=>q.id===r.id));
             if(b)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
                 const nx=x+dx,ny=y+dy;
                 if(nx>b.x0&&nx<b.x0+b.w-1&&ny>b.y0&&ny<b.y0+b.d-1)
-                    for(let z=r.floorZ+1;z<=r.floorZ+2;z++)add(nx,ny,z,r.id);
+                    for(let z=r.floorZ+1;z<=r.floorZ+2;z++)add(nx,ny,Math.floor(z),r.id);
             }
         }
     }

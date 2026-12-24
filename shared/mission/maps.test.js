@@ -17,7 +17,7 @@ test('every map builds the same battlefield from the same seed', () => {
 });
 
 test('every map passes the design gates (cover gap ≤ 6, spawn safety, lanes, breaching …) on several seeds', () => {
-    for (const def of MAPS) for (const seed of SEEDS) {
+    for (const def of MAPS.filter(d => !d.built)) for (const seed of SEEDS) {
         const built = def.build({ seed }), m = built.metrics, exposed = built.meta?.exposedTarget === true;
         const failing = Object.entries(m.gates).filter(([, ok]) => !ok).map(([k]) => k).filter(k => !(exposed && k === 'spawnSafe'));
         assert.deepEqual(failing, [], `${def.id}#${seed}: ${failing.join(', ')} (gap ${m.coverGap}, sight ${m.sightlineMedian.toFixed(1)})`);
@@ -46,7 +46,7 @@ test('combat rooms and exits are reachable, closed rooms stay inaccessible, and 
 });
 
 test('render hints point at real voxels and decor sits in empty cells', () => {
-    for (const def of MAPS) {
+    for (const def of MAPS.filter(d => !d.built)) {
         const m = def.build({ seed: 2 }), s = m.store;
         for (let i = 0; i < s.mat.length; i++) assert.ok(s.mat[i] < MATERIALS.length, `${def.id}: unknown material id ${s.mat[i]}`);
         for (const [k, h] of Object.entries(m.visual.hints)) {

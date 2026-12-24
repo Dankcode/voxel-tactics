@@ -1,7 +1,15 @@
+import { missionFromMap } from '../build/Mission.js';
 import { VoxelStore } from '../voxel/VoxelStore.js';
 import { registerVehicleCollision } from '../voxel/VehicleCollision.js';
+const recent = new Map();
+function builtOnce({ map, seed }) {
+    const key = `${seed}|${JSON.stringify(map)}`;
+    if (!recent.has(key)) { recent.set(key, missionFromMap(map, { seed })); if (recent.size > 2) recent.delete(recent.keys().next().value); }
+    return recent.get(key);
+}
 export function packMission(mission) {
     const { store, ...data } = mission;
+    if (store.build) return { ...structuredClone(data), store: null, built: { map: mission.map, seed: mission.meta.seed } };
     const voxels = [];
     for (let i = 0; i < store.mat.length;) {
         let end = i + 1;
@@ -17,6 +25,7 @@ export function packMission(mission) {
     } };
 }
 export function unpackMission(snapshot) {
+    if (snapshot.built) { const { built, store: none, ...data } = snapshot, m = builtOnce(built); return { ...structuredClone({ ...m, store: null }), ...structuredClone(data), store: m.store.clone() }; }
     const { store: packed, ...data } = snapshot;
     const store = new VoxelStore(packed.width, packed.depth, packed.height);
     let at = 0;

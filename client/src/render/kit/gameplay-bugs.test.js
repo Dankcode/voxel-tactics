@@ -80,7 +80,8 @@ test('Bug #1: clicking a reachable move tile near an ally moves instead of selec
             ['p0', { group: { visible: true }, unit: u0, setHovered: v => hoveredArgs.push(['p0', v]) }],
             ['p1', { group: { visible: true }, unit: u1, setHovered: v => hoveredArgs.push(['p1', v]) }]
         ]),
-        overlays: { setHover() {}, clearPath() {}, showPath() {}, showAlerts() {}, showCover() {}, clearRange() {} },
+        overlays: { setHover() {}, clearPath() {}, showPath() {}, showAlerts() {}, showViews() {}, showCover() {}, clearRange() {} },
+        squareInfo: () => ({ name: 'A1', views: [], full: [], half: [], above: 0, below: 0, seenBy: 0, height: 0, range: 24, extra: 0, aim: 15 }),
         scene: {
             rayAt: () => {
 

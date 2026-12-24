@@ -1,3 +1,4 @@
+import { squareInfo } from '../../shared/battle/SquareInfo.js';
 import { stairDirection } from './render/kit/KitView.js';
 import { FORMATIONS } from '../../shared/content/formations.js';
 import { TacticalMarks } from './render/TacticalMarks.js';
@@ -25,6 +26,9 @@ import { toolTeardown, autoEndReady, peekStep, migrateSettings } from './ui/Tool
 
 import * as THREE from 'three';
 import { Scene } from './render/Scene.js';
+import { BuildView } from './build/BuildView.js';
+import { interiorStyle } from './build/Interiors.js';
+import { BuildBuildingView } from './build/BuildBuildingView.js';
 import { VoxelView } from './render/VoxelView.js';
 import { setGroundStore } from './render/Ground.js';
 import { MaterialLibrary } from './render/MaterialLibrary.js';
@@ -175,12 +179,13 @@ export class Game {
         this.scene.rig.resetTactical(); this.scene.syncPassCamera();
         this._baseTurnCamera = this.scene.rig.saveView?.() || null;
         this.scene.setMission(this.battle.mission);
-        this.voxelView = new VoxelView(this.scene, store, this.library, this.options.kit === false ? null : this.kit);
+        const built = !!store.build;
+        this.voxelView = built ? new BuildView(this.scene.scene, store, this.library, this.kit, { map: this.battle.mission.map, interiors: interiorStyle() }) : new VoxelView(this.scene, store, this.library, this.options.kit === false ? null : this.kit);
         this.voxelView.onBeforeFlush = () => this.battle?.light?.flush();
         this.visualRevealedRooms = new Set(this.battle.revealedRooms);
         this.discoveryVisible = new Set();
         this.visualInterior=new Set(this.battle.visibleInterior);
-        this.buildingView=new BuildingView(this.battle.mission);this.buildingViewKey=null;this.voxelView.buildingView=this.buildingView;this.scene.buildingView=this.buildingView;
+        this.buildingView=built?new BuildBuildingView(this.battle.mission):new BuildingView(this.battle.mission);this.buildingViewKey=null;this.voxelView.buildingView=this.buildingView;this.scene.buildingView=this.buildingView;
         this.voxelView.interiorVisibility = new InteriorVisibility(this.battle.mission,this.visualRevealedRooms,()=>this.fog,this.visualInterior);
         this.overlays.visibleCell = c => !this.voxelView.interiorVisibility.hiddenAt(c.x,c.y,c.z+1)&&!this.buildingView.hiddenAt(c.x,c.y,c.z);
         const wear = wearTint(this.battle.mission);
@@ -189,6 +194,7 @@ export class Game {
             const w = wear?.(x, y, z);
             return w ? light.map((c, i) => c * w[i]) : light;
         };
+        this.voxelView.lightAt = (x, y, z) => this.battle.light.tint(x, y, z);
         this.voxelView.vertexTint = (px, py, pz, nrm) => {
             const bx = Math.max(0, Math.min(store.width - 1, Math.floor(px)));
             const by = Math.max(0, Math.min(store.depth - 1, Math.floor(py)));
@@ -209,7 +215,7 @@ export class Game {
         const ringLights = this.placeRingLights();
         this.lanterns.scan(store, [...(this.battle.mission?.visual?.decor || []), ...ringLights], this.battle.mission.meta?.lab ? this.battle.mission.visual?.hints : null);
         const roadMarkOpts = { streetDatum: this.battle.mission.meta?.streetDatum ?? 1, overpass: this.battle.mission.meta?.terrain?.overpassBuilt || this.battle.mission.meta?.terrain?.overpass || this.battle.mission.meta?.backdrop?.overpass || null, parkingLots: this.battle.mission.meta?.backdrop?.parkingLots || null };
-        this.roadMarks.setCut(rc); this.roadMarks.build(store, this.battle.mission?.visual?.roadPaint, roadMarkOpts);
+        this.roadMarks.setCut(rc); if (!built) this.roadMarks.build(store, this.battle.mission?.visual?.roadPaint, roadMarkOpts);
         this.cameraDirector.store = store;
 
         const meta = this.battle.mission.meta || {}, profile = themeProfile(meta.plot?.family, meta.theme);
@@ -751,7 +757,7 @@ export class Game {
         }
         const inclines = inclineDirections(store, this.search.nodes, zones, new Set([...stairKeys, 'road_slope', 'cobble_slope']), this.voxelView?.kitView?.hints);
         this.zones = zones;
-        this.overlays.showZones(this.search.nodes, zones, portals, { inclines, ghost });
+        this.overlays.showZones(this.search.nodes, zones, portals, { inclines, ghost, from: u.z, store });
     }
 
     renderCut(top = this.cutLevel) {
@@ -1478,6 +1484,11 @@ export class Game {
         this.hud.hidePanel();
     }
 
+    squareInfo(u, c) {
+        const b = this.battle, key = `${u.id}|${nodeKey(c)}|${b.store.version}|${[...(b.visible || [])].map(id => { const e = b.unit(id); return e && `${id}@${e.x},${e.y},${e.z}`; }).join()}`;
+        if (this._square?.key !== key) this._square = { key, info: squareInfo(b, u, c, b.visible) };
+        return this._square.info;
+    }
     handleKeysHeld(dt) {
         if (this.battle?.outcome) { this.scene?.rig?.setPanIntent?.(0, 0); return; }
         const k = this.keys;
@@ -1715,9 +1726,17 @@ export class Game {
                     const flanked = pv.ok && pv.cover === COVER.NONE && this.battle.enemiesOf(u).some(t => this.battle.visible?.has(t.id));
                     this.overlays.showCover(this.battle.store, c, { flanked, dark:this.battle.mission.meta.imageGenerated&&this.battle.light.dark(c.x,c.y,c.z) });
                     const coverText = pv.ok ? ['No cover', 'Half cover', 'Full cover'][Math.max(0, Math.min(2, pv.cover))] : '';
-                    const dz = c.z - u.z;
-                    const height = dz > 0 ? ` · <b class="up">▲ ${dz} up</b>` : dz < 0 ? ` · <b class="down">▼ ${-dz} down</b>` : '';
-                    this.hud.cursorTip(e.clientX, e.clientY, `<b class="${zone}">${pv.ap ?? '?'} AP</b>${zone === 'yellow' ? ' · DASH' : ''}${threats.length ? ' · <b class="flank">! OVERWATCH</b>' : ''}${height}${this.battle.mission.meta.imageGenerated&&this.battle.light.dark(c.x,c.y,c.z)?' · ☾ DARK':''}<br><span>${flanked ? '<i class="flank">FLANKED</i>' : coverText}</span>`);
+                    const q = this.squareInfo(u, c), dz = Math.round((c.z - u.z) * 10) / 10, plural = n => `${n} ${n === 1 ? 'enemy' : 'enemies'}`;
+                    this.overlays.showViews(q.views);
+                    const lines = [
+                        q.full.length || q.half.length ? [q.full.length && `Full cover ${q.full.join(', ')}`, q.half.length && `Half cover ${q.half.join(', ')}`].filter(Boolean).join(' · ') : 'No cover here',
+                        flanked ? '<i class="flank">Exposed to an enemy you can see</i>' : pv.ok && q.seenBy ? `${coverText} against ${plural(q.seenBy)} in view` : '',
+                        q.above ? `<b class="up">▲ High ground on ${plural(q.above)}: shots ${q.aim}% tighter</b>` : '',
+                        q.below ? `<b class="down">▼ ${plural(q.below)} above you: their shots are tighter</b>` : '',
+                        q.height >= 0.5 ? `${q.height} m above the street · sees ${q.range} m${q.extra ? ` (+${q.extra})` : ''}` : `Street level · sees ${q.range} m`,
+                        this.battle.mission.meta.imageGenerated && this.battle.light.dark(c.x, c.y, c.z) ? '☾ Dark: harder to hit from a distance' : ''
+                    ].filter(Boolean);
+                    this.hud.cursorTip(e.clientX, e.clientY, `<b>${q.name}</b> · <b class="${zone}">${pv.ap ?? '?'} AP</b>${zone === 'yellow' ? ' · DASH' : ''}${dz >= 0.5 ? ` · <b class="up">▲ ${dz} m</b>` : dz <= -0.5 ? ` · <b class="down">▼ ${-dz} m</b>` : ''}${threats.length ? ' · <b class="flank">! OVERWATCH</b>' : ''}<br>${lines.map(l => `<span>${l}</span>`).join('<br>')}`);
                 } else {
                     this.overlays.clearPath(); this.overlays.showCover(this.battle.store, c);
                     if (unit && unit.side !== u.side && alive(unit) && this.isVisible(unit)) {

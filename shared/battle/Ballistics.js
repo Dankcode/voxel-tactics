@@ -527,7 +527,8 @@ export function traceProjectile(battle, o, d, maxDist, { ignore = null, energy =
             const cost = crossingCost(store, v.x, v.y, v.z, r.normal, dir);
             if (seg < MAX_PIERCE && e > cost) {
                 let exit = distLimit;
-                [v.x, v.y, v.z].forEach((c, i) => { if (dir[i]) exit = Math.min(exit, ((dir[i] > 0 ? c + 1 : c) - origArr[i]) / dir[i]); });
+                if (r.exit != null) exit = start + r.exit;
+                else [v.x, v.y, v.z].forEach((c, i) => { if (dir[i]) exit = Math.min(exit, ((dir[i] > 0 ? c + 1 : c) - origArr[i]) / dir[i]); });
                 pierced.push({ x: v.x, y: v.y, z: v.z, t: tOffset + tHit, cost, before: e });
                 e -= cost;
                 start = Math.max(exit, tHit) + 1e-4;

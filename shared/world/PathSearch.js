@@ -7,6 +7,7 @@ const CARDINAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 export const VAULT_COST = 2.6;
 export function isWindowVault(world,from,to) {
+    if(world.link)return world.link(from,to)?.glass!=null;
     if(from.z!==to.z||Math.abs(to.x-from.x)+Math.abs(to.y-from.y)!==2)return false;
     const x=(from.x+to.x)/2,y=(from.y+to.y)/2,axis=to.x===from.x?'y':'x';
     return world.windowOpenings?.get(`${x},${y},${from.z}`)===axis||isAperture(world,x,y,from.z,axis);
@@ -21,6 +22,7 @@ export function isAperture(world,x,y,z,axis=null){
     return [1,-1].some(s=>world.isSolid(x+lx*s,y+ly*s,z+2)||world.isSolid(x+lx*s,y+ly*s,z+3));
 }
 export function canVault(world, from, dx, dy, profile = AGENT_PROFILES.player) {
+    if (world.links) { const l = world.links(from).find(l => l.kind === 'vault' && Math.sign(l.x - from.x) === dx && Math.sign(l.y - from.y) === dy); return l ? { x: l.x, y: l.y, z: l.z } : null; }
     if (profile.width !== 1) return null;
     const bx = from.x + dx, by = from.y + dy, z = from.z;
     const ob = materialById(world.get(bx, by, z + 1));
@@ -81,6 +83,7 @@ export function ladderMoves(world, from, profile = AGENT_PROFILES.player) {
 export const ladderCost = rise => LADDER_BASE_COST + rise;
 
 export function stepKind(world, a, b) {
+    if (world.stepKind) return world.stepKind(a, b);
     const dz = b.z - a.z, flat = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
     if (Math.abs(dz) >= 2) {
         const L = MAT.ladder;
@@ -99,6 +102,16 @@ export function reachable(world, start, budget = Infinity, profile = AGENT_PROFI
         const { value: from, priority } = heap.pop(), key = nodeKey(from);
         if (priority !== costs.get(key)) continue;
         if (options.goal?.(from)) break;
+        if (world.links) {
+            for (const to of world.links(from)) {
+                if (options.blocked?.(to) || (to.kind === 'vault' && options.vault === false) || (to.kind === 'jump' && options.jump === false) || (to.kind === 'climb' && options.ladders === false)) continue;
+                const next = priority + to.cost, nextKey = nodeKey(to);
+                if (next > budget || next >= (costs.get(nextKey) ?? Infinity)) continue;
+                costs.set(nextKey, next); parents.set(nextKey, key); nodes.set(nextKey, { x: to.x, y: to.y, z: to.z });
+                heap.push(nodes.get(nextKey), next);
+            }
+            continue;
+        }
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
             if (!dx && !dy) continue;
             for (const to of surfacesAt(world, from.x + dx, from.y + dy, profile)) {
