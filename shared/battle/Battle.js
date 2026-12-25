@@ -1,7 +1,11 @@
-import { reserveAmmo, consumeAmmo, inventoryMove, equipCargo, grantTestArsenal, itemCount, consumeItem, syncItems, storageOf } from '../inventory/Equipment.js';
-import { INVENTORY_ITEMS, normalizeInventory } from '../inventory/Inventory.js';
-import { shotRange, traceDistance, FIRE_MODE_SPREAD, fireMode, fireModes, roundsFor, weaponBuild, projectileDamage } from './FireControl.js';
+import { reserveAmmo, consumeAmmo, inventoryMove, equipCargo, grantTestArsenal, itemCount, consumeItem, syncItems, storageOf, fitCargo } from '../inventory/Equipment.js';
+import { INVENTORY_ITEMS } from '../inventory/Inventory.js';
+import { shotRange, traceDistance, FIRE_MODE_SPREAD, fireMode, fireModes, roundsFor, weaponBuild, armOf, reachSpread, projectileDamage } from './FireControl.js';
+import { perksOf, skillOf } from './Perks.js';
+import { applyKit } from './Kit.js';
+import { validateWorldSkill, executeWorldSkill, hedgeSquares, drag } from './WorldSkills.js';
 import { validateMark, putMark, settleMarks } from './Markers.js';
+import { Hazards } from './Hazards.js';
 import { WALKERS, occupiedCells, walkerReach, walkerFits, fitWalkerSpawn } from './Walker.js';
 import { validateIntel, executeIntel, intelSpread, refreshDrones } from './IntelOps.js';
 import { watchSector, inWatchSector, watchWeapon } from './WatchSector.js';
@@ -16,10 +20,13 @@ import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { MAT, AIR, materialById, isSolidWallMaterial } from '../voxel/Materials.js';
 import { elevationEdge, isSquare, sightRangeOf } from './Elevation.js';
 import { castRay, fitArc, blocksSight } from '../voxel/Raycast.js';
-import { damageVoxel, destroyVoxel, explodeVoxels, settleUnsupported, groundFloorLevels, scorchBlast, isProtectedFloor } from '../voxel/Destruction.js';
+import { voxelDamageMultiplier, damageVoxel, destroyVoxel, explodeVoxels, settleUnsupported, groundFloorLevels, scorchBlast, isProtectedFloor } from '../voxel/Destruction.js';
 import { coverAgainst, coverAt, COVER } from '../voxel/Cover.js';
 import { ElementField, elementStatusesFor, STATUS_DEFS } from '../elements/Elements.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
+import { gadgetHelps, useGadget } from './FieldItems.js';
+import { acting, release, throwBlast, afterShot, afterSwing, heading, nerve, copy, modsOf, shaped, plan, ruinCost } from './Jewels.js';
+import { validateWreck, executeWreck, smashThrough } from './Wreckers.js';
 import { ABILITIES } from '../content/units.js';
 import { B } from '../content/balance.js';
 import { createUnit, alive, hasStatus, addStatus, removeStatus, accuracyMult, mobilityPerAp, partArmor, facingToward, FACING_VEC, EYE, CHEST } from './Units.js';
@@ -36,8 +43,9 @@ export const REJECT = Object.freeze(['not_your_turn', 'not_your_unit', 'unit_dow
 export function detectionRadiusFor(battle, enemy, target = null) {
     if (!battle?.squadConcealed || enemy?.alerted) return B.sightRange;
     if (!target) return Math.ceil(B.sightRange * (B.concealSightMult || 0.6));
+    const seen = perksOf(target).seen;
     const inCover = Object.values(coverAt(battle.store, target.x, target.y, target.z)).some(v => v > COVER.NONE);
-    return inCover ? (B.concealCoverRadius || 10) : Math.ceil(sightRangeOf(enemy, target) * (B.concealSightMult || 0.6));
+    return Math.ceil(seen * (inCover ? (B.concealCoverRadius || 10) : Math.ceil(sightRangeOf(enemy, target) * (B.concealSightMult || 0.6))));
 }
 
 const PROFILE = AGENT_PROFILES.player;
@@ -71,9 +79,10 @@ export class Battle {
         this.store = mission.store;
         this.grenadeGroundLevels = groundFloorLevels(mission);
 
-        this.field = new ElementField(this.store, { canBurn: (x, y, z) => z > this.grenadeGroundLevels[x + y * this.store.width] });
+        this.field = new ElementField(this.store, { canBurn: (x, y, z) => z > this.grenadeGroundLevels[Math.floor(x + 0.5) + Math.floor(y + 0.5) * this.store.width] });
         this.light=new LightField(this.store,{timeOfDay:mission.meta?.timeOfDay||'day',decor:mission.visual?.decor||[],fires:this.field.fires});
-        this.seed = seed;
+        this.seed = seed; this.round = 1;
+        this.hazards = new Hazards(this, mission.meta?.hazards);
         this.rng = createRng(hashString(`battle:${seed}:${mission.id || mission.name || ''}`));
         this.controllers = { ...controllers };
         this.units = [];
@@ -85,6 +94,7 @@ export class Battle {
         this.objective = createObjective(mission.objective);
         this.revealedRooms = new Set();
         this.formations = new Formations(this);
+        this.act = null; this.held = 0; this.fresh = null; this.later = []; this.fuses = []; this.ruinSpent = 0;
         this.stats = {
             weapons: {}, throwables: {}, voxelsDestroyed: 0, fires: 0, breaches: 0, reactions: 0, formations: {},
             undergroundSteps: 0, drops: 0, flankSteps: 0,
@@ -114,7 +124,8 @@ export class Battle {
         squad.forEach((s, i) => {
             const pos = ps[i % ps.length];
             const u=createUnit(s.type,'player',pos,`p${i}`,{owner:s.owner||'player',name:s.name,primary:s.primary,facing:deploymentFacing(mission,pos,'player')});
-            if(s.inventory){u.inventory=normalizeInventory(s.inventory);syncItems(u);}
+            if(s.inventory){u.inventory=structuredClone(s.inventory);syncItems(u);}
+            fitCargo(u);applyKit(u,s.kit);
             if(testArsenal)grantTestArsenal(u);
             this.units.push(u);
         });
@@ -134,21 +145,26 @@ export class Battle {
         this.updateVisibility({initial:true});
     }
 
+    get ruin() { return Math.max(0, Math.min(200, 30 + this.stats.voxelsDestroyed - this.ruinSpent)); }
+    spendRuin(n) { this.ruinSpent += n + Math.max(0, 30 + this.stats.voxelsDestroyed - this.ruinSpent - 200); }
     unit(id) { return this.units.find(u => u.id === id) || null; }
     unitsOf(side) { return this.units.filter(u => u.side === side && alive(u)); }
     enemiesOf(u) { return this.units.filter(o => o.side !== u.side && alive(o)); }
-    occupant(x, y, z) { return this.units.find(u => alive(u) && occupiedCells(u).some(c=>c.x===x&&c.y===y&&c.z===z)) || null; }
+    occupant(x, y, z) { const near = this.store.build ? 0.9 : 1e-9; return this.units.find(u => alive(u) && occupiedCells(u).some(c => c.x === x && c.y === y && Math.abs(c.z - z) < near)) || null; }
+    strayed(u, p) { return u.x !== p.x || u.y !== p.y || Math.abs(u.z - p.z) > 0.01; }
     eye(u) { return { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + (WALKERS[u.type]?WALKERS[u.type].height+.2:EYE) }; }
     chest(u) { return { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + (WALKERS[u.type]?.height??CHEST) }; }
     roomOf(u) { return this.store.roomAt(u.x, u.y, u.z + 1); }
     distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 0.8); }
 
+    sightRange(a, b) { return Math.max(6, sightRangeOf(a, b) + this.hazards.sight + (a.overwatch ? Math.max(0, a.overwatch.range - B.sightRange) : 0)); }
     sightLine(from, to) {
+        if (this.store.build && this.field.smoke.size && this.field.smokeBetween(from, to)) return false;
         const r = castRay(this.store, from, to, { blocks: (s, x, y, z) => blocksSight(s, x, y, z) || this.field.isSmoke(x, y, z) });
         return !r.hit;
     }
     sees(a, b) {
-        if (this.distance(a, b) > sightRangeOf(a, b)) return false;
+        if (this.distance(a, b) > this.sightRange(a, b)) return false;
         const head = { x: b.x + 0.5, y: b.y + 0.5, h: b.z + 1 + 1.5 }, chest = this.chest(b);
         const look = e => this.sightLine(e, head) || this.sightLine(e, chest);
         return look(this.eye(a)) || this.peekEyes(a, b).some(look);
@@ -214,6 +230,7 @@ export class Battle {
         const aimDist = Math.hypot(aimPoint.x - (shooter.x + 0.5), aimPoint.y - (shooter.y + 0.5));
         const dist = target ? Math.min(aimDist, Math.hypot(target.x - shooter.x, target.y - shooter.y)) : aimDist;
         const beyond = Math.max(0, dist / weapon.range - 1);
+        const reach = reachSpread(weapon, dist, !shooter.movedThisTurn);
         const rangeFactor = 1 + B.rangeFalloff * (weapon.softRange ? Math.log1p(beyond) : beyond);
         if (this.intelMode) {
             const intel = intelSpread(shooter, weapon, this, target);
@@ -221,6 +238,7 @@ export class Battle {
                 intel.spread *= rangeFactor;
                 intel.mods.push(['range', +rangeFactor.toFixed(2)]);
             }
+            if (reach !== 1) { intel.spread *= reach; intel.mods.push(['sights', +reach.toFixed(2)]); }
             return intel;
         }
         const mods = [];
@@ -231,19 +249,23 @@ export class Battle {
             const fmK = FIRE_MODE_SPREAD[fm] ?? 1;
             if (fmK !== 1) { s *= fmK; mods.push([fm, fmK]); }
         }
+        if (reach !== 1) { s *= reach; mods.push(['sights', +reach.toFixed(2)]); }
         if (suppress) { s *= 1.7; mods.push(['suppress', 1.7]); }
         if (rangeFactor > 1) { s *= rangeFactor; mods.push(['range', +rangeFactor.toFixed(2)]); }
-        if (reaction) { const k = this.formations.reactionSpreadMult(shooter) ?? B.reactionSpreadMult; s *= k; mods.push(['reaction', k]); }
+        if (reaction) { const k = (this.formations.reactionSpreadMult(shooter) ?? B.reactionSpreadMult) * (weapon.watchSpread || 1) * (target ? perksOf(target).dodge : 1); s *= k; mods.push(['reaction', k]); }
         if (breach) { const k = 1 / (B.breachAccuracyMult * this.formations.breachAccuracyMult(shooter)); s *= k; mods.push(['breach', +k.toFixed(2)]); }
-        if (shooter.buffs.deadeye) { s *= 0.5; mods.push(['deadeye', 0.5]); }
+        if (shooter.buffs.deadeye) { const k = shooter.buffs.focus || 0.5; s *= k; mods.push(['deadeye', k]); }
+        if (shooter.buffs.wild) { s *= shooter.buffs.wild; mods.push(['fan fire', shooter.buffs.wild]); }
         if (target) {
             if (elevationEdge(shooter, target) > 0) { s *= B.heightAccuracyBonus; mods.push(['height', B.heightAccuracyBonus]); }
             const room = this.roomOf(target), rec = this.mission.rooms?.[room];
-            if(this.mission.meta?.imageGenerated&&dist>4&&this.light.dark(target.x,target.y,target.z)){s*=B.darkSpreadMult;mods.push(['darkness',B.darkSpreadMult]);}
-            if (!this.mission.meta?.imageGenerated && room >= 0 && rec && !rec.lit && this.roomOf(shooter) !== room) { s *= B.dimRoomSpreadMult; mods.push(['dim room', B.dimRoomSpreadMult]); }
+            const lit = perksOf(shooter).lamp || perksOf(shooter).night || perksOf(target).lamp || weapon.thermal;
+            if(!lit&&this.mission.meta?.imageGenerated&&dist>4&&this.light.dark(target.x,target.y,target.z)){s*=B.darkSpreadMult;mods.push(['darkness',B.darkSpreadMult]);}
+            if (!lit && !this.mission.meta?.imageGenerated && room >= 0 && rec && !rec.lit && this.roomOf(shooter) !== room) { s *= B.dimRoomSpreadMult; mods.push(['dim room', B.dimRoomSpreadMult]); }
             const k = this.formations.defenseSpreadMult(target, shooter);
             if (k !== 1) { s *= k; mods.push(['formation', +k.toFixed(2)]); }
             if (hasStatus(target, 'marked')) { s *= STATUS_DEFS.marked.spreadMult; mods.push(['marked', STATUS_DEFS.marked.spreadMult]); }
+            if (weapon.thermal) return { spread: s, mods };
             if (this.field.isSmoke(target.x, target.y, target.z + 1) || this.field.isSmoke(target.x, target.y, target.z + 2)) { s *= B.smokeSpreadMult; mods.push(['smoke', B.smokeSpreadMult]); }
         }
         return { spread: s, mods };
@@ -261,7 +283,7 @@ export class Battle {
                 return { ok: true, path: pathTo(search, k), cost, ap: this.apForCost(u, cost), cover: coverAgainstAll(this, intent.to, u) };
             }
             case 'shoot': {
-                const w = WEAPONS[intent.weaponId || u.weapon];
+                const w = armOf(u, intent.weaponId || u.weapon);
                 const shooter = intent.from ? { ...u, ...intent.from } : u;
                 const aimPoint = aimPointOf(this, intent.aim);
                 const target = intent.aim.unitId ? this.unit(intent.aim.unitId) : aimedUnit(this, shooter, aimPoint);
@@ -273,12 +295,19 @@ export class Battle {
             case 'throw': {
                 const t = THROWABLES[intent.itemId];
                 const arc = this.throwArc(u, intent.to);
-                return { ok: true, ap: t.ap, arc, radius: t.radius };
+                return { ok: true, ap: this.throwAp(u, t), arc, radius: t.radius };
             }
             default: return { ok: true };
         }
     }
-    shotAp(u, w) { return Math.max(1, w.ap - (u.buffs.quickAim ? 1 : 0)); }
+    shotAp(u, w) { return Math.max(1, weaponBuild(u, w).ap - (u.buffs.quickAim ? u.buffs.quickCut || 1 : 0)); }
+    throwRange(u, t) { return t.range + (t.placed ? 0 : perksOf(u).throwRange); }
+    skillCost(u, a) {
+        const perk = perksOf(u), own = !a.relic && !a.commander && !a.support && !a.squad, wp = a.wp + (own || a.relic ? modsOf(u, 'skill')?.wp || 0 : 0);
+        if (own && perk.echo && !u.buffs.echo) return { wp: 0, hp: 0 };
+        return own && perk.blood ? { wp: 0, hp: wp * 2 } : { wp, hp: 0 };
+    }
+    throwAp(u, t) { return perksOf(u).liveFuse ? 0 : Math.max(Math.min(1, t.ap), t.ap + (u.buffs.thrown ? 0 : perksOf(u).throwAp)); }
 
     overwatchThreats(u, path) {
         const out = [];
@@ -297,22 +326,22 @@ export class Battle {
 
     flankedBy(u) {
         if (!alive(u)) return [];
-        return this.enemiesOf(u).filter(e => alive(e) && (u.side !== 'player' || this.visible?.has(e.id)) && this.distance(e, u) <= sightRangeOf(e, u)
+        return this.enemiesOf(u).filter(e => alive(e) && (u.side !== 'player' || this.visible?.has(e.id)) && this.distance(e, u) <= this.sightRange(e, u)
             && coverAgainst(this.store, u.x, u.y, u.z, e.x, e.y, e.z) === COVER.NONE && this.sees(e, u));
     }
 
     blueAp(u) {
-        const w = WEAPONS[u.weapon], ow = WEAPONS[watchWeapon(u)];
+        const w = armOf(u, u.weapon), ow = armOf(u, watchWeapon(u));
         if (w?.kind === 'melee') return w.ap;
         if (ow && (u.ammo[ow.id] ?? 0) >= (ow.perShot || 1)) return this.shotAp(u, ow);
         let best = Infinity;
         for (const id of u.weapons) {
-            const x = WEAPONS[id];
+            const x = armOf(u, id);
             if (x.kind === 'melee') best = Math.min(best, x.ap);
             else if ((u.ammo[id] ?? 0) >= (x.perShot || 1)) best = Math.min(best, this.shotAp(u, x));
             else if (x.ammo && reserveAmmo(u, x) > 0) best = Math.min(best, x.reloadAp);
         }
-        for (const [id, n] of Object.entries(u.items || {})) if (n > 0 && THROWABLES[id]) best = Math.min(best, THROWABLES[id].ap);
+        for (const [id, n] of Object.entries(u.items || {})) if (n > 0 && THROWABLES[id]) best = Math.min(best, this.throwAp(u, THROWABLES[id]));
         return Number.isFinite(best) ? best : 1;
     }
 
@@ -342,7 +371,7 @@ export class Battle {
                 return null;
             }
             case 'shoot': {
-                const w = WEAPONS[intent.weaponId || u.weapon];
+                const w = armOf(u, intent.weaponId || u.weapon);
                 if (!w || !u.weapons.includes(w.id) || w.kind !== 'ballistic') return 'wrong_weapon';
                 if (u.parts.armL.disabled && u.parts.armR.disabled && w.ap > 1 && w.id !== 'handcannon') return 'arms_disabled';
                 if (u.ap < this.shotAp(u, w)) return 'no_ap';
@@ -362,29 +391,31 @@ export class Battle {
                 return null;
             }
             case 'melee': {
-                const w = WEAPONS[intent.weaponId || u.weapons.find(id => WEAPONS[id].kind === 'melee')];
+                const w = armOf(u, intent.weaponId || u.weapons.find(id => WEAPONS[id].kind === 'melee'));
                 if (!w || w.kind !== 'melee' || !u.weapons.includes(w.id)) return 'wrong_weapon';
                 if (u.ap < w.ap) return 'no_ap';
                 const t = this.unit(intent.targetId); if (!t || !alive(t)) return 'no_target';
-                if (Math.min(...occupiedCells(u).flatMap(a=>occupiedCells(t).map(c=>Math.max(Math.abs(a.x-c.x),Math.abs(a.y-c.y))))) > 1 || Math.abs(t.z - u.z) > 1) return 'not_adjacent';
+                if (w.reachTiles > 1 && !this.sees(u, t)) return 'no_target';
+                if (Math.min(...occupiedCells(u).flatMap(a=>occupiedCells(t).map(c=>Math.max(Math.abs(a.x-c.x),Math.abs(a.y-c.y))))) > (w.reachTiles || 1) || Math.abs(t.z - u.z) > 1) return 'not_adjacent';
                 return null;
             }
             case 'throw': {
                 const t = THROWABLES[intent.itemId];
                 if (!t || t.kind==='gadget' || !itemCount(u,t.id,intent.cargo)) return 'no_item';
-                if (u.ap < t.ap) return 'no_ap';
+                if (u.ap < this.throwAp(u, t)) return 'no_ap';
+                if (perksOf(u).liveFuse && u.hp <= 5) return 'too_hurt';
                 const to = intent.to; if (!to) return 'invalid_tile';
-                if (Math.hypot(to.x - u.x, to.y - u.y) > t.range + 0.01) return 'out_of_range';
+                if (Math.hypot(to.x - u.x, to.y - u.y) > this.throwRange(u, t) + 0.01) return 'out_of_range';
                 return null;
             }
             case 'overwatch': {
-                const w = WEAPONS[intent.weaponId || u.weapon];
+                const w = armOf(u, intent.weaponId || u.weapon);
                 if (!w || w.kind !== 'ballistic' || !u.weapons.includes(w.id) || !watchSector(u, intent.toward, w.id)) return 'bad_intent';
                 if (u.ap < w.ap) return 'no_ap';
                 if ((u.ammo[w.id] ?? 0) < 1) return 'no_ammo';
                 return null;
             }
-            case 'setFireMode': {const w=WEAPONS[intent.weaponId||u.weapon];return w&&u.weapons.includes(w.id)&&fireModes(w).includes(intent.mode)?null:'bad_intent';}
+            case 'setFireMode': {const w=armOf(u,intent.weaponId||u.weapon);return w&&u.weapons.includes(w.id)&&fireModes(w).includes(intent.mode)?null:'bad_intent';}
             case 'inventoryMove': return inventoryMove(u,intent)?'bad_intent':null;
             case 'equipCargo': {
                 const slot = storageOf(u, intent.from)?.slots.find(s => s.id === intent.itemId);
@@ -394,7 +425,7 @@ export class Battle {
             }
             case 'mark': return validateMark(this,u,intent);
             case 'reload': {
-                const w = WEAPONS[intent.weaponId || u.weapon];
+                const w = armOf(u, intent.weaponId || u.weapon);
                 if (!w || !u.weapons.includes(w.id)) return 'wrong_weapon';
                 if (!w.ammo || w.boltAction) return 'no_reload_needed';
                 if (u.ammo[w.id] >= w.ammo) return 'magazine_full';
@@ -404,22 +435,24 @@ export class Battle {
             case 'gadget': {const item=THROWABLES[intent.itemId],target=this.unit(intent.targetId);
                 if(item?.kind!=='gadget'||!itemCount(u,item.id,intent.cargo))return 'no_item';
                 if(u.ap<item.ap)return 'no_ap';
-                if(!target||!alive(target)||target.side!==u.side||target.hp>=target.maxHp)return 'no_target';
-                return this.distance(u,target)<=item.range && this.sees(u,target)?null:'out_of_range';}
+                if(!target||!alive(target)||target.side!==u.side||!gadgetHelps(target,item))return 'no_target';
+                return this.distance(u,target)<=item.range+perksOf(u).medRange && this.sees(u,target)?null:'out_of_range';}
             case 'wait': return u.ap + u.moveOnlyAp > 0 ? null : 'no_ap';
             case 'switchWeapon': return u.weapons.includes(intent.weaponId) ? null : 'wrong_weapon';
             case 'ability': {
-                const a = ABILITIES[intent.abilityId];
+                const a = skillOf(u, intent.abilityId);
                 if (!a || !(u.abilities.includes(a.id)||(a.support && this.intelMode)||(a.commander&&u.side==='player')||(a.squad&&u.side==='player'))) return 'bad_intent';
 
                 if (a.squad && this.round < (this.scanReadyAt ?? 1)) return 'support_cooldown';
                 if (a.id === 'launch_drone') { if (this.round < (u.droneReadyAt ?? 0)) return 'support_cooldown'; if (this.dronesOf(u).length >= a.max) return 'occupied'; if (!this.droneSpot(u)) return 'unreachable'; }
-                if (u.will < a.wp) return 'no_will';
+                { const cost = this.skillCost(u, a); if (u.will < cost.wp || (cost.hp && u.hp <= cost.hp)) return 'no_will'; }
                 if (u.ap < a.ap) return 'no_ap';
                 if (hasStatus(u, 'panicked')) return 'no_will';
                 if(a.commander){const t=intent.to;if(!t||!Number.isInteger(t.x)||!Number.isInteger(t.y)||(t.z!=null&&!isSquare(this.store,t))||!this.store.inBounds(t.x,t.y,0))return 'invalid_tile';if(intent.dir!=null&&!Number.isInteger(intent.dir))return 'bad_intent';if(this.round<this.strikeReadyAt)return 'support_cooldown';}
                 if (a.id === 'dash' && u.parts.legs.disabled) return 'legs_disabled';
                 if(a.intel)return validateIntel(this,u,intent);
+                if (a.wreck) { if (this.ruin < ruinCost(u, a)) return 'no_ruin'; return validateWreck(this, u, a, intent); }
+                if (a.world) return validateWorldSkill(this, u, a, intent);
                 if (a.id === 'earth_cover') {
                     const t = intent.to;
                     if (!t || !isSquare(this.store, t) || !this.store.inBounds(t.x, t.y, t.z + 2)) return 'invalid_tile';
@@ -427,7 +460,7 @@ export class Battle {
                     if (this.occupant(t.x, t.y, t.z) || this.store.get(t.x,t.y,t.z+1) !== AIR || this.store.get(t.x,t.y,t.z+2) !== AIR) return 'occupied';
                     if (!this.store.surfaces(t.x,t.y).some(c => c.z === t.z && c.headroom >= 2) || this.store.material(t.x,t.y,t.z).liquid) return 'unreachable';
 
-                    if (this.store.get(t.x,t.y,t.z+3)!==AIR || this.protectedCoverTile(t)) return 'unreachable';
+                    if ((!a.tall && this.store.get(t.x,t.y,t.z+3)!==AIR) || this.protectedCoverTile(t)) return 'unreachable';
                     if (!this.sightLine(this.eye(u), {x:t.x+.5,y:t.y+.5,h:t.z+1.5})) return 'no_target';
                 }
                 if (a.id === 'smash') {
@@ -444,7 +477,7 @@ export class Battle {
                     if (!this.sees(u,t)) return 'no_target';
                 }
                 if (a.id === 'suppress') {
-                    const supW = u.weapons.includes('lmg') ? WEAPONS.lmg : u.weapons.includes('repeater') ? WEAPONS.repeater : null;
+                    const supW = this.suppressor(u);
                     if (!supW) return 'wrong_weapon';
                     const target = this.unit(intent.targetId);
                     if (!target || !alive(target) || !this.visibleTo(u.side).has(target.id)) return 'no_target';
@@ -496,7 +529,7 @@ export class Battle {
     apply(intent) {
         const why = this.validate(intent);
         if (why) return { ok: false, reason: why, events: [] };
-        const start = this.log.length;
+        const start = this.log.length, stood = this.stats.voxelsDestroyed;
         const u = this.unit(intent.unitId);
         switch (intent.type) {
             case 'personalEnd': this.refreshOwner=intent.owner; this.personalTurns[intent.owner]=(this.personalTurns[intent.owner]||0)+1; this.endTurn('player'); break;
@@ -508,7 +541,7 @@ export class Battle {
             case 'melee': this.doMelee(u, intent); break;
             case 'throw': this.doThrow(u, intent); break;
             case 'overwatch': this.doOverwatch(u, intent); break;
-            case 'reload': { const w = WEAPONS[intent.weaponId || u.weapon]; const n=Math.min(w.ammo-u.ammo[w.id],reserveAmmo(u,w));u.ap -= w.reloadAp; u.ammo[w.id] += consumeAmmo(u,w,n); this.emit({ t: 'reload', unitId: u.id, weaponId: w.id,rounds:n }); break; }
+            case 'reload': { const w = armOf(u, intent.weaponId || u.weapon); const n=Math.min(w.ammo-u.ammo[w.id],reserveAmmo(u,w));u.ap -= w.reloadAp; u.ammo[w.id] += consumeAmmo(u,w,n); this.emit({ t: 'reload', unitId: u.id, weaponId: w.id,rounds:n }); break; }
             case 'setFireMode': u.fireModes[intent.weaponId||u.weapon]=intent.mode;this.emit({t:'fireMode',unitId:u.id,mode:intent.mode});break;
             case 'inventoryMove': inventoryMove(u,intent,true);this.emit({t:'inventory',unitId:u.id});break;
             case 'equipCargo': {
@@ -517,7 +550,7 @@ export class Battle {
                 equipCargo(u,intent,true);this.emit({t:'inventory',unitId:u.id});break;
             }
             case 'mark': putMark(this,u,intent);break;
-            case 'gadget': {const item=THROWABLES[intent.itemId],target=this.unit(intent.targetId),amount=Math.min(item.heal,target.maxHp-target.hp);u.ap-=item.ap;consumeItem(u,item.id,intent.cargo);target.hp+=amount;if(!target.parts.torso.disabled)target.parts.torso.hp=Math.min(target.parts.torso.max,target.parts.torso.hp+amount);removeStatus(target,'bleeding');this.emit({t:'heal',unitId:target.id,sourceId:u.id,itemId:item.id,amount});break;}
+            case 'gadget': {const item=THROWABLES[intent.itemId];u.ap-=item.ap;consumeItem(u,item.id,intent.cargo);useGadget(this,u,this.unit(intent.targetId),item);break;}
             case 'wait': u.ap=0;u.moveOnlyAp=0;this.emit({t:'wait',unitId:u.id});break;
             case 'switchWeapon': u.weapon = intent.weaponId; this.emit({ t: 'weapon', unitId: u.id, weaponId: u.weapon }); break;
             case 'ability': this.doAbility(u, intent); break;
@@ -532,8 +565,42 @@ export class Battle {
             case 'extract': this.doExtract(u); break;
             case 'recover': this.doRecover(u); break;
         }
+        this.settleLater();
+        this.stats.bestWreck = Math.max(this.stats.bestWreck || 0, this.stats.voxelsDestroyed - stood);
         this.afterAction();
         return { ok: true, events: this.log.slice(start) };
+    }
+
+    hold(fn) {
+        if (this.held) { fn(); return []; }
+        const outer = this.fresh, before = this.store.version; this.held = 1; this.fresh = [];
+        const watch = this.store.build ? (p, what) => { if (what === 'broken' && !this.fresh.includes(p.id)) this.fresh.push(p.id); } : null;
+        if (watch) this.store.partListeners.add(watch);
+        let fallen = [];
+        try { fn(); } finally { this.held = 0; if (watch) this.store.partListeners.delete(watch); this.fresh = outer; }
+        if (this.store.version !== before) {
+            const changes = this.store.record(() => { fallen = this.settle({ preserveFloors: true }) || []; });
+            if (changes.length) this.emit({ t: 'voxels', changes });
+        }
+        this.checkFalls();
+        return fallen;
+    }
+    arrive(u, at) {
+        for (let r = 0; r <= 3; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const x = Math.floor(at.x) + dx, y = Math.floor(at.y) + dy, s = this.store.inBounds(x, y, 0) && this.store.surfaces(x, y).filter(q => q.headroom >= 2 && Math.abs(q.z + 1 - at.h) < 4).sort((p, q) => Math.abs(p.z + 1 - at.h) - Math.abs(q.z + 1 - at.h))[0];
+            if (!s || this.occupant(x, y, s.z)) continue;
+            const from = { x: u.x, y: u.y, z: u.z };
+            if (this.formations.of(u)) this.formations.onUnitLost(u);
+            Object.assign(u, { x, y, z: s.z }); u.overwatch = null;
+            this.emit({ t: 'blink', unitId: u.id, from, to: { x, y, z: s.z } });
+            this.checkReactions(u, [from, { x, y, z: s.z }]);
+            return;
+        }
+    }
+    settleLater() {
+        for (let i = 0; i < 12 && this.later.length; i++) this.later.shift()();
+        this.later.length = 0;
     }
 
     emit(e) { e.seq = ++this.seq; e.round = this.round; this.log.push(e); return e; }
@@ -569,11 +636,16 @@ export class Battle {
             u.moveOnlyAp = 0;
             u.overwatch = null;
             u.reactionsLeft = 1;
-            u.recoilHeat = 0;
+            u.recoilHeat = 0; if (!first) this.hazards.turnStart(u);
             this.clearSuppression(u);
             u.buffs = {};
-            if (!first) u.will = Math.min(u.maxWill, u.will + B.willRegen);
+            if (!first) u.will = Math.min(u.maxWill, u.will + B.willRegen + perksOf(u).willRegen);
             u.movedThisTurn = 0;
+            if (u.kit?.relic === 'glass_hour') u.turnStart = { x: u.x, y: u.y, z: u.z };
+            const mend = first ? 0 : Math.min(perksOf(u).regen, u.maxHp - u.hp);
+            const burnout = first ? 0 : Math.min(perksOf(u).burnout, u.hp - 1);
+            if (burnout > 0) { u.hp -= burnout; u.parts.torso.hp = Math.max(1, Math.min(u.parts.torso.hp, u.hp)); this.emit({ t: 'damage', unitId: u.id, part: 'torso', amount: burnout, element: null, source: 'keystone', armor: u.parts.torso.armor }); }
+            if (mend > 0) { u.hp += mend; u.parts.torso.hp = Math.min(u.parts.torso.max, u.parts.torso.hp + mend); this.emit({ t: 'heal', unitId: u.id, sourceId: u.id, amount: mend }); }
             for (const s of u.statuses) s.rounds--;
 
             u.statuses = u.statuses.filter(s => s.rounds > 0 || (!STATUS_DEFS[s.id]?.untilOwnTurn && (STATUS_DEFS[s.id]?.noAbilities || STATUS_DEFS[s.id]?.rooted || STATUS_DEFS[s.id]?.accuracyMult)));
@@ -617,9 +689,10 @@ export class Battle {
     }
 
     roundEnd() {
+        if (this.fuses.length) this.burnFuses();
         const before = this.store.version;
         const changes = this.store.record(() => {
-            const { changes: ec, burnedOut, explosions } = this.field.tick(this.rng, { spreadChance: B.fireSpreadChance });
+            const { changes: ec, burnedOut, explosions } = this.field.tick(this.rng, { spreadChance: B.fireSpreadChance + this.hazards.spread, linger: this.hazards.lingers, douse: this.hazards.douses ? (x, y, z) => this.store.build && !this.store.roofed(x, y, z) : null });
             if (ec.length) this.emit({ t: 'elements', changes: ec });
             if (burnedOut.length) this.stats.voxelsDestroyed += burnedOut.length;
             for (const explosion of explosions) this.explode(explosion);
@@ -631,6 +704,7 @@ export class Battle {
             if (this.field.surfaceAt(u.x, u.y, u.z) === 'burning' || this.field.isBurning(u.x, u.y, u.z)) this.giveStatus(u, 'burning');
         }
         if (this.store.version !== before) this.checkFalls();
+        this.hazards.roundEnd();
     }
 
     checkOutcome() {
@@ -696,6 +770,7 @@ export class Battle {
         let jumped = false;
         for (let i = 1; i < path.length; i++) {
             const p = path[i];
+            if ((WALKERS[u.type] ? occupiedCells(u, p, this.store) : [p]).some(c => { const o = this.occupant(c.x, c.y, c.z); return o && o.id !== u.id; })) break;
             const kind = WALKERS[u.type]&&p.z!==path[i-1].z?'climb':stepKind(this.store, path[i - 1], p);
             kinds.push(kind);
             windowVaults.push(kind==='vault'&&isWindowVault(this.store,path[i-1],p));
@@ -707,15 +782,16 @@ export class Battle {
             u.facing = facingToward(p.x - u.x, p.y - u.y);
             u.x = p.x; u.y = p.y; u.z = p.z;
             if(WALKERS[u.type])u.footprint=occupiedCells(u,{x:u.x,y:u.y,z:u.z},this.store);
-            walked.push(p);
+            walked.push(p); this.hazards.step(u); if (!alive(u)) break;
             u.movedThisTurn = (u.movedThisTurn || 0) + 1;
             this.revealRoomOf(u);
             if(windowVaults.at(-1)&&u.side==='player')this.revealRoom(this.roomOf(u),u);
 
             this.updateVisibility({interior:false});
+            if (this.strayed(u, p)) break;
             const before = alive(u);
             this.checkReactions(u, walked, reacted);
-            if (before && !alive(u)) break;
+            if (before && !alive(u) || this.strayed(u, p)) break;
             if (u.statuses.some(s => s.id === 'frozen')) break;
         }
         movementEvent.kinds = kinds.slice(0,walked.length-1);
@@ -840,7 +916,7 @@ export class Battle {
     }
 
     doShoot(u, intent) {
-        const w = WEAPONS[intent.weaponId || u.weapon];
+        const w = armOf(u, intent.weaponId || u.weapon);
         u.ap -= this.shotAp(u, w);
         u.buffs.quickAim = false;
 
@@ -861,18 +937,19 @@ export class Battle {
             this.updateVisibility({ interior: false });
             this.checkReactions(u, [home, stepFrom]);
             if (!alive(u)) { this.checkOutcome(); return; }
+            if (this.strayed(u, stepFrom)) { u.ap += this.shotAp(u, w); this.checkOutcome(); return; }
         } else if (!explicitHome && (autoMuzzle?.lean || coverAt(this.store, home).best !== COVER.NONE)) {
 
             this.checkReactions(u, [home], new Set(), { exposedPoint: autoMuzzle });
             if (!alive(u)) { this.checkOutcome(); return; }
         }
         this.fireShot(u, w, intent, { allowStepOut: !from && !explicitHome, stepFrom, stepSide: autoMuzzle?.side || null, resolvedMuzzle: autoMuzzle });
-        if (from && alive(u)) {
+        if (from && alive(u) && !this.strayed(u, stepFrom)) {
             const back = this.occupant(home.x, home.y, home.z);
             if (!back || back === u) {
                 Object.assign(u, home);
                 this.emit({ t: 'peekBack', unitId: u.id, from, to: home });
-                this.updateVisibility({ interior: false });
+                this.updateVisibility({ interior: false }); this.checkFalls();
             }
         }
     }
@@ -885,13 +962,15 @@ export class Battle {
             this.emit({ t: 'cutin', unitId: u.id, kind: w.cutIn || 'shot', weaponId: w.id, targetIds, aimPoint, muzzle });
         }
         this.fireWeapon(u, w, intent.aim, { fireMode: intent.fireMode, allowStepOut, stepFrom, stepSide, resolvedMuzzle });
-        u.buffs.deadeye = false;
+        for (const k of ['deadeye', 'focus', 'calledShot', 'wild', 'quickCut']) if (u.buffs[k] !== undefined) u.buffs[k] = false;
     }
 
-    fireWeapon(u, w, aim, { reaction = false, breach = false, fireMode: requestedMode = null, allowStepOut = true, suppress = false, stepFrom = null, stepSide = null, resolvedMuzzle = null } = {}) {
+    fireWeapon(u, w, aim, opts = {}) { acting(this, u, 'gun', () => this.fireRounds(u, w, aim, opts), { weaponId: w.id }); }
+    fireRounds(u, w, aim, { reaction = false, breach = false, fireMode: requestedMode = null, allowStepOut = true, suppress = false, stepFrom = null, stepSide = null, resolvedMuzzle = null } = {}) {
         const fm = fireMode(u, w, requestedMode);
         const rounds=roundsFor(u,w,fm);if(!rounds)return;
         u.ammo[w.id]-=rounds;
+        if(perksOf(u).bloodChamber&&u.hp>2){u.ammo[w.id]+=rounds;u.hp-=2;u.parts.torso.hp=Math.max(1,Math.min(u.parts.torso.hp,u.hp));this.emit({t:'damage',unitId:u.id,part:'torso',amount:2,element:null,source:'keystone',armor:u.parts.torso.armor});}
         const pellets = w.pellets || 1;
         const count = rounds * (pellets > 1 ? pellets : (w.projectiles || 1));
         const target = aim.unitId ? this.unit(aim.unitId) : null;
@@ -923,7 +1002,7 @@ export class Battle {
         const changes = this.store.record(() => {
             let roundDir = dir, roundSpread = spread, firstRay = dir;
             const shredded = new Set();
-            const knockedBack = new Set();
+            const knockedBack = new Set(), inflicted = new Set();
             for (let i = 0; i < count; i++) {
                 if (i % pellets === 0) {
                     shredded.clear();
@@ -933,18 +1012,18 @@ export class Battle {
                     maxClimb = Math.max(maxClimb, sr.climbDeg);
                 }
                 const d = pellets === 1 ? firstRay : sampleCone(roundDir, roundSpread, this.rng);
-                const res = traceProjectile(this, muzzle, d, maxDist, { ignore: u.id, energy: w.energy || 0, velocity: w.velocity || 0, zeroRange: w.range || 0 });
+                const res = traceProjectile(this, muzzle, d, maxDist, { ignore: u.id, energy: w.energy || 0, velocity: w.velocity || 0, zeroRange: w.range || 0, phase: w.phase || 0 });
                 for (const [gx, gy, gz] of res.glass) if (this.store.get(gx, gy, gz) === MAT.glass) { this.store.set(gx, gy, gz, AIR); this.stats.voxelsDestroyed++; }
                 const p = { to: res.point, kind: res.kind, ...(res.arc ? { arc: res.arc } : {}), ...(res.drop > 0.02 ? { drop: +res.drop.toFixed(2) } : {}) };
-                const mult = u.buffs.demolish ? 2 : 1;
+                const mult = this.demolishPower(u);
 
                 if (res.pierced.length) {
                     p.pierced = res.pierced.map(q => ({ x: q.x, y: q.y, z: q.z, t: q.t }));
                     ws.pierced = (ws.pierced || 0) + 1;
                     for (const q of res.pierced) {
                         const mat = materialById(this.store.get(q.x, q.y, q.z));
-                        if (mat.id === AIR || (!w.blast && isSolidWallMaterial(mat.key)) || isProtectedFloor(this.store, q.x, q.y, q.z, this.grenadeGroundLevels)) continue;
-                        const r = damageVoxel(this.store, q.x, q.y, q.z, (w.voxel || 0) * mult, { element: w.element });
+                        if (mat.id === AIR || (!w.blast && !w.breaks && isSolidWallMaterial(mat.key)) || isProtectedFloor(this.store, q.x, q.y, q.z, this.grenadeGroundLevels)) continue;
+                        const r = damageVoxel(this.store, q.x, q.y, q.z, w.breaks ? 9999 : (w.voxel || 0) * mult, { element: w.element });
                         if (r.destroyed) { this.stats.voxelsDestroyed++; ws.voxels = (ws.voxels || 0) + 1; }
                         if (r.explosion) this.explode({ ...r.explosion, by: u.id });
                     }
@@ -961,7 +1040,8 @@ export class Battle {
                     const shredNow = !shredded.has(shredKey) ? (w.shred || 0) : 0;
                     shredded.add(shredKey);
                     const dmgK = suppress ? 0.5 : 1;
-                    const dealt = this.dealDamage(res.unit, res.part, Math.round(projectileDamage(w, res.t, i) * dmgK * (res.scale ?? 1) * headK * flankK), { pierce: w.pierce, shred: shredNow, element: w.element, source: u.id });
+                    const dealt = this.dealDamage(res.unit, res.part, Math.round(projectileDamage(w, res.t, i) * dmgK * (res.scale ?? 1) * headK * flankK * perksOf(res.unit).shot), { pierce: w.pierce + (u.buffs.calledShot || 0), shred: shredNow, element: w.element, source: u.id });
+                    if (w.inflicts && dealt > 0 && alive(res.unit) && !inflicted.has(res.unit.id)) { inflicted.add(res.unit.id); this.giveStatus(res.unit, w.inflicts); }
                     if (res.pierced.length) p.through = true;
                     p.damage = dealt;
                     ws.hits++; ws.damage += dealt; u.stats.hits++; u.stats.damage += dealt;
@@ -976,14 +1056,14 @@ export class Battle {
                     const v = res.voxel;
                     p.voxel = v; p.material = this.store.get(v.x, v.y, v.z);
                     const hitMat = materialById(p.material);
-                    if ((w.blast || !isSolidWallMaterial(hitMat.key)) && !isProtectedFloor(this.store, v.x, v.y, v.z, this.grenadeGroundLevels)) {
-                        const r = damageVoxel(this.store, v.x, v.y, v.z, (w.voxel || 0) * mult, { element: w.element });
+                    if ((w.blast || w.breaks || !isSolidWallMaterial(hitMat.key)) && !isProtectedFloor(this.store, v.x, v.y, v.z, this.grenadeGroundLevels)) {
+                        const r = damageVoxel(this.store, v.x, v.y, v.z, w.breaks ? 9999 : (w.voxel || 0) * mult, { element: w.element });
                         if (r.destroyed) { this.stats.voxelsDestroyed++; ws.voxels = (ws.voxels || 0) + 1; p.destroyed = true; }
                         if (r.explosion) this.explode({ ...r.explosion, by: u.id });
                     }
                     if (w.element) this.elementImpact(w.element, res.point, 0.8);
                 }
-                if (w.blast && (res.kind === 'unit' || res.kind === 'voxel')) {
+                if (w.blast && !this.act?.mods.boom && (res.kind === 'unit' || res.kind === 'voxel')) {
                     this.explode({ x: res.point.x, y: res.point.y, h: res.point.h, ...w.blast, by: u.id, excludeUnits: res.kind === 'unit' ? [res.unit.id] : [] });
                 }
                 projectiles.push(p);
@@ -992,16 +1072,19 @@ export class Battle {
         u.recoilHeat = Math.min(6, heat0 + rounds * (w.recoil?.heat ?? 0.5));
         shotEv.recoilClimb = +maxClimb.toFixed(2);
         shotEv.heat = +u.recoilHeat.toFixed(2);
-        u.buffs.demolish = false;
+        const power = this.demolishPower(u);
         if(w.boltAction&&reserveAmmo(u,w)>0)u.ammo[w.id]+=consumeAmmo(u,w,1);
         if (changes.length) this.emit({ t: 'voxels', changes });
         if (target && alive(target) && !targetHit) this.addStress(target, B.stressOnNearMiss, 'near miss');
-        this.noise(u.x, u.y, u.z, w.noise ?? 12, u);
+        this.noise(u.x, u.y, u.z, w.noise ?? 12, u, w.hidden);
+        if (w.smoke && projectiles.length) { const at = projectiles[0].to, z = Math.floor(at.h - 0.5); this.emit({ t: 'smoke', x: at.x, y: at.y, h: at.h, radius: w.smoke, cells: this.field.addSmoke(at.x - 0.5, at.y - 0.5, z, w.smoke, 3) }); }
         if (u.side === 'player' && !reaction && this.squadConcealed && ((w.noise ?? 12) >= 6 || this.unitsOf('enemy').some(e => this.sees(e, u)))) {
             this.breakConcealment(u, 'gunfire');
         }
-        if (changes.some(c => materialById(c[3]).structural)) this.settle({ preserveFloors: true });
+        if (this.store.build ? changes.length : changes.some(c => materialById(c[3]).structural)) this.settle({ preserveFloors: true });
         this.checkFalls();
+        if (this.act && alive(u)) afterShot(this, this.act, w, muzzle, projectiles);
+        if (power > 1) this.spendDemolish(u);
         for(const t of threatened.values())if(alive(t.unit))this.formations.onIncomingFire(t.unit,u,t.visible);
     }
 
@@ -1012,8 +1095,9 @@ export class Battle {
         if (target && !this.unitsOf(u.side).some(o => o.id !== u.id && alive(o) && o.suppressing === tid)) removeStatus(target, 'suppressed');
     }
 
-    doMelee(u, intent) {
-        const w = WEAPONS[intent.weaponId || u.weapons.find(id => WEAPONS[id].kind === 'melee')];
+    doMelee(u, intent) { const id = intent.weaponId || u.weapons.find(id => WEAPONS[id].kind === 'melee'); acting(this, u, 'gun', () => this.swing(u, intent, id), { weaponId: id }); }
+    swing(u, intent, id) {
+        const w = armOf(u, id);
         const t = this.unit(intent.targetId);
         u.ap -= w.ap;
         u.facing = facingToward(t.x - u.x, t.y - u.y);
@@ -1024,7 +1108,10 @@ export class Battle {
         const ws = this.weaponStats(w.id); ws.shots++; ws.hits++; ws.damage += dealt; ws.ap += w.ap; ws.projectiles++;
         strike.damage = dealt;
         if (w.knockback && alive(t)) this.knockback(t, t.x - u.x, t.y - u.y, w.knockback);
+        if (w.pull && alive(t)) drag(this, u, t, w.pull);
+        if (w.inflicts && dealt > 0 && alive(t)) this.giveStatus(t, w.inflicts);
         if (w.stun && alive(t)) this.giveStatus(t, 'stunned', 1);
+        if (this.act) afterSwing(this, this.act, w, t);
         this.noise(u.x, u.y, u.z, w.noise ?? 4, u);
         if (u.side === 'player') this.breakConcealment(u, 'melee');
     }
@@ -1035,11 +1122,18 @@ export class Battle {
         const p = t.parts[part] || t.parts.torso;
         const armor = Math.max(0, partArmor(t, part) - pierce);
 
+        if (amount > 0) {
+            const perk = perksOf(t);
+            if (source === 'fall') amount *= perk.fall;
+            if (perk.weak[element]) amount = Math.max(1, amount + perk.weak[element]);
+        }
         const markBonus = hasStatus(t, 'marked') && amount > 0 ? STATUS_DEFS.marked.damageBonus : 0;
         const raw = Math.round(amount + markBonus);
         let dmg = Math.max(0, raw - armor, raw > 0 ? Math.ceil(raw * (B.armorMinDamage || 0)) : 0);
         if (element === 'pyro' && hasStatus(t, 'wet')) dmg = Math.max(0, dmg - 1);
-        if (shred) p.armor = Math.max(0, p.armor - shred);
+        const guard = perksOf(t);
+        if (shred && !guard.hard) p.armor = Math.max(0, p.armor - shred);
+        if (guard.brittle && part === 'torso' && amount > 0 && p.armor > 0) p.armor -= 1;
         let disabledNow = false;
         if (dmg > 0) {
             t.overwatch=null;
@@ -1058,8 +1152,19 @@ export class Battle {
         if (disabledNow && alive(t) && !t.drone) this.giveStatus(t, 'bleeding', B.bleedRounds);
         if (element && applyStatuses) for (const s of elementStatusesFor(element, t)) this.giveStatus(t, s);
         if (dmg > 0) this.addStress(t, B.stressOnWound, 'wounded');
+        if (guard.deadman && t.hp <= 0 && (!t.spared || t.spared === 'now')) {
+            if (!t.spared) this.later.push(() => this.lastWord(t));
+            t.spared = 'now'; t.hp = 1; t.parts.torso.hp = 1;
+        }
+        if (dmg > 0 && t.hp > 0 && t.side === 'player' && t.nerve !== this.round && this.unit(source)?.side === 'enemy') { const id = nerve(t); if (id) { t.nerve = this.round; this.later.push(() => alive(t) && copy(this, t, id, this.chest(t), [t.id])); } }
         if (t.hp <= 0) this.kill(t, source);
         return dmg;
+    }
+    lastWord(t) {
+        t.spared = 'used';
+        if (!alive(t)) return;
+        this.emit({ t: 'pulse', unitId: t.id, x: t.x, y: t.y, z: t.z, radius: 4 });
+        acting(this, t, 'throw', a => release(this, a, { radius: 4, damage: 16, power: 34, knockback: 3 }, [{ x: t.x + 0.5, y: t.y + 0.5, h: t.z + 1.6 }], { dir: FACING_VEC[t.facing], skip: [t.id] }), { force: true });
     }
     kill(t, source) {
         t.hp = 0; t.dead = true; t.overwatch = null;
@@ -1068,18 +1173,21 @@ export class Battle {
         const it = this.objective.item;
         if (it?.carrier === t.id) { Object.assign(it, { carrier: null, x: t.x, y: t.y, z: t.z }); this.emit({ t: 'drop', unitId: t.id, x: t.x, y: t.y, z: t.z, label: it.label }); }
         this.formations.onUnitLost(t);
-        const killer = this.unit(source);
+        const act = this.act?.u.side !== t.side ? this.act : null, killer = this.unit(source) || act?.u || null;
+        if (act) { act.bodies.push({ x: t.x + 0.5, y: t.y + 0.5, h: t.z + 1.4 }); act.kills.push(t); }
         if (killer && killer.side !== t.side) { killer.stats.kills++; this.addStress(killer, -B.stressRelieveOnKill, 'kill'); const ws = this.weaponStats(killer.weapon); ws.kills++; }
         if (!t.drone) for (const ally of this.unitsOf(t.side)) if (this.distance(ally, t) <= 8 && this.sees(ally, t)) this.addStress(ally, B.stressOnAllyDown, 'ally down');
         this.checkOutcome();
     }
     giveStatus(u, id, rounds) {
+        if (perksOf(u).resist.includes(id)) return;
         const s = addStatus(u, id, rounds);
         if (s) u.overwatch=null;
         if (s) this.emit({ t: 'status', unitId: u.id, statusId: id, rounds: s.rounds });
     }
     addStress(u, amount, why) {
         if (!alive(u) || !amount) return;
+        if (amount > 0) amount = Math.round(amount * perksOf(u).calm);
         u.stress = Math.max(0, Math.min(B.breakdownAt, u.stress + amount));
         let breakdown = false;
         if (u.stress >= B.breakdownAt) {
@@ -1097,16 +1205,19 @@ export class Battle {
         const land = { x: to.x + 0.5, y: to.y + 0.5, h: (surf ? surf.z + 1 : (to.z ?? 0) + 1) + 0.15 };
         return chooseThrowOrigin(this.store, u, land, { occupied: occupiedBy(this, u), allowStepOut, requestedApex: 2.8 });
     }
-    doThrow(u, intent) {
-        const t = THROWABLES[intent.itemId];
-        u.ap -= t.ap;
-        consumeItem(u,t.id,intent.cargo);
+    doThrow(u, intent) { acting(this, u, 'throw', () => this.lob(u, intent)); }
+    lob(u, intent) {
+        const t = THROWABLES[intent.itemId], pay = () => {
+            u.ap -= this.throwAp(u, t); if (perksOf(u).throwAp) u.buffs.thrown = true;
+            if (!perksOf(u).liveFuse) { consumeItem(u, t.id, intent.cargo); return; }
+            u.hp -= 5; u.parts.torso.hp = Math.max(1, Math.min(u.parts.torso.hp, u.hp)); this.emit({ t: 'damage', unitId: u.id, part: 'torso', amount: 5, element: null, source: 'keystone', armor: u.parts.torso.armor });
+        };
         const ts = this.stats.throwables[t.id] ||= { thrown: 0, unitDamage: 0, voxels: 0 };
         ts.thrown++;
         this.emit({ t: 'cutin', unitId: u.id, kind: t.cutIn || 'throw', itemId: t.id, targetIds: [] });
         let centre;
         if (t.placed) {
-            centre = { x: intent.to.x + 0.5, y: intent.to.y + 0.5, h: (intent.to.z ?? u.z) + 1.5 };
+            pay(); centre = { x: intent.to.x + 0.5, y: intent.to.y + 0.5, h: (intent.to.z ?? u.z) + 1.5 };
             this.emit({ t: 'throw', unitId: u.id, itemId: t.id, points: [this.chest(u), centre] });
         } else {
             const home = { x: u.x, y: u.y, z: u.z };
@@ -1123,7 +1234,9 @@ export class Battle {
                 this.updateVisibility({ interior: false });
                 this.checkReactions(u, [home, stepCell]);
                 if (!alive(u)) { this.checkOutcome(); return; }
+                if (this.strayed(u, stepCell)) { this.checkOutcome(); return; }
             }
+            pay();
             const dist = Math.hypot(intent.to.x - home.x, intent.to.y - home.y);
             const scatter = dist * Math.tan(3.2 * Math.PI / 180) / Math.max(0.3, accuracyMult(u));
             const a = this.rng.next() * Math.PI * 2, r = Math.sqrt(this.rng.next()) * scatter;
@@ -1140,22 +1253,38 @@ export class Battle {
                 }
             }
         }
-        this.detonate(t, centre, u);
-        if (u.side === 'player' && !t.smoke) this.breakConcealment(u, 'throw');
+        if (this.act) throwBlast(this, this.act, t, centre); else this.detonate(t, centre, u);
+        if (u.side === 'player' && !t.smoke && !t.lure && !t.detects) this.breakConcealment(u, 'throw');
     }
     detonate(t, centre, by, { excludeUnits = [] } = {}) {
         if (t.smoke) {
             const cells = this.field.addSmoke(centre.x - 0.5, centre.y - 0.5, Math.floor(centre.h - 0.5), t.radius, t.smoke);
             this.emit({ t: 'smoke', x: centre.x, y: centre.y, h: centre.h, radius: t.radius, cells });
+            this.afterBlast(t, centre, excludeUnits);
             return;
         }
-        this.explode({ x: centre.x, y: centre.y, h: centre.h, radius: t.radius, power: (t.power || 0) * (by?.buffs.demolish ? 2 : 1), damage: t.damage, element: t.element, shred: t.shred, knockback: t.knockback, by: by?.id, item: t.id, excludeUnits });
-        if (by) by.buffs.demolish = false;
+        if (t.detects) { this.senseAround(centre, by, t); return; }
+        if (t.lure) { this.emit({ t: 'burst', item: t.id, x: centre.x, y: centre.y, h: centre.h, radius: t.radius }); this.noise(Math.floor(centre.x), Math.floor(centre.y), Math.floor(centre.h), t.noise, null); return; }
+        if (t.inflicts || t.pull) this.emit({ t: 'burst', item: t.id, x: centre.x, y: centre.y, h: centre.h, radius: t.radius });
+        else this.explode({ x: centre.x, y: centre.y, h: centre.h, radius: t.radius, power: (t.power || 0) * this.demolishPower(by), damage: t.damage, element: t.element, shred: t.shred, knockback: t.knockback, by: by?.id, item: t.id, excludeUnits, deep: t.deep, quick: t.quick });
+        if (by && !this.held) this.spendDemolish(by);
+        this.afterBlast(t, centre, excludeUnits);
         this.noise(Math.floor(centre.x), Math.floor(centre.y), Math.floor(centre.h), t.noise ?? 14, by);
+    }
+    afterBlast(t, centre, excludeUnits = []) {
+        if (!t.inflicts && !t.pull) return;
+        const reached = this.units.filter(o => alive(o) && !excludeUnits.includes(o.id) && this.blastHit({ ...centre, radius: t.radius, damage: 0 }, o));
+        if (t.pull) reached.sort((p, q) => Math.hypot(p.x + 0.5 - centre.x, p.y + 0.5 - centre.y) - Math.hypot(q.x + 0.5 - centre.x, q.y + 0.5 - centre.y));
+        for (const o of reached) {
+            for (const id of t.inflicts || []) this.giveStatus(o, id);
+            const gap = Math.hypot(centre.x - o.x - 0.5, centre.y - o.y - 0.5);
+            if (t.pull && gap >= 1) this.knockback(o, centre.x - o.x - 0.5, centre.y - o.y - 0.5, Math.min(t.pull, Math.floor(gap)));
+        }
     }
     explode(b) {
         const floorGuard = (x, y, z) => !isProtectedFloor(this.store, x, y, z, this.grenadeGroundLevels);
-        const canDamage = b.allowFloorBreach
+        const under = (x, y, z) => z > (this.store.datum ?? this.grenadeGroundLevels[Math.floor(x + 0.5) + Math.floor(y + 0.5) * this.store.width]) + 1 || floorGuard(x, y, z);
+        const canDamage = b.deep ? under : b.allowFloorBreach
             ? b.canDamage || null
             : (b.canDamage ? (x, y, z) => floorGuard(x, y, z) && b.canDamage(x, y, z) : floorGuard);
         const changes = this.store.record(() => {
@@ -1164,14 +1293,15 @@ export class Battle {
             if (b.item && this.stats.throwables[b.item]) this.stats.throwables[b.item].voxels += destroyed.length;
             for (const e of explosions) {
                 if ((e.power > 0 || e.element === 'pyro') && e.element !== 'hydro' && !(e === b && b.blunt)) scorchBlast(this.store, e);
-                this.emit({ t: 'explosion', x: e.x, y: e.y, h: e.h, radius: e.radius, element: e.element || null, source: e.source || b.item || null });
+                this.emit({ t: 'explosion', x: e.x, y: e.y, h: e.h, radius: e.radius, element: e.element || null, source: e.source || b.item || null, ...(b.quick ? { quick: true } : {}) });
                 this.blastUnits(e, b.by, b.item);
                 if (e.element) this.elementImpact(e.element, e, e.radius);
+                if (e.element !== 'pyro') this.hazards.blast(e);
             }
-            if (destroyed.length) this.settle({ preserveFloors: !b.allowFloorBreach });
+            if (destroyed.length && !this.held) this.settle({ preserveFloors: !b.allowFloorBreach && !b.deep });
         });
         if (changes.length) this.emit({ t: 'voxels', changes });
-        this.checkFalls();
+        if (!this.held) this.checkFalls();
     }
 
     blastHit(e, u) {
@@ -1185,39 +1315,66 @@ export class Battle {
         return { dmg, shielded };
     }
 
+    forecast(b, units = []) {
+        const w = this.store; if (!w.unheld || !(b.power > 0)) return [];
+        const gone = new Set();
+        for (const [x, y, z, d, p] of w.blastCells(b)) {
+            w.probe = { x, y, z, p }; const m = materialById(p.material), kept = !b.allowFloorBreach && isProtectedFloor(w, x, y, z, this.grenadeGroundLevels); w.probe = null; if (kept) continue;
+            if (Math.round(b.power * (1 - d / (b.radius + 0.5)) * voxelDamageMultiplier(m, b.element)) >= p.hp) gone.add(p.id);
+        }
+        if (!gone.size) return [];
+        const down = new Set([...gone, ...w.unheld(gone)]), pieces = [...down].filter(id => !gone.has(id)).map(id => w.parts[id]).map(p => {
+            const box = w.boxOf(p), from = Math.min(...p.solids.map(q => q.z0)), h = Math.max(...p.solids.map(q => q.z1)), under = w.surfaces(Math.floor((box[0] + box[2]) / 2), Math.floor((box[1] + box[3]) / 2)).filter(q => q.z + 1 < from && !down.has(q.part)).at(-1);
+            return { box, h, part: p.id, kind: p.kind, from, to: (under?.z ?? w.datum) + 1 };
+        }), hits = this.crushHits(pieces), soft = (v, dmg, pierce) => { const armor = Math.max(0, partArmor(v, 'torso') - pierce); return dmg > 0 ? Math.max(dmg - armor, Math.ceil(dmg * (B.armorMinDamage || 0))) : 0; };
+        for (const v of this.units.filter(alive)) {
+            const here = w.surfaces(v.x, v.y).find(q => Math.abs(q.z - v.z) < 0.05), falls = !!here && down.has(here.part), low = falls ? w.belowFoot(v.x, v.y, v.z, down) : v.z;
+            const drop = Math.max(0, Math.round((v.z - low - 1) * B.fallDamagePerLevel)), dmg = (falls ? drop : 0) + (hits.has(v) ? soft(v, this.crushDamage(hits.get(v)), 2) : 0); if (!falls && !hits.has(v)) continue;
+            const had = units.find(q => q.id === v.id);
+            if (had) { had.dmg += dmg; had.kill = had.dmg >= v.hp; had.falls = falls; } else units.push({ id: v.id, side: v.side, dmg, hp: v.hp, maxHp: v.maxHp, shielded: false, falls, kill: dmg >= v.hp });
+        }
+        return pieces.filter(q => q.kind === 'floor' || q.kind === 'roof');
+    }
     throwPreview(u, itemId, to) {
         const t = THROWABLES[itemId]; if (!t || !to) return null;
         const arc = this.throwArc(u, to);
         const centre = t.placed ? { x: to.x + 0.5, y: to.y + 0.5, h: (to.z ?? u.z) + 1.5 } : (arc.ok ? arc.land : (arc.blockedAt || arc.land));
         const dist = Math.hypot(to.x - u.x, to.y - u.y);
         const scatter = t.placed ? 0 : dist * Math.tan(3.2 * Math.PI / 180) / Math.max(0.3, accuracyMult(u));
-        const R = t.radius || 0, cells = [], seen = new Set();
+        const m = t.lure || t.detects ? null : modsOf(u, 'throw'), own = m?.follow ? u.id : null, k = m?.fuse ? 1.7 : 1, cast = m ? shaped(u, m, { ...t, radius: t.radius * k, damage: t.damage * (m.fuse ? 2 : 1), power: (t.power || 0) * (m.fuse ? 3 : 1) }) : t;
+        const all = m ? plan(this, m, cast.radius, [centre], heading({ x: u.x + 0.5, y: u.y + 0.5 }, centre)) : [{ ...centre, k: 1, d: 1 }], each = 1 + (m?.again || 0), spots = all.slice(0, Math.ceil(all.length / each));
+        const R = cast.radius || 0, cells = [], seen = new Set(), sum = new Map();
         const blocks = (s, x, y, z) => materialById(s.get(x, y, z)).projectile !== 'pass';
-        for (let dy = -Math.ceil(R); dy <= Math.ceil(R); dy++) for (let dx = -Math.ceil(R); dx <= Math.ceil(R); dx++) {
-            const x = Math.floor(centre.x) + dx, y = Math.floor(centre.y) + dy;
-            if (!this.store.inBounds(x, y, 0)) continue;
-            const surf = this.store.surfaceNear(x, y, Math.floor(centre.h - 1)); if (!surf || Math.abs(surf.z + 1 - centre.h) > R + 0.5) continue;
-            const p = { x: x + 0.5, y: y + 0.5, h: surf.z + 1.2 };
-            if (Math.hypot(p.x - centre.x, p.y - centre.y, (p.h - centre.h) * 0.8) > R + 0.25) continue;
-            if (castRay(this.store, { x: centre.x, y: centre.y, h: centre.h + 0.2 }, p, { blocks }).hit) continue;
-            const k = `${x},${y},${surf.z}`; if (seen.has(k)) continue; seen.add(k);
-            cells.push({ x, y, z: surf.z });
+        for (const q of spots) {
+            const r = R * q.k;
+            for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
+                const x = Math.floor(q.x) + dx, y = Math.floor(q.y) + dy;
+                if (!this.store.inBounds(x, y, 0)) continue;
+                const surf = this.store.surfaceNear(x, y, Math.floor(q.h - 1)); if (!surf || Math.abs(surf.z + 1 - q.h) > r + 0.5) continue;
+                const key = `${x},${y},${surf.z}`; if (seen.has(key)) continue;
+                const p = { x: x + 0.5, y: y + 0.5, h: surf.z + 1.2 };
+                if (Math.hypot(p.x - q.x, p.y - q.y, (p.h - q.h) * 0.8) > r + 0.25) continue;
+                if (castRay(this.store, { x: q.x, y: q.y, h: q.h + 0.2 }, p, { blocks }).hit) continue;
+                seen.add(key); cells.push({ x, y, z: surf.z });
+            }
+            if (!t.smoke) for (const v of this.units.filter(alive)) {
+                if (v.id === own) continue;
+                const h = this.blastHit({ x: q.x, y: q.y, h: q.h, radius: r, damage: cast.damage * q.d }, v); if (!h) continue;
+                const armor = Math.max(0, partArmor(v, 'torso') - Math.ceil(partArmor(v, 'torso') / 2)), blast = h.dmg * perksOf(v).blast;
+                const dmg = blast > 0 ? Math.max(blast - armor, Math.ceil(blast * (B.armorMinDamage || 0))) : 0, had = sum.get(v.id);
+                sum.set(v.id, { v, dmg: (had?.dmg || 0) + dmg * each, shielded: (had?.shielded ?? true) && h.shielded });
+            }
         }
-        const units = [];
-        if (!t.smoke) for (const v of this.units.filter(alive)) {
-            const h = this.blastHit({ ...centre, radius: R, damage: t.damage }, v); if (!h) continue;
-            const armor = Math.max(0, partArmor(v, 'torso') - Math.ceil(partArmor(v, 'torso') / 2));
-            const dmg = h.dmg > 0 ? Math.max(h.dmg - armor, Math.ceil(h.dmg * (B.armorMinDamage || 0))) : 0;
-            units.push({ id: v.id, side: v.side, dmg, hp: v.hp, maxHp: v.maxHp, shielded: h.shielded, kill: dmg >= v.hp });
-        }
-        return { arc, centre, step: arc.step || null, blocked: !t.placed && !arc.ok && !!arc.blockedAt, scatter: +scatter.toFixed(2), radius: R, cells, units, smoke: !!t.smoke };
+        const units = [...sum.values()].map(({ v, dmg, shielded }) => ({ id: v.id, side: v.side, dmg: Math.round(dmg), hp: v.hp, maxHp: v.maxHp, shielded, kill: dmg >= v.hp }));
+        const falling = !t.smoke && (arc.ok || t.placed) ? this.forecast({ ...centre, radius: R, power: (cast.power || 0) * (u.buffs ? this.demolishPower(u) : 1), element: cast.element, allowFloorBreach: t.allowFloorBreach }, units) : [];
+        return { arc, centre, step: arc.step || null, blocked: !t.placed && !arc.ok && !!arc.blockedAt, scatter: +scatter.toFixed(2), radius: R, cells, units, falling, smoke: !!t.smoke, ...(m ? { blasts: all.length, spots: spots.slice(1).map(q => ({ x: q.x, y: q.y, h: q.h, r: +(R * q.k).toFixed(2) })) } : {}) };
     }
     blastUnits(e, by, item = null) {
         for (const u of this.units.filter(alive)) {
             if (e.excludeUnits?.includes(u.id)) continue;
             const hit = this.blastHit(e, u);
             if (!hit) continue;
-            const dmg = hit.dmg;
+            const dmg = Math.round(hit.dmg * perksOf(u).blast);
             if (dmg > 0) {
                 const dealt = this.dealDamage(u, 'torso', dmg, { pierce: Math.ceil(partArmor(u, 'torso') / 2), shred: e.shred || 0, element: e.element, source: by });
                 if (item && this.stats.throwables[item]) this.stats.throwables[item].unitDamage += dealt;
@@ -1234,9 +1391,10 @@ export class Battle {
             }
         });
         if (changes.length) this.emit({ t: 'voxels', changes });
+        if (element === 'pyro') this.hazards.blast({ ...p, radius, element });
     }
     knockback(u, dx, dy, tiles) {
-        if (WALKERS[u.type] || !alive(u)) return;
+        if (WALKERS[u.type] || !alive(u) || perksOf(u).rooted) return;
         let vx = dx, vy = dy;
         let len = Math.hypot(vx, vy);
         if (len < 1e-6) {
@@ -1252,6 +1410,7 @@ export class Battle {
         }
         const sx = Math.round(vx / len), sy = Math.round(vy / len);
         if (!sx && !sy) return;
+        if (this.store.build) { this.pushBuilt(u, sx, sy, tiles); return; }
         const path = [{ x: u.x, y: u.y, z: u.z }];
         let emitted = false;
         const findLandingAt = (lx, ly, belowZ, prevZ) => {
@@ -1350,9 +1509,96 @@ export class Battle {
         if (!emitted && path.length > 1) this.emit({ t: 'knockback', unitId: u.id, path });
     }
 
+    pushBuilt(u, sx, sy, tiles) {
+        const store = this.store, path = [{ x: u.x, y: u.y, z: u.z }], flung = !!this.act?.mods.fling; let fell = null, hurt = false, walls = 0;
+        for (let i = 0; i < tiles && !hurt && !fell; i++) {
+            const nx = u.x + sx, ny = u.y + sy, here = { x: u.x, y: u.y, z: u.z }; if (!store.inBounds(nx, ny, 0)) break;
+            const below = store.surfaces(nx, ny).filter(q => q.z <= u.z + 0.5 && q.headroom >= 2).at(-1), level = below && u.z - below.z < 1 ? below : { x: nx, y: ny, z: u.z };
+            let gap = store.between(here, level);
+            if (gap.glass) { const changes = store.record(() => { store.breakPart(gap.glass); this.stats.voxelsDestroyed++; }); if (changes.length) this.emit({ t: 'voxels', changes }); gap = store.between(here, level); }
+            if (flung && walls < 3 && (gap.wall || gap.low - (u.z + 1) > 0.45) && smashThrough(this, here, level)) { walls++; gap = store.between(here, level); }
+            const over = gap.low - (u.z + 1), drop = below ? u.z - below.z : 0;
+            if (gap.wall || over > 0.45 && drop < 2 || drop <= 1 && this.occupant(nx, ny, level.z)) { hurt = true; break; }
+            if (!below) break;
+            if (drop > 1) { const spot = this.landing(u, nx, ny, below.z); fell = { from: u.z, spot }; u.x = spot.x; u.y = spot.y; u.z = spot.z; path.push({ x: u.x, y: u.y, z: u.z, fell: true }); break; }
+            u.x = nx; u.y = ny; u.z = below.z; path.push({ x: u.x, y: u.y, z: u.z });
+        }
+        if (path.length > 1) this.emit({ t: 'knockback', unitId: u.id, path });
+        if (fell) {
+            const dmg = Math.round((fell.from - u.z - 1) * B.fallDamagePerLevel);
+            this.emit({ t: 'fall', unitId: u.id, from: fell.from, to: u.z, damage: dmg, x: u.x, y: u.y });
+            if (dmg > 0) this.dealDamage(u, 'legs', dmg, { pierce: 99, source: 'fall' });
+            if (fell.spot.hit && alive(fell.spot.hit)) this.dealDamage(fell.spot.hit, 'torso', B.impactDamage, { pierce: 99, source: 'impact' });
+            if (alive(u)) this.addStress(u, 8, 'fell');
+        }
+        if (hurt || walls) this.dealDamage(u, 'torso', (hurt ? B.impactDamage : 0) + walls * 6, { pierce: 99, source: 'impact' });
+        if (path.length > 1 && alive(u)) this.hazards.step(u);
+    }
+
     settle(opts = {}) {
         const { fallen, removed } = settleUnsupported(this.store, opts);
-        if (removed) { this.stats.voxelsDestroyed += removed; this.emit({ t: 'collapse', fallen, removed }); }
+        if (!removed) return [];
+        this.stats.voxelsDestroyed += removed; this.stats.collapses = (this.stats.collapses || 0) + 1;
+        const rubble = this.store.leaveRubble?.(fallen, s => this.units.some(u => alive(u) && Math.abs(u.x - s.x) < 2 && Math.abs(u.y - s.y) < 2)) || [];
+        this.emit({ t: 'collapse', fallen, removed, rubble });
+        this.bury(fallen);
+        return fallen;
+    }
+    crushHits(pieces) {
+        const hits = new Map();
+        for (const f of pieces) {
+            if (!f.box || !['floor', 'roof', 'wall', 'post'].includes(f.kind)) continue;
+            for (const u of this.units) if (alive(u) && u.z + 2 < f.from + 0.9 && u.z + 1 >= f.to - 0.6 && u.x + 0.5 > f.box[0] - 0.3 && u.x + 0.5 < f.box[2] + 0.3 && u.y + 0.5 > f.box[1] - 0.3 && u.y + 0.5 < f.box[3] + 0.3) hits.set(u, (hits.get(u) || 0) + 1);
+        }
+        return hits;
+    }
+    crushDamage(n) { return Math.min(B.crushDamage * 2 + 2, B.crushDamage + 2 * (n - 1)); }
+    bury(fallen) {
+        const hits = this.crushHits(fallen);
+        for (const u of this.units) if (hits.has(u) && alive(u)) {
+            this.dealDamage(u, 'torso', this.crushDamage(hits.get(u)) * (this.act?.mods.crush || 1), { pierce: 2, source: 'crushed' });
+            if (alive(u)) { this.addStress(u, 8, 'buried'); this.giveStatus(u, 'staggered', 1); }
+        }
+    }
+    shoved(u) {
+        for (let r = 1; r <= 3; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const s = this.store.surfaces(u.x + dx, u.y + dy).find(q => Math.abs(q.z - u.z) < 0.9 && q.headroom >= 2);
+            if (!s || this.occupant(u.x + dx, u.y + dy, s.z)) continue;
+            const from = u.z; u.x += dx; u.y += dy; u.z = s.z;
+            this.emit({ t: 'fall', unitId: u.id, from, to: u.z, x: u.x, y: u.y });
+            return true;
+        }
+        return false;
+    }
+    landing(u, x, y, z) {
+        const at = (a, b, c) => this.units.find(o => o !== u && alive(o) && occupiedCells(o).some(q => q.x === a && q.y === b && Math.abs(q.z - c) < 0.9)), hit = at(x, y, z), from = { x, y, z };
+        if (!hit) return { x, y, z };
+        const walled = (a, b, c) => !!this.store.between && (Math.hypot(a - x, b - y) < 1.5 ? this.store.between(from, { x: a, y: b, z: c }).wall : !!castRay(this.store, { x: x + 0.5, y: y + 0.5, h: z + 2.2 }, { x: a + 0.5, y: b + 0.5, h: c + 2.2 }, { blocks: (s, p, q, r) => materialById(s.get(p, q, r)).solid }).hit);
+        for (const [reach, up] of [[3, 0.6], [8, 0.6], [12, 9]]) for (let r = 1; r <= reach; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const s = this.store.surfaces(x + dx, y + dy).find(q => Math.abs(q.z - z) < up && q.headroom >= 2);
+            if (s && !at(x + dx, y + dy, s.z) && !walled(x + dx, y + dy, s.z)) return { x: x + dx, y: y + dy, z: s.z, hit };
+        }
+        return { x, y, z, hit };
+    }
+    walkerDrop(u) {
+        const from = u.z, blocked = c => { const o = this.occupant(c.x, c.y, c.z); return o && o.id !== u.id; }, fits = p => walkerFits(this.store, u, p, blocked), built = !!this.store.build, list = this.store.surfaces(u.x, u.y);
+        const around = (z, reach, up, down) => { for (let r = 0; r <= reach; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const s = this.store.surfaces(u.x + dx, u.y + dy).filter(q => q.z <= z + up && q.z >= z - down).reverse().find(q => fits({ x: u.x + dx, y: u.y + dy, z: q.z }));
+            if (s) return { x: u.x + dx, y: u.y + dy, z: s.z };
+        } return null; };
+        const floor = built ? list.filter(q => q.z <= from + 0.6).at(-1) : null; let to = null;
+        if (built) to = floor ? around(floor.z, 4, 0.6, 0.6) : around(from, 4, 0.9, 99);
+        else { for (let z = from - 1; z >= 0 && !to; z--) if (fits({ x: u.x, y: u.y, z })) to = { x: u.x, y: u.y, z }; to ||= around(from, 4, 0.9, 99); }
+        const under = to ? null : list.filter(q => q.z <= from + 0.6).at(-1);
+        if (under && Math.abs(from - under.z) < 0.05) return;
+        if (under) to = { x: u.x, y: u.y, z: under.z };
+        if (!to) { this.dealDamage(u, 'torso', u.maxHp + 100, { pierce: 99, source: 'fall' }); return; }
+        u.x = to.x; u.y = to.y; u.z = to.z; u.footprint = occupiedCells(u, { x: u.x, y: u.y, z: u.z }, this.store);
+        this.emit({ t: 'fall', unitId: u.id, from, to: u.z, x: u.x, y: u.y });
+        if (from - u.z > 1) this.dealDamage(u, 'legs', Math.round((from - u.z - 1) * B.fallDamagePerLevel), { pierce: 99, source: 'fall' });
     }
     checkFalls() {
         this.settleObjective();
@@ -1360,25 +1606,23 @@ export class Battle {
             if(WALKERS[u.type]&&walkerFits(this.store,u))continue;
             const here = this.store.surfaces(u.x, u.y).find(s => s.z === u.z);
             if (here && here.headroom >= 2 && !WALKERS[u.type]) continue;
-            if(WALKERS[u.type]){
-                const from=u.z;let dest=null;
-                for(let z=from-1;z>=0;z--)if(walkerFits(this.store,u,{x:u.x,y:u.y,z},c=>{const o=this.occupant(c.x,c.y,c.z);return o&&o.id!==u.id;})){dest=z;break;}
-                if(dest===null){this.dealDamage(u,'torso',u.maxHp+100,{pierce:99,source:'fall'});continue;}
-                u.z=dest;u.footprint=occupiedCells(u,{x:u.x,y:u.y,z:u.z},this.store);this.emit({t:'fall',unitId:u.id,from,to:dest});if(from-dest>1)this.dealDamage(u,'legs',(from-dest-1)*B.fallDamagePerLevel,{pierce:99,source:'fall'});continue;
-            }
+            if(WALKERS[u.type]){this.walkerDrop(u);continue;}
             const below = this.store.surfaces(u.x, u.y).filter(s => s.z < u.z && s.headroom >= 2).at(-1);
             const above = this.store.surfaces(u.x, u.y).filter(s => s.z > u.z && s.z <= u.z + 2 && s.headroom >= 2)[0];
             const from = u.z;
             if (!here && below) {
-                u.z = below.z;
+                const spot = this.landing(u, u.x, u.y, below.z); u.x = spot.x; u.y = spot.y; u.z = spot.z;
                 const levels = from - u.z;
-                this.emit({ t: 'fall', unitId: u.id, from, to: u.z });
-                if (levels > 1) this.dealDamage(u, 'legs', (levels - 1) * B.fallDamagePerLevel, { pierce: 99, source: 'fall' });
+                this.emit({ t: 'fall', unitId: u.id, from, to: u.z, x: u.x, y: u.y });
+                if (levels > 1) this.dealDamage(u, 'legs', Math.round((levels - 1) * B.fallDamagePerLevel), { pierce: 99, source: 'fall' });
+                if (spot.hit && alive(spot.hit)) this.dealDamage(spot.hit, 'torso', B.impactDamage * 2, { pierce: 99, source: 'impact' });
                 this.addStress(u, 8, 'fell');
             } else if (above) {
                 u.z = above.z;
                 this.emit({ t: 'fall', unitId: u.id, from, to: u.z });
                 this.dealDamage(u, 'torso', B.crushDamage, { pierce: 99, source: 'crushed' });
+            } else if (!here && this.shoved(u)) {
+                continue;
             } else if (!here) {
                 this.emit({ t: 'fall', unitId: u.id, from, to: -1 });
                 this.kill(u, 'fall');
@@ -1387,28 +1631,62 @@ export class Battle {
     }
 
     doOverwatch(u, intent) {
-        const w = WEAPONS[intent.weaponId || u.weapon];
+        const w = armOf(u, intent.weaponId || u.weapon);
         u.overwatch = watchSector(u, intent.toward, w.id);
         u.reactionsLeft = 1 + this.formations.extraReactions(u);
         u.facing = facingToward(u.overwatch.dx, u.overwatch.dy);
         u.ap = 0; u.moveOnlyAp = 0;
         this.emit({ t: 'overwatch', unitId: u.id, ...u.overwatch });
         this.formations.onOverwatch(u);
+        u.reactionsLeft += perksOf(u).reactions;
     }
     doAbility(u, intent) {
-        const a = ABILITIES[intent.abilityId];
-        u.will -= a.wp; u.ap -= a.ap;
+        const a = skillOf(u, intent.abilityId);
+        const cost = this.skillCost(u, a), own = !a.relic && !a.commander && !a.support && !a.squad, perk = perksOf(u);
+        u.will -= cost.wp; u.ap -= a.ap;
+        if (own && perk.echo) u.buffs.echo = true;
+        if (own && perk.stride && !u.buffs.stride) { u.buffs.stride = true; u.moveOnlyAp += 1; }
 
         if (a.id !== 'suppress' && !a.commander && !a.support) this.emit({ t: 'cutin', unitId: u.id, kind: 'skill', abilityId: a.id, targetIds: intent.targetId ? [intent.targetId] : [] });
         this.emit({ t: 'ability', unitId: u.id, abilityId: a.id });
+        if (cost.hp) { u.hp -= cost.hp; u.parts.torso.hp = Math.max(1, Math.min(u.parts.torso.hp, u.hp)); this.emit({ t: 'damage', unitId: u.id, part: 'torso', amount: cost.hp, element: null, source: 'blood_ledger', armor: u.parts.torso.armor }); }
+        const second = own && perk.twin ? this.secondTarget(u, a, intent) : null;
+        if (a.commander || a.support || a.squad) { this.useSkill(u, a, intent); return; }
+        if (a.wreck) this.spendRuin(ruinCost(u, a));
+        acting(this, u, 'skill', act => {
+            this.useSkill(u, a, intent);
+            if (second && alive(u)) this.useSkill(u, a, { ...intent, targetId: second.id });
+            if (!act) return;
+            const m = act.mods, spare = this.unitsOf(u.side).map(o => o.id);
+            if (m.voice && alive(u) && !['swap_places', 'glass_hour', 'grapple', 'skyfall'].includes(a.id)) { if (a.id === 'demolish') u.buffs.demolishLeft = (u.buffs.demolishLeft || 1) * 2; else this.useSkill(u, a, intent); }
+            if (!alive(u)) return;
+            const here = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1.6 }, t = intent.targetId ? this.unit(intent.targetId) : null, to = intent.to?.z != null ? intent.to : null;
+            const at = t ? { x: t.x + 0.5, y: t.y + 0.5, h: t.z + 1.6 } : to && Math.hypot(to.x - u.x, to.y - u.y) > 1 ? { x: to.x + 0.5, y: to.y + 0.5, h: to.z + 1.6 } : here;
+            if (m.quake) { this.emit({ t: 'pulse', unitId: u.id, x: u.x, y: u.y, z: u.z, radius: 3 }); release(this, act, { radius: 3.2, damage: 5, power: 24, knockback: 1 }, [here], { dir: FACING_VEC[u.facing], skip: spare }); }
+            else if (m.boom && !a.wreck) release(this, act, { radius: 1.6, damage: 5, power: 14, knockback: 1 }, [at], { dir: heading(here, at) || FACING_VEC[u.facing], skip: spare });
+        }, { force: !!a.wreck });
+    }
+    secondTarget(u, a, intent) {
+        const first = this.unit(intent.targetId);
+        if (!first || a.id === 'swap_places' || !(a.targeting === 'ally' || a.targeting === 'enemy' || a.id === 'suppress')) return null;
+        const { ap, will, hp } = u;
+        Object.assign(u, { ap: 99, will: 99, hp: 999 });
+        const others = this.units.filter(o => alive(o) && o.id !== first.id && o.side === first.side && !this.validate({ type: 'ability', unitId: u.id, abilityId: a.id, targetId: o.id })).sort((p, q) => this.distance(first, p) - this.distance(first, q) || (p.id < q.id ? -1 : 1));
+        Object.assign(u, { ap, will, hp });
+        return others[0] || null;
+    }
+    useSkill(u, a, intent) {
         if(a.intel){executeIntel(this,u,intent);return;}
+        if (a.wreck) { executeWreck(this, u, a, intent, this.act); return; }
+        if (a.world) { executeWorldSkill(this, u, a, intent); return; }
         switch (a.id) {
             case 'killstreak_strike':this.supportUsed++;this.strikeReadyAt=this.round+10;commanderStrike(this,u,intent.to,intent.dir??null);break;
             case 'recon_scan': this.reconScan(u, a); break;
             case 'launch_drone': this.launchDrone(u, a); break;
             case 'earth_cover': {
                 const t = intent.to;
-                const changes = this.store.record(() => this.store.set(t.x,t.y,t.z+1,MAT.drystone));
+                const squares = a.wide ? hedgeSquares(this, u, t) : [t];
+                const changes = this.store.record(() => { for (const s of squares) for (let h = 1; h <= (a.tall ? 2 : 1); h++) this.store.set(s.x, s.y, s.z + h, MAT.drystone); });
                 this.emit({t:'voxels', changes});
                 break;
             }
@@ -1427,25 +1705,38 @@ export class Battle {
                 if (!t.parts.torso.disabled) t.parts.torso.hp = Math.min(t.parts.torso.max, t.parts.torso.hp + amount);
                 removeStatus(t,'burning');
                 removeStatus(t,'bleeding');
-                this.giveStatus(t,'wet',1);
+                if (a.chill) this.giveStatus(t, 'chilled', 1); else this.giveStatus(t,'wet',1);
                 this.emit({t:'heal',unitId:t.id,sourceId:u.id,amount});
                 break;
             }
-            case 'dash': u.moveOnlyAp += 1; break;
-            case 'quick_aim': u.buffs.quickAim = true; break;
-            case 'deadeye': u.buffs.deadeye = true; break;
-            case 'demolish': u.buffs.demolish = true; break;
-            case 'brace': this.giveStatus(u, 'braced', 1); break;
+            case 'dash':
+                u.moveOnlyAp += a.steps || 1;
+                if (a.smoke) this.emit({ t: 'smoke', x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1, radius: a.smoke, cells: this.field.addSmoke(u.x, u.y, Math.floor(u.z + 1), a.smoke, 2) });
+                break;
+            case 'quick_aim': {
+                u.buffs.quickAim = true;
+                if (a.cut) { u.buffs.quickCut = a.cut; u.buffs.wild = a.wild; }
+                const w = armOf(u, u.weapon);
+                if (a.reload && w.ammo && !w.boltAction && u.ammo[w.id] < w.ammo) { const rounds = consumeAmmo(u, w, Math.min(w.ammo - u.ammo[w.id], reserveAmmo(u, w))); u.ammo[w.id] += rounds; this.emit({ t: 'reload', unitId: u.id, weaponId: w.id, rounds }); }
+                break;
+            }
+            case 'deadeye': u.buffs.deadeye = true; if (a.focus) u.buffs.focus = a.focus; if (a.pierce) u.buffs.calledShot = a.pierce; break;
+            case 'demolish': u.buffs.demolish = true; if (a.power) u.buffs.demolishPower = a.power; if (a.uses) u.buffs.demolishLeft = a.uses; break;
+            case 'brace':
+                for (const o of a.radius ? this.unitsOf(u.side).filter(o => alive(o) && this.distance(o, u) <= a.radius) : [u]) this.giveStatus(o, 'braced', 1);
+                u.moveOnlyAp += a.step || 0;
+                break;
             case 'rally':
-                for (const ally of this.unitsOf(u.side)) if (this.distance(ally, u) <= a.radius) { this.addStress(ally, -25, 'rally'); ally.will = Math.min(ally.maxWill, ally.will + 1); }
+                for (const ally of this.unitsOf(u.side)) if (this.distance(ally, u) <= a.radius) { this.addStress(ally, -25, 'rally'); ally.will = Math.min(ally.maxWill, ally.will + 1); if (a.step && ally !== u) ally.moveOnlyAp += a.step; if (a.clear) for (const id of ['panicked', 'suppressed']) removeStatus(ally, id); }
                 break;
             case 'suppress': {
                 const target = this.unit(intent.targetId);
-                const supW = u.weapons.includes('lmg') ? WEAPONS.lmg : u.weapons.includes('repeater') ? WEAPONS.repeater : null;
+                const supW = this.suppressor(u);
                 if (target && alive(target) && supW) {
                     this.emit({ t: 'cutin', unitId: u.id, kind: 'burst', weaponId: supW.id, targetIds: [target.id] });
                     this.fireWeapon(u, supW, { unitId: target.id, part: 'torso' }, { suppress: true });
-                    if (alive(target)) { u.suppressing = target.id; this.giveStatus(target, 'suppressed', 2); }
+                    if (alive(target)) { u.suppressing = target.id; this.giveStatus(target, 'suppressed', 2); if (a.pin) { this.giveStatus(target, 'chilled', 2); this.giveStatus(target, 'chilled', 2); } }
+                    if (a.rake) for (const o of this.enemiesOf(u)) if (o !== target && alive(o) && this.distance(o, target) <= a.rake) this.giveStatus(o, 'suppressed', 2);
                 }
                 break;
             }
@@ -1462,6 +1753,10 @@ export class Battle {
             }
         }
     }
+
+    suppressor(u) { return armOf(u, ['lmg', 'crank_gun', 'squad_mg', 'thunderhead', 'repeater', 'battle_rifle'].find(id => u.weapons.includes(id))) || null; }
+    demolishPower(u) { return u?.buffs.demolish ? u.buffs.demolishPower || 2 : 1; }
+    spendDemolish(u) { if (!u.buffs.demolish) return; u.buffs.demolishLeft = (u.buffs.demolishLeft || 1) - 1; if (u.buffs.demolishLeft <= 0) u.buffs.demolish = false; }
 
     breachPoints(u) {
         const out = [];
@@ -1525,7 +1820,7 @@ export class Battle {
         if(intent.entry==='floor') {
             const u=units[0];u.ap--;consumeItem(u,'breach_charge');this.stats.breaches++;
             const changes=this.store.record(()=>{for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)this.store.set(d.x+dx,d.y+dy,d.z,AIR);this.settle();});
-            this.stats.voxelsDestroyed+=4;this.emit({t:'voxels',changes});this.emit({t:'breach',door:d,unitIds:[u.id],entry:'floor'});this.noise(d.x,d.y,d.z,14,u);return;
+            this.stats.voxelsDestroyed+=4;this.emit({t:'voxels',changes});this.emit({t:'breach',door:d,unitIds:[u.id],entry:'floor'});this.noise(d.x,d.y,d.z,14,u);this.checkFalls();return;
         }
         const roomId = this.roomBeyond(d, units[0]);
         const room = this.mission.rooms[roomId];
@@ -1561,7 +1856,7 @@ export class Battle {
             if (cell) {
                 const path = pathTo(search, nodeKey(cell));
                 const walked = [path[0]],reacted=new Set();
-                for (let i = 1; i < path.length && alive(u); i++) { this.openDoorsOnStep(u, path[i - 1], path[i]); Object.assign(u, path[i]); walked.push(path[i]); this.checkReactions(u, walked, reacted); }
+                for (let i = 1; i < path.length && alive(u); i++) { this.openDoorsOnStep(u, path[i - 1], path[i]); Object.assign(u, path[i]); walked.push(path[i]); this.checkReactions(u, walked, reacted); if (this.strayed(u, path[i])) break; }
                 this.emit({ t: 'move', unitId: u.id, path: walked, ap: 1, breach: true });
             }
             if (!alive(u)) continue;
@@ -1575,10 +1870,17 @@ export class Battle {
         this.formations.onBreach(units);
     }
 
-    noise(x, y, z, radius, by) {
+    burnFuses() {
+        for (const f of this.fuses.splice(0)) {
+            const u = this.unit(f.by), t = THROWABLES[f.item];
+            acting(this, u, 'throw', a => { if (a) { a.from2 = f.from; throwBlast(this, a, t, { x: f.x, y: f.y, h: f.h }, { armed: true }); } else this.detonate(t, { x: f.x, y: f.y, h: f.h }, u); });
+        }
+        this.settleLater();
+    }
+    noise(x, y, z, radius, by, hidden = false) {
         if (!radius) return;
-
-        if (by && by.side === 'player' && this.units.some(e => alive(e) && e.side === 'enemy' && Math.hypot(e.x - x, e.y - y, e.z - z) <= radius))
+        radius *= this.hazards.noise * (by ? perksOf(by).noise : 1);
+        if (by && !hidden && by.side === 'player' && this.units.some(e => alive(e) && e.side === 'enemy' && Math.hypot(e.x - x, e.y - y, e.z - z) <= radius))
             this.enemyIntel[by.id] = { x, y, z, round: this.round, source: 'heard' };
         const groups = [], heard = new Set();
 
@@ -1592,7 +1894,7 @@ export class Battle {
             if (d <= radius * r && !e.alerted) groups.push(e.group);
             if (d <= reach * r && (loud || !e.alerted)) heard.add(e.group);
         }
-        if (heard.size) {
+        if (heard.size && !hidden) {
             const ids = [];
             for (const e of this.units) if (alive(e) && e.side === 'enemy' && heard.has(e.group)) { e.investigate = { x, y, z, round: this.round, reached: false, loud }; ids.push(e.id); }
             this.emit({ t: 'heard', unitIds: ids, at: { x, y, z }, loud, radius: reach });
@@ -1622,8 +1924,13 @@ export class Battle {
         this.noise(u.x, u.y, u.z, 3, u);
     }
 
+    senseAround(at, by, { id, detects: range }) {
+        const contacts = this.units.filter(e => alive(e) && e.side !== by.side && Math.hypot(e.x + 0.5 - at.x, e.y + 0.5 - at.y) <= range).map(e => ({ x: e.x, y: e.y, z: e.z, r: 1, drone: !!e.drone }));
+        contacts.sort((p, q) => p.x - q.x || p.y - q.y || p.z - q.z);
+        this.emit({ t: 'scan', unitId: by.id, itemId: id, contacts, range, round: this.round, until: this.round + 1 });
+    }
     reconScan(u, a) {
-        this.scanReadyAt = this.round + (a.cooldown ?? 3);
+        this.scanReadyAt = this.round + Math.max(1, (a.cooldown ?? 3) + perksOf(u).scan);
         const contacts = [];
         for (const e of this.enemiesOf(u)) {
             if (this.distance(u, e) > a.range) continue;
@@ -1653,7 +1960,7 @@ export class Battle {
             const target=(watchers.length?watchers:fallbackPlayers).sort((a,b)=>this.distance(e,a)-this.distance(e,b)||(a.id<b.id?-1:a.id>b.id?1:0))[0];
             if(!target)continue;
             const room=this.roomOf(e);
-            const search=reachable(this.store,{x:e.x,y:e.y,z:e.z},6,PROFILE,{vault:false,blocked:c=>{
+            const search=WALKERS[e.type]?walkerReach(this,e,6):reachable(this.store,{x:e.x,y:e.y,z:e.z},6,PROFILE,{vault:false,blocked:c=>{
                 const o=this.occupant(c.x,c.y,c.z),r=this.store.roomAt(c.x,c.y,c.z+1);
                 return (o&&o.id!==e.id)||this.store.get(c.x,c.y,c.z+1)===MAT.door||(r>=0&&r!==room&&!this.revealedRooms.has(r));
             }});
@@ -1669,7 +1976,7 @@ export class Battle {
             const path=pathTo(search,nodeKey(dest)),walked=[path[0]],kinds=[];
             const event=this.emit({t:'move',unitId:e.id,path:walked,kinds,ap:0,scatter:true});
             for(let i=1;i<path.length&&alive(e);i++) {
-                const kind=stepKind(this.store,path[i-1],path[i]);kinds.push(kind);this.breakGlassOnStep(e,path[i-1],path[i],kind);e.facing=facingToward(path[i].x-e.x,path[i].y-e.y);Object.assign(e,path[i]);walked.push(path[i]);this.checkReactions(e,walked);
+                const kind=WALKERS[e.type]&&path[i].z!==path[i-1].z?'climb':stepKind(this.store,path[i-1],path[i]);kinds.push(kind);this.breakGlassOnStep(e,path[i-1],path[i],kind);e.facing=facingToward(path[i].x-e.x,path[i].y-e.y);Object.assign(e,path[i]);if(WALKERS[e.type])e.footprint=occupiedCells(e,{x:e.x,y:e.y,z:e.z},this.store);walked.push(path[i]);this.checkReactions(e,walked);if(this.strayed(e,path[i]))break;
             }
             event.kinds=kinds.slice(0,walked.length-1);
         }
@@ -1706,7 +2013,7 @@ export class Battle {
         const seen=new Set(),observers=this.unitsOf('player').map(u=>({u,eye:this.eye(u)}));
         for(const room of this.mission.rooms||[])for(const [x,y] of room.cells) {
             const cell={x,y,z:room.floorZ};
-            if(observers.some(({u,eye})=>this.distance(u,cell)<=sightRangeOf(u,cell) && (this.sightLine(eye,{x:x+.5,y:y+.5,h:cell.z+2.05})||this.sightLine(eye,{x:x+.5,y:y+.5,h:cell.z+1.3}))))seen.add(`${x},${y},${cell.z}`);
+            if(observers.some(({u,eye})=>this.distance(u,cell)<=this.sightRange(u,cell) && (this.sightLine(eye,{x:x+.5,y:y+.5,h:cell.z+2.05})||this.sightLine(eye,{x:x+.5,y:y+.5,h:cell.z+1.3}))))seen.add(`${x},${y},${cell.z}`);
         }
         const old=this.visibleInterior||new Set();
         if(old.size!==seen.size||[...seen].some(k=>!old.has(k)))this.emit({t:'vision',cells:[...seen]});
@@ -1753,9 +2060,9 @@ export class Battle {
     hash() {
         const health = this.store.healthHash();
         const state = { squadConcealed:this.squadConcealed, supportUsed:this.supportUsed,strikeReadyAt:this.strikeReadyAt,scanReadyAt:this.scanReadyAt,marks:this.store.marksSnapshot?.(),markers:this.markers,squareCorners:[...this.store.squareCorners].sort(),curveCells:[...this.store.curveCells].sort(([a],[b])=>a<b?-1:a>b?1:0),windowOpenings:[...this.store.windowOpenings].sort(([a],[b])=>a<b?-1:a>b?1:0), intelMode:this.intelMode, asyncCoop:this.asyncCoop, personalTurns:this.personalTurns,supportReady:this.supportReady,supportChoices:this.supportChoices,contacts:this.contacts,drones:this.drones,detected:this.detected,refreshOwner:this.refreshOwner, units: this.units, round: this.round, activeSide: this.activeSide, outcome: this.outcome,
-            revealedRooms: [...this.revealedRooms].sort((a, b) => a - b), field: this.field.snapshot(),
+            revealedRooms: [...this.revealedRooms].sort((a, b) => a - b), field: this.field.snapshot(), ...(this.hazards.on && (this.hazards.weatherId || this.hazards.kinds.length) ? { hazards: this.hazards.snapshot() } : {}),
             formations: this.formations.snapshot(), nextFormationId: this.formations.nextId,
-            objective: this.objective, enemyIntel: this.enemyIntel, aiTuning: this.aiTuning, rng: this.rng.state, debugEnabled: this.debugEnabled, controllers: this.controllers, seq: this.seq };
+            ...(this.fuses.length ? { fuses: this.fuses } : {}), ...(this.ruinSpent ? { ruinSpent: this.ruinSpent } : {}), objective: this.objective, enemyIntel: this.enemyIntel, aiTuning: this.aiTuning, rng: this.rng.state, debugEnabled: this.debugEnabled, controllers: this.controllers, seq: this.seq };
         return `${this.store.hash()}:${(health >>> 0).toString(16)}:${hashString(JSON.stringify(state)).toString(16)}`;
     }
 }
@@ -1765,7 +2072,7 @@ function coverAgainstAll(battle, to, u) {
     const chest = { x: to.x + 0.5, y: to.y + 0.5, h: to.z + 1 + CHEST };
     for (const e of battle.enemiesOf(u)) {
         if (u.side === 'player' && !battle.visible?.has(e.id)) continue;
-        if (battle.distance(e, to) > sightRangeOf(e, to)) continue;
+        if (battle.distance(e, to) > battle.sightRange(e, to)) continue;
         if (!battle.sightLine(battle.eye(e), chest)) continue;
         worst = Math.min(worst, coverAgainst(battle.store, to.x, to.y, to.z, e.x, e.y, e.z));
     }

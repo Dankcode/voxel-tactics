@@ -1,0 +1,18 @@
+The attached picture is a sheet of plain, unpainted 3D models on a flat grey background: 4 rows and 4 columns. Each row is ONE object, turned a quarter turn from one column to the next, so you see all its sides. Paint over it, so that every blank model becomes a finished, realistic object.
+
+Keep exactly as they are:
+- the size and proportions of the picture (16:9), the 4 by 4 grid, and the place, size, angle and outline of every object
+- every edge and part of the models. Add detail as surface only: nothing may stick out past the outline
+- the flat grey background. No floor, no shadows on the background, no frames, no labels, no text
+
+Paint like this:
+- photorealistic materials with real wear, sharp small detail, natural muted colours
+- soft, even light from all sides. No strong highlights, no dark shadow side, no coloured light
+- all four views of a row are the same object: same colours, same marks, same damage, each on the correct side
+
+Theme: Kitchen and diner. A roadside diner and a small home kitchen: grease, steel and faded enamel.
+
+Row 1: a kitchen run with cooker, sink and cupboards: cream enamel doors above and below, steel worktop, four black gas rings, a steel sink with a tap.
+Row 2: a tall old fridge-freezer: rounded cream enamel, chrome handles, a few magnets and a child’s drawing, rust at the bottom edge.
+Row 3: a diner bar with three stools: ribbed steel front, red vinyl edge, laminate top, chrome stools with red seats, an old till.
+Row 4: a diner booth bench: red vinyl with white piping, one taped tear, a chrome kick rail.

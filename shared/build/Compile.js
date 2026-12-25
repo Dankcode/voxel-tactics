@@ -1,6 +1,9 @@
 import * as G from './Geometry.js';
-import { OPENINGS, PROPS, SURFACES, WALL_MATERIALS } from './Catalogue.js';
+import { themeOf } from './Surfaces.js';
+import { OPENINGS, PROPS, ROOM_STYLES, SURFACES, WALL_MATERIALS } from './Catalogue.js';
+import { layoutRoom, ROOM_SETS } from './RoomSets.js';
 import { materialByKey } from '../voxel/Materials.js';
+import { ruin } from './Ruin.js';
 
 export const WALL = 0.24, INNER = 0.14, SLAB = 0.24;
 export const SECTION = 1.6;
@@ -72,7 +75,7 @@ export function compileMap(doc) {
     const H = h => h + base;
 
     const bounds = G.area([[0, 0], [doc.width, 0], [doc.width, doc.depth], [0, doc.depth]]);
-    const pits = (doc.buildings || []).map(b => ({ h: num(b.h, 0.2), a: levelArea(b, 0).map(poly => poly.map(r => G.offsetLine(r, -0.12, true).map(G.roundPt))) }));
+    const pits = (doc.buildings || []).map(b => ({ h: num(b.h, 0.2), under: SURFACES[b.under]?.look || 'soil', a: levelArea(b, 0).map(poly => poly.map(r => G.offsetLine(r, -0.12, true).map(G.roundPt))) }));
     const steps = (doc.steps || []).map(s => {
         const h0 = num(s.h0, 0.12), h1 = num(s.h1, 2.4), run = num(s.run, (h1 - h0) / STAIR_SLOPE), width = num(s.width, 2), yaw = num(s.yaw, 0);
         return { s, at: [s.x, s.y], yaw, run, width, h0, h1, d: G.rotatePt([1, 0], yaw * G.DEG), foot: G.place([[0, -width / 2], [run, -width / 2], [run, width / 2], [0, width / 2]], { x: s.x, y: s.y, rot: yaw }).map(G.roundPt) };
@@ -104,7 +107,8 @@ export function compileMap(doc) {
             solids: a.flatMap(poly => G.convexPieces(poly)).map(ring => G.solid(ring, 0, top)), outline: a, top: typeof top === 'number' ? top : null });
         l.heightAt = typeof top === 'number' ? () => l.h : p => top(p) - base;
     });
-    for (const p of pits) if (p.a.length) add({ kind: 'ground', mat: 'soil', look: 'soil', walk: true, whole: false, ref: 'ground/under', slope: false, solids: p.a.flatMap(poly => G.convexPieces(poly)).map(ring => G.solid(ring, 0, H(p.h - 0.75))), outline: [], top: H(p.h - 0.75) });
+    for (const p of pits) p.a = G.subtract(p.a, ...pits.filter(q => q.h < p.h - 1 && q.a.length).map(q => q.a));
+    for (const p of pits) if (p.a.length) add({ kind: 'ground', mat: 'soil', look: p.under, walk: true, whole: false, ref: 'ground/under', slope: false, solids: p.a.flatMap(poly => G.convexPieces(poly)).map(ring => G.solid(ring, 0, H(p.h - 0.75))), outline: [], top: H(p.h - 0.75) });
     function groundAt(x, y) { let top = 0.12; for (const l of layers) if (l.a.length && G.pointInArea(l.a, x, y)) top = l.heightAt ? l.heightAt([x, y]) : l.h; return top; }
     for (const s of steps) {
         const height = p => s.h0 + (s.h1 - s.h0) * ((p[0] - s.at[0]) * s.d[0] + (p[1] - s.at[1]) * s.d[1]) / s.run;
@@ -128,11 +132,12 @@ export function compileMap(doc) {
         const areas = levels.map((_, l) => levelArea(b, l, n)).concat([[]]);
         const toMap = p => G.place([p], { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 })[0];
         const box = G.areaBounds(areas.filter(a => a.length).flat().length ? G.union(areas) : [[[[b.x || 0, b.y || 0]]]]);
-        const info = { id: b.id, name: b.name || b.id, solid: !!b.solid, structure: !b.blocks?.length, box, floors: F.map(H), levels: n, rot: b.rot || 0 };
-        buildings.push(info);
-        const used = new Set();
+        const info = { id: b.id, name: b.name || b.id, solid: !!b.solid, structure: !b.blocks?.length, box, floors: F.map(H), levels: n, rot: b.rot || 0, finish: b.finish || null, theme: b.theme, inner: b.inner, rooms: (b.rooms || []).filter(q => ROOM_STYLES[q.style]).map(q => ({ level: num(q.level, 0), style: q.style, theme: q.theme, look: q.look, area: G.shapeArea({ shape: 'box', ...q }, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }) })) };
+        info.areas = areas.slice(0, n); buildings.push(info);
+        const used = new Set(), sets = (b.rooms || []).filter(q => ROOM_SETS[q.set]);
+        for (const q of sets) info.rooms.push({ id: q.id, level: num(q.level, 0), set: q.set, style: ROOM_SETS[q.set].style, theme: q.theme, look: q.look, area: G.shapeArea({ shape: 'box', x: q.x, y: q.y, w: q.w, d: q.d }, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }) });
 
-        const holes = levels.map(() => []).concat([[]]), arrivals = [];
+        const holes = levels.map(() => []).concat([[]]), torn = levels.map(() => []).concat([[]]), arrivals = (b.gaps || []).map(g => ({ p: toMap([g.x, g.y]), h: num(g.h, F[num(g.level, n)]) }));
         const stairs = (b.stairs || []).map(s => {
             const from = num(s.level, 0), h0 = num(s.h0, F[from]), h1 = num(s.h1, F[Math.min(n, from + 1)]), rise = h1 - h0;
             const yaw = num(s.yaw, 0) + (b.rot || 0), at = toMap([s.x, s.y]), width = num(s.width, 1.4);
@@ -155,7 +160,7 @@ export function compileMap(doc) {
             holes[l].push(G.area(G.place([[t0, -w], [t1, -w], [t1, w], [t0, w]], { x: st.at[0], y: st.at[1], rot: st.yaw })));
         }
         for (const l of b.ladders || []) { const p = toMap([l.x, l.y]), d = G.rotatePt([1, 0], (num(l.yaw, 0) + (b.rot || 0)) * G.DEG); arrivals.push({ p: [p[0] + d[0] * 0.7, p[1] + d[1] * 0.7], h: num(l.h1, F[n]) }); }
-        for (const h of b.hatches || []) holes[num(h.level, 1)]?.push(G.shapeArea(h, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }));
+        for (const h of b.hatches || []) { const a = G.shapeArea(h, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }), l = num(h.level, 1); holes[l]?.push(a); if (h.rail === false) torn[l]?.push(a); }
 
         const railing = (a, h, level, r, skip = () => false) => {
             for (const poly of a) for (const ring of poly) for (const stretch of G.cutLine(ring, true, [], 1.1)) {
@@ -170,9 +175,10 @@ export function compileMap(doc) {
             innerWalls(l, f, c, skin);
             if (!a.length) continue;
             const cut = G.subtract(a, ...holes[l]);
-            const floorMat = l ? 'carpet' : 'oak_floor';
-            if (!b.solid) for (const tile of G.tiles(cut, FLOOR_TILE)) add({ kind: 'floor', mat: levels[l].floor || floorMat, look: l ? 'floor_upper' : 'floor', walk: true, whole: false, skin, ref: lref, building: b.id, level: l, solids: tile.flatMap(p => G.convexPieces(p)).map(r => G.solid(r, H(f - (l ? SLAB : 0.4)), H(f))) });
-            if (l) railing(G.intersect(G.union(holes[l]), a), f, l, lref, m => !G.pointInArea(a, m[0], m[1]) || stairs.some(s => Math.abs(s.h1 - f) < 0.1 && s.kind === 'straight' && G.dist(m, [s.at[0] + s.d[0] * s.run, s.at[1] + s.d[1] * s.run]) < 0.5));
+            const flood = levels[l].flood, floorMat = l ? 'carpet' : 'oak_floor';
+            const laid = info.rooms.filter(q => q.level === l), rest = laid.length ? G.subtract(cut, ...laid.map(q => q.area)) : cut, base = themeOf({ style: Array.isArray(b.finish) ? b.finish[l] : b.finish, theme: b.theme, look: b.inner })?.floor || levels[l].look || (l ? 'floor_upper' : 'floor');
+            if (!b.solid) for (const [zone, look] of [[rest, base], ...laid.map(q => [G.intersect(cut, q.area), themeOf(q).floor])]) if (zone.length) for (const tile of G.tiles(zone, FLOOR_TILE)) add({ kind: 'floor', mat: flood || levels[l].floor || floorMat, look: flood || look, walk: true, whole: false, skin, ref: lref, building: b.id, level: l, solids: tile.flatMap(p => G.convexPieces(p)).map(r => G.solid(r, H(f - (l ? SLAB : 0.4)), H(f))) });
+            if (l) railing(G.subtract(G.intersect(G.union(holes[l]), a), ...torn[l]), f, l, lref, m => !G.pointInArea(a, m[0], m[1]) || stairs.some(s => Math.abs(s.h1 - f) < 0.1 && s.kind === 'straight' && G.dist(m, [s.at[0] + s.d[0] * s.run, s.at[1] + s.d[1] * s.run]) < 0.5));
 
             const openings = (b.openings || []).filter(o => o.block && num(o.level, 0) === l).map(o => ({ o, block: (b.blocks || []).find(k => k.id === o.block) }));
             for (const { o, block } of openings) if (!block) warn(`${ref}/openings/${o.id}`, `Block "${o.block}" does not exist.`);
@@ -203,7 +209,7 @@ export function compileMap(doc) {
                     if (hit?.clear) spans.push(hit); else warn(`${ref}/walls/${w.id}`, 'An opening does not fit on this wall.');
                 }
                 const h0 = f + num(w.lift, 0), h1 = w.height ? h0 + w.height : c - SLAB;
-                wall(path, false, spans, { t: num(w.thickness, INNER), f: h0, c: h1, mat: WALL_MATERIALS[w.material || 'drywall'], look: 'wall_inner', ref: `${ref}/walls/${w.id}`, level: l, b, skin: w.skin || skin });
+                wall(path, false, spans, { t: num(w.thickness, INNER), f: h0, c: h1, mat: WALL_MATERIALS[w.material || 'drywall'], look: 'wall_inner', ref: `${ref}/walls/${w.id}`, level: l, b, skin: w.skin || skin, low: !!w.height && w.height < 2 });
             }
         }
         function roof(exposed, l, h, above) {
@@ -213,10 +219,11 @@ export function compileMap(doc) {
                 for (const k of (b.blocks || []).filter(k => covers(k, l, n))) pitched(k, h, l, opt, rref);
                 return;
             }
-            const cut = G.subtract(exposed, ...holes[l + 1]);
-            for (const tile of G.tiles(cut, FLOOR_TILE)) add({ kind: 'floor', roof: true, mat: 'concrete', look: 'roof', walk: true, whole: false, skin: b.skin, ref: rref, building: b.id, level: l + 1, solids: tile.flatMap(p => G.convexPieces(p)).map(r => G.solid(r, H(h - SLAB), H(h))) });
+            const cut = G.subtract(exposed, ...holes[l + 1]), flush = l + 1 <= num(opt.flush, 0), look = flush ? opt.look || 'paving' : 'roof';
+            railing(G.subtract(G.intersect(G.union(holes[l + 1]), exposed), ...torn[l + 1]), h, l + 1, rref, m => stairs.some(s => Math.abs(s.h1 - h) < 0.1 && s.kind === 'straight' && G.dist(m, [s.at[0] + s.d[0] * s.run, s.at[1] + s.d[1] * s.run]) < 0.5));
+            for (const tile of G.tiles(cut, FLOOR_TILE)) add({ kind: 'floor', roof: true, mat: 'concrete', look, walk: true, whole: false, skin: b.skin, ref: rref, building: b.id, level: l + 1, solids: tile.flatMap(p => G.convexPieces(p)).map(r => G.solid(r, H(h - SLAB), H(h))) });
             const p = num(opt.parapet, 0.9);
-            if (!(p > 0.05)) return;
+            if (!(p > 0.05) || flush) return;
             for (const poly of exposed) for (const ring of poly) for (const stretch of G.cutLine(ring, true, [], SECTION)) {
                 const quads = strip(ring, true, stretch, 0, -WALL), mid = centre(quads);
                 if (above.length && G.pointInArea(above, ...nudge(ring, stretch, 0.2))) continue;
@@ -289,6 +296,12 @@ export function compileMap(doc) {
             const p = toMap([l.x, l.y]), yaw = num(l.yaw, 0) + (b.rot || 0), h0 = num(l.h0, num(l.level, null) != null ? F[l.level] : 0.12), h1 = num(l.h1, F[n]);
             add({ kind: 'ladder', mat: 'ladder', look: 'metal', skin: b.skin, ref: `${ref}/ladders/${l.id}`, building: b.id, level: 0, ladder: { at: p, yaw, h0: H(h0), h1: H(h1) }, solids: [G.solid(G.place([[-0.08, -0.25], [0.08, -0.25], [0.08, 0.25], [-0.08, 0.25]], { x: p[0], y: p[1], rot: yaw }), H(h0), H(h1 + 1))] });
         }
+        const local = { x: 0, y: 0, rot: 0 }, plan = new Map(), areaAt = l => { if (!plan.has(l)) plan.set(l, levelArea({ ...b, ...local }, l, n)); return plan.get(l); };
+        for (const q of sets) {
+            const l = num(q.level, 0), set = ROOM_SETS[q.set], nx = Math.max(1, Math.round(q.w / 5)), ny = Math.max(1, Math.round(q.d / 5));
+            for (const p of layoutRoom(b, q, F, areaAt, (k, o) => openingAnchor(local, k, o))) prop(p, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }, F[l], `${ref}/rooms/${q.id}/items/${p.id}`, b.id, l, b.skin);
+            if (q.lamps !== false) for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) prop({ kind: set.lamp || 'strip_light', x: q.x + (i + 0.5) * q.w / nx, y: q.y + (j + 0.5) * q.d / ny }, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }, F[l + 1] - 0.29, `${ref}/rooms/${q.id}/lamp`, b.id, l, b.skin);
+        }
         for (const p of b.props || []) prop(p, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }, num(p.h, F[num(p.level, 0)]), `${ref}/props/${p.id}`, b.id, p.h == null ? num(p.level, 0) : Math.max(0, F.findLastIndex(f => f <= p.h + 0.05)), b.skin);
     }
 
@@ -306,7 +319,7 @@ export function compileMap(doc) {
         const off = closed ? [0, -t] : [t / 2, -t / 2];
         for (const stretch of G.cutLine(line, closed, spans, SECTION)) {
             const quads = strip(line, closed, stretch, ...off), op = stretch.opening;
-            if (!op) { add({ kind: 'wall', mat: o.mat, look: o.look, outer: !!o.outer, s0: stretch.s0, ...common, h0: H(f), h1: H(c), line: quads, solids: quads.map(q => G.solid(q, H(f), H(c))) }); continue; }
+            if (!op) { add({ kind: 'wall', mat: o.mat, look: o.look, low: !!o.low, outer: !!o.outer, s0: stretch.s0, ...common, h0: H(f), h1: H(c), line: quads, solids: quads.map(q => G.solid(q, H(f), H(c))) }); continue; }
             const def = op.def, h0 = f + def.sill, h1 = Math.min(c - (closed ? SLAB : 0.05), h0 + def.h), oref = o.outer ? `buildings/${o.b.id}/openings/${op.id}` : o.ref;
             const solids = [];
             if (def.sill > 0.02) solids.push(...quads.map(q => G.solid(q, H(f), H(h0))));
@@ -344,11 +357,16 @@ export function compileMap(doc) {
         const def = p.kind === 'piece' ? { size: [num(p.w, 0), num(p.d, 0), num(p.tall, 0)], mat: p.mat || null, pieces: p.pieces || [[p.piece, 0, 0, 0]], round: p.round } : PROPS[p.kind];
         if (!def) { warn(ref, `Unknown prop "${p.kind}".`); return; }
         const at = G.place([[p.x, p.y]], frame)[0], rot = num(p.yaw, 0) + (frame.rot || 0), k = num(p.scale, 1), [w, d, tall] = def.size.map(v => v * k);
-        const model = { pieces: def.pieces, at: [at[0], at[1], H(h)], rot, scale: k, tint: p.tint || null, wreck: def.wreck || null };
-        if (def.light) { const q = G.place([[def.light[0], def.light[1]]], { x: at[0], y: at[1], rot })[0]; lights.push({ x: q[0], y: q[1], h: H(h) + def.light[2], color: p.color || def.color || '#ffd9a0' }); lamps.push({ kind: { ceiling_pendant: 'pendant_lamp' }[def.pieces[0][0]] || def.pieces[0][0], x: at[0] - 0.5, y: at[1] - 0.5, z: H(h), yaw: -rot * G.DEG }); }
-        if (def.lamp || LAMPS.has(def.pieces[0]?.[0])) lamps.push({ kind: def.pieces[0][0], x: at[0] - 0.5, y: at[1] - 0.5, z: H(h), yaw: -rot * G.DEG });
+        const model = { pieces: def.pieces, at: [at[0], at[1], H(h)], rot, scale: k, tint: p.tint || null, ...(p.art ? { art: p.art } : {}), wreck: def.wreck || null, ...(def.boxes ? { boxes: def.boxes } : {}) };
+        if (def.light) { const q = G.place([[def.light[0], def.light[1]]], { x: at[0], y: at[1], rot })[0]; lights.push({ x: q[0], y: q[1], h: H(h) + def.light[2] - (def.ceiling || 0), color: p.color || def.color || '#ffd9a0' }); lamps.push({ kind: { ceiling_pendant: 'pendant_lamp' }[def.pieces[0][0]] || def.pieces[0][0], x: at[0] - 0.5, y: at[1] - 0.5, z: H(h) - (def.ceiling || 0), yaw: -rot * G.DEG }); }
+        if (def.lamp || !def.light && LAMPS.has(def.pieces[0]?.[0])) lamps.push({ kind: def.pieces[0][0], x: at[0] - 0.5, y: at[1] - 0.5, z: H(h), yaw: -rot * G.DEG });
         if (def.pillar) { const top = num(p.tall, tall); add({ kind: 'post', mat: def.mat, look: 'trim', skin, ref, building, level, solids: [G.solid(G.place(G.shapeRing({ shape: 'round', r: w / 2 }), { x: at[0], y: at[1] }), H(h), H(h + top))] }); return; }
-        if (!def.mat) { decor.push({ ref, model, building, level, skin }); return; }
+        if (def.rubble) {
+            const chunks = [[-0.62, -0.1, 0.42, 0.5, 0.7, 12], [0.02, 0.12, 0.5, 0.46, 0.92, -24], [0.62, -0.08, 0.4, 0.44, 0.62, 38], [-0.3, 0.45, 0.32, 0.2, 0.34, 60], [0.42, 0.48, 0.3, 0.2, 0.28, -15], [0.3, -0.5, 0.34, 0.18, 0.36, 20]];
+            const solids = chunks.map(([u, v, a, b, top, turn], i) => { const r = G.place(G.place([[-a, -b * 0.8], [a * 0.7, -b], [a, b * 0.6], [-a * 0.5, b]], { x: u, y: v, rot: turn }), { x: at[0], y: at[1], rot }).map(G.roundPt), c = G.place([[u, v]], { x: at[0], y: at[1], rot })[0], d = G.rotatePt([1, 0], (turn * 3 + i * 70 + rot) * G.DEG); return G.solid(r, H(h) - 0.1, q => H(h) + top * (0.86 + 0.32 * ((q[0] - c[0]) * d[0] + (q[1] - c[1]) * d[1]))); });
+            add({ kind: 'post', prop: p.kind, mat: def.mat, look: 'slab', skin, ref, building, level, solids }); return;
+        }
+        if (!def.mat) { decor.push({ ref, model, building, level, skin, ceiling: !!def.ceiling }); return; }
         const ring = G.place(def.round ? G.shapeRing({ shape: 'round', r: w / 2 }) : [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]], { x: at[0], y: at[1], rot });
         const height = def.solidH || tall, solids = [G.solid(ring, H(h), H(h) + (def.low ? def.low[0] : height))];
         if (def.low) solids.push(G.solid(G.place([[-w * 0.27, -d * 0.42], [w * 0.27, -d * 0.42], [w * 0.27, d * 0.42], [-w * 0.27, d * 0.42]], { x: at[0], y: at[1], rot }), H(h) + def.low[0], H(h) + height));
@@ -358,7 +376,9 @@ export function compileMap(doc) {
     for (const l of doc.lights || []) lights.push({ x: l.x, y: l.y, h: H(num(l.h, 3)), color: l.color || '#ffd9a0', range: l.range, power: l.power });
 
     const top = Math.max(base + 6, ...parts.map(p => Math.max(...p.solids.map(s => s.z1))));
-    return { width: doc.width, depth: doc.depth, height: Math.ceil(top) + 2, base, parts, buildings, warnings, lights, lamps, decor, paint, roadArea };
+    const done = { width: doc.width, depth: doc.depth, height: Math.ceil(top) + 2, base, parts, buildings, warnings, lights, lamps, decor, paint, roadArea };
+    const scars = (doc.buildings || []).flatMap(b => (b.scars || []).map(s => { const [x, y] = G.place([[s.x, s.y]], { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 })[0]; return { x, y, h: H(num(s.h, levelHeights(b)[num(s.level, 0)] + 1.6)), r: num(s.r, 3), building: b.id }; }));
+    return scars.length ? ruin(done, scars) : done;
 }
 
 function strip(line, closed, stretch, out, inn) {

@@ -14,7 +14,7 @@ export const SHOOT_HOUSE_PROGRAM = Object.freeze({
 });
 
 export const TUTORIAL_LAYOUT = Object.freeze({
-    spawns: [[15, 28], [18, 28], [21, 28], [11, 27], [17, 30], [20, 30]],
+    spawns: [[15, 28], [18, 28], [21, 28], [10, 24], [17, 30], [20, 30]],
     coverSpot: { x: 15, y: 26 },
     laneTarget: { x: 18, y: 21 },
     abilitySpot: { x: 17, y: 25 },

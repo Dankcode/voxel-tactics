@@ -4,7 +4,7 @@ import { Battle } from './Battle.js';
 import { VoxelStore } from '../voxel/VoxelStore.js';
 import { MAT } from '../voxel/Materials.js';
 import { createRng } from '../util/Rng.js';
-import { WEAPONS } from '../content/weapons.js';
+import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { fireMode, projectileDamage, bulletDamageSummary, weaponBuild } from './FireControl.js';
 import { reserveAmmo, carryWeight, storageOf, inventoryMove, grantTestArsenal, equipCargo, validateLoadout } from '../inventory/Equipment.js';
 import { validateInventory, walkInventory } from '../inventory/Inventory.js';
@@ -63,7 +63,7 @@ test('formation plans do not teleport; a second member must walk onto a slot bef
  const p=b.formations.plannedSlots(f)[2];assert.ok(b.apply({type:'move',unitId:c.id,to:p}).ok);assert.equal(f.assembling,false);assert.equal(c.formationId,f.id);c.ap=1;assert.ok(b.moveBudget(a)<=b.mobility(c));
 });
 test('the test arsenal carries every throwable, all guns, ammo, and a usable spare rig',()=>{
- const b=arena(),u=b.unit('p0');grantTestArsenal(u);for(const id of Object.keys(WEAPONS))assert.ok(u.weapons.includes(id));for(const id of ['fire_flask','frost_flask','water_flask','gale_flask','powder_bomb','smoke_pot','breach_charge','medkit'])assert.ok(u.items[id]>0,id);assert.ok([...walkInventory(u.inventory)].some(s=>s.id==='spare-ammo'));assert.ok(reserveAmmo(u,WEAPONS.longrifle)>0);
+ const b=arena(),u=b.unit('p0');grantTestArsenal(u);for(const id of Object.keys(WEAPONS))assert.ok(u.weapons.includes(id));for(const id of Object.keys(THROWABLES))assert.ok(u.items[id]>0,id);assert.ok([...walkInventory(u.inventory)].some(s=>s.id==='spare-ammo'));assert.ok(reserveAmmo(u,WEAPONS.longrifle)>0);
 });
 test('equipment swaps preserve carried items and keep helmet protection separate from body armor',()=>{
  const b=arena(),u=b.unit('p0');u.inventory=[{id:'helmet',itemId:'helmet_heavy',x:0,y:0,rotated:false},{id:'vest',itemId:'armor_light',x:2,y:0,rotated:false}];

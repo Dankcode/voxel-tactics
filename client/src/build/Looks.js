@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { layered, sheetsReady } from './Sheets.js';
+import { liquid } from './Liquids.js';
 
 const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 } };
 export const lightUniforms = uniforms;
@@ -6,8 +8,8 @@ export const lightUniforms = uniforms;
 export class Looks {
     constructor(library) { this.library = library; this.cache = new Map(); this.waiting = new Set(); }
     key(look, extra = '') { return `${JSON.stringify(look)}|${extra}`; }
-    get(look, { glass = false, instanced = false } = {}) {
-        const key = this.key(look, `${glass}${instanced}`);
+    get(look, { glass = false, instanced = false, wet = 0 } = {}) {
+        const key = this.key(look, `${glass}${instanced}${wet}`);
         let m = this.cache.get(key);
         if (m) return m;
         const opacity = look.opacity ?? 1;
@@ -16,6 +18,8 @@ export class Looks {
             emissive: look.emissive || '#000000', emissiveIntensity: look.glow ?? 0,
             transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: glass ? THREE.DoubleSide : THREE.FrontSide
         });
+        if (look.liquid) liquid(m, look); else if (look.sheet) layered(m, look);
+        if (wet && !look.liquid) { m.roughness = Math.max(0.22, m.roughness - 0.55 * wet); m.color.multiplyScalar(1 - 0.2 * wet); }
         if (look.gain) m.color.multiplyScalar(look.gain);
         if (look.tex) {
             for (const [slot, normal] of [['map', false], ['normalMap', true]]) {
@@ -28,9 +32,39 @@ export class Looks {
         this.cache.set(key, m);
         return m;
     }
-    ready() { return Promise.all([...this.waiting]); }
+    ready() { return Promise.all([...this.waiting, sheetsReady()]); }
     dispose() { for (const m of this.cache.values()) m.dispose(); this.cache.clear(); }
 }
+
+export const PEEL = { uPeel: { value: new THREE.Vector4() }, uPeelY: { value: 1e6 } };
+export function peel(deck) { PEEL.uPeel.value.set(...(deck?.box || [0, 0, 0, 0])); PEEL.uPeelY.value = deck ? deck.h : 1e6; }
+const NEAR = {
+    head: 'attribute vec4 aNear;\nvarying float vNear;\nvarying vec3 vPeel;\n',
+    vertex: cap => `#include <project_vertex>
+            vNear = -1.0; float nearK = 0.0; vec4 nearP = vec4(transformed, 1.0);
+            #ifdef USE_INSTANCING
+                nearP = instanceMatrix * nearP;
+            #endif
+            vPeel = (modelMatrix * nearP).xyz;
+            if (aNear.w > 6.5) {
+                vec2 back = vec2(viewMatrix[0][2], viewMatrix[2][2]); float lean = length(back);
+                nearK = smoothstep(0.1, 0.42, dot(aNear.xy, back / max(lean, 0.001)) * smoothstep(0.16, 0.4, lean));
+                vNear = vPeel.y - aNear.z - mix(6.5, 1.02, nearK);
+            }
+            ${cap ? 'if (nearK <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);' : ''}`,
+    fragment: 'void main() {\n    if (vNear > 0.0 || vPeel.y > uPeelY && vPeel.x > uPeel.x && vPeel.z > uPeel.y && vPeel.x < uPeel.z && vPeel.z < uPeel.w) discard;'
+};
+export function nearCut(m, { cap = false } = {}) {
+    const before = m.onBeforeCompile, own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : '';
+    m.onBeforeCompile = (shader, renderer) => {
+        before?.call(m, shader, renderer);
+        Object.assign(shader.uniforms, PEEL); shader.vertexShader = NEAR.head + shader.vertexShader.replace('#include <project_vertex>', NEAR.vertex(cap));
+        shader.fragmentShader = `varying float vNear;\nvarying vec3 vPeel;\nuniform vec4 uPeel;\nuniform float uPeelY;\n${shader.fragmentShader.replace('void main() {', NEAR.fragment)}`;
+    };
+    m.customProgramCacheKey = () => `near-${cap}${own}`;
+    return m;
+}
+export const capMaterial = () => nearCut(new THREE.MeshBasicMaterial({ color: '#2b2f33', side: THREE.BackSide }), { cap: true });
 
 export function litByGrid(m) {
     const before = m.onBeforeCompile;
@@ -50,8 +84,9 @@ export function litByGrid(m) {
             float rise = clamp((vRise.x - uStreet) / 3.4, -1.0, 2.0) * smoothstep(0.7, 0.95, vRise.y);
             diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`);
     };
-    m.customProgramCacheKey = () => 'grid-lit-2';
-    return m;
+    const own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : '';
+    m.customProgramCacheKey = () => `grid-lit-2${own}`;
+    return nearCut(m);
 }
 
 export class LightGrid {

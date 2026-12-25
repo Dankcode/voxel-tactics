@@ -84,7 +84,7 @@ test('Recon Scan: approximate circles around every hostile in range, shared squa
 test('faster soldiers: tiles per AP scale with B.moveScale, light kit adds and heavy kit takes away', () => {
     const b = arena(), u = b.unit('p0');
     const base = b.mobility(u);
-    assert.ok(B.moveScale > 1);
+    assert.equal(B.moveScale, 1, 'the original movement distance');
     assert.ok(Math.abs(base - (u.mobility + gearMove(u)) * B.moveScale * (1 - loadPenalty(u))) < 1e-9, `${base} tiles per AP`);
     u.equipment.rig = 'rig_scout'; u.equipment.backpack = 'pack_recon';
     assert.ok(b.mobility(u) > base, 'scout rig + recon pack');

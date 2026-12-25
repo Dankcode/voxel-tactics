@@ -1,3 +1,4 @@
+import { ruinCost } from '../../../shared/battle/Jewels.js';
 import { portraitSrc } from './Portraits.js';
 import { EquipmentPanel } from './EquipmentPanel.js';
 import { reserveAmmo } from '../../../shared/inventory/Equipment.js';
@@ -18,6 +19,8 @@ import { alive, partArmor } from '../../../shared/battle/Units.js';
 import { coverAgainst, COVER } from '../../../shared/voxel/Cover.js';
 import { inZone, extractionOpen, objectiveStatus } from '../../../shared/battle/Objectives.js';
 import { ICONS, weaponIcon } from './Icons.js';
+import { armOf } from '../../../shared/battle/FireControl.js';
+import { skillOf } from '../../../shared/battle/Perks.js';
 import { TERRAIN_CUES } from '../render/MaterialLibrary.js';
 import { QUALITY, setQuality } from '../render/Quality.js';
 import { TacticalLog } from './TacticalLog.js';
@@ -88,7 +91,7 @@ export class Hud {
         root.innerHTML = `
             <div class="topbar">
                 <div class="map-marks" aria-label="Map markers">${['red','blue','green'].map(c=>`<button data-act="mark" data-arg="${c}" aria-label="Mark ${c} block" title="Mark ${c} block · click again on the same block to clear" style="--mark:${c==='red'?'#ff4949':c==='blue'?'#4c9cff':'#56ef93'}">!</button>`).join('')}</div>
-                <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="turntimer hidden"></div></div>
+                <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="turntimer hidden"></div><div class="conditions hidden" aria-label="Weather and hazards"></div></div>
                 <div class="tools"><button class="tool-btn" data-act="tutManual" title="Field Manual: recon, destruction, ballistics, and squad skills" aria-label="Field Manual"><span>Guide</span></button><button class="tool-btn" data-act="inventory" title="Open soldier inventory & body status (I)" aria-label="Inventory">${ICONS.backpack}<span>Inventory</span><kbd>I</kbd></button><button class="tool-btn speed-toggle" data-act="cycleSpeed" title="Turn & animation speed (Space during enemy turn)">1×</button><button class="tool-btn" data-act="options" title="Settings & controls" aria-label="Settings">${ICONS.gear}<span>Settings</span></button><button class="tool-btn" data-act="menu" title="Return to main menu" aria-label="Main Menu"><span>Menu</span></button><button data-act="endTurn" class="endturn" title="Finish Turn (Enter)">Finish Turn</button></div>
             </div>
             <div class="camera-nav" aria-label="Camera controls">
@@ -115,6 +118,7 @@ export class Hud {
             <div class="tut-arrow hidden" aria-hidden="true"></div>
             <div class="tut-world-pin hidden" aria-hidden="true"></div>
             <div class="banner"><div class="b1"></div><div class="b2"></div></div>
+            <div class="title-card" aria-live="polite"></div>
             <div class="toast"></div>
             <div class="cursortip hidden"></div>
             <div class="enemyturn hidden"><i></i><span>ENEMY ACTIVITY</span><button class="speed-pill" data-act="cycleSpeed" title="Fast-forward enemy turn (Space)">1×</button></div>
@@ -237,6 +241,7 @@ export class Hud {
             case 'endTurn': g.endTurn(); return;
             case 'closePanel': this.hidePanel(); return;
             case 'restart': g.restart(); return;
+            case 'nextWorld': g.nextWorld(); return;
             case 'nextOp': g.deployNextOp(arg); return;
             case 'rtab': this.reportTab(arg); return;
             case 'reportCopy': this.copyReport(); return;
@@ -291,7 +296,7 @@ export class Hud {
         const g = this.game, o = g.options, el = this.el('.options');
         if (el.classList.contains('hidden')) return;
         const row = (k, label) => `<button data-act="opt" data-arg="${k}" class="${o[k] ? 'on' : ''}">${o[k] ? '☑' : '☐'} ${label}</button>`;
-        const html = `<h3>Settings <button data-act="options">✕</button></h3><h4>Gameplay</h4><label>Turn / animation speed<select data-setting="turnSpeed">${[.5,1,1.5,2,3].map(n=>`<option value="${n}" ${Number(o.turnSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label><label>Camera rotation<select data-setting="rotateSpeed">${[.5,1,1.5,2].map(n=>`<option value="${n}" ${Number(o.rotateSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('confirmMoves','Confirm movement destinations')}${row('showEnemyBars','Show enemy health')}<label>Aim sensitivity<select data-setting="aimSensitivity">${[.25,.5,.75,1].map(n=>`<option value="${n}" ${Number(o.aimSensitivity??.5)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('aimSway','Reticle breathing')}<label>Soldier name and AP tags<select data-setting="unitTags" data-type="string">${[['selected','Selected soldier'],['always','Whole squad'],['flash','Only briefly']].map(([v,l])=>`<option value="${v}" ${(o.unitTags||'selected')===v?'selected':''}>${l}</option>`).join('')}</select></label><button data-act="debug">Test / debug tools (F1)</button><button data-act="inventory">Equipment and body status (I)</button><button data-act="menu">Return to menu</button>${row('autoEndTurn', 'Auto end turn when the squad is spent')}${row('autoNext', 'Auto-select the next ready soldier')}${row('followCamera', 'Camera follows actions')}
+        const html = `<h3>Settings <button data-act="options">✕</button></h3><h4>Gameplay</h4><label>Turn / animation speed<select data-setting="turnSpeed">${[.5,1,1.5,2,3].map(n=>`<option value="${n}" ${Number(o.turnSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label><label>Camera rotation<select data-setting="rotateSpeed">${[.5,1,1.5,2].map(n=>`<option value="${n}" ${Number(o.rotateSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('confirmMoves','Confirm movement destinations')}${row('showEnemyBars','Show enemy health')}<label>Aim sensitivity<select data-setting="aimSensitivity">${[.25,.5,.75,1].map(n=>`<option value="${n}" ${Number(o.aimSensitivity??.5)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('aimSway','Reticle breathing')}<label>Soldier name and AP tags<select data-setting="unitTags" data-type="string">${[['selected','Selected soldier'],['always','Whole squad'],['flash','Only briefly']].map(([v,l])=>`<option value="${v}" ${(o.unitTags||'selected')===v?'selected':''}>${l}</option>`).join('')}</select></label><button data-act="debug">Test / debug tools (F1)</button><button data-act="inventory">Equipment and body status (I)</button><button data-act="menu">Return to menu</button>${row('autoEndTurn', 'Auto end turn when the squad is spent')}${row('autoNext', 'Auto-select the next ready soldier')}${row('followCamera', 'Camera follows actions')}${row('openingShot', 'Show the place before the first round')}
             <h4>Audio</h4><label>Sound effects volume<input type="range" data-setting="soundVolume" min="0" max="1" step="0.05" value="${o.soundVolume ?? 0.65}" aria-label="Sound effects volume"></label>
             <h4>Camera</h4>${row('edgeScroll', 'Screen-edge scrolling')}<button data-act="proj" class="${g.scene.projection === 'ortho' ? 'on' : ''}">${g.scene.projection === 'ortho' ? '☑' : '☐'} Isometric (orthographic) view (V)</button>
             <div class="camhint" style="font-size:11px;opacity:.7;line-height:1.5;margin:4px 0 2px">Z / X or Shift+Wheel floor up / down · WASD, arrows, screen edge pan · left or right-drag pan · fixed camera angles · wheel zoom-to-cursor cuts building interiors (max zoom shows 1st floor) · Q/E rotate · H / Home centre on soldier · V isometric · while aiming: A/D or Q/E rotate camera · W/S step cover · click canvas or drag/arrows aim · wheel zoom · Tab next target · click/Space fire · Esc back</div>
@@ -300,6 +305,10 @@ export class Hud {
             <h4>Readability</h4><button data-act="cue" data-arg="uGrid" class="${TERRAIN_CUES.uGrid.value ? 'on' : ''}">${TERRAIN_CUES.uGrid.value ? '☑' : '☐'} Debug tile grid</button><button data-act="cue" data-arg="uRim" class="${TERRAIN_CUES.uRim.value ? 'on' : ''}">${TERRAIN_CUES.uRim.value ? '☑' : '☐'} Ledge rims (orange = 2+ drop)</button><button data-act="ao" class="${g.scene.ao ? 'on' : ''}">${g.scene.ao ? '☑' : '☐'} Ambient occlusion</button>
             <h4>Lighting</h4><div class="row">${['day', 'dawn', 'overcast', 'dusk', 'night', 'night-ops', 'noir'].map(l => `<button data-act="lighting" data-arg="${l}" class="${g.scene.lightingName === l ? 'on' : ''}">${l}</button>`).join('')}</div>`;
         setHtml(el, html, { preserveScroll: true });
+    }
+    conditions(list = []) {
+        const el = this.el('.conditions'); if (!el) return; const html = list.map(q => `<span class="${q.near ? 'near' : ''}" title="${esc(q.text)}"><i style="background:${q.color || '#c9d3d6'}"></i>${esc(q.name)}</span>`).join('');
+        el.classList?.toggle?.('hidden', !list.length); if (el._html !== html) { el._html = html; el.innerHTML = html; }
     }
     log(text, cls = '', meta = null) {
         this.lines.push(`<div class="${cls}">${esc(text)}</div>`);
@@ -340,6 +349,11 @@ export class Hud {
         clearTimeout(this.bannerTimer);
         this.bannerTimer = setTimeout(() => { b.className = `banner ${cls || ''}`; this._bannerAt = Date.now(); }, BANNER_HOLD_MS);
     }
+    titleCard(card) {
+        const el = this.el('.title-card'); if (!el) return;
+        this.root.classList.toggle('opening', !!card); el.classList.toggle('show', !!card); if (!card) return;
+        el.innerHTML = `${card.code ? `<small>${esc(card.code)}</small>` : ''}<h2>${esc(card.name)}</h2>${card.place ? `<i>${esc(card.place)}</i>` : ''}<p>${esc(card.text)}</p>${card.notes.length ? `<ul>${card.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
+    }
     squadSpent(on) { this.spent = on; this.el('.endturn').classList.toggle('pulse', !!on); }
     cursorTip(x, y, html) {
         const el = this.el('.cursortip');
@@ -354,24 +368,28 @@ export class Hud {
 
     slotsFor(u) {
         const b = this.game.battle, mode = this.game.mode, s = [];
-        const ap = u.ap, w = WEAPONS[u.weapon];
+        const ap = u.ap, w = armOf(u, u.weapon);
         const armsOut = !!u.parts?.armL?.disabled && !!u.parts?.armR?.disabled && w.ap > 1 && w.id !== 'handcannon';
         s.push({ key: `weapon:${w.id}`, act: w.kind === 'melee' ? 'melee' : 'weapon', arg: w.id, group: 'weapon', icon: weaponIcon(w), name: w.kind === 'melee' ? 'Melee' : 'Shoot', cost: String(b.shotAp(u, w)), sub: w.ammo ? `${u.ammo[w.id] || 0} − ${reserveAmmo(u, w)} · ${fireMode(u, w).toUpperCase()}` : '', on: mode.kind === 'shoot' || mode.kind === 'melee', disabled: armsOut || ap < b.shotAp(u, w) || (w.ammo && u.ammo[w.id] < 1), tip: armsOut ? 'Both arms disabled — switch to sidearm' : `${w.name} · put the reticle on an enemy's body part · Space fires` });
-        const owId = watchWeapon(u), ow = WEAPONS[owId];
+        const owId = watchWeapon(u), ow = armOf(u, owId);
         s.push({ key: 'overwatch:', group: 'weapon', act: 'overwatch', icon: ICONS.overwatch, name: 'Overwatch', cost: 'all', disabled: !ow || ap < ow.ap || (u.ammo[ow.id] ?? 0) < (ow.perShot || 1), on: mode.kind === 'overwatch', tip: ow ? '<b>Overwatch</b> · choose direction · all AP · <span style="color:#5ff2d6">Teal ≥65%</span> / <span style="color:#ffb347">Amber &lt;65%</span> estimated hit' : 'Overwatch · requires a ranged weapon' });
         s.push({ key: 'reload:', act: 'reload', icon: ICONS.reload, name: 'Reload', group: 'weapon', cost: String(w.reloadAp ?? 1), disabled: w.boltAction || !w.ammo || ap < w.reloadAp || u.ammo[w.id] >= w.ammo || reserveAmmo(u, w) < 1, tip: w.boltAction ? 'Bolt cycles loose rounds automatically' : 'Reload from carried loose rounds' });
 
+        for (const id of u.weapons.filter(id => id !== u.weapon).slice(0, 2)) {
+            const o = armOf(u, id), empty = !!o.ammo && !(u.ammo[id] > 0);
+            s.push({ key: `other:${id}`, act: 'swapTo', arg: id, group: 'weapon', icon: weaponIcon(o), name: o.name, cost: '0', sub: o.ammo ? `${u.ammo[id] || 0} − ${reserveAmmo(u, o)}` : '', disabled: false, tip: `<b>${esc(o.name)}</b> · take it in hand, free${empty ? ' · empty' : ''}` });
+        }
         const itemCount = Object.values(u.items || {}).reduce((sum, n) => sum + (n > 0 ? n : 0), 0);
         const hasItems = itemCount > 0;
         s.push({ key: 'grenades:', act: 'grenades', group: 'equipment', icon: ICONS.grenade, name: 'Gear', cost: hasItems ? String(itemCount) : '0', on: this.openPanelKind === 'gear' || ['throw', 'gadget', 'breach'].includes(mode.kind), disabled: !hasItems, tip: hasItems ? 'Grenades and medical equipment' : 'No grenades or medical equipment remaining' });
 
         for (const a of [...(u.abilities || []).filter(id => !ABILITIES[id].intel || b.intelMode), ...(b.intelMode ? [b.supportChoices?.[u.owner] || 'carpet_bomb'] : [])]) {
-            const ab = ABILITIES[a];
-            s.push({ key: `ability:${a}`, group: ab.support || a === 'rally' ? 'commander' : ['brace', 'demolish', 'suppress'].includes(a) ? 'equipment' : 'augmentation', act: 'ability', arg: a, icon: ICONS[a] || ICONS.ability, name: ab.name, on: mode.abilityId === a || (a === 'suppress' && !!mode.suppress), cost: `${ab.ap || 0}`, sub: `${ab.wp} WP`, disabled: (ab.support && (b.personalTurns?.[u.owner] || 0) < (b.supportReady?.[u.owner] || 0)) || u.will < ab.wp || ap < (ab.ap || 0) || u.statuses?.some(st => st.id === 'panicked') || (a === 'suppress' && (u.ammo?.repeater ?? 0) < (WEAPONS.repeater.perShot || 1)), tip: `<b>${ab.name}</b> · ${ab.wp} Will${ab.ap ? ` · ${ab.ap} AP` : ''}<br>${esc(ab.text)}` });
+            const ab = skillOf(u, a), price = b.skillCost(u, ab), ruin = ab.wreck ? ruinCost(u, ab) : 0, rest = ab.relic ? Math.max(0, (u.relicReadyAt ?? 1) - b.round) : 0;
+            s.push({ key: `ability:${a}`, group: ab.support || a === 'rally' ? 'commander' : ['brace', 'demolish', 'suppress'].includes(a) ? 'equipment' : 'augmentation', act: 'ability', arg: a, icon: ICONS[a] || (ab.relic ? ICONS.relic : ab.wreck ? ICONS.breach : ICONS.ability), name: ab.name, on: mode.abilityId === a || (a === 'suppress' && !!mode.suppress), cost: rest > 900 ? 'USED' : rest ? `IN ${rest}` : `${ab.ap || 0}`, sub: ruin ? `${b.ruin} of ${ruin} ruin` : price.hp ? `${price.hp} HP` : `${price.wp} WP`, disabled: rest > 0 || b.ruin < ruin || price.hp >= u.hp || (ab.support && (b.personalTurns?.[u.owner] || 0) < (b.supportReady?.[u.owner] || 0)) || u.will < price.wp || ap < (ab.ap || 0) || u.statuses?.some(st => st.id === 'panicked') || (a === 'suppress' && (u.ammo?.[b.suppressor?.(u)?.id ?? 'repeater'] ?? 0) < 1), tip: `<b>${ab.name}</b> · ${price.hp ? `${price.hp} HP` : `${price.wp} Will`}${ab.ap ? ` · ${ab.ap} AP` : ''}${ruin ? ` · ${ruin} ruin, one for each piece of the map broken` : ''}<br>${esc(ab.text)}` });
         }
 
         if (u.side === 'player') {
-            const sc = ABILITIES.recon_scan, wait = Math.max(0, (b.scanReadyAt ?? 1) - b.round);
+            const sc = skillOf(u, 'recon_scan'), wait = Math.max(0, (b.scanReadyAt ?? 1) - b.round);
             s.push({ key: 'ability:recon_scan', act: 'ability', arg: 'recon_scan', group: 'commander', icon: ICONS.recon_scan || ICONS.overwatch, name: sc.name, on: mode.abilityId === 'recon_scan', cost: wait ? `IN ${wait}` : `${sc.ap}`, sub: `${sc.wp} WP`, disabled: wait > 0 || u.will < sc.wp || ap < sc.ap, tip: `<b>${sc.name}</b> · ${sc.wp} Will · ${sc.ap} AP${wait ? ` · ready in ${wait} round${wait > 1 ? 's' : ''}` : ''}<br>${esc(sc.text)}` });
         }
         if (!b.intelMode) {
@@ -423,6 +441,7 @@ export class Hud {
             case 'grenades': if (g.mode.kind === 'shoot') g.setMode({ kind: 'move' }); this.showGearPanel(); break;
             case 'weapon': g.setMode(g.mode.kind === 'shoot' && g.mode.weaponId === s.arg ? { kind: 'move' } : { kind: 'shoot', weaponId: s.arg }); break;
             case 'melee': g.setMode({ kind: 'melee', weaponId: s.arg }); break;
+            case 'swapTo': this.chooseWeapon(s.arg); break;
             case 'throw': g.setMode({ kind: 'throw', itemId: s.arg }); break;
             case 'overwatch': g.setMode({ kind: 'overwatch' }); break;
             case 'wait': g.intent({type:'wait'}); break;
@@ -462,7 +481,7 @@ export class Hud {
         const el = this.el('.unitcard'), g = this.game, b = g.battle;
         if (!u || u.side !== 'player' || b.outcome || b.activeSide !== 'player') { el.classList.add('hidden'); return; }
         el.classList.remove('hidden'); el.classList.toggle('compact', g.mode.kind === 'shoot');
-        const w = WEAPONS[u.weapon], max = Math.max(u.maxAp ?? 4, u.ap + (u.moveOnlyAp || 0));
+        const w = armOf(u, u.weapon), max = Math.max(u.maxAp ?? 4, u.ap + (u.moveOnlyAp || 0));
         const pipsHtml = Array.from({ length: max }, (_, i) => `<i class="${i < u.ap ? 'ap' : i < u.ap + (u.moveOnlyAp || 0) ? 'move' : ''}"></i>`).join('');
         const frac = u.hp / Math.max(1, u.maxHp), hpCls = frac > 0.6 ? 'ok' : frac > 0.3 ? 'mid' : 'low';
         const ammo = w?.ammo ? `${u.ammo[w.id] ?? 0}/${w.ammo}<small> +${(() => { try { return reserveAmmo(u, w); } catch { return 0; } })()}</small>` : '';
@@ -579,7 +598,7 @@ export class Hud {
             setHtml(container, html);
             return;
         }
-        while (container.children.length > slots.length) container.lastElementChild?.remove?.() ?? container.removeChild?.(container.lastChild);
+        while (container.children.length > slots.length) { const last = container.lastElementChild || container.children[container.children.length - 1]; if (last.remove) last.remove(); else container.removeChild(last); }
         while (container.children.length < slots.length) {
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -647,7 +666,7 @@ export class Hud {
         el.classList.remove('hidden');el.classList.remove('slim');
         const u=g.selectedUnit(),w=WEAPONS[g.mode.weaponId],locked=g.aimPointer?.locked;
         if(!u||!w){el.classList.add('hidden');return;}
-        const cost=g.mode.suppress?ABILITIES.suppress.ap:g.battle.shotAp(u,w),ammo=u.ammo?.[w.id]||0;
+        const cost=g.mode.suppress?skillOf(u,'suppress').ap:g.battle.shotAp(u,w),ammo=u.ammo?.[w.id]||0;
         const res=(() => { try { return reserveAmmo(u,w); } catch { return 0; } })();
         const modes=fireModes(w),fm=g.mode.fireMode||fireMode(u,w);
         const tel=g.aimTelemetry?.(), rec=tel?.recoil;
@@ -667,7 +686,7 @@ export class Hud {
             const pctText=trajPct!=null?`${trajPct}%`:(pc?`${pc.part}%`:'');
             const arm=partArmor(focus,part);
             const active=activePart===part;
-            return `<button class="part-btn ${active?'on':''} ${ps.disabled?'dis':''}" data-act="aimPart" data-arg="${part}">
+            return `<button class="part-btn ${active?'on':''} ${ps.disabled?'dis':''}" data-act="aimPart" data-arg="${part}" style="--p:${parseInt(pctText,10)||0}%">
                 <b>${esc(BODY[part]?.label||part)}</b>
                 <small>${ps.disabled?'DISABLED':`${ps.hp}/${ps.max} HP${arm?` · ARM ${arm}`:''}`}</small>
                 <span>${pctText}</span></button>`;
@@ -725,9 +744,9 @@ export class Hud {
         const p=this.el('.panel');
         if(this.openPanelKind==='gear'&&!p.classList.contains('hidden')){this.hidePanel();return;}
         this.openPanelKind='gear';
-        const u=this.game.selectedUnit();p.classList.remove('hidden');
-        const tag=t=>t.heal?`Heal ${t.heal} HP`:t.smoke?'Smoke cover':t.element?`${t.damage||0} ${t.element}`:t.damage?`${t.damage} dmg`:'';
-        setHtml(p,`<h3>Equipment <button data-act="closePanel">✕</button></h3><div class="gear-quick">${Object.entries(u.items).filter(([id,n])=>n>0&&THROWABLES[id]).map(([id,n],i)=>{const t=THROWABLES[id],sub=tag(t);return `<button data-act="item" data-arg="${id}" ${u.ap<t.ap?'disabled':''}><kbd>${i+1}</kbd>${ICONS.grenade}<b>${esc(t.name)}</b><small>${n} carried · ${t.ap} AP${sub?` · ${esc(sub)}`:''}</small></button>`;}).join('')}</div>`,{preserveScroll:true});
+        const u=this.game.selectedUnit(),b=this.game.battle;p.classList.remove('hidden');
+        const tag=t=>t.text?t.text:t.heal?`Heal ${t.heal} HP`:t.smoke?'Smoke cover':t.element?`${t.damage||0} ${t.element}`:t.damage?`${t.damage} dmg`:'';
+        setHtml(p,`<h3>Equipment <button data-act="closePanel">✕</button></h3><div class="gear-quick">${Object.entries(u.items).filter(([id,n])=>n>0&&THROWABLES[id]).map(([id,n],i)=>{const t=THROWABLES[id],sub=tag(t);return `<button data-act="item" data-arg="${id}" ${u.ap<b.throwAp(u,t)?'disabled':''}><kbd>${i+1}</kbd>${ICONS.grenade}<b>${esc(t.name)}</b><small>${n} carried · ${b.throwAp(u,t)} AP${sub?` · ${esc(sub)}`:''}</small></button>`;}).join('')}</div>`,{preserveScroll:true});
         this.tutorial?.onUiAction?.('openGear');
     }
     showFormationPanel() {
@@ -755,8 +774,8 @@ export class Hud {
         this.tutorial?.applyRestrictions?.();
     }
 
-    showReport(report, { saved = true, canEdit = true, campaign = null } = {}) {
-        this.report = report; this.reportOpts = { saved, canEdit, campaign, tab: this.reportOpts?.tab || 'squad' };
+    showReport(report, { saved = true, canEdit = true, campaign = null, spoils = null } = {}) {
+        this.report = report; this.reportOpts = { saved, canEdit, campaign, spoils, tab: this.reportOpts?.tab || 'squad' };
         this.root.classList?.add('match-over');
         this.root.classList?.remove('shooter-mode');
         this.el?.('.aim-reticle')?.classList?.add('hidden');
@@ -795,7 +814,7 @@ function modeText(m) {
         case 'melee': return 'melee — click an adjacent enemy · Right-click or Esc to cancel';
         case 'gadget': return 'Medkit — click an injured adjacent ally (or self) · Right-click or Esc to cancel';
         case 'throw': return `throw ${THROWABLES[m.itemId].name} — click a tile · Right-click or Esc to cancel`;
-        case 'ability': return `${ABILITIES[m.abilityId]?.name} — click ${ABILITIES[m.abilityId]?.targeting === 'ally' ? 'an injured ally (self allowed)' : 'an empty visible tile'} · Right-click or Esc to cancel`;
+        case 'ability': return `${ABILITIES[m.abilityId]?.name} — click ${({ ally: 'a friend', enemy: 'an enemy' })[ABILITIES[m.abilityId]?.targeting] || 'a visible square'} · Right-click or Esc to cancel`;
         case 'overwatch': return 'overwatch — click the direction to watch · Right-click or Esc to cancel';
         case 'mark': return `click a building/spot or visible enemy to mark ${m.color} · click again to clear · Esc exits`;
         default: return 'click a tile to move · click an enemy to aim · <span class="blue">blue</span> keeps an action · <span class="yellow">yellow</span> is a dash';

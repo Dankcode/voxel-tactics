@@ -28,7 +28,11 @@ export function weaponSound(weaponId) {
     return {
         repeater:'rifleShot',musket:'rifleShot',shortbow:'rifleShot',longrifle:'sniperShot',
         blunderbuss:'shotgunShot',handcannon:'sidearmShot',crossbow:'suppressedShot',firelance:'flameShot',
-        smg:'rifleShot',lmg:'rifleShot',auto_shotgun:'shotgunShot',anti_materiel:'sniperShot',grenade_launcher:'sniperShot'
+        smg:'rifleShot',lmg:'rifleShot',auto_shotgun:'shotgunShot',anti_materiel:'sniperShot',grenade_launcher:'sniperShot',
+        rivet_gun:'rifleShot',coach_gun:'shotgunShot',thorn_rifle:'suppressedShot',rib_bow:'suppressedShot',lamp_rifle:'rifleShot',crystal_splitter:'sniperShot',
+        crank_gun:'rifleShot',meteor_sling:'suppressedShot',hose_cannon:'flameShot',cold_lance:'suppressedShot',flare_pistol:'flameShot',
+        battle_rifle:'rifleShot',bullpup:'rifleShot',short_carbine:'rifleShot',pdw:'rifleShot',subsonic_rifle:'suppressedShot',semi_sniper:'sniperShot',coil_rifle:'sniperShot',slug_gun:'shotgunShot',
+        squad_mg:'rifleShot',riot_launcher:'shotgunShot',smoke_launcher:'suppressedShot',machine_pistol:'sidearmShot',heavy_revolver:'sidearmShot',stun_gun:'suppressedShot',doorkicker:'shotgunShot',carpet_roll:'shotgunShot',thunderhead:'rifleShot',long_goodbye:'sniperShot'
     }[weaponId] || null;
 }
 
@@ -36,7 +40,11 @@ export function weaponHandlingSound(weaponId) {
     return {
         blunderbuss:'shotgunPump',handcannon:'handgunClick',longrifle:'sniperReload',
         repeater:'rifleReload',musket:'rifleReload',shortbow:'rifleReload',crossbow:'rifleReload',firelance:'rifleReload',
-        smg:'rifleReload',lmg:'rifleReload',auto_shotgun:'shotgunPump',anti_materiel:'sniperReload',grenade_launcher:'sniperReload'
+        smg:'rifleReload',lmg:'rifleReload',auto_shotgun:'shotgunPump',anti_materiel:'sniperReload',grenade_launcher:'sniperReload',
+        rivet_gun:'rifleReload',coach_gun:'shotgunPump',thorn_rifle:'rifleReload',rib_bow:'handgunClick',lamp_rifle:'sniperReload',crystal_splitter:'sniperReload',
+        crank_gun:'rifleReload',meteor_sling:'sniperReload',hose_cannon:'rifleReload',cold_lance:'rifleReload',flare_pistol:'handgunClick',
+        battle_rifle:'rifleReload',bullpup:'rifleReload',short_carbine:'rifleReload',pdw:'rifleReload',subsonic_rifle:'rifleReload',semi_sniper:'sniperReload',coil_rifle:'sniperReload',slug_gun:'shotgunPump',
+        squad_mg:'rifleReload',riot_launcher:'shotgunPump',smoke_launcher:'shotgunPump',machine_pistol:'handgunClick',heavy_revolver:'handgunClick',stun_gun:'handgunClick',doorkicker:'shotgunPump',carpet_roll:'shotgunPump',thunderhead:'rifleReload',long_goodbye:'rifleReload'
     }[weaponId] || null;
 }
 

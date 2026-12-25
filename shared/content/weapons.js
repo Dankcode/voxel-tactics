@@ -1,4 +1,5 @@
 import { withCaliber } from './calibers.js';
+import { ARSENAL, FIELD_THROWABLES } from './arsenal.js';
 const CONFIG={
  repeater:{ammoType:'ar',ammo:30,projectiles:1,perShot:1,spread:1.45,fireModes:['single','burst','auto'],defaultMode:'burst',damageMult:1.0,minRangeMult:0.65,weight:3.4,recoil:{climb:0.38,drift:0.24,bloom:0.30,heat:0.42}},
  blunderbuss:{ammoType:'shotgun',ammo:8,pellets:8,projectiles:8,perShot:1,spread:3.7,damageMult:1.0,minRangeMult:0.45,weight:3.8,recoil:{climb:1.35,drift:0.45,bloom:0.50,heat:0.65}},
@@ -48,7 +49,8 @@ export const WEAPONS = Object.freeze(Object.fromEntries(Object.entries({
     grenade_launcher: { name: 'Grenade Launcher', kind: 'ballistic', caliber: '40mm', ap: 2, projectiles: 1, shred: 1,
         spread: 1.6, range: 18, maxRange: 28, ammo: 4, perShot: 1, reloadAp: 2, noise: 18, element: null, cutIn: 'heavy',
         blast: { radius: 2.3, power: 10, damage: 12, shred: 1, knockback: 2, element: 'geo' } },
-    shock_baton: { name: 'Shock Baton', kind: 'melee', ap: 1, damage: 11, pierce: 2, shred: 0, reach: 1.5, voxel: 1, stun: true, noise: 4, cutIn: 'melee', weight: 1.2 }
+    shock_baton: { name: 'Shock Baton', kind: 'melee', ap: 1, damage: 11, pierce: 2, shred: 0, reach: 1.5, voxel: 1, stun: true, noise: 4, cutIn: 'melee', weight: 1.2 },
+    ...ARSENAL
 }).map(([id, w]) => [id, Object.freeze({ ...withCaliber({ id, ...w }), ...CONFIG[id] })])));
 
 export const THROWABLES = Object.freeze({
@@ -59,7 +61,8 @@ export const THROWABLES = Object.freeze({
     gale_flask: { id: 'gale_flask', name: 'Stun Grenade', ap: 2, range: 12, radius: 2.5, damage: 4, power: 2, element: 'anemo', knockback: 2, noise: 8, cutIn: 'throw' },
     powder_bomb: { id: 'powder_bomb', name: 'Frag Grenade', ap: 2, range: 11, radius: 2.6, damage: 14, power: 8, knockback: 2, element: 'geo', shred: 1, noise: 18, cutIn: 'throw' },
     smoke_pot: { id: 'smoke_pot', name: 'Smoke Grenade', ap: 1, range: 12, radius: 3, damage: 0, power: 0, element: null, smoke: 3, noise: 4, cutIn: 'throw' },
-    breach_charge: { id: 'breach_charge', name: 'Breach Charge', ap: 2, range: 1.6, radius: 1.7, damage: 8, power: 16, knockback: 2, element: 'geo', placed: true, noise: 16, cutIn: 'breach' }
+    breach_charge: { id: 'breach_charge', name: 'Breach Charge', ap: 2, range: 1.6, radius: 1.7, damage: 8, power: 16, knockback: 2, element: 'geo', placed: true, noise: 16, cutIn: 'breach' },
+    ...FIELD_THROWABLES
 });
 
 export const ARMOR = Object.freeze({

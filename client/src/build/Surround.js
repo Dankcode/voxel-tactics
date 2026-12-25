@@ -1,3 +1,4 @@
+import { lookAt } from '../../../shared/build/Surfaces.js';
 import * as THREE from 'three';
 import * as G from '../../../shared/build/Geometry.js';
 import { SURFACES } from '../../../shared/build/Catalogue.js';
@@ -10,7 +11,7 @@ const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a
 export function buildSurround(map, compiled, looks, materials, painter) {
     const { width: W, depth: D, base } = compiled, group = new THREE.Group(), bufs = new Buffers(), style = map.outside || 'streets', trees = [];
     group.userData.trees = trees;
-    if (style === 'dark') return group;
+    if (style === 'dark' || style === 'void') return group;
     const voids = G.union((map.voids || []).map(v => G.shapeArea(v))), inVoid = (x, y) => x < 0 || y < 0 || x > W || y > D || G.pointInArea(voids, x, y);
     const away = p => Math.hypot(Math.max(-p[0], 0, p[0] - W), Math.max(-p[1], 0, p[1] - D)), dark = p => Math.max(0, 1 - away(p) / FADE) ** 1.6;
     if (style === 'roofs') towers(); else land();
@@ -18,7 +19,7 @@ export function buildSurround(map, compiled, looks, materials, painter) {
         if (!b.idx.length) continue;
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setIndex(b.idx);
-        const m = new THREE.Mesh(g, materials.get(looks[slot])); m.receiveShadow = true; group.add(m);
+        const m = new THREE.Mesh(g, materials.get(lookAt(looks, slot))); m.receiveShadow = true; if (lookAt(looks, slot).liquid) m.renderOrder = 4; group.add(m);
     }
     return group;
 
@@ -43,7 +44,9 @@ export function buildSurround(map, compiled, looks, materials, painter) {
         lay(roads, 'road', base);
         const slot = (SURFACES[map.surface] || SURFACES.paving).look;
         if (style === 'hills') { hills(slot, keep); return; }
+        if (style === 'sea') { lay(G.subtract(outer, inner, roads), map.sea || 'water', base - 0.9 + 0.14); skirt(); return; }
         lay(G.subtract(outer, inner, roads), slot, base + 0.12);
+        if (style === 'plain') { scatter(); return; }
         const blocks = [];
         for (let i = -1; i < Math.ceil(W / 13) + 1; i++) blocks.push([i * 13 + 1, -15, 10, 8, i], [i * 13 + 3, D + 7, 10, 8, i + 40]);
         for (let j = 0; j < Math.ceil(D / 13); j++) blocks.push([-15, j * 13 + 1, 8, 10, j + 80], [W + 7, j * 13 + 3, 8, 10, j + 120]);
@@ -53,6 +56,12 @@ export function buildSurround(map, compiled, looks, materials, painter) {
             const h = 3.4 + ((seed * 7 + 3) % 5) * 0.5, k = q => Math.min(0.55, dark(q) + 0.04) * (0.5 + 0.5 * Math.min(1, (q[2] - base) / 2));
             painter.prism(bufs, 'wall', looks, ring, base, base + h, { shade: k });
         }
+    }
+    function skirt() { for (const poly of inner0()) for (const ringPts of poly) ringPts.forEach((a, i) => { const b = ringPts[(i + 1) % ringPts.length], l = G.dist(a, b); if (l < 0.01 || !((a[0] < 0.1 && b[0] < 0.1) || (a[1] < 0.1 && b[1] < 0.1) || (a[0] > W - 0.1 && b[0] > W - 0.1) || (a[1] > D - 0.1 && b[1] > D - 0.1))) return; const n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0]; painter.out(bufs, 'bank', looks, n, [[...a, base - 1.2], [...b, base - 1.2], [...b, base + 0.12], [...a, base + 0.12]], null, q => 0.5 + 0.5 * (q[2] - base + 1.2) / 1.3); }); }
+    function inner0() { return G.subtract(G.area([[0, 0], [W, 0], [W, D], [0, D]]), voids); }
+    function scatter() {
+        const kinds = map.outsideTrees || ['tree_round', 'tree_oak', 'tree_conifer', 'tree_birch'], every = map.outsideGap || 5; if (!kinds.length) return;
+        for (let y = -14; y < D + 14; y += every) for (let x = -14; x < W + 14; x += every) { const q = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1, px = x + (q * 7 % 1 - 0.5) * every * 0.8, py = y + (q * 13 % 1 - 0.5) * every * 0.8; if (away([px, py]) < 1.6 || q < 0.3 || (map.roads || []).some(r => { const a = r.path[0], b = r.path.at(-1), l = G.dist(a, b), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return Math.abs((px - a[0]) * u[1] - (py - a[1]) * u[0]) < (r.width || 7) / 2 + 2; })) continue; trees.push({ pieces: [[kinds[Math.floor(q * 997) % kinds.length], 0, 0, 0]], at: [px, py, base + 0.1], rot: q * 9999 % 360, scale: 0.85 + (q * 31 % 1) * 0.5, art: map.outsideArt, shade: 0.25 + 0.75 * dark([px, py]) }); }
     }
     function hills(slot, keep) {
         const X0 = -REACH, Y0 = -REACH, NX = W + 2 * REACH + 1, NY = D + 2 * REACH + 1, far = new Float32Array(NX * NY).fill(1e9), at = (x, y) => (y - Y0) * NX + x - X0;
@@ -68,7 +77,7 @@ export function buildSurround(map, compiled, looks, materials, painter) {
             const q = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]];
             painter.out(bufs, slot, looks, [0, 0, 1], q.map(p => [...p, height(...p)]), p => [p[0], p[1]], dark, q.map(p => normal(...p)));
             const r = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-            if (r > 0.972 && far[at(x, y)] > 2.5 && away([x, y]) < FADE * 0.8) trees.push({ pieces: [[['tree_round', 'tree_conifer', 'tree_birch', 'tree_oak'][Math.floor(r * 1000) % 4], 0, 0, 0]], at: [x + 0.5, y + 0.5, height(x, y) - 0.1], rot: r * 9999 % 360, scale: 0.9 + (r * 77 % 0.4), tint: `#${Math.round(255 * Math.max(0.12, dark([x, y]))).toString(16).padStart(2, '0').repeat(3)}` });
+            if (r > 0.972 && far[at(x, y)] > 2.5 && away([x, y]) < FADE * 0.8) (!map.outsideTrees || map.outsideTrees.length) && trees.push({ art: map.outsideArt, pieces: [[(map.outsideTrees || ['tree_round', 'tree_conifer', 'tree_birch', 'tree_oak'])[Math.floor(r * 1000) % (map.outsideTrees || [1, 1, 1, 1]).length], 0, 0, 0]], at: [x + 0.5, y + 0.5, height(x, y) - 0.1], rot: r * 9999 % 360, scale: 0.9 + (r * 77 % 0.4), shade: Math.max(0.2, dark([x, y])) });
         }
         function extendedRoad(x, y) { return (map.roads || []).some(r => { const a = r.path[0], b = r.path.at(-1), l = G.dist(a, b), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return Math.abs((x - a[0]) * u[1] - (y - a[1]) * u[0]) < (r.width || 7) / 2; }); }
     }

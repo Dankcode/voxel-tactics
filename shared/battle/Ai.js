@@ -1,5 +1,6 @@
 import { WALKERS } from './Walker.js';
 
+import { armOf } from './FireControl.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { FIRE_MODES, fireModes, shotRange } from './FireControl.js';
 import { coverAgainst, hardCoverAgainst, COVER } from '../voxel/Cover.js';
@@ -64,9 +65,9 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
     if (u.side === 'enemy' && !policy.classicEnemies) return decideEnemy(battle, u, policy);
     const known = knownEnemies(battle, u);
     if(WALKERS[u.type] && !known.length){const target=nearest(u,battle.enemiesOf(u));if(!target)return null;const step=approach(battle,u,target,0);return step?{type:'move',unitId:u.id,to:step}:null;}
-    const guns = u.weapons.map(id => WEAPONS[id]).filter(w => w.kind === 'ballistic');
+    const guns = u.weapons.map(id => armOf(u, id)).filter(w => w.kind === 'ballistic');
     const ranged = guns.find(w => (u.ammo[w.id] || 0) > 0) || guns.find(w => !w.boltAction && reserveAmmo(u, w) > 0);
-    const melee = u.weapons.map(id => WEAPONS[id]).find(w => w.kind === 'melee');
+    const melee = u.weapons.map(id => armOf(u, id)).find(w => w.kind === 'melee');
 
     const o = battle.objective;
     const goal = u.side === 'player' && o ? objectiveGoal(o) : null;
@@ -281,6 +282,7 @@ function bestTile(battle, u, w, threats, budgetAp, goal = null, policy = DEFAULT
         const nearestD = Math.min(...threats.map(e => Math.hypot(e.x - n.x, e.y - n.y)), 99);
         s -= Math.abs(nearestD - w.range * 0.7 * rangeK) * 0.7;
         const surf = battle.field.surfaceAt(n.x, n.y, n.z);
+        s -= battle.hazards.danger(n);
         if (surf === 'burning' || battle.field.isBurning(n.x, n.y, n.z)) s -= 40;
         s -= allies.filter(o => Math.max(Math.abs(o.x - n.x), Math.abs(o.y - n.y)) <= 2).length * 4 * spreadK;
         for (const wU of watchers) if (inWatchSector(wU, wU.overwatch, n)) s -= 14 * (pt.overwatchCaution ?? 1);

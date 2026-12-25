@@ -1,10 +1,12 @@
-import { OPENINGS, PROPS, SKINS, SURFACES, WALL_MATERIALS, LOOK_SLOTS } from './Catalogue.js';
+import { LIQUIDS, STRIKES, WEATHERS } from '../content/hazards.js';
+import { OPENINGS, PROPS, SKINS, SURFACES, WALL_MATERIALS, LOOK_SLOTS, ROOM_STYLES } from './Catalogue.js';
+import { ROOM_SETS } from './RoomSets.js';
 import { buildingLevels, levelHeights, LEVEL_HEIGHT } from './Compile.js';
 
 export const FORMAT = 'fireteam.map/1';
 export const emptyMap = (o = {}) => ({ format: FORMAT, id: 'new-map', name: 'New map', skin: 'downtown', width: 40, depth: 32, surface: 'paving', lighting: 'dusk', ground: [], steps: [], roads: [], buildings: [], props: [], lights: [], spawns: { player: [[4.5, 16.5]], enemy: [] }, objective: { kind: 'eliminate', text: 'Clear the area.' }, ...o });
 
-const LISTS = { block: 'blocks', opening: 'openings', wall: 'walls', stair: 'stairs', ladder: 'ladders', deck: 'decks', prop: 'props', hatch: 'hatches' };
+const LISTS = { block: 'blocks', opening: 'openings', wall: 'walls', stair: 'stairs', ladder: 'ladders', deck: 'decks', prop: 'props', hatch: 'hatches', room: 'rooms' };
 const TOP = { building: 'buildings', prop: 'props', road: 'roads', ground: 'ground', steps: 'steps', light: 'lights' };
 const fail = text => { throw Error(text); };
 const need = (cond, text) => cond || fail(text);
@@ -25,15 +27,16 @@ export function find(map, ref) {
 export function nextId(list, stem) { const used = new Set((list || []).map(e => e.id)); let n = 1; while (used.has(`${stem}${n}`)) n++; return `${stem}${n}`; }
 
 const FIELDS = {
-    building: { x: 'n', y: 'n', rot: 'n', h: 'n', name: 's', skin: 'skin', material: 'material', levels: 'a', blocks: 'a', openings: 'a', walls: 'a', stairs: 'a', ladders: 'a', decks: 'a', props: 'a', hatches: 'a', roof: 'o', solid: 'b', structure: 'b' },
+    building: { x: 'n', y: 'n', rot: 'n', h: 'n', name: 's', skin: 'skin', material: 'material', levels: 'a', blocks: 'a', openings: 'a', walls: 'a', stairs: 'a', ladders: 'a', decks: 'a', props: 'a', hatches: 'a', gaps: 'a', scars: 'a', rooms: 'a', finish: 'any', theme: 's', inner: 'any', roof: 'o', under: 'surface', solid: 'b', structure: 'b' },
     block: { rects: 'a', shape: 's', x: 'n', y: 'n', w: 'n', d: 'n', r: 'n', corner: 'n', rot: 'n', from: 'n', to: 'n', points: 'a' },
     opening: { point: 'a', kind: 'opening', block: 's', side: 's', at: 'n', angle: 'n', edge: 'n', level: 'n', w: 'n', h: 'n', sill: 'n', panes: 'n', locked: 'b' },
     wall: { path: 'a', bulge: 'n', level: 'n', height: 'n', lift: 'n', thickness: 'n', material: 'material', openings: 'a', skin: 'skin' },
     stair: { kind: 's', x: 'n', y: 'n', yaw: 'n', level: 'n', width: 'n', run: 'n', r: 'n', h0: 'n', h1: 'n', open: 'b' },
     ladder: { x: 'n', y: 'n', yaw: 'n', level: 'n', h0: 'n', h1: 'n' },
     deck: { look: 's', rects: 'a', shape: 's', x: 'n', y: 'n', w: 'n', d: 'n', r: 'n', corner: 'n', rot: 'n', h: 'n', level: 'n', rail: 'b', posts: 'b', material: 's', points: 'a' },
-    hatch: { rects: 'a', shape: 's', x: 'n', y: 'n', w: 'n', d: 'n', r: 'n', level: 'n' },
-    prop: { piece: 's', pieces: 'a', w: 'n', d: 'n', tall: 'n', mat: 's', round: 'b', lift: 'n', kind: 'prop', x: 'n', y: 'n', h: 'n', yaw: 'n', scale: 'n', level: 'n', tint: 's', color: 's' },
+    hatch: { rects: 'a', shape: 's', x: 'n', y: 'n', w: 'n', d: 'n', r: 'n', level: 'n', rail: 'b' },
+    room: { set: 'roomset', scene: 's', theme: 's', look: 'any', move: 'any', hide: 'a', lamps: 'b', style: 'style', level: 'n', x: 'n', y: 'n', w: 'n', d: 'n' },
+    prop: { piece: 's', pieces: 'a', w: 'n', d: 'n', tall: 'n', mat: 's', round: 'b', lift: 'n', kind: 'prop', x: 'n', y: 'n', h: 'n', yaw: 'n', scale: 'n', level: 'n', tint: 's', color: 's', art: 'a' },
     road: { path: 'a', width: 'n', walk: 'n', curve: 'b', paint: 'b', surface: 'surface', crossings: 'a' },
     ground: { rects: 'a', shape: 's', x: 'n', y: 'n', w: 'n', d: 'n', r: 'n', corner: 'n', rot: 'n', points: 'a', surface: 'surface', h: 'n', ramp: 'o', rail: 'b' },
     steps: { x: 'n', y: 'n', yaw: 'n', h0: 'n', h1: 'n', width: 'n', run: 'n' },
@@ -47,6 +50,8 @@ function check(type, o) {
         const t = f[k]; if (!t) fail(`A ${type} has no setting "${k}". It has: ${Object.keys(f).join(', ')}.`);
         if (t === 'n' && !isNum(v)) fail(`${type}.${k} must be a number.`);
         if (t === 'a' && !Array.isArray(v)) fail(`${type}.${k} must be a list.`);
+        if (t === 'roomset') need(ROOM_SETS[v], `Unknown room set "${v}". Use one of: ${Object.keys(ROOM_SETS).join(', ')}.`);
+        if (t === 'style') need(ROOM_STYLES[v], `Unknown room style "${v}". Use one of: ${Object.keys(ROOM_STYLES).join(', ')}.`);
         if (t === 'opening') need(OPENINGS[v], `Unknown opening "${v}". Use one of: ${Object.keys(OPENINGS).join(', ')}.`);
         if (t === 'prop') need(PROPS[v], `Unknown prop "${v}". Use one of: ${Object.keys(PROPS).join(', ')}.`);
         if (t === 'surface') need(SURFACES[v], `Unknown surface "${v}". Use one of: ${Object.keys(SURFACES).join(', ')}.`);
@@ -144,11 +149,12 @@ export const COMMANDS = {
         a.list.splice(a.list.indexOf(s), 1);
         return into;
     },
-    level(map, { ref, index, height, remove = false }) {
+    level(map, { ref, index, height, flood, remove = false }) {
         const b = find(map, ref).item, levels = buildingLevels(b).map(l => ({ ...l }));
         if (remove) { need(levels.length > 1, 'A building needs at least one level.'); levels.splice(index ?? levels.length - 1, 1); }
         else if (index == null || index >= levels.length) { levels.push({ height: height || LEVEL_HEIGHT }); for (const k of b.blocks) if (k.to === levels.length - 2) delete k.to; }
-        else levels[index].height = height;
+        else if (height != null) levels[index].height = height;
+        if (flood !== undefined) { need(flood === null || LIQUIDS[flood], `A floor can be under: ${Object.keys(LIQUIDS).join(', ')}.`); const l = levels[index ?? 0]; if (flood) l.flood = flood; else delete l.flood; }
         need(levels.every(l => l.height >= 2.2 && l.height <= 14), 'A level is between 2.2 and 14 m high.');
         b.levels = levels; return ref;
     },
@@ -160,8 +166,11 @@ export const COMMANDS = {
         return ref || 'map';
     },
     map(map, { changes }) {
-        const ok = ['name', 'width', 'depth', 'surface', 'lighting', 'spawns', 'objective', 'theme', 'outside', 'voids'];
-        for (const [k, v] of Object.entries(changes)) { need(ok.includes(k), `Map settings are: ${ok.join(', ')}.`); map[k] = structuredClone(v); }
+        const ok = ['name', 'width', 'depth', 'surface', 'lighting', 'spawns', 'objective', 'theme', 'outside', 'voids', 'weather', 'strikes', 'lane', 'sea', 'foliage', 'sky'];
+        for (const [k, v] of Object.entries(changes)) {
+            need(ok.includes(k), `Map settings are: ${ok.join(', ')}.`); need(k !== 'weather' || v == null || WEATHERS[v], `Weather is one of: ${Object.keys(WEATHERS).join(', ')}.`); need(k !== 'strikes' || v == null || STRIKES[v], `Strikes are one of: ${Object.keys(STRIKES).join(', ')}.`); need(k !== 'sea' || v == null || LIQUIDS[v], `The sea is one of: ${Object.keys(LIQUIDS).join(', ')}.`);
+            if (v == null) delete map[k]; else map[k] = structuredClone(v);
+        }
         need(map.width >= 16 && map.width <= 96 && map.depth >= 16 && map.depth <= 96, 'A map is between 16 and 96 m on each side.');
         return 'map';
     }

@@ -6,6 +6,7 @@ export const ADAPTIVE_VERSION = 2;
 
 export const BIOME_DOCTRINE_NOTES = Object.freeze({
     downtown: 'Downtown grid: hostiles guard alley doors, favor upper windows, and shatter street planters.',
+    undercity: 'Exchange undercity: hostiles hold the sky bridge and the sewer stairs, and drop through the broken pavement.',
     industrial: 'Industrial yard: hostiles spread across shipping bays, manage recoil, and blast cover early.',
     suburb: 'Suburb close: hostiles hold house interiors, watch front doorways, and set street ambushes.',
     harbor: 'Harbor quay: hostiles tighten bursts along sightlines and guard wide dock flanks.',
@@ -50,6 +51,7 @@ export const EXTENDED_TRAITS = Object.freeze({
 
 export const BIOME_PRIORS = Object.freeze({
     downtown: Object.freeze({ highGroundBias: 1.15, indoorBias: 1.1, coverBreakPriority: 1.1, doorWatch: 1.1 }),
+    undercity: Object.freeze({ highGroundBias: 1.15, indoorBias: 1.1, coverBreakPriority: 1.1, doorWatch: 1.1 }),
     industrial: Object.freeze({ spread: 1.05, coverBreakPriority: 1.2, recoilDiscipline: 1.1, flankGuard: 1.1 }),
     suburb: Object.freeze({ indoorBias: 1.15, doorWatch: 1.15, overwatchCaution: 1.1, ambush: 1.1 }),
     harbor: Object.freeze({ closeIn: 1.1, recoilDiscipline: 1.15, flankGuard: 1.15, highGroundBias: 1.05 }),

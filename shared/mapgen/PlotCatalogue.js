@@ -9,7 +9,7 @@ export const PLOT_FAMILIES = Object.freeze({
     downtown: {
         name: 'Downtown grid', theme: 'Downtown', size: [56, 48], openEdges: true, times: ['noir', 'dusk', 'night-ops', 'overcast', 'night'],
         districts: { commercial: 4, residential: 1.4, plaza: 1.1 },
-        text: 'A main road and a cross street through shops, offices and apartments.',
+        text: 'A three-floor headquarters, offices and a round transit exchange on one main street, with bridges between roofs.',
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, LD - 3]), col = rng.int(2, LW - 3), full = rng.next() < 0.5;
             const cells = [];
@@ -23,7 +23,7 @@ export const PLOT_FAMILIES = Object.freeze({
     industrial: {
         name: 'Industrial yard', theme: 'Industrial', size: [56, 48], openEdges: true, times: ['noir', 'night', 'night-ops', 'dusk', 'overcast'],
         districts: { industrial: 4, yard: 2, commercial: 0.5 },
-        text: 'An access road and a service road around depots, container stacks and loading yards.',
+        text: 'Depots, a rounded plant, container lanes and storage tanks along one service road.',
         roads(rng, LW, LD) {
             const variant = rng.int(0, 2);
             const row = variant === 2 ? 1 : rng.pick([LD - 2, LD - 3]);
@@ -42,7 +42,7 @@ export const PLOT_FAMILIES = Object.freeze({
     suburb: {
         name: 'Suburb close', theme: 'Suburbs', size: [56, 48], openEdges: true, times: ['dusk', 'noir', 'night', 'overcast', 'dawn'],
         districts: { residential: 4, park: 1.3, commercial: 0.5 },
-        text: 'A residential road with a cul-de-sac between houses, back gardens and a pocket park.',
+        text: 'Houses, some with a round bay, a modern residence with a roof terrace and a pharmacy on a quiet road.',
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, LD - 3]), col = rng.int(2, LW - 3), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -58,7 +58,7 @@ export const PLOT_FAMILIES = Object.freeze({
     harbor: {
         name: 'Harbor quay', theme: 'Waterfront', size: [56, 48], openEdges: true, times: ['noir', 'dusk', 'overcast', 'night', 'dawn'],
         districts: { dock: 3.5, industrial: 1.8, commercial: 1.2 },
-        text: 'A working dockside quay with cargo depots, canal basins and waterfront warehouses.',
+        text: 'A warehouse and the harbour office face container lanes, a quay and a moored barge.',
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, 1]), col = rng.pick([1, 2, LW - 3, LW - 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -80,7 +80,7 @@ export const PLOT_FAMILIES = Object.freeze({
     cartel_compound: {
         name: 'Cartel Compound', theme: 'Compound', size: [56, 48], openEdges: true, times: ['dusk', 'night', 'noir', 'dawn', 'day'],
         districts: { highland: 2.6, residential: 1.0, park: 1.0, yard: 0.8 },
-        text: 'A walled hillside villa estate with guest houses, garages, gardens and a service track up from the valley road.',
+        text: 'A walled estate: a rounded villa on raised ground, pool, guest house and garage.',
         roads(rng, LW, LD) {
             const row = LD - 2, col = rng.pick([1, LW - 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -115,7 +115,7 @@ export const PLOT_FAMILIES = Object.freeze({
     airfield: {
         name: 'Airfield', theme: 'Airfield', size: [56, 48], openEdges: true, times: ['night-ops', 'noir', 'dawn', 'overcast', 'dusk'],
         districts: { industrial: 2.2, yard: 2.0, dock: 0.6 },
-        text: 'A regional airstrip apron: hangars, fuel bowser yard, motor pool and the control tower over the taxiway.',
+        text: 'Two hangars, a round terminal and the control tower beside the runway.',
         roads(rng, LW, LD) {
             const row = rng.pick([1, LD - 2]), r2 = row === 1 ? LD - 3 : 2, cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row], [lx, r2]);
@@ -127,7 +127,7 @@ export const PLOT_FAMILIES = Object.freeze({
     medical_district: {
         name: 'Medical District', theme: 'Medical', size: [56, 48], openEdges: true, times: ['night', 'noir', 'dusk', 'overcast', 'night-ops'],
         objectiveSpan: 3, districts: { commercial: 2, park: 2.5 },
-        text: 'A hospital, garden courts and outpatient buildings along a single ambulance drive.',
+        text: 'The clinic, a garden court and a laboratory or recovery wing on one ambulance drive.',
         roads(rng, LW, LD) {
             const row = rng.pick([1, LD - 2]);
             return { cells: Array.from({length: LW}, (_, x) => [x,row]), exits: [['w',row],['e',row]], main: row };
@@ -136,7 +136,7 @@ export const PLOT_FAMILIES = Object.freeze({
     old_quarter: {
         name: 'Old Quarter', theme: 'Historic', size: [56, 48], openEdges: true, times: ['dusk', 'noir', 'night', 'overcast', 'dawn'],
         districts: { historic: 3.8, plaza: 1.6, commercial: 1.0 },
-        text: 'Cobblestone market lanes, flat-roofed stone townhouses and a historic civic hall.',
+        text: 'A stone crescent, townhouses with turrets and an arcaded market hall around a cobbled square.',
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, 1]), col = rng.pick([2, 3]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -147,7 +147,7 @@ export const PLOT_FAMILIES = Object.freeze({
     highway_overpass: {
         name: 'Highway Overpass', theme: 'Overpass', size: [56, 48], overpass: 'urban', openEdges: true, times: ['noir', 'dusk', 'overcast', 'night-ops', 'night'],
         districts: { commercial: 2.8, industrial: 1.8, plaza: 1.0 },
-        text: 'Towering multi-lane concrete highway overpass spanning end-to-end above city blocks and cross streets.',
+        text: 'A closed road on pillars above the street. Stairs and office terraces lead onto it.',
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, 1]), col = rng.pick([1, 2, LW - 3, LW - 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -169,12 +169,12 @@ export const PLOT_FAMILIES = Object.freeze({
     metro_line: {
         name: 'Metro Central Station', theme: 'Metro', size: [40, 48], metro: 'station', interiorOnly: true, openEdges: false, times: ['noir', 'dusk', 'overcast', 'night-ops'],
         districts: { commercial: 2.8, plaza: 1.2 },
-        text: 'Twin trains flank an island platform. Cross via the mezzanine or the terminal halls beyond the tracks.'
+        text: 'Two platforms and an island between the trains, with a concourse looking down on all of it.'
     },
     canal_district: {
         name: 'Drainage Canal', theme: 'Canal', size: [56, 48], openEdges: true, times: ['noir', 'overcast', 'dusk', 'night', 'dawn'],
         districts: { canal: 3.6, industrial: 1.0, commercial: 0.6 },
-        text: 'Sheer concrete drainage channel with railed drop edges, vertical ladders, and canal bridges.',
+        text: 'A sunken canal with two bridges, steps to the water and a storm drain under the bank.',
         roads(rng, LW, LD) {
             const row = LD - 2, col = rng.pick([Math.floor(LW / 2), 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -200,10 +200,16 @@ export const PLOT_FAMILIES = Object.freeze({
             return { cells, exits: [['w', row], ['e', row], ['n', col], ['s', col]], main: row };
         }
     },
+    undercity: {
+        name: 'Exchange Undercity', theme: 'Undercity', size: [56, 48], openEdges: true, times: ['night', 'noir', 'dusk', 'overcast'],
+        districts: { commercial: 4, plaza: 1.4 },
+        text: 'Rooftops, office floors, the street and the sewer below it, joined by stairs, a sky bridge and a collapsed pavement.',
+        roads(rng, LW, LD) { return PLOT_FAMILIES.downtown.roads(rng, LW, LD); }
+    },
     sewer_works: {
         name: 'Sewer Network', theme: 'Sewer', size: [48, 40], sewer: true, interiorOnly: true, openEdges: false, times: ['noir', 'night', 'night-ops'],
         districts: { canal: 4.0, industrial: 1.4 },
-        text: 'Subterranean brick & concrete sewer complex enclosed by perimeter walls, barred culvert arches, grated catwalks, and vaulted pump chambers.'
+        text: 'Crossing tunnels, water channels and round chambers, with a gallery looking down into the pump room.'
     },
     tunnel_pass: {
         name: 'Mountain Tunnel Pass', theme: 'Tunnel', size: [56, 48], tunnel: true, openEdges: true, times: ['noir', 'dusk', 'night-ops', 'overcast', 'night'],
@@ -222,26 +228,26 @@ export const PLOT_FAMILIES = Object.freeze({
     lab_descent: {
         name: 'Lab Descent', theme: 'Facility', size: [32, 32], sewer: true, lab: true, openEdges: false, times: ['noir', 'night-ops', 'night', 'dusk'],
         districts: { commercial: 3, industrial: 1 },
-        text: 'Enter from the embassy parking lot and descend through the freight shaft. Twin stairwells flank glass labs above a sunken atrium.'
+        text: 'Start at street level and go down a round shaft, floor by floor, to the core.'
     },
     prison_complex: {
         name: 'Black-Site Prison', theme: 'Prison', size: [56, 48], prison: true, openEdges: false, times: ['noir', 'night-ops', 'overcast', 'dusk', 'night'],
         districts: { industrial: 3.4, yard: 1.6 },
-        text: 'Multi-wing Panopticon penitentiary with enclosed two-storey skybridges, cellblocks, central tower, and Warden wing.'
+        text: 'One long cell block, three floors around open wells, with a yard and two watch towers.'
     },
     skyscraper_rooftop: {
         name: 'Skyscraper Rooftop', theme: 'Highrise', size: [56, 48], rooftop: true, openEdges: true, times: ['dusk', 'noir', 'night-ops', 'overcast', 'dawn'],
         districts: { commercial: 3.4, plaza: 1.6 },
-        text: 'High-rise skyscraper roof deck with modern 2-storey glass penthouse, compact helipad, HVAC cover, and sunken service ledge.'
+        text: 'Two roofs joined by a bridge, a rounded penthouse, a helipad and a lower service terrace.'
     }
 });
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
 export const SKIRMISH_IDS = Object.freeze([
-    'downtown', 'industrial', 'suburb', 'harbor',
-    'medical_district', 'old_quarter', 'metro_line', 'lab_descent', 'skyscraper_rooftop'
+    'undercity', 'sewer_works', 'lab_descent', 'metro_line', 'prison_complex', 'highway_overpass', 'canal_district', 'skyscraper_rooftop',
+    'downtown', 'medical_district', 'old_quarter', 'suburb', 'cartel_compound', 'industrial', 'harbor', 'airfield'
 ]);
 
-export const BAND_FAMILIES = new Set(['downtown', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor', 'medical_district', 'military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield']);
+export const BAND_FAMILIES = new Set(['downtown', 'undercity', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor', 'medical_district', 'military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield']);
 const MIN_PLAYABLE_SHARE = 0.42, MAX_PLAYABLE_SHARE = 0.62;
 function lotPath(lots, lotAt, LW, LD, from, goals, extraCost = () => 0) {
     const N = LW * LD, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);

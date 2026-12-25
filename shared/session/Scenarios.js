@@ -1,9 +1,11 @@
 import {districtParameters,DISTRICT_MAP_IDS} from '../mission/LargeDistricts.js';
 import { FORMAT } from '../build/Edit.js';
 import { missionFromMap } from '../build/Mission.js';
-import { checked, planToMap, REBUILT } from '../build/FromPlan.js';
+import { checked, makeSite, SITE_IDS } from '../build/SiteRecipes.js';
+import { siteClimate } from '../build/Climate.js';
 import { spreadInsertion } from './Insertion.js';
 import { normalizeInventory } from '../inventory/Inventory.js';
+import { sanitizeKit, packLimit } from '../battle/Kit.js';
 
 import { MAPS, mapById, FIXTURE_IDS, plotForMap } from '../mission/Maps.js';
 import { PLOT_FAMILIES, SKIRMISH_IDS } from '../mapgen/PlotCatalogue.js';
@@ -53,10 +55,15 @@ export function sanitizeDesc(d = {}) {
     if (d.legacy === true) out.legacy = true;
     if (scenario === BUILDER_ID) { if (d.map?.format !== FORMAT) throw Error('A builder battle needs a map'); out.map = d.map; }
     if (typeof d.campaignOpId === 'string' && /^[a-z0-9-]+$/.test(d.campaignOpId) && d.campaignOpId.length <= 40) out.campaignOpId = d.campaignOpId;
+    if (d.kits !== undefined) {
+        const list = Array.isArray(out.squad) ? out.squad : (SQUADS[out.squad] || SQUADS.standard);
+        if (!Array.isArray(d.kits) || d.kits.length > list.length) throw Error('Invalid kits: expected one per soldier');
+        out.kits = d.kits.map((k, i) => { if (!CLASSES[list[i]]) throw Error('Invalid squad'); try { return sanitizeKit(list[i], k); } catch (e) { throw Error(`${e.message} for soldier ${i + 1}`); } });
+    }
     if (d.inventories!==undefined) {
         const size=Array.isArray(out.squad)?out.squad.length:(SQUADS[out.squad]||SQUADS.standard).length;
         if(!Array.isArray(d.inventories)||d.inventories.length>size)throw Error('Invalid inventory: expected one pack per soldier');
-        out.inventories=d.inventories.map((p,i)=>{try{return normalizeInventory(p);}catch(e){throw Error(`Invalid inventory for soldier ${i+1}: ${e.message}`);}});
+        out.inventories=d.inventories.map((p,i)=>{try{return normalizeInventory(p,out.kits?.[i]?packLimit((Array.isArray(out.squad)?out.squad:SQUADS[out.squad]||SQUADS.standard)[i],out.kits[i]):undefined);}catch(e){throw Error(`Invalid inventory for soldier ${i+1}: ${e.message}`);}});
     }
     if (d.primaries !== undefined) {
         const list = Array.isArray(out.squad) ? out.squad : (SQUADS[out.squad] || SQUADS.standard);
@@ -98,7 +105,10 @@ export function cloneMission(m) {
     };
 }
 
+export const isSite = desc => !desc.legacy && scenarioId(desc.scenario) === OPERATION_ID && SITE_IDS.includes(operationOptions(desc.operation).plot);
+
 export function operationFor(desc) {
+    if (isSite(desc)) return { map: operationMap(desc) };
     const key = operationKey(desc);
     if (!hasOperation(desc)) {
         const { site, layout, design, mission } = generateOperation({ ...operationOptions(desc.operation), seed: desc.seed ?? 1, grade: true });
@@ -109,31 +119,48 @@ export function operationFor(desc) {
 }
 
 export function hasOperation(desc) {
+    if (isSite(desc)) return mapCache.has(missionKey(desc));
     return operationCache.has(operationKey(desc)) && missionCache.has(missionKey({ ...desc, scenario: OPERATION_ID }));
 }
 
 export function primeOperation(desc, op, mission) {
-    if (op.map) setLru(mapCache, missionKey(desc), op.map);
+    if (op.map) { setLru(mapCache, missionKey(desc), op.map); return; }
     setLru(operationCache, operationKey(desc), { site: op.site, layout: op.layout, design: op.design });
     if (mission) setLru(missionCache, missionKey({ ...desc, scenario: OPERATION_ID }), mission);
 }
 
-export const DIMENSIONS = Object.freeze(['rift', 'ember']);
+export const DIMENSIONS = Object.freeze(['hollow', 'rift', 'ember']);
 const mapCache = new Map(), rebuiltCache = new Map();
 const rebuiltKey = desc => `${missionKey(desc)}|${desc.dimension || ''}`;
 
+function siteWith(map, { objective, timeOfDay, forceLevel }) {
+    if (!timeOfDay && !forceLevel && (!objective || objective === map.objective.kind)) return map;
+    const out = { ...map, lighting: timeOfDay || map.lighting, spawns: { ...map.spawns, squads: Math.max(1, map.spawns.squads + (forceLevel ? forceLevel - 2 : 0)) } };
+    if (objective && objective !== map.objective.kind) {
+        const o = map.objective, at = o.zone ? { x: Math.round((o.zone.x0 + o.zone.x1) / 2), y: Math.round((o.zone.y0 + o.zone.y1) / 2), h: o.zone.h } : o.item ? { x: o.item.x, y: o.item.y, h: o.item.h } : { x: Math.round(map.width * 0.7), y: Math.round(map.depth / 2) };
+        const h = at.h == null ? {} : { h: at.h }, zone = { x0: at.x - 3, y0: at.y - 3, x1: at.x + 3, y1: at.y + 3, dz: 1, ...h };
+        out.objective = { eliminate: { kind: 'eliminate', text: 'Clear all hostiles.' }, hold: { kind: 'hold', text: 'Take the marked ground and hold it.', zone, rounds: 3, needed: 2 }, extract: { kind: 'extract', text: 'Reach the rendezvous with three soldiers.', zone, needed: 3 }, recover: { kind: 'recover', text: 'Recover the intelligence.', item: { label: 'Syndicate intelligence', ...at, h: at.h ?? 0.12 } } }[objective];
+    }
+    return out;
+}
+function underSky(map, desc, dimension) {
+    const sky = siteClimate(operationOptions(desc.operation).plot, desc.seed ?? 1, dimension, map.outside === 'dark'), ready = checked.get(map), out = { ...map };
+    if (dimension) { out.skin = dimension; delete out.weather; delete out.strikes; }
+    for (const k of ['weather', 'strikes']) if (sky[k]) out[k] = sky[k];
+    if (ready) { const { hazards, ...meta } = ready.meta; checked.set(out, { ...ready, map: out, meta: out.weather || out.strikes ? { ...meta, hazards: { weather: out.weather || null, strikes: out.strikes || null, lane: out.lane || null } } : meta }); }
+    return out;
+}
 export function operationMap(desc) {
-    const plot = operationOptions(desc.operation).plot;
-    if (desc.legacy || scenarioId(desc.scenario) !== OPERATION_ID || !REBUILT[plot]) return null;
-    const key = missionKey(desc);
-    if (!mapCache.has(key)) { operationFor(desc); setLru(mapCache, key, planToMap(cloneMission(missionCache.get(key)), { family: plot, id: `site-${plot}`, name: PLOT_FAMILIES[plot].name })); }
+    if (!isSite(desc)) return null;
+    const key = missionKey(desc), options = operationOptions(desc.operation);
+    if (!mapCache.has(key)) setLru(mapCache, key, underSky(siteWith(makeSite(options.plot, desc.seed ?? 1), options), desc, null));
     return mapCache.get(key);
 }
 function rebuiltMission(desc, map) {
     const key = rebuiltKey(desc);
     if (!rebuiltCache.has(key)) {
-        const ready = checked.get(map), built = ready ? (desc.dimension ? { ...ready, map: { ...map, skin: desc.dimension } } : ready) : missionFromMap(desc.dimension ? { ...map, skin: desc.dimension } : map, { seed: desc.seed ?? 1 }), plan = missionCache.get(missionKey(desc)) || {}, keep = plan.meta || {};
-        setLru(rebuiltCache, key, { ...built, id: plan.id || built.id, meta: { ...built.meta, ...Object.fromEntries(['briefing', 'timeOfDay', 'lighting', 'theme', 'objectiveBuilding', 'plot', 'generatorVersion', 'grade', 'imageGenerated', 'flanks', 'pockets', 'lineOfPlay', 'flow', 'flowRoutes', 'storyBeats'].filter(k => keep[k] !== undefined).map(k => [k, keep[k]])) } });
+        const shown = desc.dimension ? underSky(map, desc, desc.dimension) : map, built = checked.get(shown) || missionFromMap(shown, { seed: desc.seed ?? 1 });
+        setLru(rebuiltCache, key, { ...built, meta: { ...built.meta, briefing: map.text } });
     }
     return cloneMission(rebuiltCache.get(key));
 }
@@ -154,7 +181,7 @@ export function buildMission(desc) {
 export function squadFor(desc) {
     const list = Array.isArray(desc.squad) ? desc.squad : (SQUADS[desc.squad] || SQUADS.standard);
     if(!list.length||list.length>6||list.some(type=>!Object.hasOwn(CLASSES,type)))throw Error('Invalid squad');
-    return list.map((type, i) => ({ type, owner: 'player', name: CALLSIGNS[i % CALLSIGNS.length], ...(desc.primaries?.[i] ? { primary: desc.primaries[i] } : {}), ...(desc.inventories?.[i] ? {inventory:normalizeInventory(desc.inventories[i])} : {}) }));
+    return list.map((type, i) => ({ type, owner: 'player', name: CALLSIGNS[i % CALLSIGNS.length], ...(desc.primaries?.[i] ? { primary: desc.primaries[i] } : {}), ...(desc.kits?.[i] ? { kit: sanitizeKit(type, desc.kits[i]) } : {}), ...(desc.inventories?.[i] ? {inventory:normalizeInventory(desc.inventories[i],desc.kits?.[i]?packLimit(type,desc.kits[i]):undefined)} : {}) }));
 }
 
 export function createBattle(desc, mission = null) {

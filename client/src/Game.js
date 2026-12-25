@@ -1,6 +1,7 @@
 import { squareInfo } from '../../shared/battle/SquareInfo.js';
 import { stairDirection } from './render/kit/KitView.js';
 import { FORMATIONS } from '../../shared/content/formations.js';
+import { WEATHERS, STRIKES as PERILS } from '../../shared/content/hazards.js';
 import { TacticalMarks } from './render/TacticalMarks.js';
 import { SightingMarks } from './render/SightingMarks.js';
 import { RoadMarkings } from './render/RoadMarkings.js';
@@ -16,20 +17,24 @@ import { tagMissionBuildings, buildingDirectory, buildingCenter } from '../../sh
 import { playerLabel } from '../../shared/session/Scenarios.js';
 import { InteriorVisibility } from './render/InteriorVisibility.js';
 import { battleReport } from '../../shared/session/BattleReport.js';
+import { recordSpoils } from './ui/WorkshopStore.js';
 import { saveReport } from './ui/TestGroundStore.js';
 import { recordLocalMatch } from './net/AiCache.js';
 import { recordTheaterOutcome } from './net/CampaignStore.js';
 import { watchWeapon, watchSector } from '../../shared/battle/WatchSector.js';
-import { weaponBuild, fireMode, shotRange, traceDistance } from '../../shared/battle/FireControl.js';
+import { weaponBuild, armOf, fireMode, shotRange, traceDistance } from '../../shared/battle/FireControl.js';
+import { skillOf } from '../../shared/battle/Perks.js';
 import { peekCells, peekExposure, atCell, isPeekCell } from '../../shared/battle/Peek.js';
 import { toolTeardown, autoEndReady, peekStep, migrateSettings } from './ui/ToolState.js';
 
 import * as THREE from 'three';
 import { Scene } from './render/Scene.js';
+import { OpeningShot, sightToShow } from './render/OpeningShot.js';
 import { BuildView } from './build/BuildView.js';
 import { interiorStyle } from './build/Interiors.js';
 import { BuildBuildingView } from './build/BuildBuildingView.js';
 import { VoxelView } from './render/VoxelView.js';
+import { peel } from './build/Looks.js';
 import { setGroundStore } from './render/Ground.js';
 import { MaterialLibrary } from './render/MaterialLibrary.js';
 import { KitLibrary } from './render/kit/KitLibrary.js';
@@ -38,6 +43,7 @@ import { LanternLights, LAMP_LEVEL } from './render/LanternLights.js';
 import { AmbienceDirector } from './audio/Ambience.js';
 import { themeProfile, themeLighting } from '../../shared/content/ThemeProfiles.js';
 import { Fx } from './render/Fx.js';
+import { loadSoldierKit } from './units/SoldierKit.js';
 import { UnitView } from './units/UnitView.js';
 import { SoundPlayer } from './audio/SoundPlayer.js';
 import { EventPlayer } from './anim/EventPlayer.js';
@@ -84,17 +90,17 @@ function canSelectFromMap(game, unit, current) {
 }
 
 export class Game {
-    constructor({ canvas, hudRoot, cutinRoot, floatRoot, onExit, options = {} }) {
+    constructor({ canvas, hudRoot, cutinRoot, floatRoot, onExit, onNextOp, onNextWorld, options = {} }) {
         let savedOptions={};try{savedOptions=JSON.parse(localStorage.getItem('tactics-settings')||'{}');}catch{}
         savedOptions=migrateSettings(savedOptions);
-        this.options = { soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
+        this.options = { soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, openingShot: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
         this.audio = new SoundPlayer({ volume: this.options.soundVolume });
         this.ambience = new AmbienceDirector(this.audio);
         this.scene = new Scene(canvas);
         this.library = new MaterialLibrary(this.scene.renderer, this.scene.clipping);
         this.kit = new KitLibrary(this.library);
         this.scene.materialLibrary = this.library;
-        this.libraryReady = Promise.all([this.library.load(), this.kit.load()]);
+        this.libraryReady = Promise.all([this.library.load(), this.kit.load(), loadSoldierKit()]);
         this.overlays = new Overlays(this.scene);
         this.tacticalMarks=new TacticalMarks(this.scene);
         this.sightings=new SightingMarks(this.scene);
@@ -111,8 +117,8 @@ export class Game {
         this.player = new EventPlayer(this);this.player.speed=this.options.turnSpeed;
         this.hud = new Hud(hudRoot, this);
         this.debug = new DebugTools(this, hudRoot);
-        this.onExit = onExit;
-        this.views = new Map();
+        this.onExit = onExit; this.onNextOp = onNextOp; this.onNextWorld = onNextWorld;
+        this.views = new Map(); this.opening = null;
         this.mode = { kind: 'move' };
         this.fog = true; this.autoPlayer = false; this.cutLevel = Infinity; this.levelLocked = false; this.levelSource = null; this.preAimFloor = null;
         this.keys = new Set();
@@ -143,6 +149,7 @@ export class Game {
 
     async start(session, { progress = null } = {}) {
         this.pause();
+        this.opening = null; this.hud?.titleCard?.(null);
         this.actionPending = false;
         this.aiRunning = false;
         this._savedTurnCamera = null;
@@ -219,8 +226,10 @@ export class Game {
         this.cameraDirector.store = store;
 
         const meta = this.battle.mission.meta || {}, profile = themeProfile(meta.plot?.family, meta.theme);
-        const timeOfDay = meta.timeOfDay || meta.lighting || 'day', lightTweaks = themeLighting(profile, timeOfDay);
+        const timeOfDay = meta.timeOfDay || meta.lighting || 'day', lightTweaks = { ...themeLighting(profile, timeOfDay), ...(meta.sky || {}) }, gloom = WEATHERS[meta.hazards?.weather]?.dark;
+        if (gloom && lightTweaks.sunI) lightTweaks.sunI *= gloom ** 3;
         if (!this.options.lighting) this.scene.setLighting(timeOfDay, Object.keys(lightTweaks).length ? lightTweaks : null);
+        if (meta.build || meta.kind === 'build') { const bright = Math.min(1.1, 0.35 + (lightTweaks.sunI ?? 1.2) * 0.32); this.scene.setHaze?.(WEATHERS[meta.hazards?.weather]?.haze || null, meta.brief ? meta.sky?.fog ?? null : null, bright); this.scene.setHorizon?.(!['void', 'dark', 'roofs'].includes(this.battle.mission.map?.outside)); }
         this.lanterns.setMode(meta.lightMode || profile.lightMode);
         this.voxelView.rebuildAll();
         await progress?.('squad');
@@ -229,11 +238,13 @@ export class Game {
         this.intelOverlaySeq = null; this.overlays.showIntel(this.battle);
         const first = this.battle.unitsOf('player').find(u => this.controllable(u));
         this.scene.focus(store.width / 2, 2, store.depth / 2);
+        const ahead = first && meta.build ? this.wayAhead(first) : null; this.scene.rig.lookAlong(ahead?.[0] || 0, ahead?.[1] || 0);
         if (first) this.select(first.id, { snap: true });
+        if (ahead) { const L = Math.hypot(...ahead) || 1; this.scene.rig.target.x += ahead[0] / L * 3.5; this.scene.rig.target.z += ahead[1] / L * 3.5; this.scene.rig.clamp(); }
         this.fx.syncField(this.battle.field);
         this.updateEnemyVisibility();
-        this.overlays.showObjective(this.battle);
-        session.onEvents = events => this.player.enqueue(events);
+        this.overlays.showObjective(this.battle); this.refreshHazards();
+        session.onEvents = events => { this.opening?.finish(); this.player.enqueue(events); };
         session.onRemoteTurn = () => this.maybeRunAi();
         session.onTimers = () => this.hud?.updateTurnTimer?.();
         session.onTurnTimeout = m => {
@@ -264,16 +275,30 @@ export class Game {
                 dedupeKey: 'sector-init'
             });
         }
-        this.hud.banner(`ROUND ${this.battle.round}`, 'SQUAD PHASE', 'player');
+        const roundOpens = () => this.hud.banner(`ROUND ${this.battle.round}`, 'SQUAD PHASE', 'player');
         this.debug.onStart();
         this.levelLocked = false; this.levelSource = null; this.preAimFloor = null;
-        this.applyZoomCut();
+        this.applyZoomCut(); if (this.battle.mission.meta?.build) this.focusFloor(this.selectedUnit());
         this.refreshBuildingView({ rebuild: false });
         this.refreshRange();
         this.hud.refresh();
         await this.warmShaders();
         this.ambience.start(this.battle.mission);
+        this.openWith(roundOpens);
         this.resume();
+    }
+
+    openWith(then) {
+        const m = this.battle.mission, key = `${m.id}:${m.meta?.seed}`, at = m.meta?.build && this.battle.round === 1 && this._openedOn !== key && !this.autoPlayer && this.options.openingShot !== false && !this.battle.tutorial && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? sightToShow(m) : null;
+        if (!at) { then(); return; }
+        const b = m.meta.brief, notes = [...(b?.conditions || []).filter(c => c.kind !== 'foes'), ...(b?.changes || [])].map(c => c.name), sky = WEATHERS[m.meta.hazards?.weather]?.name;
+        this._openedOn = key; this.hud.titleCard?.({ code: b?.code || '', name: m.name, place: b?.ref || '', text: b?.text || m.meta.briefing || '', notes: b ? notes : sky ? [sky] : [] });
+        this.opening = new OpeningShot(this.scene.rig, at, () => { this.opening = null; this.hud.titleCard?.(null); then(); });
+    }
+
+    wayAhead(u) {
+        const m = this.battle.mission, z = m.objective?.zone, foes = this.battle.unitsOf('enemy'), c = m.objective?.item || (z && z.x1 > z.x0 ? { x: (z.x0 + z.x1) / 2, y: (z.y0 + z.y1) / 2 } : foes.length ? { x: foes.reduce((s, e) => s + e.x, 0) / foes.length, y: foes.reduce((s, e) => s + e.y, 0) / foes.length } : { x: m.store.width / 2, y: m.store.depth / 2 });
+        return [c.x - u.x, c.y - u.y];
     }
 
     async warmShaders() {
@@ -289,6 +314,7 @@ export class Game {
         if (this.views.has(u.id)) return this.views.get(u.id);
         const v = new UnitView(this.scene, u, null, this.battle.store, { characterMode: '3d' });
         v.statusLines = x => this.statusLines(x);
+        const tint = u.side === 'enemy' && this.battle.mission.meta?.foeTint; if (tint) v.wash?.(tint);
         this.views.set(u.id, v);
         return v;
     }
@@ -319,6 +345,7 @@ export class Game {
     }
     restart() { this.session.restart?.().then(s => this.start(s)).then(() => { if (this.autoPlayer) this.maybeRunAi(); }); }
     deployNextOp(opId) { this.pause(); this.ambience.stop(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onNextOp?.(opId); }
+    nextWorld() { const from = this.session.desc; this.pause(); this.ambience.stop(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onNextWorld?.(from); }
     exitToMenu(opts) { this.pause(); this.ambience.stop(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onExit?.(opts); }
 
     loop(now) {
@@ -332,6 +359,7 @@ export class Game {
         const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = now;
         this.time += dt;
         this.handleKeysHeld(dt);
+        this.opening?.update(dt);
         if(this.peekGlide){const g=this.peekGlide;g.t=Math.min(1,g.t+dt/g.dur);const p=g.from.clone().lerp(g.to,g.t*g.t*(3-2*g.t));g.view.setWorld(p.x,p.z,p.y);if(g.t>=1)this.peekGlide=null;}
         this.refreshBuildingView();
         const yaw = this.scene.yaw;
@@ -430,6 +458,15 @@ export class Game {
             { hidden: (x, y, z) => this.voxelView.interiorVisibility.hiddenAt(x, y, z) || !!this.buildingView?.hiddenAt(x, y, z), cutZ: this.renderCut ? this.renderCut() : this.cutLevel }
         );
     }
+    refreshHazards() {
+        const h = this.battle?.hazards; if (!h?.on) { this.overlays.showHazards?.([]); this.hud.conditions?.([]); return; }
+        const lit = (this.battle.fuses || []).map(q => ({ kind: 'fuse', lands: this.battle.round, x: Math.floor(q.x), y: Math.floor(q.y), z: q.h - 1.15, cells: h.disc(Math.floor(q.x), Math.floor(q.y), q.h - 1.15, (THROWABLES[q.item].radius || 2) * 1.7) }));
+        this.overlays.showHazards?.([...h.pending, ...lit], this.battle.round); const list = [];
+        if (lit.length) list.push({ name: 'Slow fuse', text: 'Goes off once the enemy has moved.', color: '#ffb347', near: true });
+        if (h.weather) list.push({ name: h.weather.name, text: h.weather.text, color: h.weather.particles?.[0]?.[1] || '#c9d3d6' });
+        for (const kind of h.kinds) { const due = h.pending.filter(p => p.kind === kind), S = PERILS[kind]; list.push(due.length ? { name: `${S.name}: end of round ${due[0].lands}`, text: `${S.warn} at the end of round ${due[0].lands}.`, color: S.color, near: true } : { name: S.name, text: `${S.name}: the ground is marked one round before it hits.`, color: S.color }); }
+        this.hud.conditions?.(list);
+    }
     settleViews() {
         for (const v of this.views.values()) { v.snap(); v.drawBar(); if (v.unit.dead) v.animator?.play('down'); }
         this.battle.light.flush();
@@ -438,7 +475,7 @@ export class Game {
         this.updateEnemyVisibility();
         if (this.refreshOverwatch) this.refreshOverwatch();
         else this.overlays.showOverwatch(this.battle,this.battle.units.filter(u => alive(u) && (u.side === 'player' || this.isVisible(u))),{hidden:(x,y,z)=>this.voxelView.interiorVisibility.hiddenAt(x,y,z)||!!this.buildingView?.hiddenAt(x,y,z),cutZ:this.renderCut ? this.renderCut() : this.cutLevel});
-        this.overlays.showObjective(this.battle);
+        this.overlays.showObjective(this.battle); this.refreshHazards?.();
         this.refreshRange();
         this.hud.refresh();
         this.debug.refresh();
@@ -466,7 +503,7 @@ export class Game {
     }
 
     statusLines(u) {
-        const w = WEAPONS[u.weapon], lines = [];
+        const w = armOf(u, u.weapon), lines = [];
         if (w?.kind === 'ballistic') lines.push(`${w.name}  ${u.ammo[w.id] ?? 0}/${w.ammo}${(() => { try { const r = reserveAmmo(u, w); return r ? `  +${r}` : ''; } catch { return ''; } })()}`);
         else if (w) lines.push(w.name);
         const items = Object.entries(u.items || {}).filter(([id, n]) => n > 0 && THROWABLES[id]).map(([id, n]) => `${THROWABLES[id].short || THROWABLES[id].name.split(' ')[0]} ${n}`);
@@ -713,7 +750,7 @@ export class Game {
             if (this.buildingView?.hiddenAt?.(x, y, z)) return false;
             const b = this.buildingView?.buildingAt?.(x, y);
             if (b && !this.buildingView.active.has(b) && z < (b.top ?? Infinity) && renderTop > (b.top ?? Infinity) && store.roomAt(x, y, z + 1) >= 0) return false;
-            if (!store.isSolid(x, y, z)) return false;
+            if (!store.build && !store.isSolid(x, y, z)) return false;
             return store.surfaces(x, y).some(s => s.z === z && s.headroom >= 2 && s.info?.walkable !== false);
         };
         const minAct = this.minActionAp(u), zones = new Map(), portals = [], portalSeen = new Set(), ghost = new Map();
@@ -733,9 +770,9 @@ export class Game {
             const p = pKey ? this.search.nodes.get(pKey) : null;
             const spentAp = Math.max(0, ap - u.moveOnlyAp);
             const zoneOf = u.ap - spentAp >= minAct ? 'blue' : 'yellow';
-            const offFloor = () => { if (!this.buildingView?.hiddenAt?.(n.x, n.y, n.z) && store.isSolid(n.x, n.y, n.z)) ghost.set(k, zoneOf); };
+            const offFloor = () => { if (!this.buildingView?.hiddenAt?.(n.x, n.y, n.z) && (store.build || store.isSolid(n.x, n.y, n.z))) ghost.set(k, zoneOf); };
             if (!isPlayableVisibleCell(n.x, n.y, n.z)) {
-                if (p && isPlayableVisibleCell(p.x, p.y, p.z) && Math.abs(n.z - p.z) >= 2) {
+                if (p && isPlayableVisibleCell(p.x, p.y, p.z) && (Math.abs(n.z - p.z) >= 2 || store.build && this.buildingView?.hiddenAt?.(n.x, n.y, n.z))) {
                     addPortal(p, n.z > p.z ? 1 : -1);
                 }
                 if (Math.abs(n.z - viewZ) >= 2) offFloor();
@@ -833,7 +870,7 @@ export class Game {
     refreshBuildingView({rebuild=true}={}) {
         if(!this.battle||!this.buildingView||this.aiRunning)return;
         const u=this.selectedUnit(),units=this.battle.unitsOf('player'),key=`${u?.id}:${units.map(p=>`${p.id}:${p.x},${p.y},${p.z}`).join(';')}:${u?.x},${u?.y},${u?.z}:${this.cutLevel}:${this.options.buildingView}`;
-        if(key===this.buildingViewKey)return;this.buildingViewKey=key;
+        if(key===this.buildingViewKey)return;this.buildingViewKey=key;const under=u&&this.battle.store.deckOver&&this.options.buildingView!=='exterior'?this.battle.store.deckOver(u.x,u.y,u.z):null,peeled=!!under!==!!this.buildingView.peel||under&&under.h!==this.buildingView.peel.h;this.buildingView.peel=under;peel(under);
         const changed=this.buildingView.update({unit:u,units,cutZ:this.cutLevel,mode:this.options.buildingView,zoomFloor:Number.isFinite(this.cutLevel)?Math.max(1,Math.round((this.cutLevel-(this.battle.mission.meta.streetDatum??1))/3)):0});
         const ovHidden=!!this.buildingView.isOverpassHidden?.();
         const mtHidden=!!this.buildingView.isMetroHidden?.();
@@ -842,6 +879,7 @@ export class Game {
             if (o.userData?.isOverpassContinuation) o.visible = !ovHidden;
             if (o.userData?.isMetroContinuation) o.visible = !mtHidden;
         });
+        if(peeled&&!changed)this.refreshRange();
         if(changed){if(rebuild){if(this.voxelView.rebuildBoxes&&this.buildingView.lastChanged?.length)this.voxelView.rebuildBoxes(this.buildingView.lastChanged);else this.voxelView.rebuildAll();}this.refreshRange();}
     }
     changeLevel(d) {
@@ -1100,7 +1138,7 @@ export class Game {
     }
     refreshStrikePreview() {
         if (!this.isStrikeMode() || !this.battle) return;
-        const u = this.selectedUnit(), a = ABILITIES[this.mode.abilityId];
+        const u = this.selectedUnit(), a = skillOf(u, this.mode.abilityId);
         if (!u || !a) return;
         const to = this.hoverCell;
         if (!to) { this.overlays?.clearAim?.(); return; }
@@ -1132,7 +1170,7 @@ export class Game {
         this.hud?.tutorial?.onUiAction?.('rotateStrike');
     }
     useAbility(id) {
-        const a = ABILITIES[id];
+        const a = skillOf(this.selectedUnit(), id);
         if (a.targeting) { this.setMode({ kind: 'ability', abilityId: id }); return; }
         if (id === 'suppress') { this.setMode({ kind: 'shoot', weaponId: this.selectedUnit()?.weapons.find(w => WEAPONS[w].kind === 'ballistic'), suppress: true }); return; }
         this.intent({ type: 'ability', abilityId: id }).then(r => r.ok && this.hud.log(`${a.name}: ${a.text}`));
@@ -1374,7 +1412,8 @@ export class Game {
         this.lastReport = report;
         const campaignOpId = this.session?.desc?.campaignOpId;
         const campaign = campaignOpId ? recordTheaterOutcome(campaignOpId, report) : null;
-        this.hud.showReport(report, { saved: saveReport(report), canEdit: !!this.session?.local, campaign });
+        const spoils = this.autoPlayer || this.session?.desc?.test || this.session?.desc?.debugMap ? null : recordSpoils(this.battle, this.session?.desc || {});
+        this.hud.showReport(report, { saved: saveReport(report), canEdit: !!this.session?.local, campaign, spoils });
 
         if (this.session?.local && !this.autoPlayer && report.playstyle && !this.session.desc?.debugMap) {
             const pLeft = this.battle.unitsOf('player').filter(u => !u.drone).length;
@@ -1411,7 +1450,7 @@ export class Game {
         canvas.addEventListener('mousemove', e => this.onHover(e));
 
         canvas.addEventListener('mousedown', e => {
-            if (this.mode.kind === 'shoot') return;
+            if (this.mode.kind === 'shoot' || this.opening) return;
             this._suppressClickUntil = 0;
             if (e.button === 0 && this.debug?.tool) return;
             if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
@@ -1432,7 +1471,7 @@ export class Game {
         });
         canvas.addEventListener('click', e => this.onClick(e));
         canvas.addEventListener('wheel', e => {
-            e.preventDefault();
+            e.preventDefault(); if (this.opening) { this.opening.leave(); return; }
             const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
             if ((e.shiftKey || e.altKey) && this.mode.kind !== 'shoot') {
                 this._floorWheelAccum = (this._floorWheelAccum || 0) + px;
@@ -1516,6 +1555,7 @@ export class Game {
     onKey(e) {
         if (!this.battle || this.battle.outcome || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
         const key = e.key.toLowerCase();
+        if (this.opening) { this.opening.finish(); if (['escape', ' ', 'enter'].includes(key)) { e.preventDefault(); return; } }
         if (this.hud.tutorial?.manualOpen && key === 'escape') { e.preventDefault(); this.hud.tutorial.closeManual(); return; }
         if(this.hud.equipment.open){
             if(['i','escape','tab','r'].includes(key))e.preventDefault();
@@ -1563,7 +1603,7 @@ export class Game {
             case 'i': this.aimPointer.release();this.hud.equipment.toggle(); if (this.hud.equipment.open) this.hud?.tutorial?.onUiAction?.('openInventory'); break;
             case 'v': this.scene.toggleProjection(); this.hud.toast(this.scene.projection === 'ortho' ? 'Camera: isometric' : 'Camera: perspective'); break;
             case 'o': this.setMode({ kind: 'overwatch' }); break;
-            case 'r': if(this.hud.equipment.open&&this.hud.equipment.selected){this.hud.equipment.rotate();}else if(this.isStrikeMode()){e.preventDefault();this.rotateStrike(1);}else if(u){const w=WEAPONS[u.weapon];if(!w?.ammo||w.boltAction)this.hud.toast('Weapon does not need reloading','warn');else if((u.ammo[w.id]??0)>=w.ammo)this.hud.toast('Magazine already full','warn');else this.intent({ type: 'reload' });} break;
+            case 'r': if(this.hud.equipment.open&&this.hud.equipment.selected){this.hud.equipment.rotate();}else if(this.isStrikeMode()){e.preventDefault();this.rotateStrike(1);}else if(u){const w=armOf(u,u.weapon);if(!w?.ammo||w.boltAction)this.hud.toast('Weapon does not need reloading','warn');else if((u.ammo[w.id]??0)>=w.ammo)this.hud.toast('Magazine already full','warn');else this.intent({ type: 'reload' });} break;
             case 't': if (u) { const id = Object.keys(u.items).find(k => u.items[k] > 0); if (id&& !THROWABLES[id].placed) this.setMode({ kind: THROWABLES[id].kind==='gadget'?'gadget':'throw', itemId: id }); } break;
             case 'f': this.hud.showFormationPanel(); this.hud?.tutorial?.onUiAction?.('openFormation'); break;
             case 'b': if (u && this.battle.breachPoints(u).length) this.hud.showBreachPanel(); break;
@@ -1670,8 +1710,9 @@ export class Game {
         const hit = ray.intersectObjects?.(meshes, true)?.[0];
         return hit ? this.battle.unit(hit.object.userData.unitId) : null;
     }
+    floorSignAt(x, y) { return this.mode.kind === 'move' && this.battle?.store?.build ? this.overlays.signAt?.(x, y) || null : null; }
     onHover(e) {
-        if (this.battle?.outcome) return;
+        if (this.battle?.outcome || this.opening) return;
         if(this.mode.kind==='shoot'){
             if(this.canAct()&&!this.hud.equipment.open){
                 if(this.aimPointer.locked)this.moveAim(e.movementX,e.movementY);
@@ -1682,6 +1723,8 @@ export class Game {
         if (this.dragging) return;
         if (!this.battle) return;
         this.mouse = { x: e.clientX, y: e.clientY };
+        const sign = this.floorSignAt?.(e.clientX, e.clientY);
+        if (sign) { this.hoverCell = this.hoverUnit = null; this.overlays.setHover(null); this.overlays.clearPath(); this.hud.cursorTip(e.clientX, e.clientY, sign.dir > 0 ? 'The way goes on upstairs · click or Z to look' : 'The way goes on below · click or X to look'); return; }
         const p = this.pick(e.clientX, e.clientY);
         const unit = this.unitAt(e.clientX, e.clientY, p);
         this.hoverCell = this.mode?.kind === 'throw' ? this.throwCell(p, unit) : (p?.cell || (unit ? { x: unit.x, y: unit.y, z: unit.z } : null));
@@ -1730,6 +1773,7 @@ export class Game {
                     this.overlays.showViews(q.views);
                     const lines = [
                         q.full.length || q.half.length ? [q.full.length && `Full cover ${q.full.join(', ')}`, q.half.length && `Half cover ${q.half.join(', ')}`].filter(Boolean).join(' · ') : 'No cover here',
+                        ...(q.hazards || []).map(h => `<b class="${h.kind === 'strike' ? 'flank' : 'down'}">${h.name}</b> ${h.text}`),
                         flanked ? '<i class="flank">Exposed to an enemy you can see</i>' : pv.ok && q.seenBy ? `${coverText} against ${plural(q.seenBy)} in view` : '',
                         q.above ? `<b class="up">▲ High ground on ${plural(q.above)}: shots ${q.aim}% tighter</b>` : '',
                         q.below ? `<b class="down">▼ ${plural(q.below)} above you: their shots are tighter</b>` : '',
@@ -1760,7 +1804,7 @@ export class Game {
             case 'throw': {
                 const c = this.hoverCell; if (!c) break;
                 const t = THROWABLES[this.mode.itemId];
-                const inRange = Math.hypot(c.x - u.x, c.y - u.y) <= t.range;
+                const inRange = Math.hypot(c.x - u.x, c.y - u.y) <= this.battle.throwRange(u, t);
 
                 const key = `${u.id}:${t.id}:${c.x},${c.y},${c.z}:${this.battle.seq}`;
                 if (this.throwPv?.key !== key) this.throwPv = { key, pv: this.battle.throwPreview(u, t.id, c) };
@@ -1769,18 +1813,18 @@ export class Game {
                 const seen = (pv?.units || []).filter(h => h.side === 'player' || this.isVisible(this.battle.unit(h.id)));
                 const foes = seen.filter(h => h.side !== u.side).length, friends = seen.filter(h => h.side === u.side).length;
                 this.hud.cursorTip(e.clientX, e.clientY, !inRange ? '<i class="flank">Out of range</i>'
-                    : `${t.name} · ${t.ap} AP${pv?.smoke ? '' : ` · ${foes} enem${foes === 1 ? 'y' : 'ies'}`}${friends ? ` · <b class="flank">${friends} ALL${friends === 1 ? 'Y' : 'IES'} IN BLAST</b>` : ''}${pv?.scatter > 0.2 ? ` · scatter ±${pv.scatter.toFixed(1)}` : ''}${pv?.blocked ? '<br><b class="flank">HITS COVER — DETONATES AT THE ✕</b>' : ''}`);
+                    : `${t.name} · ${this.battle.throwAp(u, t)} AP${pv?.blasts > 1 ? ` · ${pv.blasts} blasts` : ''}${pv?.smoke ? '' : ` · ${foes} enem${foes === 1 ? 'y' : 'ies'}`}${friends ? ` · <b class="flank">${friends} ALL${friends === 1 ? 'Y' : 'IES'} IN BLAST</b>` : ''}${pv?.scatter > 0.2 ? ` · scatter ±${pv.scatter.toFixed(1)}` : ''}${pv?.blocked ? '<br><b class="flank">HITS COVER — DETONATES AT THE ✕</b>' : ''}`);
                 break;
             }
-            case 'gadget': {const reason=this.battle.validate({type:'gadget',unitId:u.id,itemId:this.mode.itemId,cargo:this.mode.cargo,targetId:unit?.id,by:'*'});this.overlays.showAbilityTile(unit,!reason);this.hud.cursorTip(e.clientX,e.clientY,reason?`Medical kit · ${reasonText(reason)}`:'Click ally · heal 8 HP · 1 AP');break;}
+            case 'gadget': {const reason=this.battle.validate({type:'gadget',unitId:u.id,itemId:this.mode.itemId,cargo:this.mode.cargo,targetId:unit?.id,by:'*'});this.overlays.showAbilityTile(unit,!reason);this.hud.cursorTip(e.clientX,e.clientY,reason?`${THROWABLES[this.mode.itemId].name} · ${reasonText(reason)}`:`${THROWABLES[this.mode.itemId].name} · click to use · ${THROWABLES[this.mode.itemId].ap} AP`);break;}
             case 'ability': {
-                const a = ABILITIES[this.mode.abilityId];
+                const a = skillOf(u, this.mode.abilityId);
                 if (a.support || a.commander) {
                     this.refreshStrikePreview();
                 } else {
                     const intent = { type: 'ability', unitId: u.id, abilityId: a.id, to: this.hoverCell, targetId: unit?.id, by: '*' };
                     const reason = this.battle.validate(intent);
-                    this.overlays.showAbilityTile(a.targeting === 'ally' ? unit : this.hoverCell, !reason);
+                    this.overlays.showAbilityTile(a.targeting === 'ally' || a.targeting === 'enemy' ? unit : this.hoverCell, !reason);
                     this.hud.cursorTip(e.clientX, e.clientY, reason ? `${a.name} · ${reasonText(reason)}` : `${a.name} · click to cast · ${a.ap} AP / ${a.wp} WP`);
                 }
                 break;
@@ -1790,7 +1834,7 @@ export class Game {
                 const sector = watchSector(u, toward, watchWeapon(u));
                 this.overlays.setHover(null);
                 this.overlays.showWatchPreview(this.battle,u,sector,{hidden:(x,y,z)=>this.voxelView.interiorVisibility.hiddenAt(x,y,z)||!!this.buildingView?.hiddenAt(x,y,z),cutZ:this.renderCut ? this.renderCut() : this.cutLevel});
-                this.hud.cursorTip(e.clientX, e.clientY, sector ? `Click to watch · ${Math.round(sector.halfAngle*360/Math.PI)}° wedge · ${sector.range} tiles<br><span style="color:#5ff2d6">Teal ≥65%</span> · <span style="color:#ffb347">Amber &lt;65%</span> · estimated standing-target hit<br>Filled surfaces show aim quality; cover still blocks shots` : 'Choose a direction away from this soldier');
+                this.hud.cursorTip(e.clientX, e.clientY, sector ? `Click to watch · ${Math.round(sector.halfAngle*360/Math.PI)}° wedge · ${Math.round(sector.range)} tiles<br><span style="color:#5ff2d6">Teal ≥65%</span> · <span style="color:#ffb347">Amber &lt;65%</span> · estimated standing-target hit<br>Filled surfaces show aim quality; cover still blocks shots` : 'Choose a direction away from this soldier');
                 break;
             }
             default: this.overlays.clearPath(); this.hud.cursorTip(null);
@@ -2005,6 +2049,7 @@ export class Game {
     onClick(e) {
         if (this._suppressClickUntil && performance.now() < this._suppressClickUntil) { this._suppressClickUntil = 0; return; }
         this._suppressClickUntil = 0;
+        if (this.opening) { this.opening.leave(); return; }
         if (!this.battle || this.battle.outcome || this.dragging?.moved || this.hud.equipment.open) return;
         if (this.hud?.tutorial?.isRestricted?.() && !this.hud.tutorial.allowsCanvas(this.mode.kind)) {
             this.hud.toast?.('Follow the highlighted step (or click Skip)', 'warn');
@@ -2015,6 +2060,8 @@ export class Game {
             if(!this.aimPointer.locked){if(!this.aimPointer.unavailable)this.captureAim();return;}
             this.confirmFire();return;
         }
+        const sign = !this.debug.tool && this.floorSignAt?.(e.clientX, e.clientY);
+        if (sign) { this.changeLevel(sign.dir); return; }
         const p = this.pick(e.clientX, e.clientY);
         const unit = this.unitAt(e.clientX, e.clientY, p);
         if (this.debug.tool) { this.debug.click(p, unit, e); return; }

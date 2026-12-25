@@ -16,8 +16,9 @@ export function surfaceHeightAt(wx, wy, z) {
     if (surface?.isTerrainCell(ix, iy, zi)) return surface.heightAt(wx, wy, zi, terrainDropOf);
     return z + 1 - groundDrop(store, ix, iy, zi);
 }
+const LIQUID_LIFT = 0.13;
 export function overlayHeightAt(wx, wy, z) {
-    if (store?.heightAt) return store.heightAt(wx, wy, z);
+    if (store?.heightAt) return store.heightAt(wx, wy, z) + (store.wades?.(wx, wy, z) ? LIQUID_LIFT : 0);
     const zi = Math.round(z);
     if (!store) return zi + 1;
     const ix = Math.max(0, Math.min(store.width - 1, Math.floor(wx)));
@@ -31,4 +32,4 @@ export function surfaceY(x, y, z) {
     return surfaceHeightAt(x, y, z);
 }
 export const dropAt = (x, y, z, max = Infinity) => (store && !store.heightAt ? Math.min(max, groundDrop(store, Math.round(x), Math.round(y), Math.round(z))) : 0);
-export const overlayDropAt = (x, y, z) => dropAt(x, y, z, 0.18);
+export const overlayDropAt = (x, y, z) => (store?.wades?.(x + 0.5, y + 0.5, z) ? -LIQUID_LIFT : dropAt(x, y, z, 0.18));

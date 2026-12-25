@@ -25,6 +25,8 @@ export const WEATHER_SOUNDS = {
     snow: { bed: 'ambWind' },
     storm: { bed: 'ambRain', spots: [{ cue: 'ambThunder', every: [20, 50] }] }
 };
+for (const k of ['redrain', 'acidrain', 'blackrain']) WEATHER_SOUNDS[k] = WEATHER_SOUNDS.rain;
+for (const k of ['blizzard', 'sandstorm', 'dust', 'ash']) WEATHER_SOUNDS[k] = { bed: 'ambWind', spots: [{ cue: 'ambGust', every: [12, 30] }] };
 
 export const DECOR_SOUND_SPEC = {
     hvac: 'emitAcHum', rooftop_vent: 'emitAcHum', wall_vent: 'emitAcHum',
@@ -52,7 +54,7 @@ export class AmbienceDirector {
         const night = NIGHT.has(meta.timeOfDay || meta.lighting);
         const scape = AMBIENCES[profile.ambience] || AMBIENCES.urban;
         this.night = night;
-        this.layers = [scape, WEATHER_SOUNDS[meta.weather || profile.weather]].filter(Boolean);
+        this.layers = [scape, WEATHER_SOUNDS[meta.hazards?.weather || meta.weather || profile.weather]].filter(Boolean);
         if (meta.underground) this.layers.push(AMBIENCES.underground);
         this.active = true;
         for (const layer of this.layers) {

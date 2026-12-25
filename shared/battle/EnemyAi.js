@@ -1,4 +1,3 @@
-import { sightRangeOf } from './Elevation.js';
 import { WALKERS, occupiedCells } from './Walker.js';
 import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { FIRE_MODES, fireModes, shotRange } from './FireControl.js';
@@ -280,6 +279,7 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
             s -= d * B.aiPursuitPerTile * T.hunt;
             if (gain < 0.4 * budgetAp * battle.mobility(u)) s -= 30;
         }
+        s -= battle.hazards.danger(n);
         if (battle.field.surfaceAt(n.x, n.y, n.z) === 'burning' || battle.field.isBurning(n.x, n.y, n.z)) s -= 40;
         if (battle.field.surfaceAt(n.x, n.y, n.z) === 'wet') s -= 4;
         s -= allies.filter(o => cheb(o, n) <= 2).length * 4 * T.spread;
@@ -304,7 +304,7 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
             const d = dist2(t, n);
             const ew = ballisticOf(t.u);
             const tEye = { x: t.x + 0.5, y: t.y + 0.5, h: t.z + 2.55 };
-            const los = d <= sightRangeOf(t, n) && battle.sightLine(tEye, chest);
+            const los = d <= battle.sightRange(t, n) && battle.sightLine(tEye, chest);
             if (los) {
                 seenBy++;
                 if (ew && d <= shotRange(ew)) danger += evaluateBallisticShot(battle, t.u, u, ew, { from: t, at: n, samples: 10 }).effectiveHitRate * (t.ghost ? 0.6 : 1);

@@ -1,0 +1,194 @@
+{
+ "boiler_saint": {
+  "file": "boiler_saint.glb",
+  "kind": "creature",
+  "size": [
+   1.72,
+   2.55,
+   1.25
+  ],
+  "squares": [
+   2,
+   1
+  ],
+  "cover": null,
+  "triangles": 9000,
+  "front": "+Z"
+ },
+ "console": {
+  "file": "console.glb",
+  "kind": "prop",
+  "size": [
+   1.92,
+   1.66,
+   0.88
+  ],
+  "squares": [
+   2,
+   1
+  ],
+  "cover": "half",
+  "triangles": 4500,
+  "front": "+Z"
+ },
+ "crystal": {
+  "file": "crystal.glb",
+  "kind": "prop",
+  "size": [
+   2.0,
+   2.23,
+   1.81
+  ],
+  "squares": [
+   2,
+   2
+  ],
+  "cover": "full",
+  "triangles": 2500,
+  "front": "+Z"
+ },
+ "dumpster": {
+  "file": "dumpster.glb",
+  "kind": "prop",
+  "size": [
+   2.15,
+   1.45,
+   1.25
+  ],
+  "squares": [
+   2,
+   1
+  ],
+  "cover": "half",
+  "triangles": 3998,
+  "front": "+Z"
+ },
+ "forklift": {
+  "file": "forklift.glb",
+  "kind": "prop",
+  "size": [
+   1.24,
+   2.13,
+   2.87
+  ],
+  "squares": [
+   1,
+   3
+  ],
+  "cover": "full",
+  "triangles": 9999,
+  "front": "+Z"
+ },
+ "generator": {
+  "file": "generator.glb",
+  "kind": "prop",
+  "size": [
+   1.99,
+   1.53,
+   0.99
+  ],
+  "squares": [
+   2,
+   1
+  ],
+  "cover": "half",
+  "triangles": 4500,
+  "front": "+Z"
+ },
+ "gurney": {
+  "file": "gurney.glb",
+  "kind": "prop",
+  "size": [
+   2.06,
+   1.87,
+   0.75
+  ],
+  "squares": [
+   2,
+   1
+  ],
+  "cover": "half",
+  "triangles": 8997,
+  "front": "+Z"
+ },
+ "kiln_knight": {
+  "file": "kiln_knight.glb",
+  "kind": "creature",
+  "size": [
+   1.5,
+   2.22,
+   0.9
+  ],
+  "squares": [
+   1,
+   1
+  ],
+  "cover": null,
+  "triangles": 9000,
+  "front": "+Z"
+ },
+ "lampjaw": {
+  "file": "lampjaw.glb",
+  "kind": "creature",
+  "size": [
+   1.68,
+   2.52,
+   3.55
+  ],
+  "squares": [
+   2,
+   4
+  ],
+  "cover": null,
+  "triangles": 9000,
+  "front": "+Z"
+ },
+ "mossback": {
+  "file": "mossback.glb",
+  "kind": "creature",
+  "size": [
+   2.55,
+   3.53,
+   4.27
+  ],
+  "squares": [
+   3,
+   4
+  ],
+  "cover": null,
+  "triangles": 8000,
+  "front": "+Z"
+ },
+ "rift_core": {
+  "file": "rift_core.glb",
+  "kind": "prop",
+  "size": [
+   2.1,
+   2.4,
+   2.12
+  ],
+  "squares": [
+   2,
+   2
+  ],
+  "cover": "full",
+  "triangles": 8999,
+  "front": "+Z"
+ },
+ "vending": {
+  "file": "vending.glb",
+  "kind": "prop",
+  "size": [
+   1.0,
+   1.95,
+   0.82
+  ],
+  "squares": [
+   1,
+   1
+  ],
+  "cover": "full",
+  "triangles": 2500,
+  "front": "+Z"
+ }
+}

@@ -229,7 +229,9 @@ function render() {
         panel.innerHTML = '<div id="pack-editor"></div><button id="save-pack" class="primary">Apply equipment</button><button id="cancel-pack">Cancel</button>';
         const prep = new InventoryPrep(panel.querySelector('#pack-editor'), state.desc.squad);
         if (state.desc.inventories) { prep.packs = structuredClone(state.desc.inventories); prep.render(); }
-        panel.querySelector('#save-pack').onclick = () => { room.send('configure', { desc: { ...state.desc, inventories: prep.inventories() } }); panel.hidden = true; };
+        if (state.desc.primaries) prep.setPrimaries(state.desc.primaries);
+        if (state.desc.kits) prep.setKits(state.desc.kits);
+        panel.querySelector('#save-pack').onclick = () => { room.send('configure', { desc: { ...state.desc, inventories: prep.inventories(), primaries: prep.primaries(), kits: prep.kits() } }); panel.hidden = true; };
         panel.querySelector('#cancel-pack').onclick = () => { panel.hidden = true; };
     };
     document.querySelector('#config').onclick = () => room.send('configure', {

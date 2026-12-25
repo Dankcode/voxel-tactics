@@ -7,7 +7,7 @@ const SIDES = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
 
 export const GRIME_LEVEL = Object.freeze({
     highway_viaduct: 1.4, highway_overpass: 1.3, industrial: 1.3, harbor: 1.2, canal_district: 1.2, tunnel_pass: 1.0, sewer_works: 1.5, metro_line: 1.0,
-    old_quarter: 1.0, downtown: 1.0, border_crossing: 1.0, military_outpost: 0.8, cartel_compound: 0.7, mountain_village: 0.8, airfield: 0.9,
+    old_quarter: 1.0, downtown: 1.0, undercity: 1.0, border_crossing: 1.0, military_outpost: 0.8, cartel_compound: 0.7, mountain_village: 0.8, airfield: 0.9,
     hillside_avenue: 0.9, suburb: 0.6, medical_district: 0.6, prison_complex: 1.1, skyscraper_rooftop: 0.5, lab_descent: 1.4
 });
 

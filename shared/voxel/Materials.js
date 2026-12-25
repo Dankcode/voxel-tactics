@@ -142,6 +142,14 @@ def('vault', { label: 'Vaulted ceiling', color: 0x8e8a82, hp: 14, family: 'stone
 
 def('wreck', { label: 'Burnt-out wreck', color: 0x3a3330, hp: 14, family: 'metal', structural: false, walkable: false });
 
+def('red_water', { label: 'Red water', color: 0x8c2a2c, hp: Infinity, solid: false, opaque: false, projectile: 'pass', render: 'water', liquid: true, traversal: 'wade', moveCost: 1.8, structural: false, walkable: true });
+def('toxic_water', { label: 'Toxic water', color: 0x87a52c, hp: Infinity, solid: false, opaque: false, projectile: 'pass', render: 'water', liquid: true, traversal: 'wade', moveCost: 2.6, structural: false, walkable: true });
+def('acid', { label: 'Acid', color: 0xc6d23a, hp: Infinity, solid: false, opaque: false, projectile: 'pass', render: 'water', liquid: true, traversal: 'wade', moveCost: 3.2, structural: false, walkable: true });
+def('oil', { label: 'Oil', color: 0x1c1b20, hp: Infinity, solid: false, opaque: false, projectile: 'pass', render: 'water', liquid: true, traversal: 'wade', moveCost: 1.8, structural: false, walkable: true });
+def('molten', { label: 'Molten rock', color: 0xff6a1f, hp: Infinity, solid: false, opaque: false, projectile: 'pass', render: 'water', liquid: true, traversal: 'wade', moveCost: 6, structural: false, walkable: true });
+def('ice_water', { label: 'Freezing water', color: 0x9cc6d6, hp: Infinity, solid: false, opaque: false, projectile: 'pass', render: 'water', liquid: true, traversal: 'wade', moveCost: 2, structural: false, walkable: true });
+def('spring', { label: 'Clear spring', color: 0x46bdb4, hp: Infinity, solid: false, opaque: false, projectile: 'pass', render: 'water', liquid: true, traversal: 'wade', moveCost: 1.6, structural: false, walkable: true });
+
 export const MATERIALS = Object.freeze(M);
 export const MAT = Object.freeze(Object.fromEntries(M.map(m => [m.key, m.id])));
 export const materialById = id => M[id] || M[0];

@@ -3,12 +3,6 @@ import { describeLocation } from '../../../shared/mission/BuildingTags.js';
 
 const RED = 0xff5a4a, FLASH = 2.4, MAX_AGE = 3;
 const UI_FONT = '"Inter", "Segoe UI", system-ui, sans-serif';
-const hash2 = (x, y, seed = 0) => {
-    let n = (Math.imul(x + 37, 374761393) + Math.imul(y + 91, 668265263) + Math.imul(seed + 13, 1442695041)) | 0;
-    n = (n ^ (n >>> 13)) | 0;
-    n = Math.imul(n, 1274126177);
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-};
 const characterOutlineTexture = (kind = 'humanoid', seed = 0) => {
     if (typeof document === 'undefined') {
         const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 230, 255, 90, 82, 160]), 2, 1, THREE.RGBAFormat);
@@ -17,74 +11,31 @@ const characterOutlineTexture = (kind = 'humanoid', seed = 0) => {
     }
     const isDrone = kind === 'drone';
     const W = 128, H = isDrone ? 128 : 192;
-    const GW = 28, GH = isDrone ? 28 : 42;
-    const STEP_X = W / GW, STEP_Y = H / GH;
-
-    const maskCanvas = document.createElement('canvas'); maskCanvas.width = GW; maskCanvas.height = GH;
-    const mctx = maskCanvas.getContext('2d');
-    mctx.fillStyle = '#ffffff';
+    const body = document.createElement('canvas'); body.width = W; body.height = H;
+    const m = body.getContext('2d');
+    m.fillStyle = m.strokeStyle = '#fff'; m.lineCap = m.lineJoin = 'round';
+    const limb = (w, ...p) => { m.lineWidth = w; m.beginPath(); m.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) m.lineTo(p[i], p[i + 1]); m.stroke(); };
     if (isDrone) {
-        mctx.beginPath(); mctx.ellipse(GW * 0.5, GH * 0.5, GW * 0.24, GH * 0.16, 0, 0, Math.PI * 2); mctx.fill();
-        mctx.fillRect(Math.round(GW * 0.16), Math.round(GH * 0.44), Math.round(GW * 0.68), Math.max(2, Math.round(GH * 0.1)));
-        for (const [rx, ry] of [[0.2, 0.36], [0.8, 0.36], [0.22, 0.64], [0.78, 0.64]]) {
-            mctx.beginPath(); mctx.ellipse(GW * rx, GH * ry, GW * 0.14, GH * 0.06, 0, 0, Math.PI * 2); mctx.fill();
-        }
+        m.beginPath(); m.ellipse(64, 66, 25, 14, 0, 0, Math.PI * 2); m.fill();
+        limb(7, 64, 62, 26, 46); limb(7, 64, 62, 102, 46);
+        limb(6, 8, 42, 44, 42); limb(6, 84, 42, 120, 42);
     } else {
-
-        mctx.beginPath(); mctx.ellipse(GW * 0.5, GH * 0.145, GW * 0.135, GH * 0.095, 0, 0, Math.PI * 2); mctx.fill();
-
-        mctx.beginPath();
-        mctx.moveTo(GW * 0.24, GH * 0.28);
-        mctx.quadraticCurveTo(GW * 0.5, GH * 0.21, GW * 0.76, GH * 0.28);
-        mctx.lineTo(GW * 0.68, GH * 0.56);
-        mctx.lineTo(GW * 0.32, GH * 0.56);
-        mctx.closePath();
-        mctx.fill();
-
-        mctx.fillRect(Math.round(GW * 0.17), Math.round(GH * 0.29), Math.max(3, Math.round(GW * 0.11)), Math.round(GH * 0.23));
-        mctx.fillRect(Math.round(GW * 0.72), Math.round(GH * 0.29), Math.max(3, Math.round(GW * 0.11)), Math.round(GH * 0.23));
-
-        mctx.fillRect(Math.round(GW * 0.44), Math.round(GH * 0.38), Math.round(GW * 0.38), Math.max(2, Math.round(GH * 0.06)));
-
-        mctx.fillRect(Math.round(GW * 0.31), Math.round(GH * 0.54), Math.max(3, Math.round(GW * 0.14)), Math.round(GH * 0.38));
-        mctx.fillRect(Math.round(GW * 0.55), Math.round(GH * 0.54), Math.max(3, Math.round(GW * 0.14)), Math.round(GH * 0.38));
+        m.beginPath(); m.ellipse(64, 30, 14, 17, 0, 0, Math.PI * 2); m.fill();
+        limb(12, 64, 44, 64, 56);
+        m.beginPath(); m.moveTo(40, 62); m.quadraticCurveTo(64, 50, 88, 62); m.lineTo(82, 112); m.quadraticCurveTo(64, 118, 46, 112); m.closePath(); m.fill();
+        limb(14, 42, 66, 34, 88, 54, 96); limb(14, 86, 66, 94, 86, 76, 90);
+        limb(7, 48, 94, 108, 80);
+        limb(19, 55, 110, 51, 144); limb(15, 51, 144, 48, 178); limb(19, 73, 110, 78, 144); limb(15, 78, 144, 81, 178);
     }
-
-    const img = mctx.getImageData(0, 0, GW, GH).data;
-    const filled = (gx, gy) => gx >= 0 && gy >= 0 && gx < GW && gy < GH && img[(gy * GW + gx) * 4 + 3] > 110;
-
-    const raw = document.createElement('canvas'); raw.width = W; raw.height = H;
-    const rctx = raw.getContext('2d');
-    for (let gy = 0; gy < GH; gy++) {
-        for (let gx = 0; gx < GW; gx++) {
-            const on = filled(gx, gy);
-            const cardEdge = !on && (filled(gx - 1, gy) || filled(gx + 1, gy) || filled(gx, gy - 1) || filled(gx, gy + 1));
-            const innerEdge = on && (!filled(gx - 1, gy) || !filled(gx + 1, gy) || !filled(gx, gy - 1) || !filled(gx, gy + 1));
-            const h = hash2(gx, gy, seed + (isDrone ? 53 : 7));
-            const diagStray = !on && !cardEdge && (filled(gx - 1, gy - 1) || filled(gx + 1, gy - 1) || filled(gx - 1, gy + 1) || filled(gx + 1, gy + 1)) && h > 0.72;
-            if (!cardEdge && !innerEdge && !diagStray) continue;
-            if (innerEdge && h < 0.32) continue;
-            if (cardEdge && h < 0.14) continue;
-            const redGlitch = hash2(gx * 3 + 1, gy * 5 + 2, seed + 19) > 0.88;
-            const alpha = cardEdge ? (0.72 + 0.26 * hash2(gx, gy, seed + 29)) : (0.36 + 0.36 * hash2(gx, gy, seed + 41));
-            rctx.fillStyle = redGlitch ? `rgba(255,96,88,${alpha.toFixed(2)})` : `rgba(255,255,255,${alpha.toFixed(2)})`;
-            const jx = (hash2(gx + 3, gy, seed + 61) - 0.5) * STEP_X * 0.35;
-            const jy = (hash2(gx, gy + 5, seed + 71) - 0.5) * STEP_Y * 0.35;
-            rctx.fillRect(Math.floor(gx * STEP_X + jx), Math.floor(gy * STEP_Y + jy), Math.ceil(STEP_X * 0.95), Math.ceil(STEP_Y * 0.95));
-        }
-    }
-
     const out = document.createElement('canvas'); out.width = W; out.height = H;
-    const ctx = out.getContext('2d');
-    ctx.save();
-    ctx.filter = 'blur(2px)';
-    ctx.drawImage(raw, 0, 0);
-    ctx.restore();
-    ctx.save();
-    ctx.globalAlpha = 0.78;
-    ctx.filter = 'blur(0.75px)';
-    ctx.drawImage(raw, 0, 0);
-    ctx.restore();
+    const ctx = out.getContext('2d'), grow = 2.4;
+    for (let i = 0; i < 16; i++) ctx.drawImage(body, Math.cos(i * Math.PI / 8) * grow, Math.sin(i * Math.PI / 8) * grow);
+    ctx.globalCompositeOperation = 'source-in'; ctx.fillStyle = '#ff8a7c'; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'destination-out'; ctx.drawImage(body, 0, 0);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = seed % 2 ? 0.3 : 0.26;
+    const tint = document.createElement('canvas'); tint.width = W; tint.height = H;
+    const tc = tint.getContext('2d'); tc.drawImage(body, 0, 0); tc.globalCompositeOperation = 'source-in'; tc.fillStyle = '#e8503f'; tc.fillRect(0, 0, W, H);
+    ctx.drawImage(tint, 0, 0);
     const t = new THREE.CanvasTexture(out);
     t.colorSpace = THREE.SRGBColorSpace;
     t.minFilter = THREE.LinearFilter;
@@ -98,12 +49,9 @@ const signTexture = (text, color = '#ff5a4a') => {
     }
     const c = document.createElement('canvas'); c.width = 128; c.height = 128;
     const g = c.getContext('2d');
-    g.fillStyle = 'rgba(10,12,16,0.78)'; g.fillRect(22, 22, 84, 84);
-    for (let i = 0; i < 16; i++) {
-        const x = 16 + ((i * 23) % 92), y = i < 8 ? 16 : 104;
-        g.fillStyle = i % 2 ? '#ffffffcc' : '#ff4640cc'; g.fillRect(x, y, 6, 6);
-    }
-    g.font = `bold 72px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(text, 64, 67);
+    g.fillStyle = text === '!' ? '#e8503f' : 'rgba(13,17,21,0.92)'; g.fillRect(34, 26, 60, 68);
+    g.beginPath(); g.moveTo(52, 93); g.lineTo(76, 93); g.lineTo(64, 108); g.closePath(); g.fill();
+    g.font = `bold 54px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = text === '!' ? '#fff' : color; g.fillText(text, 64, 63);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 };
 const labelTexture = text => {
@@ -149,7 +97,7 @@ export class SightingMarks {
             }
         });
     }
-    sign(tex, scale = 0.62) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); s.scale.set(scale, scale, 1); s.renderOrder = 31; return s; }
+    sign(tex, scale = 0.52) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); s.scale.set(scale, scale, 1); s.renderOrder = 31; return s; }
     silhouette(kind = 'humanoid', opacity = 0.92, seed = 0) {
         const k = kind === 'drone' ? 'drone' : 'humanoid';
         const textures = this.silhouetteTextures[k];

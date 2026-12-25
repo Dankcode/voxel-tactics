@@ -61,7 +61,7 @@ function testSummary(test) {
     return parts.join(' · ');
 }
 
-export function reportMarkup(r, { saved = true, canEdit = true, tab = 'squad', campaign = null } = {}) {
+export function reportMarkup(r, { saved = true, canEdit = true, tab = 'squad', campaign = null, spoils = null } = {}) {
     const P = r.totals.player, E = r.totals.enemy, sc = r.scenario;
     const tiles = [
         [r.outcome.rounds, 'rounds'],
@@ -86,8 +86,9 @@ export function reportMarkup(r, { saved = true, canEdit = true, tab = 'squad', c
       <header class="rtop">
         <div><span class="kicker">After-action report${sc.test ? ' · Test ground' : ''}${sc.rules === 'intel' ? ' · Intel co-op rules' : ''}${campaign ? ' · Campaign Operation' : ''}</span><h2>${title(r)}</h2>
           <p class="rsub">${esc(REASONS[r.outcome.reason] || r.outcome.reason)} · ${esc(sc.name)} · seed ${esc(sc.seed)}${sc.timeOfDay ? ` · ${esc(sc.timeOfDay)}` : ''}</p>
-          ${campaign?.earned ? `<p class="rcampaign"><b>${campaign.firstClear ? 'Sector Secured' : campaign.won ? 'Operation Complete' : 'Partial Salvage'}</b> · +${campaign.earned.materials} Mat · +${campaign.earned.intel} Intel · +${campaign.earned.supplies} Supply${campaign.nextOp ? ` · Ready: ${esc(campaign.nextOp.code)} ${esc(campaign.nextOp.name)}` : ''}</p>` : ''}</div>
-        <div class="ractions">${campaign?.nextOp ? `<button data-act="nextOp" data-arg="${esc(campaign.nextOp.id)}" class="primary">Next: ${esc(campaign.nextOp.name)}</button>` : ''}<button data-act="restart" ${campaign?.nextOp ? '' : 'class="primary"'}>Replay</button>${canEdit ? '<button data-act="reportEdit">Edit setup</button>' : ''}<button data-act="menu">${campaign ? 'Theater Menu' : 'Menu'}</button></div>
+          ${campaign?.earned ? `<p class="rcampaign"><b>${campaign.firstClear ? 'Sector Secured' : campaign.won ? 'Operation Complete' : 'Partial Salvage'}</b> · +${campaign.earned.materials} Mat · +${campaign.earned.intel} Intel · +${campaign.earned.supplies} Supply${campaign.nextOp ? ` · Ready: ${esc(campaign.nextOp.code)} ${esc(campaign.nextOp.name)}` : ''}</p>` : ''}
+          ${spoils?.opened.length || spoils?.relic ? `<p class="rspoils">${spoils.opened.map(t => `<span><b>${esc(t.name)}</b> opens ${esc(spoils.upgrades.filter(f => f.trial === t.id).map(f => f.name.toLowerCase()).join(', '))}</span>`).join('')}${spoils.relic ? `<span>You bring home <b>${esc(spoils.relic.name)}</b>. ${esc(spoils.relic.text)}</span>` : ''}</p>` : ''}</div>
+        <div class="ractions">${/^world-/.test(sc.id || '') ? '<button data-act="nextWorld" class="primary">Next world</button>' : ''}${campaign?.nextOp ? `<button data-act="nextOp" data-arg="${esc(campaign.nextOp.id)}" class="primary">Next: ${esc(campaign.nextOp.name)}</button>` : ''}<button data-act="restart" ${campaign?.nextOp ? '' : 'class="primary"'}>Replay</button>${canEdit ? '<button data-act="reportEdit">Edit setup</button>' : ''}<button data-act="menu">${campaign ? 'Theater Menu' : 'Menu'}</button></div>
       </header>
       <div class="rtiles">${tiles.map(([v, l]) => `<div><b>${esc(v)}</b><span>${l}</span></div>`).join('')}</div>
       <nav class="rtabs" role="tablist">${tabsHtml}</nav>

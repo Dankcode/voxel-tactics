@@ -47,7 +47,7 @@ export function solveDistricts(plot, fields, seed) {
     }
     const tiles = Object.entries(plot.districts).map(([id, w]) => ({ id, weight: w }));
     const frontageUses = {
-        downtown: ['commercial', 'residential'],
+        downtown: ['commercial', 'residential'], undercity: ['commercial', 'residential'],
         suburb: ['commercial', 'park'],
         industrial: ['yard', 'industrial']
     }[plot.family];
@@ -189,7 +189,7 @@ export function solveLots(plot, districts, fields, seed) {
 
 export const BUILDING_BUDGET = Object.freeze({
     highway_viaduct: 3, highway_overpass: 3, tunnel_pass: 3, hillside_avenue: 3, mountain_village: 3, cartel_compound: 3,
-    suburb: 4, medical_district: 3, airfield: 3, canal_district: 4, downtown: 5, old_quarter: 5, industrial: 5, harbor: 4,
+    suburb: 4, medical_district: 3, airfield: 3, canal_district: 4, downtown: 5, undercity: 5, old_quarter: 5, industrial: 5, harbor: 4,
     military_outpost: 4, border_crossing: 4, prison_complex: 7, skyscraper_rooftop: 2
 });
 

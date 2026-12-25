@@ -1,18 +1,27 @@
+import { lookAt } from '../../../shared/build/Surfaces.js';
 import { DEG, rotatePt, lerp, dist } from '../../../shared/build/Geometry.js';
 
 export class Buffers {
     constructor() { this.map = new Map(); }
-    get(slot) { let b = this.map.get(slot); if (!b) this.map.set(slot, b = { pos: [], nor: [], uv: [], col: [], idx: [] }); return b; }
+    get(slot) { let b = this.map.get(slot); if (!b) this.map.set(slot, b = { pos: [], nor: [], uv: [], col: [], idx: [], near: [] }); return b; }
 }
 const hash = (a, b = 0, c = 0) => { let h = (Math.round(a * 97) * 374761393 + Math.round(b * 97) * 668265263 + Math.round(c * 97) * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-function face(b, pts, n, uv, scale, shade, normals = null) {
+const FAR = [0, 0, 0, 0], NEAR_MARK = 7;
+export function nearOf(p) {
+    if (p.near !== undefined) return p.near;
+    const outer = p.building && !p.parapet && !p.low && !p.plain && p.line?.length && (p.kind === 'wall' ? p.outer : (p.kind === 'window' || p.kind === 'door') && /\/openings\//.test(p.ref || ''));
+    if (!outer) return p.near = null;
+    const a = p.line[0][0], b = p.line.at(-1)[1], L = dist(a, b), o = p.opening;
+    return p.near = L < 1e-3 ? null : [(b[1] - a[1]) / L, -(b[0] - a[0]) / L, o ? o.h0 - (o.sill || 0) : p.h0, NEAR_MARK];
+}
+function face(b, pts, n, uv, scale, shade, normals = null, near = null) {
     const s = b.pos.length / 3;
     pts.forEach((p, i) => {
         const m = normals?.[i] || n;
         b.pos.push(p[0], p[2], p[1]); b.nor.push(m[0], m[2], m[1]);
         const t = uv(p, i); b.uv.push(t[0] / scale, t[1] / scale);
-        const k = shade(p); b.col.push(k, k, k);
+        const k = shade(p); b.col.push(k, k, k); b.near.push(...(near || FAR));
     });
     for (let i = 1; i < pts.length - 1; i++) b.idx.push(s, s + i + 1, s + i);
 }
@@ -20,11 +29,11 @@ const flatUv = p => [p[0], p[1]];
 const one = () => 1;
 
 export class PartPainter {
-    constructor(looksOf, index) { this.looksOf = looksOf; this.index = index; }
+    constructor(looksOf, index) { this.looksOf = looksOf; this.index = index; this.near = null; }
     out(bufs, slot, looks, n, pts, uv = null, shade = one, normals = null) {
-        const look = looks[slot] || looks.wall;
+        const look = lookAt(looks, slot);
         const along = Math.hypot(n[0], n[1]) > 0.3 ? [-n[1], n[0]] : null;
-        face(bufs.get(slot), pts, n, uv || (along ? p => [p[0] * along[0] + p[1] * along[1], p[2]] : flatUv), look.scale || 1, shade, normals);
+        face(bufs.get(slot), pts, n, uv || (along ? p => [p[0] * along[0] + p[1] * along[1], p[2]] : flatUv), look.scale || 1, shade, normals, this.near);
     }
     prism(bufs, slot, looks, q, z0, z1, { skip = [], top = true, bottom = false, shade = one, smooth = false } = {}) {
         const n = q.length;
@@ -43,17 +52,20 @@ export class PartPainter {
     paint(bufs, part) {
         if (part.broken) return this.ruin(bufs, part);
         const fn = this[`draw_${part.kind}`];
-        if (fn) fn.call(this, bufs, part, this.looksOf(part));
+        this.near = nearOf(part); if (fn) fn.call(this, bufs, part, this.looksOf(part)); this.near = null;
     }
 
     draw_ground(bufs, p, L) {
-        for (const s of p.solids) for (const f of s.faces) if (f.kind === 'top') this.out(bufs, p.look, L, f.n, f.pts, flatUv);
+        const lift = L[p.look]?.liquid ? 0.14 : 0;
+        for (const s of p.solids) for (const f of s.faces) if (f.kind === 'top') this.out(bufs, p.look, L, f.n, lift ? f.pts.map(q => [q[0], q[1], q[2] + lift]) : f.pts, flatUv);
+        if (lift) for (const poly of p.outline) for (const ring of poly) ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], len = dist(a, b), n = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], m = lerp(a, b, 0.5), other = this.index.groundTop(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05); if (len > 1e-3 && other != null && other < (p.top ?? 0) + lift - 0.01) this.out(bufs, p.look, L, [...n, 0], [[...a, other], [...b, other], [...b, p.top + lift], [...a, p.top + lift]]); });
         for (const poly of p.outline) for (const ring of poly) ring.forEach((a, i) => {
             const b = ring[(i + 1) % ring.length], len = dist(a, b), n = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], m = lerp(a, b, 0.5);
             const [W, D] = this.index.size;
             if (m[0] < 0.01 || m[1] < 0.01 || m[0] > W - 0.01 || m[1] > D - 0.01) return;
             const top = q => p.top ?? p.solids.find(s => s.ring.some(r => dist(r, q) < 1e-3))?.topAt(...q) ?? 0;
             const other = this.index.groundTop(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05) ?? (this.index.map?.outside === 'hills' ? this.index.compiled.base : null), ta = top(a), tb = top(b);
+            if (other == null && this.index.map?.outside === 'void') { const w = -0.9, lo = Math.min(ta, tb) - 2.6; this.out(bufs, 'bank', L, [...n, 0], [[a[0] + n[0] * w, a[1] + n[1] * w, lo], [b[0] + n[0] * w, b[1] + n[1] * w, lo], [...b, tb], [...a, ta]], null, q => 0.25 + 0.75 * Math.max(0, (q[2] - lo) / 2.6)); return; }
             if (other == null && this.index.map?.outside === 'roofs') { this.out(bufs, 'wall', L, [...n, 0], [[...a, -3], [...b, -3], [...b, tb], [...a, ta]]); return; }
             if (other == null || other >= Math.max(ta, tb) - 0.01) return;
             const kerb = Math.max(ta, tb) - other < 0.4;
@@ -70,7 +82,7 @@ export class PartPainter {
     draw_floor(bufs, p, L) {
         const under = p.level > 0 || p.deck;
         for (const s of p.solids) for (const f of s.faces) {
-            if (f.kind === 'top') this.out(bufs, p.look, L, f.n, f.pts, flatUv);
+            if (f.kind === 'top') this.out(bufs, this.index.plainFloor?.(p) ? 'blank_floor' : p.look, L, f.n, L[p.look]?.liquid ? f.pts.map(q => [q[0], q[1], q[2] + 0.12]) : f.pts, flatUv);
             else if (f.kind === 'bottom') { if (under) this.out(bufs, p.deck ? 'slab' : 'wall_inner', L, f.n, f.pts, flatUv, () => 0.8); }
             else {
                 const a = f.pts[0], b = f.pts[1], state = this.index.floorEdge(a, b, s.z1, p);
@@ -94,14 +106,16 @@ export class PartPainter {
         const shade = q => hurt * (0.84 + 0.16 * Math.min(1, (q[2] - foot) / 0.7));
         const n = p.line.length, o = p.opening;
         const slabs = o ? [...(o.h0 - p.h0 > 0.02 ? [[p.h0, o.h0]] : []), ...(p.h1 - o.h1 > 0.02 ? [[o.h1, p.h1]] : [])] : [[p.h0, p.h1]];
+        const flat = !p.parapet;
         p.line.forEach((q, i) => {
             const u = (p.s0 || 0) + (p.line.slice(0, i).reduce((s, r) => s + dist(r[0], r[1]), 0));
             for (const [z0, z1] of slabs) {
-                for (const [e, slot] of [[0, p.look], [2, inner]]) {
+                for (const [e, own] of [[0, p.look], [2, inner]]) {
                     const a = q[e], b = q[e + 1], len = dist(a, b), nn = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len, 0], a0 = e ? u + len : u, dir = e ? -1 : 1;
-                    this.out(bufs, slot, L, nn, [[...a, z0], [...b, z0], [...b, z1], [...a, z1]], (pt, k) => [k === 0 || k === 3 ? a0 : a0 + dir * len, pt[2]], shade, bend(q, e, nn));
+                    const style = flat && own === 'wall_inner' ? this.index.roomStyle?.(p, (a[0] + b[0]) / 2 + nn[0] * 0.3, (a[1] + b[1]) / 2 + nn[1] * 0.3) : null, rail = p.h0 + 1.05, split = style?.dado && z0 < rail && z1 > rail;
+                    for (const [y0, y1, slot] of style ? (split ? [[z0, rail, style.dado], [rail, z1, style.wall]] : [[z0, z1, style.dado && z1 <= rail ? style.dado : style.wall]]) : [[z0, z1, own]]) this.out(bufs, slot, L, nn, [[...a, y0], [...b, y0], [...b, y1], [...a, y1]], (pt, k) => [k === 0 || k === 3 ? a0 : a0 + dir * len, pt[2]], shade, bend(q, e, nn));
                 }
-                if (z1 === p.h1 && !p.parapet) this.out(bufs, 'cap', L, [0, 0, 1], q.map(r => [...r, z1]));
+                if (z1 === p.h1 && !p.parapet) this.out(bufs, p.low ? 'trim' : 'cap', L, [0, 0, 1], q.map(r => [...r, z1]));
                 else if (o && z1 === o.h0) this.out(bufs, 'trim', L, [0, 0, 1], q.map(r => [...r, z1]));
                 if (o && z0 === o.h1) this.out(bufs, inner, L, [0, 0, -1], [...q].reverse().map(r => [...r, z0]));
             }

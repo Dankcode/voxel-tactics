@@ -4,6 +4,7 @@ const DEFAULT_PROFILE = Object.freeze({ ambience: 'urban', weather: null, lighti
 
 const PROFILES = {
     downtown: { ambience: 'urban' },
+    undercity: { ambience: 'urban' },
     industrial: { ambience: 'industrial' },
     suburb: { ambience: 'suburban' },
     harbor: { ambience: 'waterfront' },

@@ -38,6 +38,7 @@ const TREE_BIOME = {
     harbor: ['conifer', 'cypress', 'oak'],
     suburb: ['oak', 'maple', 'birch', 'ornamental', 'conifer'],
     downtown: ['ornamental', 'maple', 'birch'],
+    undercity: ['ornamental', 'maple', 'birch'],
     highway_overpass: ['oak', 'maple', 'ornamental'],
     highway_viaduct: ['oak', 'birch', 'maple'],
     metro_line: ['ornamental', 'maple', 'birch'],

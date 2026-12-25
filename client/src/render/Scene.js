@@ -1,3 +1,4 @@
+import { nearCut } from '../build/Looks.js';
 import * as THREE from 'three';
 import { QUALITY } from './Quality.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -22,6 +23,7 @@ export const LIGHTING = {
 
 export class Scene {
     constructor(canvas) {
+        this.edgeColor = new THREE.Color(EDGE_DARK); this.haze = null;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
         this.renderer.setPixelRatio(Math.min(QUALITY.pixelRatio, window.devicePixelRatio || 1));
         this.renderer.localClippingEnabled = true;
@@ -205,7 +207,7 @@ export class Scene {
         this.renderPass = new RenderPass(this.scene, this.camera);
         this.composer.addPass(this.renderPass);
         const gtao = new GTAOPass(this.scene, this.camera, w, h, undefined, { radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
-        gtao.blendIntensity = 0.65;
+        gtao.blendIntensity = 0.65; nearCut(gtao.normalMaterial);
         const base = gtao._overrideVisibility.bind(gtao);
         gtao._overrideVisibility = () => {
             base();
@@ -237,6 +239,11 @@ export class Scene {
 
     zoom(f, anchor = null) { this.rig.zoom(f, anchor); }
     pan(dx, dz) { this.rig.pan(dx, dz); }
+    setHaze(haze = null, tint = null, light = 1) {
+        this.haze = haze; const c = haze ? new THREE.Color(haze[2]).multiplyScalar(0.62 * light) : tint != null ? new THREE.Color(tint).multiplyScalar(0.2 * light) : new THREE.Color(EDGE_DARK);
+        this.edgeColor = c; if (this.scene.background?.isColor) this.scene.background.copy(c);
+    }
+    setHorizon(ground) { this.scene.background = ground ? this.edgeColor.clone().multiplyScalar(0.72) : this.bgGradient || this.scene.background; }
     focus(x, y, z) { this.rig.target.set(x, y, z); this.rig.clamp(); }
 
     glideTo(v, speed = 6) { this.rig.glideTo(v, speed); }
@@ -252,7 +259,7 @@ export class Scene {
         const distance = this.camera.position.distanceTo(this.rig.target);
         const nearBase = this.fogRange?.near ?? 45;
         const farBase = this.fogRange?.far ?? 145;
-        if (this.scene.fog && (this.mission?.meta?.backdrop?.world || this.mission?.meta?.build)) { this.scene.fog.color.setHex(EDGE_DARK); this.scene.fog.near = distance + 10; this.scene.fog.far = distance + 42; }
+        if (this.scene.fog && (this.mission?.meta?.backdrop?.world || this.mission?.meta?.build)) { const h = this.haze; this.scene.fog.color.copy(this.edgeColor); this.scene.fog.near = distance + (h ? h[0] - 30 : 10); this.scene.fog.far = distance + (h ? h[1] - 38 : 42); }
         else if (this.scene.fog) { this.scene.fog.near = Math.max(nearBase, distance + 15); this.scene.fog.far = Math.max(farBase, distance + Math.max(76, farBase - nearBase)); }
     }
     render(dt) {

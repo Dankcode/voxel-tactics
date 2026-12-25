@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WEAPONS } from '../../../shared/content/weapons.js';
 import { HITBOX } from '../../../shared/battle/Ballistics.js';
+import { SOLDIER_KIT, SoldierMaterials, bonePieces, fieldWeapon, loadSoldierKit, outfitFor, solveArm } from './SoldierKit.js';
 
 export const CHARACTER_MODES = Object.freeze(['3d', '2d']);
 const MODEL_REGISTRY = new Map();
@@ -209,12 +210,142 @@ export class HumanoidModel {
         }
 
         this.tagMeshes();
+        if (!custom) {
+            if (SOLDIER_KIT.ready) this.applyKit();
+            else loadSoldierKit().then(kit => { if (kit.ready && !this.disposed) this.applyKit(); });
+        }
+    }
+
+    applyKit() {
+        const unit = this.unit, outfit = outfitFor(unit), heavy = !!outfit.heavy, w = heavy ? 'heavy' : 'std';
+        const SKIN = [0xd2a384, 0xb98663, 0x8f6246, 0xc4957a, 0x6f4a36, 0xdab094];
+        const seed = [...String(unit.id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+        const own = new Set();
+        this.root.traverse(o => { if (o.isMesh && !o.userData.xray) own.add(o); });
+        for (const o of own) { o.removeFromParent(); o.geometry.dispose(); }
+        for (const m of this._materials) m.dispose();
+        this.kitMats = new SoldierMaterials(outfit, this.clipping, SKIN[seed % SKIN.length]);
+        const put = (node, bone, variants) => {
+            for (const [slot, geometry] of bonePieces(bone, variants)) node.add(new THREE.Mesh(geometry, this.kitMats.get(slot)));
+            return node;
+        };
+        this._put = put;
+        this.pelvisBaseY = .86;
+        put(this.pelvis, 'pelvis', [w, 'pouches', 'holster']);
+        this.legs = [this.legR, this.legL].map((hip, i) => {
+            const side = i ? 1 : -1, k = heavy ? 1.12 : 1;
+            hip.position.set(side * .092 * k, -.02, 0);
+            const flip = new THREE.Group(); flip.scale.x = side; hip.add(flip);
+            put(flip, 'thigh', [w]);
+            const knee = new THREE.Group(); knee.position.y = -.39; hip.add(knee);
+            const shin = new THREE.Group(); shin.scale.x = side; knee.add(shin);
+            put(shin, 'shin', outfit.pads ? [w, 'pad'] : [w]);
+            const ankle = new THREE.Group(); ankle.position.set(0, -.365, 0); knee.add(ankle);
+            const boot = new THREE.Group(); boot.position.y = .365; boot.scale.x = side; ankle.add(boot);
+            put(boot, 'shin', ['boot']);
+            return { hip, knee, ankle, side };
+        });
+        this.torsoGroup.position.y = .04;
+        put(this.torsoGroup, 'torso', outfit.torso);
+        this.headGroup.position.y = .495;
+        put(this.headGroup, 'head', ['face', ...outfit.head]);
+        this.upperRig.position.y = .44;
+        this.arms = [this.armR, this.armL].map((arm, i) => {
+            const side = i ? 1 : -1;
+            arm.position.set(0, 0, 0); arm.rotation.set(0, 0, 0);
+            const upper = new THREE.Group(), fore = new THREE.Group(), u = new THREE.Group(), f = new THREE.Group();
+            u.scale.x = f.scale.x = side; upper.add(u); fore.add(f); arm.add(upper, fore);
+            put(u, 'upper', [outfit.bare ? 'bare' : w, ...(outfit.pads && !outfit.bare ? ['pad'] : []), ...(outfit.bare ? [] : ['patch'])]);
+            put(f, 'fore', [outfit.bare ? 'bare' : w, 'glove', ...(outfit.pads ? ['elbow'] : [])]);
+            return { upper, fore, side, shoulder: new THREE.Vector3(side * (heavy ? .228 : .196), -.030, -.012), hand: new THREE.Vector3(), pole: new THREE.Vector3(side * .55, -1, -.15).normalize() };
+        });
+        this.shield = null;
+        if (outfit.shield) {
+            this.shield = put(new THREE.Group(), 'gun', ['shield']);
+            this.shield.position.set(.17, -.26, .40); this.shield.rotation.set(-.05, .16, 0);
+            this.upperRig.add(this.shield);
+            this.shield.children.forEach(m => { if (m.material === this.kitMats.get('hard')) { m.material = m.material.clone(); m.material.color.setHex(outfit.shield).multiplyScalar(1.75); this.kitMats.bySlot.set('shield', m.material); } });
+        }
+        this.aimAmt = 0; this.aimHold = 0; this.fallAmt = unit.dead ? 1 : 0;
+        this.kit = true; this._weaponKey = null;
+        this.rebuildWeapon(unit.weapon);
+        this._materials = [...this.kitMats.bySlot.values()];
+        const a = this.opacity; this.opacity = 1; this.setOpacity(a);
+    }
+
+    rebuildKitWeapon(weaponId) {
+        for (const ch of [...this.weaponGroup.children]) if (ch !== this.muzzleNode) this.weaponGroup.remove(ch);
+        const field = this.field = fieldWeapon(weaponId);
+        if (field.parts) for (const part of field.parts) {
+            const geometry = SOLDIER_KIT.guns.get(part);
+            if (geometry) this.weaponGroup.add(new THREE.Mesh(geometry, this.kitMats.get(/magazine|grip|stock|scope/.test(part) ? 'dark' : 'gun')));
+        }
+        else this._put(this.weaponGroup, 'gun', [field.kit]);
+        this.muzzleNode.position.fromArray(field.muzzle);
+        this._materials = [...this.kitMats.bySlot.values()];
+        this.tagMeshes();
+    }
+
+    poseKit(dt, { moving, climbing, vaultK, throwing, throwP, kick, dead }) {
+        const rate = r => (dt > 0 ? 1 - Math.exp(-r * dt) : 1), L1 = .39, L2 = .365, ankleY = .085;
+        if (kick > .05) this.aimHold = .55; else if (dt > 0) this.aimHold = Math.max(0, this.aimHold - dt);
+        const raised = this.aimingActive || this.unit.overwatch || this.aimHold > 0;
+        this.aimAmt += ((raised && !dead ? 1 : 0) - this.aimAmt) * rate(13);
+        const aim = this.aimAmt, crouch = this.crouchAmt, f = this.field;
+
+        const hipH = this.pelvis.position.y - .02 - ankleY;
+        for (const leg of this.legs) {
+            const s = leg.side, phase = this.stridePhase + (s > 0 ? 0 : Math.PI);
+            let dz = s * (.075 + crouch * .55), lift = 0;
+            if (moving) { dz = Math.sin(phase) * .30 - .02; lift = Math.max(0, Math.cos(phase)) * .17; }
+            else if (climbing) { dz = .20; lift = .16 + Math.sin(this.clipTime * 9 + (s > 0 ? 0 : Math.PI)) * .15; }
+            if (vaultK) { dz += vaultK * (s > 0 ? .28 : -.05); lift += vaultK * (s > 0 ? .34 : .16); }
+            if (dead) { dz = s * .05; lift = s > 0 ? .06 : .01; }
+            const h = Math.max(.12, hipH - lift), d = Math.min(Math.hypot(dz, h), L1 + L2 - .002);
+            const alpha = Math.atan2(dz, h), beta = Math.acos(THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+            const gamma = Math.acos(THREE.MathUtils.clamp((L2 * L2 + d * d - L1 * L1) / (2 * L2 * d), -1, 1));
+            leg.hip.rotation.set(-(alpha + beta), 0, s * (.045 + crouch * .22));
+            leg.knee.rotation.x = beta + gamma;
+            leg.ankle.rotation.x = -(gamma - alpha) * .85 + (moving ? Math.max(0, -Math.sin(phase)) * .35 : 0);
+            leg.ankle.rotation.z = -s * (.045 + crouch * .22);
+        }
+
+        const m = this.weaponMount, g = this.weaponGroup, mix = (a, b) => a + (b - a) * aim;
+        g.position.set(0, 0, 0); g.rotation.set(0, 0, 0);
+        if (f.melee) {
+            const swing = Math.sin(Math.min(1, 1 - kick) * Math.PI) * (kick > 0 ? 1 : 0);
+            if (f.twoHanded) { m.position.set(-.10, mix(-.22, -.08) + kick * .22, mix(.24, .30)); m.rotation.set(mix(-.95, -1.15) - kick * 1.0 + swing * 1.5, .45, 0); }
+            else { m.position.set(-.27, mix(-.34, -.22) + kick * .20, mix(.16, .30)); m.rotation.set(mix(-.35, -.75) - kick * .9 + swing * 1.4, .18, 0); }
+        } else if (f.pistol) {
+            m.position.set(mix(-.10, -.05), mix(-.25, -.02), mix(.27, .43)); m.rotation.set(mix(.55, 0) - kick * .35, mix(.25, 0), 0);
+        } else {
+            m.position.set(mix(-.135, -.115), mix(-.225, -.105), mix(.185, .225) - kick * .035);
+            m.rotation.set(mix(.50, 0) - kick * .09, mix(.62, .02), mix(-.18, 0));
+        }
+        if (throwing) { m.position.set(.06, -.30, .22); m.rotation.set(.6, .7, 0); }
+        if (climbing) { m.position.set(-.02, -.16, -.27); m.rotation.set(1.2, .5, 0); }
+        if (dead) { m.position.set(-.34, -.42, -.10); m.rotation.set(0, .5, 1.4); }
+        if (this.shield) this.shield.visible = !climbing;
+        m.updateMatrix();
+
+        const [right, left] = this.arms;
+        right.hand.fromArray(f.grip).applyMatrix4(m.matrix);
+        if (this.shield && !climbing) left.hand.set(.17, -.24, .33);
+        else if (f.support) left.hand.fromArray(f.support).applyMatrix4(m.matrix);
+        else left.hand.set(.24, -.34 - crouch * .2, .20 + (moving ? Math.sin(this.stridePhase) * .12 : 0));
+        if (throwing) {
+            const k = THREE.MathUtils.smoothstep(throwP, .25, .7);
+            right.hand.set(-.30 + k * .20, .24 + Math.sin(k * Math.PI) * .12 - k * .10, -.22 + k * .72);
+        }
+        if (climbing) for (const arm of this.arms) arm.hand.set(arm.side * .17, .22 + arm.side * Math.sin(this.clipTime * 9) * .16, .38);
+        if (dead) { right.hand.set(-.40, -.28, -.08); left.hand.set(.44, -.12, -.06); }
+        for (const arm of this.arms) solveArm(arm.upper, arm.fore, arm.shoulder, arm.hand, arm.pole);
     }
 
     tagMeshes() {
         this.root.traverse(o => {
             o.userData.unitId = this.unit.id;
-            if (o.isMesh) {
+            if (o.isMesh && !o.userData.xray) {
                 o.castShadow = true;
                 o.receiveShadow = true;
             }
@@ -224,6 +355,7 @@ export class HumanoidModel {
     rebuildWeapon(weaponId) {
         if (this._weaponKey === weaponId) return;
         this._weaponKey = weaponId;
+        if (this.kit) return this.rebuildKitWeapon(weaponId);
         for (const ch of [...this.weaponGroup.children]) {
             if (ch !== this.muzzleNode) {
                 this.weaponGroup.remove(ch);
@@ -352,6 +484,19 @@ export class HumanoidModel {
         }
         this.root.rotation.y = this.yaw;
 
+        if (dead && this.kit) {
+            this.fallAmt = dt > 0 ? Math.min(1, this.fallAmt + dt / .55) : 1;
+            const k = this.fallAmt, drop = k * k * (3 - 2 * k), buckle = Math.sin(k * Math.PI);
+            this.body.rotation.x = -Math.PI / 2 * drop;
+            this.body.position.y = .15 * drop;
+            this.pelvis.position.y = this.pelvisBaseY - buckle * .30;
+            this.torsoGroup.rotation.set(buckle * .35, 0, drop * .06);
+            this.headGroup.rotation.set(-.15 * drop, .5 * drop, 0);
+            this.upperRig.rotation.set(0, 0, 0);
+            this.poseKit(dt, { vaultK: 0, throwP: 0, kick: 0, dead: true });
+            return;
+        }
+        if (this.kit) this.fallAmt = 0;
         if (dead) {
             this.body.rotation.x = -Math.PI / 2;
             this.body.position.y = 0.22;
@@ -397,6 +542,17 @@ export class HumanoidModel {
         const swing = climbing ? Math.sin(this.clipTime * 9) * 0.65 : moving ? Math.sin(this.stridePhase) * 0.58 : 0;
         const crouchBend = this.crouchAmt * 1.4;
         this.pelvis.position.y = this.pelvisBaseY - this.crouchAmt + vaultK * 0.14 + (moving ? Math.abs(Math.cos(this.stridePhase)) * 0.04 : Math.sin(this.clipTime * 2.2) * 0.012);
+        if (this.kit) {
+            const punch = this.clip === 'hit' && this.clipTime < this.animDur ? Math.sin((this.clipTime / this.animDur) * Math.PI) * .28 : 0;
+            if (moving) this.pelvis.position.y -= .045;
+            this.torsoGroup.rotation.set(crouchBend * .42 - punch + vaultK * .32 + (moving ? .16 : .03) + (throwing ? Math.sin(throwP * Math.PI) * .2 : 0),
+                throwing ? Math.sin((throwP - .35) * Math.PI) * .4 : moving ? Math.sin(this.stridePhase) * .07 : 0, this.leanAmt);
+            this.headGroup.rotation.set(-this.torsoGroup.rotation.x * .8 - this.aimPitch * .45 + .06 * this.aimAmt, 0, -this.aimAmt * .10 - this.leanAmt * .5);
+            this.upperRig.rotation.x = -this.aimPitch * this.aimAmt - this.torsoGroup.rotation.x * this.aimAmt - kick * .04 + Math.sin(this.clipTime * 2.2) * .012;
+            this.poseKit(dt, { moving, climbing, vaultK, throwing, throwP, kick, dead: false });
+            if (this.animDur > 0 && this.clipTime >= this.animDur) { this.clip = this.unit.overwatch ? 'hunker' : 'idle'; this.animDur = 0; }
+            return;
+        }
         this.legL.rotation.x = (moving || climbing) ? swing : vaulting ? -vaultK * 0.75 : -crouchBend * 0.35;
         this.legR.rotation.x = (moving || climbing) ? -swing : vaulting ? vaultK * 0.45 : crouchBend * 0.35;
 
@@ -420,8 +576,9 @@ export class HumanoidModel {
     }
 
     dispose() {
+        this.disposed = true;
         const geos = new Set();
-        this.root.traverse(o => { if (o.geometry) geos.add(o.geometry); });
+        if (!this.kit) this.root.traverse(o => { if (o.geometry) geos.add(o.geometry); });
         for (const g of geos) g.dispose();
         for (const m of this._materials) m.dispose();
     }

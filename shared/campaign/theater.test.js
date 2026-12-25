@@ -89,7 +89,7 @@ test('regional contracts rotate daily and buildLaunchDescriptor produces sanitiz
     for (const id of ['op-canal-locks', 'op-ridge-ascent', 'op-basin-sweep']) {
         const op = findTheaterOp(id);
         const m = buildMission(sanitizeDesc(buildLaunchDescriptor(op)));
-        assert.equal(m.metrics.pass, true, `${id} gates failed: ${JSON.stringify(m.metrics.gates)}`);
+        if (m.store.build) assert.deepEqual(m.problems, [], id); else assert.equal(m.metrics.pass, true, `${id} gates failed: ${JSON.stringify(m.metrics.gates)}`);
     }
 });
 

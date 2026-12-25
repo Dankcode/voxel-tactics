@@ -1,0 +1,18 @@
+The attached picture is a sheet of plain, unpainted 3D models on a flat grey background: 4 rows and 4 columns. Each row is ONE object, turned a quarter turn from one column to the next, so you see all its sides. Paint over it, so that every blank model becomes a finished, realistic object.
+
+Keep exactly as they are:
+- the size and proportions of the picture (16:9), the 4 by 4 grid, and the place, size, angle and outline of every object
+- every edge and part of the models. Add detail as surface only: nothing may stick out past the outline
+- the flat grey background. No floor, no shadows on the background, no frames, no labels, no text
+
+Paint like this:
+- photorealistic materials with real wear, sharp small detail, natural muted colours
+- soft, even light from all sides. No strong highlights, no dark shadow side, no coloured light
+- all four views of a row are the same object: same colours, same marks, same damage, each on the correct side
+
+Theme: Fairground. A fair that still runs, though nobody has sold a ticket in forty years.
+
+Row 1: a carousel: a striped faded canvas roof, gilded trim, small round bulbs, mirrored centre column, painted wooden horses with chipped enamel, a plank floor.
+Row 2: a small fair tent: faded red and cream striped canvas, patched seams, ropes, mud splashes along the hem.
+Row 3: a street clock tower: dark brick shaft, carved stone bands, four white clock faces with black hands and simple marks instead of numbers, a copper roof gone green.
+Row 4: a spiral water slide: orange fibreglass worn pale inside, bolted joints, grey steel posts with rust rings, a small platform on top.

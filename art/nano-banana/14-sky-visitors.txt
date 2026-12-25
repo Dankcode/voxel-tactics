@@ -1,0 +1,18 @@
+The attached picture is a sheet of plain, unpainted 3D models on a flat grey background: 4 rows and 4 columns. Each row is ONE object, turned a quarter turn from one column to the next, so you see all its sides. Paint over it, so that every blank model becomes a finished, realistic object.
+
+Keep exactly as they are:
+- the size and proportions of the picture (16:9), the 4 by 4 grid, and the place, size, angle and outline of every object
+- every edge and part of the models. Add detail as surface only: nothing may stick out past the outline
+- the flat grey background. No floor, no shadows on the background, no frames, no labels, no text
+
+Paint like this:
+- photorealistic materials with real wear, sharp small detail, natural muted colours
+- soft, even light from all sides. No strong highlights, no dark shadow side, no coloured light
+- all four views of a row are the same object: same colours, same marks, same damage, each on the correct side
+
+Theme: Rockets and visitors. The future as people imagined it in 1964, after sixty years outdoors.
+
+Row 1: a standing rocket: white enamel panels, rows of rivets, red fins, a round brass porthole, scorch marks at the engine, streaks of rust.
+Row 2: a landed flying saucer: brushed silver skin with fine panel lines, a smoked glass dome, a ring of warm round lamps, dust and one long scrape.
+Row 3: a round escape capsule: off-white heat-scorched shell, a dark steel rim, a glowing pale green window, small thruster holes.
+Row 4: a giant seamless metal sphere: dark brushed steel, a thin raised ring round the middle, faint engraved circles, pale mineral streaks from the rain.

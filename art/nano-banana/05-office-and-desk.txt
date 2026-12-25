@@ -1,0 +1,18 @@
+The attached picture is a sheet of plain, unpainted 3D models on a flat grey background: 4 rows and 4 columns. Each row is ONE object, turned a quarter turn from one column to the next, so you see all its sides. Paint over it, so that every blank model becomes a finished, realistic object.
+
+Keep exactly as they are:
+- the size and proportions of the picture (16:9), the 4 by 4 grid, and the place, size, angle and outline of every object
+- every edge and part of the models. Add detail as surface only: nothing may stick out past the outline
+- the flat grey background. No floor, no shadows on the background, no frames, no labels, no text
+
+Paint like this:
+- photorealistic materials with real wear, sharp small detail, natural muted colours
+- soft, even light from all sides. No strong highlights, no dark shadow side, no coloured light
+- all four views of a row are the same object: same colours, same marks, same damage, each on the correct side
+
+Theme: Offices and control rooms. A government field office that works at night.
+
+Row 1: an office desk with a computer monitor: scratched laminate top with papers and a mug ring, thin steel legs, a dark screen, vents on its back.
+Row 2: a long reception counter: wood-panel front, worn laminate top, a scuffed kick plate, one panel replaced with a lighter one.
+Row 3: a sturdy packing table: battered plywood top, steel frame, taped brown boxes and plastic tubs on top, a shelf below.
+Row 4: two server racks: black steel frames, rows of drives, small green and amber lamps, ventilation mesh, bundled cables at the back.

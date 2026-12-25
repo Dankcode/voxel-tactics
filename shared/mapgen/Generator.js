@@ -249,7 +249,7 @@ export function solveLayoutV3(plot, { seed = 1, design: pinnedDesign = null, obj
     if (!plot.picture) {
 
         const density = {
-            downtown: 0.80, industrial: 0.80, suburb: 0.76, harbor: 0.80, winter_outpost: 0.74,
+            downtown: 0.80, undercity: 0.80, industrial: 0.80, suburb: 0.76, harbor: 0.80, winter_outpost: 0.74,
             old_quarter: 0.84, metro_line: 0.76,
             canal_district: 0.76, hillside_avenue: 0.80,
             tunnel_pass: 0.68, sewer_works: 0.48,

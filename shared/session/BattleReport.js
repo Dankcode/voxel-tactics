@@ -3,11 +3,14 @@ import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { objectiveStatus } from '../battle/Objectives.js';
 import { playstyleFromBattle, mergeProfile, TRAITS } from './Playstyle.js';
 import { buildingDirectory } from '../mission/BuildingTags.js';
+import { LIQUIDS, STRIKES } from '../content/hazards.js';
 
 export const REPORT_VERSION = 1;
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
 const statusOf = u => (u.extracted ? 'extracted' : u.dead ? 'killed' : u.down ? 'down' : u.hp < u.maxHp ? 'wounded' : 'unhurt');
 
+const CAUSES = { fall: 'a fall', crushed: 'falling masonry', impact: 'an impact', burning: 'fire', bleeding: 'blood loss', poisoned: 'poison', debug: 'the test panel' };
+const causeOf = id => CAUSES[id] || STRIKES[id]?.name.toLowerCase() || LIQUIDS[id]?.name.toLowerCase() || ABILITIES[id]?.name || id || 'the environment';
 export function battleReport(battle, desc = {}, extra = {}) {
     const b = battle, m = b.mission;
     const typeName = u => displayName(u.type, !!b.intelMode);
@@ -61,8 +64,8 @@ export function battleReport(battle, desc = {}, extra = {}) {
                 t.killedRound = e.round; t.killedBy = e.source ?? null;
                 const src = P(e.source), hit = lastHit.get(e.unitId);
                 if (src && src.side !== t.side) { src.kills++; if (hit?.source === src.id) wstat(src.side, hit.weaponId).kills++; }
-                const tool = hit?.source === src?.id ? WEAPONS[hit.weaponId]?.name || hit.weaponId : lastThrow.has(src?.id) ? THROWABLES[lastThrow.get(src.id)]?.name : null;
-                const how = src ? `${src.name}${tool ? ` (${tool})` : ''}` : (e.source || 'the environment');
+                const tool = src && hit?.source === src.id ? WEAPONS[hit.weaponId]?.name || hit.weaponId : lastThrow.has(src?.id) ? THROWABLES[lastThrow.get(src.id)]?.name : null;
+                const how = src ? `${src.name}${tool ? ` (${tool})` : ''}` : causeOf(e.source);
                 note(e.round, t.side, `${t.name} ${t.side === 'player' ? 'killed' : 'down'} — ${how}`);
                 break;
             }

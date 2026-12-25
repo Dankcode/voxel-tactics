@@ -1,3 +1,6 @@
+import { WRECKING } from './jewels.js';
+import { RECRUITS, RECRUIT_SKILLS, PRIMARY_EXTRAS, SIDE_OPTIONS } from './arsenal.js';
+import { RELICS } from './relics.js';
 export const UNIT_HP = 30;
 export const BODY = Object.freeze({
 
@@ -6,7 +9,7 @@ export const BODY = Object.freeze({
 });
 export const PARTS = Object.freeze(['head', 'torso', 'armL', 'armR', 'legs']);
 
-export const CLASSES = Object.freeze({
+const FOUNDERS = {
     vanguard: { id: 'vanguard', name: 'Assault', role: 'Close quarters: shotgun, sidearm, knife', intelName: 'Faultfinder', intelRole: 'Seismic sensing through grounded terrain; terrain shaping', art: 'vanguard', hp: UNIT_HP, accuracy: 0.95, mobility: 3.4, will: 6, armor: 'medium',
         weapons: ['blunderbuss', 'handcannon', 'sword'], primaryOptions: ['blunderbuss', 'auto_shotgun', 'smg'], items: { fire_flask: 1, smoke_pot: 1 }, abilities: ['seismic_sense', 'earth_cover', 'dash'] },
     grenadier: { id: 'grenadier', name: 'Grenadier', role: 'Assault rifle, frag grenades, demolition', intelName: 'Tidekeeper', intelRole: 'Water-linked enemy sensing; healing and suppression', art: 'grenadier', hp: UNIT_HP, accuracy: 0.92, mobility: 2.9, will: 6, armor: 'heavy',
@@ -15,6 +18,10 @@ export const CLASSES = Object.freeze({
         weapons: ['longrifle', 'handcannon'], primaryOptions: ['longrifle', 'shortbow', 'anti_materiel'], items: { smoke_pot: 1, frost_flask: 1, medkit: 1 }, abilities: ['scout_drone', 'quick_aim', 'deadeye'] },
     warden: { id: 'warden', name: 'Breacher', role: 'Ballistic shield, suppressed carbine, breaching charges', intelName: 'Ghostwright', intelRole: 'Quiet wall cutting; protected infiltration', art: 'warden', hp: UNIT_HP, accuracy: 0.94, mobility: 2.9, will: 7, armor: 'plate',
         weapons: ['crossbow', 'sword'], primaryOptions: ['crossbow', 'smg', 'repeater'], items: { breach_charge: 2, water_flask: 1, medkit: 1 }, abilities: ['quiet_cut', 'brace', 'rally'] }
+};
+export const CLASSES = Object.freeze({
+    ...Object.fromEntries(Object.entries(FOUNDERS).map(([id, c]) => [id, { ...c, primaryOptions: [...c.primaryOptions, ...PRIMARY_EXTRAS[id]], sideOptions: SIDE_OPTIONS[id] }])),
+    ...Object.fromEntries(Object.entries(RECRUITS).map(([id, c]) => [id, { hp: UNIT_HP, ...c }]))
 });
 
 export const ENEMIES = Object.freeze({
@@ -67,8 +74,8 @@ export const ENEMIES = Object.freeze({
 
 export const ABILITIES = Object.freeze({
     killstreak_strike:{id:'killstreak_strike',name:'Airstrike',commander:true,targeting:'tile',wp:0,ap:1,text:'Unlocks Round 2 and recharges 10 rounds after each use. Three bombs fall inside the marked 15 × 9 rectangle anywhere on the map (press R to rotate direction). Damages allies too.'},
-    seismic_sense: {id:'seismic_sense',name:'Seismic Sense',intel:true,wp:1,ap:1,text:'Share grounded enemy contacts within 14 tiles and two levels, through walls. Contacts are snapshots.'},
-    water_sense: {id:'water_sense',name:'Water Sense',intel:true,wp:1,ap:1,text:'Share contacts within 14 tiles near water, through walls. Contacts are snapshots.'},
+    seismic_sense: {id:'seismic_sense',reach:14,name:'Seismic Sense',intel:true,wp:1,ap:1,text:'Share grounded enemy contacts within 14 tiles and two levels, through walls. Contacts are snapshots.'},
+    water_sense: {id:'water_sense',reach:14,name:'Water Sense',intel:true,wp:1,ap:1,text:'Share contacts within 14 tiles near water, through walls. Contacts are snapshots.'},
     scout_drone: {id:'scout_drone',name:'Scout Drone',intel:true,targeting:'tile',range:18,wp:1,ap:1,text:'Scout from a tile within 18. Drone sees 10 tiles through clear sight. Enemies detect within 2; Drone Hunters within 8. Recast to reposition.'},
     quiet_cut: {id:'quiet_cut',name:'Quiet Cut',intel:true,targeting:'tile',range:3,wp:1,ap:1,text:'Remove two wall voxels within 3 without noise. Enemy sight can still expose you.'},
     carpet_bomb: {id:'carpet_bomb',name:'Airstrike',intel:true,support:true,targeting:'tile',wp:0,ap:1,text:'Three heavy bombs fall together inside the marked 15 x 9 rectangle anywhere on the map (press R to rotate direction; each blast stays inside it). Craters stay one level deep on open ground; buildings lose up to two storeys. Damages allies too. Recharges after 10 of your turns.'},
@@ -87,13 +94,17 @@ export const ABILITIES = Object.freeze({
     recon_scan: { id: 'recon_scan', name: 'Recon Scan', squad: true, wp: 1, ap: 1, range: 40, radius: 3, cooldown: 3, text: 'Sweep for hostiles within 40 tiles. Each contact shows as a red search circle (3-tile radius) around its approximate position for two rounds, on its floor; the exact tile stays hidden. Any soldier can use it; the squad shares one cooldown of 3 rounds.' },
     launch_drone: { id: 'launch_drone', name: 'Launch Drone', wp: 0, ap: 1, cooldown: 3, max: 2, text: 'Enemy techs: put a search drone in the air beside them (two at most, one launch every 3 rounds).' },
     mark_target: { id: 'mark_target', name: 'Mark Target', targeting: 'enemy', wp: 1, ap: 1, range: 20, text: 'Paint a visible hostile (+22% hit chance and +2 incoming damage per hit for two rounds).' },
-    field_shield: { id: 'field_shield', name: 'Aegis Shield', targeting: 'self', wp: 2, ap: 1, radius: 5, text: 'Project kinetic plating around yourself and allies within 5 tiles (+2 armour until next turn).' }
+    field_shield: { id: 'field_shield', name: 'Aegis Shield', targeting: 'self', wp: 2, ap: 1, radius: 5, text: 'Project kinetic plating around yourself and allies within 5 tiles (+2 armour until next turn).' },
+    ...RECRUIT_SKILLS, ...WRECKING,
+    ...Object.fromEntries(Object.entries(RELICS).filter(([, r]) => r.kind === 'power'))
 });
 
 export const SQUADS = Object.freeze({
     standard: ['vanguard', 'grenadier', 'marksman', 'warden'],
     assault: ['vanguard', 'vanguard', 'grenadier', 'warden'],
-    ranged: ['marksman', 'marksman', 'grenadier', 'warden']
+    ranged: ['marksman', 'marksman', 'grenadier', 'warden'],
+    expedition: ['climber', 'bellringer', 'tidewright', 'waykeeper'],
+    mixed: ['vanguard', 'marksman', 'bellringer', 'waykeeper']
 });
 export const ENEMY_PODS = Object.freeze({
     patrol: ['cultist', 'cultist', 'archer'],

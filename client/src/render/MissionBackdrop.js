@@ -14,6 +14,7 @@ export const BACKDROP_ASSETS = Object.freeze({
 
 const FAMILY_TO_ASSET = Object.freeze({
     downtown: 'urban',
+    undercity: 'urban',
     highway_overpass: 'urban',
     industrial: 'industrial',
     highway_viaduct: 'industrial',

@@ -1,0 +1,18 @@
+The attached picture is a sheet of plain, unpainted 3D models on a flat grey background: 4 rows and 4 columns. Each row is ONE object, turned a quarter turn from one column to the next, so you see all its sides. Paint over it, so that every blank model becomes a finished, realistic object.
+
+Keep exactly as they are:
+- the size and proportions of the picture (16:9), the 4 by 4 grid, and the place, size, angle and outline of every object
+- every edge and part of the models. Add detail as surface only: nothing may stick out past the outline
+- the flat grey background. No floor, no shadows on the background, no frames, no labels, no text
+
+Paint like this:
+- photorealistic materials with real wear, sharp small detail, natural muted colours
+- soft, even light from all sides. No strong highlights, no dark shadow side, no coloured light
+- all four views of a row are the same object: same colours, same marks, same damage, each on the correct side
+
+Theme: Vehicles. Parked for weeks in the open: pale dust, a few dents, dull chrome. All bodywork is plain light grey-white so the game can recolour it.
+
+Row 1: an eighties four-door saloon car: light grey-white paint, dark glass with soft sky reflections, chrome bumpers, red tail lamps, grey hubcaps, black tyres.
+Row 2: an old American pickup: light grey-white paint, dark glass, a scratched steel load bed, black tyres, mud along the sills.
+Row 3: a delivery lorry: light grey-white cab, canvas-covered load area with straps and seams, dark glass, black tyres, steel fuel tank.
+Row 4: a city bus: light grey-white body, a long row of dark windows, folding doors, rubber seals, dust on the lower panels.

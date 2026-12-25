@@ -13,6 +13,7 @@ import { scenarioSeed, SCENARIOS, OPERATION_ID, BUILDER_ID, operationFor, hasOpe
 import { interiorStyle, setInteriorStyle } from './build/Interiors.js';
 import { MAPS } from '../../shared/mission/Maps.js';
 import { drawBuiltPreview } from './ui/BuiltPreview.js';
+import { randomWorld, shelfMarkup, visitMarkup, worldName } from './ui/WorldShelf.js';
 import { PLOT_FAMILIES, SKIRMISH_IDS } from '../../shared/mapgen/PlotCatalogue.js';
 import { OPERATION_OBJECTIVES, OPERATION_TIMES, OPERATION_FLOWS } from '../../shared/mapgen/Generator.js';
 import { FLOW_LABELS } from '../../shared/mapgen/TerrainFeatures.js';
@@ -41,26 +42,27 @@ let game = null;
 let activePrep = null;
 
 const PLOT_TAGS = {
-    downtown: 'Urban · Multi-storey',
+    undercity: 'Roof to sewer · 4 levels',
+    downtown: 'Urban · 3-floor headquarters',
     industrial: 'Freight · Metal Roofs',
     suburb: 'Residential · Gardens & Yards',
     harbor: 'Waterfront · Docks & Yards',
     old_quarter: 'Historic · Cobblestone',
-    highway_overpass: 'Bridge · Divided Overpass',
+    highway_overpass: 'Overpass · Road above road',
     highway_viaduct: 'Bridge · Viaduct & Drainage',
-    metro_line: 'Transit · Grand Metro Station',
-    canal_district: 'Drainage · Steep Railed Drops',
+    metro_line: 'Transit · Platforms & concourse',
+    canal_district: 'Canal · Banks, bridges & storm drain',
     hillside_avenue: 'Hillside · Viaduct & Cutouts',
-    sewer_works: 'Sewer · Vaulted Culverts',
-    lab_descent: 'Facility · Atrium Lab',
+    sewer_works: 'Sewer · Tunnels & upper gallery',
+    lab_descent: 'Top down · 3 floors below ground',
     medical_district: 'Medical · Hospital & Gardens',
     military_outpost: 'Outpost · Checkpoints & Motor Pool',
-    cartel_compound: 'Compound · Walled Hillside Villa',
+    cartel_compound: 'Compound · Walled villa',
     border_crossing: 'Border · Inspection Lanes & Truck Stop',
     mountain_village: 'Village · Farmhouses & Town Hall',
     airfield: 'Airfield · Hangars & Control Tower',
     tunnel_pass: 'Tunnel · Viaduct & Mountain Pass',
-    prison_complex: 'Prison · Panopticon & Skybridges',
+    prison_complex: 'Prison · 3 floors, open wells',
     skyscraper_rooftop: 'Highrise · Penthouse & Helipad'
 };
 const SAVED_SQUAD_KEY = 'fireteam.savedSquad';
@@ -77,10 +79,10 @@ function loadSavedSquad() {
     }
 }
 
-function saveSquadLoadout(squad, inventories, primaries = activePrep?.primaries?.() || null) {
+function saveSquadLoadout(squad, inventories, primaries = activePrep?.primaries?.() || null, kits = activePrep?.kits?.() || null) {
     if (!SQUADS[squad]) return;
     try {
-        localStorage.setItem(SAVED_SQUAD_KEY, JSON.stringify({ squad, inventories, primaries }));
+        localStorage.setItem(SAVED_SQUAD_KEY, JSON.stringify({ squad, inventories, primaries, kits }));
     } catch {}
 }
 
@@ -101,7 +103,7 @@ function launchTheaterOp(op, { skipReview = true, debug = false, seed = null, sq
     const launchDesc = buildLaunchDescriptor(op, {
         squad: activeSquad,
         seed,
-        extra: { debug, ...(activeInventories ? { inventories: activeInventories } : {}), ...(activeSquad === saved?.squad && Array.isArray(saved?.primaries) ? { primaries: saved.primaries } : {}) }
+        extra: { debug, ...(activeInventories ? { inventories: activeInventories } : {}), ...(activeSquad === saved?.squad && Array.isArray(saved?.primaries) ? { primaries: saved.primaries } : {}), ...(activeSquad === saved?.squad && Array.isArray(saved?.kits) ? { kits: saved.kits } : {}) }
     });
     return startBattle(() => LocalSession.create(launchDesc), {
         generating: true,
@@ -126,6 +128,10 @@ function nextOpHandler(opId) {
     launchTheaterOp(op);
 }
 
+function nextWorld(from) {
+    const id = `world-${randomWorld(from?.scenario?.slice(6))}`, desc = { ...from, scenario: id, seed: 1 + Math.floor(Math.random() * 99999), operation: undefined, dimension: undefined };
+    return startBattle(() => LocalSession.create(sanitizeDesc(desc)), { generating: true, debug: !!from?.debug, loadingInfo: { title: worldName(id), badges: ['Next world'], briefing: '' } });
+}
 function ensureGame() {
     if (!game) {
         game = new Game({
@@ -134,13 +140,14 @@ function ensureGame() {
             cutinRoot: $('#cutin-layer'),
             floatRoot: $('#float-layer'),
             onExit: exitHandler,
-            onNextOp: nextOpHandler
+            onNextOp: nextOpHandler,
+            onNextWorld: nextWorld
         });
     }
     return game;
 }
 
-const BUILT = MAPS.filter(m => m.built);
+const BUILT = MAPS.filter(m => m.built && !m.world), isWorld = id => !!worldName(id);
 async function showMenu(opts = {}) {
     loading.hide();
     activePrep?.dispose?.(); activePrep = null;
@@ -152,15 +159,14 @@ async function showMenu(opts = {}) {
     const op = {
         plot: SKIRMISH_IDS.includes(opts.desc?.operation?.plot) ? opts.desc.operation.plot : SKIRMISH_IDS.includes(params.get('plot')) ? params.get('plot') : linked && linked !== OPERATION_ID ? plotForMap(linked) : 'downtown',
         objective: OPERATION_OBJECTIVES.includes(params.get('objective')) ? params.get('objective') : (opts.desc?.operation?.objective || ''),
-        verticalFlow: OPERATION_FLOWS.includes(params.get('flow')) ? params.get('flow') : (opts.desc?.operation?.verticalFlow || 'auto'),
         timeOfDay: OPERATION_TIMES.includes(params.get('time')) ? params.get('time') : (opts.desc?.operation?.timeOfDay || ''),
         forceLevel: Number(params.get('force')) || opts.desc?.operation?.forceLevel || 0
     };
     if (!SKIRMISH_IDS.includes(op.plot)) op.plot = 'downtown';
-    op.built = BUILT.some(m => m.id === linked) ? linked : '';
-    const validTabs = ['campaign', 'play', 'squad', 'test', ...(SOLO_ONLY ? [] : ['coop'])];
+    op.built = BUILT.some(m => m.id === linked) || isWorld(linked) ? linked : ''; op.world = isWorld(linked) ? linked : `world-${randomWorld()}`;
+    const validTabs = ['worlds', 'campaign', 'play', 'squad', 'test', ...(SOLO_ONLY ? [] : ['coop'])];
     const reqTab = opts.tab || params.get('tab');
-    let tab = validTabs.includes(reqTab) ? reqTab : 'play';
+    let tab = validTabs.includes(reqTab) ? reqTab : linked && !isWorld(linked) || params.get('plot') ? 'play' : 'worlds';
 
     let theaterState = loadTheater();
     let catalog = theaterCatalog(theaterState);
@@ -194,6 +200,7 @@ async function showMenu(opts = {}) {
         </header>
 
         <nav class="menu-tabs" role="tablist">
+          <button data-tab="worlds" role="tab">Worlds <small>${MAPS.filter(m => m.world).length}</small></button>
           <button data-tab="campaign" role="tab">Operations Theater <small>${theaterState.completedIds.length}/${THEATER_OPERATIONS.length}</small></button>
           <button data-tab="play" role="tab">Skirmish <small>${SKIRMISH_IDS.length + BUILT.length} maps</small></button>
           <button data-tab="squad" role="tab">Squad</button>
@@ -201,7 +208,8 @@ async function showMenu(opts = {}) {
           ${SOLO_ONLY ? '' : '<button data-tab="coop" role="tab">Co-op</button>'}
         </nav>
 
-        <div data-tab-panel="campaign" role="tabpanel">
+        <div data-tab-panel="worlds" role="tabpanel" hidden>${shelfMarkup(seedInit)}</div>
+        <div data-tab-panel="campaign" role="tabpanel" hidden>
           <div class="theater-bar">
             <div class="theater-stats">
               <span class="stat-pill">Day <b>${theaterState.day}</b></span>
@@ -271,10 +279,9 @@ async function showMenu(opts = {}) {
             <div class="row">
               <label>Seed <input id="m-seed" type="number" value="${seedInit}" min="0" max="4294967295"></label>
               <button id="m-dice" title="Random seed" aria-label="Random seed">🎲</button>
-              <label>Interiors <select id="m-interiors">${[['blank', 'Blank blocks'], ['furnished', 'Furniture']].map(([v, t]) => `<option value="${v}" ${v === interiorStyle() ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-              <label>Dimension <select id="m-dimension"><option value="">Ours</option><option value="rift">Consumed by the rift</option><option value="ember">Burnt sky</option></select></label>
+              <label>Interiors <select id="m-interiors">${[['textured', 'Textured'], ['blank', 'Blank meshes']].map(([v, t]) => `<option value="${v}" ${v === interiorStyle() ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+              <label>Dimension <select id="m-dimension"><option value="">Ours</option><option value="hollow">The Hollow</option><option value="rift">Consumed by the rift</option><option value="ember">Burnt sky</option></select></label>
               <label>Objective <select id="m-objective"><option value="">Auto</option>${OPERATION_OBJECTIVES.map(o => `<option value="${o}" ${o === op.objective ? 'selected' : ''}>${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
-              <label>Flow <select id="m-flow">${OPERATION_FLOWS.map(f => `<option value="${f}" ${f === op.verticalFlow ? 'selected' : ''}>${esc(FLOW_LABELS[f] || f)}</option>`).join('')}</select></label>
               <label>Threat <select id="m-threat"><option value="0" ${!op.forceLevel ? 'selected' : ''}>Auto</option><option value="1" ${op.forceLevel === 1 ? 'selected' : ''}>1 · Standard</option><option value="2" ${op.forceLevel === 2 ? 'selected' : ''}>2 · High</option><option value="3" ${op.forceLevel === 3 ? 'selected' : ''}>3 · Severe</option><option value="4" ${op.forceLevel === 4 ? 'selected' : ''}>4 · Critical</option></select></label>
               <label>Time <select id="m-time"><option value="">Auto</option>${OPERATION_TIMES.map(t => `<option value="${t}" ${t === op.timeOfDay ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
               <button id="m-preview">Preview</button>
@@ -334,10 +341,12 @@ async function showMenu(opts = {}) {
     activePrep = prep;
     if (initialInventories && initialInventories.length <= prep.packs.length) {
         prep.packs = prep.packs.map((pack, i) => structuredClone(initialInventories[i] ?? pack));
-        prep.render();
     }
     const initialPrimaries = opts.desc?.primaries || (initialSquad === savedSquad?.squad ? savedSquad?.primaries : null);
     if (initialPrimaries) prep.setPrimaries(initialPrimaries);
+    const initialKits = opts.desc?.kits || (initialSquad === savedSquad?.squad ? savedSquad?.kits : null);
+    if (initialKits) prep.setKits(initialKits);
+    else { prep.types.forEach((_, i) => prep.refit(i)); prep.render(); }
     $('#m-squad').onchange = () => {
         prep.reset($('#m-squad').value);
         saveSquadLoadout($('#m-squad').value, prep.inventories());
@@ -376,6 +385,7 @@ async function showMenu(opts = {}) {
                 const d = buildLaunchDescriptor(activeOp, { squad: $('#m-squad').value, seed: theaterSeed() });
                 const data = await ensureOperation(d);
                 if (myReq !== theaterReq) return;
+                if (data.map) { const m = drawBuiltPreview(thCanvas, d); thMeta.innerHTML = `<b>${esc(data.map.name)}</b> · ${esc(data.map.lighting)} · Seed ${d.seed}<br><span>${m.buildings.length} buildings · ${m.spawns.enemy.length} hostiles · ${Math.round(performance.now() - t0)} ms</span>`; return; }
                 drawOperationPreview(thCanvas, data);
                 const { layout, design } = data;
                 const tFeats = (layout.terrain?.features || []).map(f => f.kind);
@@ -412,17 +422,10 @@ async function showMenu(opts = {}) {
     $('#m-theater-reset').onclick = () => { resetTheater(); showMenu({ tab: 'campaign' }); };
 
     let scenario = pick;
-    const labSelected = () => !!PLOT_FAMILIES[op.plot]?.lab;
-    const labRoute = 'Parking lot → Reception → Analysis → Cold storage → Atrium';
-    const chosenObjective = () => labSelected() && op.objective === 'recover' ? '' : op.objective || '';
     const select = () => {
         scenario = op.built || OPERATION_ID;
-        const lab = labSelected(), flow = $('#m-flow'), objective = $('#m-objective');
-        flow.disabled = lab || !!op.built; objective.disabled = $('#m-dimension').disabled = $('#m-time').disabled = $('#m-threat').disabled = !!op.built;
-        flow.value = lab ? 'auto' : op.verticalFlow || 'auto';
-        flow.querySelector('[value="auto"]').textContent = lab ? 'Parking lot → Atrium' : FLOW_LABELS.auto;
-        objective.querySelector('[value="recover"]').disabled = lab;
-        objective.value = chosenObjective();
+        for (const id of ['#m-objective', '#m-dimension', '#m-time', '#m-threat']) $(id).disabled = !!op.built;
+        $('#m-objective').value = op.objective || '';
         menu.querySelectorAll('[data-map]').forEach(o => o.classList.toggle('on', o.dataset.map === OPERATION_ID));
         menu.querySelectorAll('[data-plot]').forEach(o => o.classList.toggle('on', !op.built && o.dataset.plot === op.plot));
         menu.querySelectorAll('[data-built]').forEach(o => o.classList.toggle('on', o.dataset.built === op.built));
@@ -431,14 +434,13 @@ async function showMenu(opts = {}) {
 
     const operation = () => ({
         plot: op.plot,
-        objective: chosenObjective() || null,
-        verticalFlow: labSelected() ? 'auto' : op.verticalFlow || 'auto',
+        objective: op.objective || null,
         timeOfDay: op.timeOfDay || null,
         ...(op.forceLevel ? { forceLevel: Number(op.forceLevel) } : {})
     });
     const desc = () => ({
         scenario,
-        seed: scenarioSeed($('#m-seed').value),
+        seed: scenarioSeed((tab === 'worlds' ? $('#m-world-seed') : $('#m-seed')).value),
         squad: $('#m-squad').value,
         debug: $('#m-debug').checked,
         intel: $('#m-intel').checked,
@@ -446,11 +448,24 @@ async function showMenu(opts = {}) {
         support: $('#m-support').value,
         inventories: prep.inventories(),
         primaries: prep.primaries(),
+        kits: prep.kits(),
         ...($('#m-arsenal').checked ? { test: {} } : {}),
         ...(op.built ? {} : { operation: operation(), ...($('#m-dimension').value ? { dimension: $('#m-dimension').value } : {}) })
     });
 
     let skirmishReq = 0;
+    const roll = input => { const n = 1 + Math.floor(Math.random() * 99999); input.value = n === Number(input.value) ? n % 99999 + 1 : n; };
+    const visit = async () => {
+        op.built = op.world; select(); menu.querySelectorAll('[data-world]').forEach(b => b.classList.toggle('on', `world-${b.dataset.world}` === op.world));
+        status('Opening the gate…'); const myReq = ++skirmishReq;
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); if (myReq !== skirmishReq) return;
+        try { const t0 = performance.now(), mission = drawBuiltPreview($('#m-world-canvas'), desc()); $('#m-world-info').innerHTML = visitMarkup(mission, performance.now() - t0); status(''); }
+        catch (err) { console.error(err); status(`Generation failed: ${err.message}`); }
+    };
+    menu.querySelectorAll('[data-world]').forEach(b => b.onclick = () => { op.world = `world-${b.dataset.world}`; visit(); });
+    menu.querySelectorAll('[data-shelf]').forEach(b => b.onclick = () => { menu.querySelectorAll('[data-shelf]').forEach(o => o.classList.toggle('on', o === b)); menu.querySelectorAll('[data-world]').forEach(o => { o.hidden = !!b.dataset.shelf && o.dataset.on !== b.dataset.shelf; }); });
+    $('#m-world-random').onclick = () => { op.world = `world-${randomWorld(op.world.slice(6))}`; roll($('#m-world-seed')); visit(); menu.querySelector(`[data-world="${op.world.slice(6)}"]`)?.scrollIntoView?.({ block: 'nearest' }); };
+    $('#m-world-dice').onclick = () => { roll($('#m-world-seed')); visit(); }; $('#m-world-seed').onchange = visit;
     const preview = async () => {
         select();
         status('Generating skirmish topography…');
@@ -465,16 +480,8 @@ async function showMenu(opts = {}) {
             }
             const t = performance.now(), data = await ensureOperation(desc());
             if (myReq !== skirmishReq) return;
-            drawOperationPreview($('#m-canvas'), data);
-            const { layout, design } = data, critic = layout.critic;
-            const feats = (layout.terrain?.features || []).map(f => f.kind);
-            if (layout.terrain?.overpass) feats.push('highway_overpass');
-            if (layout.terrain?.prison) feats.push('prison_complex');
-            if (layout.terrain?.rooftop) feats.push('skyscraper_rooftop');
-            const bCount = layout.buildings.length || (layout.terrain?.prison?.wings?.length ?? layout.terrain?.rooftop?.buildings?.length ?? 0);
-            const route = labSelected() ? labRoute : `${bCount} buildings · ${feats.length ? `terrain: ${[...new Set(feats)].join(', ')} · ` : ''}flow: ${layout.terrain?.flow || 'auto'}`;
-            $('#m-op-info').innerHTML = `<b>${esc(design.mission.title)}</b> · ${esc(design.mission.kind)} · ${esc(design.mission.timeOfDay)}<br>${esc(design.mission.briefing)}<br>
-                <span>${esc(route)} · ${design.encounters.reduce((n, e) => n + e.types.length, 0)} hostiles${critic ? ` · critic ${critic.total}` : ''} · ${Math.round(performance.now() - t)} ms</span>`;
+            const m = drawBuiltPreview($('#m-canvas'), sanitizeDesc(desc())), levels = Math.max(1, ...m.buildings.map(b => b.storeys)), map = data.map;
+            $('#m-op-info').innerHTML = `<b>${esc(map.name)}</b> · ${esc(m.objective.kind)} · ${esc(map.lighting)}<br>${esc(m.objective.text)}<br><span>${map.width} × ${map.depth} m · ${m.buildings.length} buildings · up to ${levels} ${levels > 1 ? 'levels' : 'level'} · ${m.spawns.enemy.length} hostiles · ${Math.round(performance.now() - t)} ms</span>`;
             status('');
         } catch (err) {
             if (myReq !== skirmishReq) return;
@@ -489,7 +496,6 @@ async function showMenu(opts = {}) {
     menu.querySelectorAll('[data-built]').forEach(b => b.onclick = () => { op.built = b.dataset.built; select(); preview(); });
     $('#m-interiors').onchange = e => setInteriorStyle(e.target.value);
     $('#m-objective').onchange = e => { op.objective = e.target.value; select(); preview(); };
-    $('#m-flow').onchange = e => { op.verticalFlow = e.target.value; select(); preview(); };
     $('#m-threat').onchange = e => { op.forceLevel = Number(e.target.value) || 0; select(); preview(); };
     $('#m-time').onchange = e => { op.timeOfDay = e.target.value; select(); preview(); };
     $('#m-dice').onclick = () => {
@@ -509,7 +515,8 @@ async function showMenu(opts = {}) {
         const mainBtn = $('#m-local');
         if (mainBtn) mainBtn.textContent = '▶ Play';
         if (tab === 'campaign') renderTheaterDetail();
-        if (tab === 'play') preview();
+        if (tab === 'worlds') visit();
+        if (tab === 'play') { if (isWorld(op.built)) op.built = ''; preview(); }
         if (tab === 'coop') refreshCoopLobbies?.();
         else if (prevTab === 'coop' && !SOLO_ONLY) notifyLobbyLeave($('#m-server')?.value || defaultServer);
     };
@@ -579,7 +586,7 @@ async function showMenu(opts = {}) {
         return launch(() => LocalSession.create(d), {
             generating: d.scenario === OPERATION_ID,
             skipReview: true,
-            loadingInfo: op.built ? { title: BUILT.find(m => m.id === op.built).name, badges: [BUILT.find(m => m.id === op.built).theme] } : { title: PLOT_FAMILIES[op.plot]?.name || op.plot, badges: [PLOT_FAMILIES[op.plot]?.theme, chosenObjective() || 'Auto', labSelected() ? 'Parking lot → Atrium' : FLOW_LABELS[op.verticalFlow] || op.verticalFlow] }
+            loadingInfo: op.built ? (m => ({ title: m.name, badges: [m.theme], ...(m.world ? { briefing: m.text } : {}) }))(MAPS.find(m => m.id === op.built)) : { title: PLOT_FAMILIES[op.plot]?.name || op.plot, badges: [PLOT_FAMILIES[op.plot]?.theme, chosenObjective() || 'Auto', labSelected() ? 'Parking lot → Atrium' : FLOW_LABELS[op.verticalFlow] || op.verticalFlow] }
         });
     };
     $('#m-brief').onclick = () => {
@@ -647,7 +654,7 @@ async function startBattle(make, { generating = false, debug = false, autopilot 
         loading.hide();
         if (debug && !game.debug.enabled) game.debug.enable(true);
         game.autoPlayer = !!autopilot;
-        if (autopilot) game.maybeRunAi();
+        if (autopilot) { game.opening?.finish(); game.maybeRunAi(); }
         window.__game = game;
         if (session.roomId) game.hud.log(`Room code: ${session.roomId} — share it with your squadmates`);
     } catch (err) { console.error(err); loading.hide(); status(`Failed: ${err.message}`); if (menu.classList.contains('hidden')) showMenu(); }
@@ -700,9 +707,10 @@ if (playId === BUILDER_ID) {
     const loadingBadges = fixture ? ['Curated Fixture'] : [PLOT_FAMILIES[operation?.plot]?.name || operation?.plot || 'Operation', FLOW_LABELS[operation?.verticalFlow] || null].filter(Boolean);
     loadMark('start', true);
 
-    if (!fixture) prefetchOperation({ scenario: OPERATION_ID, seed: scenarioSeed(params.get('seed')), operation });
+    const elsewhere = params.get('dimension') ? { dimension: params.get('dimension') } : {};
+    if (!fixture) prefetchOperation({ scenario: OPERATION_ID, seed: scenarioSeed(params.get('seed')), operation, ...elsewhere });
     ensureGame();
-    loading.show('generate', { title: PLOT_FAMILIES[operation?.plot]?.name || playId, badges: loadingBadges }).then(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, seed: scenarioSeed(params.get('seed')), squad: params.get('squad') || 'standard', debug: !!params.get('debug'), operation, ...(params.get('intel') ? { intel: true, asyncCoop: true, support: params.get('support') === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' } : {}) }).then(async session => {
+    loading.show('generate', { title: PLOT_FAMILIES[operation?.plot]?.name || playId, badges: loadingBadges }).then(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, ...elsewhere, seed: scenarioSeed(params.get('seed')), squad: params.get('squad') || 'standard', debug: !!params.get('debug'), operation, ...(params.get('intel') ? { intel: true, asyncCoop: true, support: params.get('support') === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' } : {}) }).then(async session => {
         loadMark('generated');
         activePrep?.dispose?.(); activePrep = null;
         menu.classList.add('hidden');

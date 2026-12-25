@@ -1,10 +1,11 @@
-import { initializeEquipment, loadPenalty, gearMove } from '../inventory/Equipment.js';
+import { initializeEquipment, fitCargo, loadPenalty, gearMove } from '../inventory/Equipment.js';
 import { packItems } from '../inventory/Inventory.js';
 
 import { CLASSES, ENEMIES, PARTS, BODY } from '../content/units.js';
 import { ARMOR, WEAPONS, THROWABLES } from '../content/weapons.js';
 import { STATUS_DEFS } from '../elements/Elements.js';
 import { B } from '../content/balance.js';
+import { perksOf } from './Perks.js';
 
 export const FACINGS = Object.freeze(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
 export const FACING_VEC = Object.freeze({ n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0], nw: [-1, -1] });
@@ -40,6 +41,7 @@ export function createUnit(typeId, side, pos, id, overrides = {}) {
         ...overrides.extra
     };
     initializeEquipment(unit,def);
+    if (side === 'player' && !def.drone) fitCargo(unit);
 
     if (def.drone) {
         unit.drone = true; unit.equipment = {}; unit.rigInventory = []; unit.pocketInventory = []; unit.inventory = [];
@@ -75,7 +77,7 @@ export function accuracyMult(u) {
 export function mobilityPerAp(u, formationPenalty = 0) {
 
     let m = ((u.mobility + gearMove(u)) * B.moveScale + formationPenalty)*(1-loadPenalty(u));
-    if (u.parts.legs.disabled) m *= 0.5;
+    if (u.parts.legs.disabled) m *= perksOf(u).splinted ? 0.85 : 0.5;
     if (hasStatus(u, 'frozen')) return 0;
     const chill = u.statuses?.find(s => s.id === 'chilled');
     if (chill) m *= Math.max(0.2, 1 - B.chillMobility * (chill.stacks || 1));

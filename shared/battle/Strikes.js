@@ -1,4 +1,4 @@
-import { AIR } from '../voxel/Materials.js';
+import { AIR, MATERIALS } from '../voxel/Materials.js';
 import { scorchBlast, isProtectedFloor } from '../voxel/Destruction.js';
 import { occupiedCells } from './Walker.js';
 import { alive } from './Units.js';
@@ -97,13 +97,24 @@ function carveColumn(b, x, y, { structure = STRUCTURE_DEPTH } = {}) {
     for (let z = top; z >= low; z--) kill(z);
 }
 
+function carveWalls(b, p, r) {
+    const st = b.store, cx = p.x + 0.5, cy = p.y + 0.5, top = topOf(st, p.x, p.y, 0) + 1, seen = new Set();
+    st.eachBucket([cx - r, cy - r, cx + r, cy + r], list => { for (const e of list) seen.add(e.p); });
+    for (const q of seen) {
+        if (q.broken || q.kind === 'ground' || q.kind === 'floor' && !(q.level > 0) || !Number.isFinite(MATERIALS[q.material].hp)) continue;
+        const [x0, y0, x1, y1] = st.boxOf(q), z1 = Math.max(...q.solids.map(s => s.z1));
+        if (z1 < top - STRUCTURE_DEPTH || Math.hypot(Math.max(x0 - cx, 0, cx - x1), Math.max(y0 - cy, 0, cy - y1)) > r - 0.4) continue;
+        st.breakPart(q); b.stats.voxelsDestroyed++;
+    }
+}
+
 export function executeStrike(b, u, id, to, dir = null) {
     const s = STRIKES[id], cells = footprint(b, id, to, u, dir), hit = new Map();
     const hurt = (e, dmg) => hit.set(e.id, Math.max(hit.get(e.id) || 0, dmg));
-    const inside = (e, test) => occupiedCells(e).some(p => test(p.x, p.y));
+    const inside = (e, test) => occupiedCells(e).some(p => test(p.x, p.y)); let hitCenters = [to];
     const changes = b.store.record(() => {
         if (s.bombs) {
-            const bombs = airstrikeBombs(b, to, u, id, dir), r2 = s.bombRadius ** 2;
+            const bombs = airstrikeBombs(b, to, u, id, dir), r2 = s.bombRadius ** 2; hitCenters = bombs;
 
             b.emit({ t: 'strike', unitId: u.id, abilityId: id, to, dir, bombs: bombs.map(p => ({ x: p.x + 0.5, y: p.y + 0.5, h: topOf(b.store, p.x, p.y, to.z ?? 0) + 1.2 })), radius: s.bombRadius, cells: cells.length });
             for (const c of cells) {
@@ -111,6 +122,7 @@ export function executeStrike(b, u, id, to, dir = null) {
                 if (d2 <= r2) carveColumn(b, c.x, c.y, { crater: d2 <= (s.bombRadius - 1.2) ** 2 ? 1 : 0 });
             }
 
+            if (b.store.build) for (const p of bombs) carveWalls(b, p, s.bombRadius);
             bombs.forEach((p, i) => {
                 const h = topOf(b.store, p.x, p.y, to.z ?? 0) + 1.2;
                 scorchBlast(b.store, { x: p.x + 0.5, y: p.y + 0.5, h, radius: s.bombRadius });
@@ -137,10 +149,7 @@ export function executeStrike(b, u, id, to, dir = null) {
         }
         b.settle({ preserveFloors: true });
     });
-    b.emit({ t: 'voxels', changes });
-    let hitCenters = [];
-    if (s.bombs) hitCenters = airstrikeBombs(b, to, u, id, dir);
-    else hitCenters = [to];
+    b.emit({ t: 'voxels', changes }); b.checkFalls();
     for (const [uid, dmg] of hit) {
         const e = b.unit(uid);
         if (!e || !alive(e)) continue;

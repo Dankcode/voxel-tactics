@@ -15,8 +15,8 @@ test('PLAN-10: default and fallback launches generate a map from a theme (downto
 test('PLAN-10: players pick biomes; old map ids map to the closest biome; only the two test rigs remain as fixtures', async () => {
     const { THEMES, FIXTURES, plotForMap } = await import('./Scenarios.js');
     assert.deepEqual(THEMES.map(t => t.id), SKIRMISH_IDS);
-    for (const plot of ['highway_overpass', 'highway_viaduct', 'prison_complex', 'canal_district']) {
-        assert.ok(PLOT_IDS.includes(plot) && !SKIRMISH_IDS.includes(plot));
+    for (const plot of ['undercity', 'sewer_works', 'highway_overpass', 'prison_complex', 'canal_district']) {
+        assert.ok(PLOT_IDS.includes(plot) && SKIRMISH_IDS.includes(plot));
         assert.equal(sanitizeDesc({operation: {plot}}).operation.plot, plot);
     }
     assert.deepEqual(FIXTURES.map(f => f.id).sort(), ['architecture-yard', 'proving-grounds']);

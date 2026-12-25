@@ -97,7 +97,7 @@ export function designProgrammes({ buildings, target, plot, seed, objectiveKind 
     const topRooms = target ? programs.find(p => p.building === target.id && p.floor === targetFloor).rooms.filter(r => r.gameplay) : [];
     const code = `Operation ${pick(CODE_A, `${seed}:code-a`)} ${pick(CODE_B, `${seed}:code-b:${plot.family}`)}`;
     const where = {
-        downtown: 'downtown block', industrial: 'freight yard', suburb: 'residential close',
+        downtown: 'downtown block', undercity: 'exchange towers and the sewer under them', industrial: 'freight yard', suburb: 'residential close',
         harbor: 'harbor waterfront', winter_outpost: 'snowbound ridge outpost', old_quarter: 'cobblestone historic quarter',
         canal_district: 'sheer concrete drainage canal and bridges',
         hillside_avenue: 'terraced hillside avenue and valley viaduct',

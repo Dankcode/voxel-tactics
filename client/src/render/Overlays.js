@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { overlayDropAt as dropAt, overlayHeightAt, onShapes } from './Ground.js';
 import { squareZone } from '../build/SquareZone.js';
 import { coverAt, softAt } from '../../../shared/voxel/Cover.js';
+import { STRIKES } from '../../../shared/content/hazards.js';
 
+const strikeOf = p => STRIKES[p.kind] || { color: '#ffb347' };
 export const ZONE = { blue: 0x46c8ff, yellow: 0xffc845, red: 0xff5a4a, white: 0xffffff, teal: 0x5ff2d6 };
 const DIRS = [[0, -1, 'n'], [1, 0, 'e'], [0, 1, 's'], [-1, 0, 'w']];
 
@@ -67,7 +69,7 @@ function hoverTileTexture() {
 
 function squareTileTexture() {
     const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
-    const g = c.getContext('2d'); g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillRect(6, 6, S - 12, S - 12); g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeRect(10, 10, S - 20, S - 20);
+    const g = c.getContext('2d'); g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(3, 3, S - 6, S - 6); g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(4, 4, S - 8, S - 8);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function viewTexture(edge) {
@@ -119,7 +121,7 @@ export class Overlays {
         this.scene = scene;
         const clip = scene.clipping;
         this.group = new THREE.Group(); this.group.userData.noAO = true; scene.scene.add(this.group);
-        this.rangeGroup = new THREE.Group(); this.group.add(this.rangeGroup);
+        this.rangeGroup = new THREE.Group(); this.group.add(this.rangeGroup); this.signs = [];
         this.pathGroup = new THREE.Group(); this.group.add(this.pathGroup);
         this.shields = new THREE.Group(); this.group.add(this.shields);
         this.alerts = new THREE.Group(); this.group.add(this.alerts);
@@ -128,6 +130,7 @@ export class Overlays {
         this.debugLayer = new THREE.Group(); this.group.add(this.debugLayer);
         this.intelGroup=new THREE.Group();this.group.add(this.intelGroup);
         this.objectiveGroup = new THREE.Group(); this.group.add(this.objectiveGroup);
+        this.hazardGroup = new THREE.Group(); this.group.add(this.hazardGroup);
         const hoverTex = hoverTileTexture();
         this.mats = {
             blueLine: borderMaterial(0x5fd2ff, 0.85, clip), yellowLine: borderMaterial(0xf0c050, 0.8, clip),
@@ -239,7 +242,21 @@ export class Overlays {
         }
         Overlays.flag(this.views);
     }
+    floorSigns(portals) {
+        this.signMaps ||= { 1: damageTag('▲ Z', '#8fe3ff'), '-1': damageTag('▼ X', '#ffd27a') };
+        for (const p of portals || []) {
+            if (this.signs.some(s => s.dir === p.dir && Math.hypot(s.x - p.x, s.y - p.y) < 3.5)) continue;
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.signMaps[p.dir], depthTest: false, transparent: true, toneMapped: false }));
+            sprite.position.set(p.x + 0.5, overlayHeightAt(p.x + 0.5, p.y + 0.5, p.z) + 1.5, p.y + 0.5); sprite.scale.set(1.15, 0.575, 1); sprite.renderOrder = 62; sprite.userData.ownedMaterial = true;
+            this.rangeGroup.add(sprite); this.signs.push({ ...p, sprite });
+        }
+    }
+    signAt(px, py) {
+        const scale = this.scene.renderer?.domElement?.clientHeight || 800;
+        return this.signs.find(s => { const at = this.scene.project(s.sprite.position), r = Math.max(16, scale * 0.55 / (this.scene.rig?.distance || 27)); return at.visible && Math.abs(at.x - px) < r * 1.35 && Math.abs(at.y - py) < r * 0.8; }) || null;
+    }
     clearRange() {
+        this.signs = [];
         for (const c of [...this.rangeGroup.children]) {
             this.rangeGroup.remove(c);
             c.geometry?.dispose?.();
@@ -256,6 +273,7 @@ export class Overlays {
                 const g = set?.size && squareZone(nodes, set, { from, store, ghost: set === ghost });
                 if (g) { const m = new THREE.Mesh(g, mat); m.renderOrder = order; m.userData.ghostFloor = set === ghost; this.rangeGroup.add(m); }
             }
+            this.floorSigns(portals);
             Overlays.flag(this.rangeGroup);
             return;
         }
@@ -433,6 +451,7 @@ export class Overlays {
         if (pv.radius > 0) { const sphere = blastSphere(pv.radius, ringCol, !!pv.smoke); sphere.position.copy(at); this.aim.add(sphere); }
         const ring = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.1, pv.radius - 0.14), pv.radius, 56).rotateX(-Math.PI / 2), glowMaterial(ringCol, 0.95));
         ring.material.depthTest = false; ring.renderOrder = 20; ring.position.copy(at).setY(c.h - 0.1); ring.userData.pulse = true; this.aim.add(own(ring));
+        for (const q of pv.spots || []) { const r = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.1, q.r - 0.07), q.r, 40).rotateX(-Math.PI / 2), glowMaterial(ringCol, 0.55)); r.material.depthTest = false; r.renderOrder = 19; r.position.set(q.x, q.h - 0.1, q.y); this.aim.add(own(r)); }
         if (pv.scatter > 0.2) {
             const sc = new THREE.Mesh(new THREE.RingGeometry(pv.radius + pv.scatter - 0.05, pv.radius + pv.scatter, 56, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
             sc.position.copy(ring.position); sc.renderOrder = 19; this.aim.add(own(sc));
@@ -443,6 +462,12 @@ export class Overlays {
         if (pv.blocked) {
             for (const a of [Math.PI / 4, -Math.PI / 4]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.08), new THREE.MeshBasicMaterial({ color: ZONE.red, depthTest: false, toneMapped: false })); bar.position.copy(at); bar.rotation.set(0, 0, a); bar.renderOrder = 22; this.aim.add(own(bar)); }
         }
+        if (pv.falling?.length) {
+            const pos = [], uv = [], idx = []; for (const { box: [x0, y0, x1, y1], h } of pv.falling) { const n = pos.length / 3; pos.push(x0, h + 0.05, y0, x1, h + 0.05, y0, x1, h + 0.05, y1, x0, h + 0.05, y1); uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(n, n + 2, n + 1, n, n + 3, n + 2); }
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+            const slab = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: stripeTexture(), color: 0xffcf6a, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); slab.renderOrder = 19; this.aim.add(own(slab));
+            const q = pv.falling[0], spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag('FALLS', '#ffcf6a'), depthTest: false, transparent: true, toneMapped: false })); spr.scale.set(1.25, 0.45, 1); spr.position.set((q.box[0] + q.box[2]) / 2, q.h + 0.9, (q.box[1] + q.box[3]) / 2); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
+        }
         for (const hit of pv.units || []) {
             const p = unitPos(hit.id); if (!p) continue;
             const label = hit.hp != null ? `${hit.hp} HP (-${hit.dmg})` : `-${hit.dmg}`;
@@ -452,6 +477,7 @@ export class Overlays {
     }
 
     pulse(time, dt = 0.016) {
+        for (const c of this.hazardGroup.children) if (c.userData.base) c.material.opacity = c.userData.base * (1 + 0.45 * Math.sin(time * 5));
         for (const c of this.aim.children) if (c.userData.pulse) { const k = 1 + Math.sin(time * 6) * 0.05; c.scale.set(k, 1, k); }
         if (this.hover.visible) {
             if (this._hoverTarget) {
@@ -463,6 +489,19 @@ export class Overlays {
         this.mats.blueLine.opacity = 0.84 + 0.12 * Math.sin(time * 2.6);
         this.mats.yellowLine.opacity = 0.82 + 0.12 * Math.sin(time * 2.6);
         this.rangeGroup.position.y = 0.025 * Math.sin(time * 1.8);
+    }
+    showHazards(pending = [], round = 1) {
+        for (const c of [...this.hazardGroup.children]) { this.hazardGroup.remove(c); c.geometry?.dispose(); c.material?.map?.dispose?.(); c.material?.dispose(); }
+        for (const p of pending) {
+            const color = strikeOf(p).color, near = p.lands <= round, at = new Set(p.cells.map(c => `${c.x},${c.y}`)), edges = [];
+            const fill = tileMesh(p.cells, new THREE.MeshBasicMaterial({ map: stripeTexture(), color, transparent: true, opacity: near ? 0.5 : 0.3, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, clippingPlanes: this.scene.clipping, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), 1.03);
+            fill.renderOrder = 7; fill.userData.base = near ? 0.5 : 0.3; this.hazardGroup.add(fill);
+            for (const c of p.cells) for (const [dx, dy, a, b] of [[0, -1, [0, 0], [1, 0]], [1, 0, [1, 0], [1, 1]], [0, 1, [1, 1], [0, 1]], [-1, 0, [0, 1], [0, 0]]]) if (!at.has(`${c.x + dx},${c.y + dy}`)) for (const q of [a, b]) edges.push(c.x + q[0], overlayHeightAt(c.x + 0.5, c.y + 0.5, c.z) + 0.05, c.y + q[1]);
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
+            const line = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, clippingPlanes: this.scene.clipping })); line.renderOrder = 8; this.hazardGroup.add(line);
+            if (strikeOf(p).lane || strikeOf(p).wall) continue;
+            const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.5, 7, 12, 1, true), glowMaterial(color, 0.16, this.scene.clipping)); beam.position.set(p.x + 0.5, p.z + 4.5, p.y + 0.5); beam.renderOrder = 9; beam.userData.base = 0.16; this.hazardGroup.add(beam);
+        }
     }
     showIntel(battle) {
         for(const child of [...this.intelGroup.children]){this.intelGroup.remove(child);child.geometry?.dispose();child.material?.dispose();}
@@ -723,6 +762,13 @@ export function deckSurface(nodes, inclines = null) {
     const out = { at, corners: cornersOf };
     byInc.set(inclines, out);
     return out;
+}
+let stripes = null;
+function stripeTexture() {
+    if (stripes) return stripes.clone();
+    const n = 32, d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4, on = (x + y) % 16 < 8; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = on ? 255 : 70; }
+    stripes = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping; stripes.magFilter = stripes.minFilter = THREE.LinearFilter; stripes.needsUpdate = true;
+    return stripes.clone();
 }
 function tileMesh(cells, material, yOffset = 1.024, flat = false) {
     const pos = [], uv = [], idx = [], lift = yOffset - 1;

@@ -29,6 +29,14 @@ export const ICONS = {
     down: svg('<path d="M6 9l6 6 6-6"/>'),
     gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>'),
     bug: svg('<rect x="7" y="8" width="10" height="12" rx="5"/><path d="M12 8v12M9 5l1.5 2M15 5l-1.5 2M3 13h4M17 13h4M4 8l3 2M20 8l-3 2M4 19l3-2M20 19l-3-2"/>'),
-    menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>')
+    menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+    relic: svg('<path d="M12 3L19 10L12 21L5 10Z"/><path d="M5 10H19M9 10L12 21L15 10"/>'),
+    grapple: svg('<path d="M5 21C5 13 9 9 15 8"/><path d="M12 3L19 7L14 13"/>'),
+    toll: svg('<path d="M7 16V11A5 5 0 0 1 17 11V16L19 18H5Z"/><path d="M10 21H14M12 6V3M2 9V14M22 9V14"/>'),
+    lend_hand: svg('<path d="M3 14H9L12 11H18M9 14L13 18H20"/><path d="M15 7H21M18 4V10"/>'),
+    flood: svg('<path d="M12 3C15 7 17 9 17 12A5 5 0 0 1 7 12C7 9 9 7 12 3Z"/><path d="M3 20C5 18 7 18 9 20S13 22 15 20S19 18 21 20"/>'),
+    deep_freeze: svg('<path d="M12 2V22M3.5 7L20.5 17M20.5 7L3.5 17M9 4L12 7L15 4M9 20L12 17L15 20"/>'),
+    swap_places: svg('<path d="M4 8H19M15 4L19 8L15 12M20 16H5M9 12L5 16L9 20"/>'),
+    shove: svg('<path d="M4 5V19M8 12H20M15 7L20 12L15 17"/>')
 };
-export function weaponIcon(w){return ICONS[w.kind==='melee'?'melee':w.id==='handcannon'?'pistol':w.ammoType==='shotgun'?'shotgun':w.scoped?'sniper':'rifle'];}
+export function weaponIcon(w){return ICONS[w.kind==='melee'?'melee':['handcannon','flare_pistol','machine_pistol','heavy_revolver','stun_gun'].includes(w.id)?'pistol':w.ammoType==='shotgun'?'shotgun':w.scoped?'sniper':'rifle'];}

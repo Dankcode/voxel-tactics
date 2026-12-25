@@ -493,7 +493,7 @@ export function crossingCost(store, x, y, z, normal, d) {
     return r / Math.max(0.5, cos);
 }
 const MAX_PIERCE = 6;
-export function traceProjectile(battle, o, d, maxDist, { ignore = null, energy = 0, velocity = 0, zeroRange = 0 } = {}) {
+export function traceProjectile(battle, o, d, maxDist, { ignore = null, energy = 0, velocity = 0, zeroRange = 0, phase = 0 } = {}) {
     const store = battle.store;
     const glass = [], pierced = [];
     const scaleAt = t => { if (!energy) return 1; let left = energy; for (const p of pierced) if (p.t < t) left -= p.cost; return Math.max(0.25, left / energy); };
@@ -524,7 +524,7 @@ export function traceProjectile(battle, o, d, maxDist, { ignore = null, energy =
             });
             if (!r.hit) break;
             const tHit = start + r.t, v = r.hit;
-            const cost = crossingCost(store, v.x, v.y, v.z, r.normal, dir);
+            const crossing = crossingCost(store, v.x, v.y, v.z, r.normal, dir), cost = phase ? Math.min(phase, crossing) : crossing;
             if (seg < MAX_PIERCE && e > cost) {
                 let exit = distLimit;
                 if (r.exit != null) exit = start + r.exit;
@@ -616,7 +616,8 @@ export function traceCenterTrajectory(battle, shooter, muzzle, aimPoint, weapon,
         ignore: shooter?.id ?? null,
         energy: built.energy || 0,
         velocity: built.velocity || 0,
-        zeroRange: built.range || 0
+        zeroRange: built.range || 0,
+        phase: built.phase || 0
     });
     return { ...res, muzzle };
 }
@@ -674,7 +675,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
             const sr = sampleSalvoRay(dir, spread, built, rIdx, rng, { heat, stability, frame });
             for (let pIdx = 0; pIdx < perRoundProj; pIdx++) {
                 const sampled = perRoundProj === 1 ? sr : sampleConeRay(sr.recoilDir, sr.roundSpread, rng);
-                const res = traceProjectile(battle, o, sampled.dir, maxDist, { ignore: shooter.id, energy: built.energy || 0, velocity: built.velocity || 0, zeroRange: built.range || 0 });
+                const res = traceProjectile(battle, o, sampled.dir, maxDist, { ignore: shooter.id, energy: built.energy || 0, velocity: built.velocity || 0, zeroRange: built.range || 0, phase: built.phase || 0 });
                 if (res.kind === 'unit') {
                     if (res.unit.side === shooter.side) {
                         friendly++;

@@ -1,0 +1,18 @@
+The attached picture is a sheet of plain, unpainted 3D models on a flat grey background: 4 rows and 4 columns. Each row is ONE object, turned a quarter turn from one column to the next, so you see all its sides. Paint over it, so that every blank model becomes a finished, realistic object.
+
+Keep exactly as they are:
+- the size and proportions of the picture (16:9), the 4 by 4 grid, and the place, size, angle and outline of every object
+- every edge and part of the models. Add detail as surface only: nothing may stick out past the outline
+- the flat grey background. No floor, no shadows on the background, no frames, no labels, no text
+
+Paint like this:
+- photorealistic materials with real wear, sharp small detail, natural muted colours
+- soft, even light from all sides. No strong highlights, no dark shadow side, no coloured light
+- all four views of a row are the same object: same colours, same marks, same damage, each on the correct side
+
+Theme: Clinic and laboratory. A clean clinic that is running out of time: white enamel, steel, one or two brown stains.
+
+Row 1: a laboratory bench: white worktop, steel sink, a microscope, a sample reader with a teal display, glass flasks, drawers.
+Row 2: a tall sample cooler: a glass cylinder between a steel base and a steel lid, frosted inside, racks of small tubes with coloured caps, a small green lamp.
+Row 3: medical supply shelves: white steel, brown bottles, folded green cloth, boxes with plain red crosses, blue plastic trays.
+Row 4: a first-aid station: white steel cabinet with a plain red cross on the front, a steel worktop, a drawer, scuffed corners.

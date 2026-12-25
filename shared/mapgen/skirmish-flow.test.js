@@ -67,7 +67,7 @@ test('seed zero survives skirmish preview, launch and replay even after a cache 
     const desc = sanitizeDesc({scenario: 'operation', seed: 0, operation: {plot: 'downtown'}});
     assert.equal(desc.seed, 0);
     const first = operationFor(desc), m = buildMission(desc);
-    assert.deepEqual(m.meta.plot.seed, first.layout.plot.seed);
+    assert.equal(m.meta.plot.seed, 0); assert.equal(m.map, first.map);
     for (const seed of [1, 2, 3, 4]) buildMission({scenario: 'signal-house', seed});
     const replay = buildMission(desc);
     assert.equal(replay.store.hash(), m.store.hash());

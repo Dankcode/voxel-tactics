@@ -887,6 +887,7 @@ test('bottom action bar keeps a static slot list across item/door/breach/formati
     const battle = {
         round: 2, intelMode: false, strikeReadyAt: 1, scanReadyAt: 1,
         shotAp: () => 2,
+        skillCost: (u, a) => ({ wp: a.wp, hp: 0 }),
         breachPoints: () => breaches,
         formations: { of: () => curFormation },
         objective: null,

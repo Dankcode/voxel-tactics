@@ -41,7 +41,7 @@ export function ensureOperation(desc) {
     if (inflight.has(key)) return inflight.get(key);
     const job = viaWorker(desc)
         .then(({ op, mission, ms }) => {
-            primeOperation(desc, op, unpackMission(mission));
+            primeOperation(desc, op, mission && unpackMission(mission));
             globalThis.__vtMapgen = { ms: Math.round(ms), where: 'worker' };
             return operationFor(desc);
         })

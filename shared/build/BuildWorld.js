@@ -1,31 +1,32 @@
 import { MATERIALS, MAT, AIR, coverWeight } from '../voxel/Materials.js';
 import { CoordinateWorld } from './CoordinateWorld.js';
 import { compileMap } from './Compile.js';
+import { PROPS } from './Catalogue.js';
 import * as G from './Geometry.js';
+import { Structure } from './Structure.js';
+import { rubblePart } from './Ruin.js';
 
 export const STEP = 0.55;
 export const CLIMB = 1.25;
 export const DROP_MAX = 4.3;
 export const BODY = 0.26, TALL = 1.75;
-export const SUPPORT_REACH = 5;
 const LOW_BAND = 0.55, HIGH_BAND = 1.4;
 const r3 = v => Math.round(v * 1000) / 1000;
 const CARDINAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
+let rays = 0;
 export class BuildWorld extends CoordinateWorld {
     constructor(compiled) {
         super(compiled.width, compiled.depth, compiled.height);
         this.build = compiled;
         this.datum = compiled.base - 1;
         this.supportGroups = [];
-        this.parts = compiled.parts.map(p => ({ ...p, broken: false }));
+        this.parts = compiled.parts.map(p => ({ ...p, broken: !!p.broken }));
         this.buckets = Array.from({ length: this.width * this.depth }, () => []);
         this.doorAt = new Map();
-        this.footing = new Map(); this.linkCache = new Map();
-        this.stamp = 0;
+        this.footing = new Map(); this.linkCache = new Map(); this.shaken = new Set();
         this.partListeners = new Set();
-        for (const p of this.parts) this.insert(p);
-        this.findCarriers();
+        for (const p of this.parts) if (!p.broken) this.insert(p);
         this.findRooms();
     }
 
@@ -87,22 +88,27 @@ export class BuildWorld extends CoordinateWorld {
         this.changed(...this.handle(p), AIR, id); this.notify(p, 'placed');
         return p;
     }
+    placeProp(kind, x, y, h, yaw = 0, scale = 1) {
+        const def = PROPS[kind]; if (!def?.mat) return null;
+        const [w, d, tall] = def.size.map(v => v * scale), ring = G.place(def.round ? G.shapeRing({ shape: 'round', r: w / 2 }) : [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]], { x, y, rot: yaw });
+        return this.placePart({ kind: 'prop', prop: kind, mat: def.mat, look: 'props', solids: [G.solid(ring, h, h + (def.solidH || tall))], model: { pieces: def.pieces, at: [x, y, h], rot: yaw, scale, tint: null, wreck: def.wreck || null }, ...(def.hp ? { hp: def.hp } : {}) });
+    }
     breakPart(p) {
         if (p.broken || p.kind === 'ground') return;
         const at = this.handle(p);
-        p.broken = true; p.hp = 0;
+        p.broken = true; p.hp = 0; this.shaken.add(p.building);
         for (const s of p.solids) this.eachBucket(s.box, list => { const i = list.findIndex(e => e.p === p); if (i >= 0) list.splice(i, 1); });
         this.refresh(p);
         this.changed(...at, p.material, AIR);
         this.notify(p, 'broken');
-        if (p.model?.wreck) this.placePart({ kind: 'prop', prop: 'wreck', look: 'props', mat: 'wreck', building: p.building, level: p.level, solids: [G.solid(p.solids[0].ring, p.solids[0].z0, p.solids[0].z0 + 0.95)], model: { pieces: [[p.model.wreck, 0, 0, 0]], at: p.model.at, rot: p.model.rot, scale: p.model.scale, tint: '#bfae9f' } });
+        if (p.model?.wreck) this.placePart({ kind: 'prop', prop: 'wreck', look: 'props', mat: 'wreck', building: p.building, level: p.level, solids: [G.solid(p.solids[0].ring, p.solids[0].z0, p.solids[0].z0 + 1.15)], model: { pieces: [[p.model.wreck, 0, 0, 0, 1.2]], at: p.model.at, rot: p.model.rot, scale: p.model.scale, tint: '#bfae9f' } });
     }
     markDirty() {}
 
     castRay(from, to, { blocks, extend = 0, skipStart = true, visit = null }) {
         const o = [from.x, from.y, from.h], v = [to.x - from.x, to.y - from.y, to.h - from.h], length = Math.hypot(...v);
         if (length < 1e-9) return { hit: null, t: 0, point: { ...from }, normal: null, length: 0 };
-        const d = v.map(c => c / length), max = length + extend, found = [], stamp = ++this.stamp;
+        const d = v.map(c => c / length), max = length + extend, found = [], stamp = ++rays;
         this.walk(o, d, max, (list, tIn) => {
             for (const e of list) {
                 if (e.stamp === stamp || e.s.stamp === stamp) continue;
@@ -164,17 +170,35 @@ export class BuildWorld extends CoordinateWorld {
         }
         tops.sort((a, b) => a.h - b.h);
         const out = [];
-        for (const { h, p } of tops) {
+        for (const [i, { h, p }] of tops.entries()) {
+            if (tops[i + 1] && tops[i + 1].h - h < STEP - 0.05) continue;
             if (!this.roomAtSpot(cx, cy, h, p)) continue;
             let ceiling = h + 8;
-            for (const { p: q, s } of this.bucket(x, y)) if (!q.broken && q !== p && this.stands(q) && s.z0 > h + 0.3 && s.z0 < ceiling && G.planGap(s, cx, cy) < 0) ceiling = s.z0;
+            for (const { p: q, s } of this.bucket(x, y)) if (!q.broken && q !== p && this.stands(q) && s.z0 > h + 0.3 && s.z0 < ceiling && G.planGap(s, cx, cy) < 1e-4) ceiling = s.z0;
             const m = MATERIALS[p.material];
             out.push({ x, y, z: r3(h - 1), headroom: Math.floor(ceiling - h + 0.2), clear: ceiling - h, voxel: { z: r3(h - 1), building: p.kind === 'stair' ? 4 : 0, walkable: true, material: m.key }, info: { moveCost: p.kind === 'stair' ? 1 : m.moveCost, traversal: 'walk', pattern: m.key }, part: p.id });
         }
         this.footing.set(key, out);
         return out;
     }
+    roofed(x, y, z) { for (const { p, s } of this.bucket(x + 0.5, y + 0.5)) if (!p.broken && p.kind !== 'ladder' && p.kind !== 'prop' && s.z0 > z + 1.9 && G.planGap(s, x + 0.5, y + 0.5) < 1e-4) return true; return false; }
     topSolid(x, y) { const s = this.surfaces(x, y).at(-1); return s ? s.z : -1; }
+    wades(wx, wy, z) { const s = this.surfaces(Math.floor(wx), Math.floor(wy)).find(q => Math.abs(q.z - z) < 0.5); return !!s && !!MATERIALS[this.parts[s.part].material].liquid; }
+    deckOver(x, y, z) {
+        const cx = x + 0.5, cy = y + 0.5, over = this.bucket(x, y).filter(({ p, s }) => p.kind === 'floor' && p.deck && !p.broken && s.z0 > z + 2.2 && G.planGap(s, cx, cy) < 1e-4).sort((a, b) => a.s.z0 - b.s.z0)[0]?.p;
+        if (!over || !this.build.buildings.find(b => b.id === over.building)?.structure) return null;
+        const nodes = this.structure.nodes, seen = new Set([over.id]), queue = [over.id], box = [...this.boxOf(over)]; let h = Infinity;
+        while (queue.length) {
+            const n = nodes[queue.pop()], b = n.box; h = Math.min(h, n.z0); box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]); box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]);
+            for (const id of n.next) if (!seen.has(id) && nodes[id].p.deck && nodes[id].z0 > z + 2.2) { seen.add(id); queue.push(id); }
+        }
+        return { box: [box[0] - 0.4, box[1] - 0.4, box[2] + 0.4, box[3] + 0.4], h: h - 0.02 };
+    }
+    belowFoot(x, y, z, gone) {
+        let best = this.datum;
+        for (const { p, s } of this.bucket(x, y)) if (p.walk && !p.broken && !gone.has(p.id) && G.planGap(s, x + 0.5, y + 0.5) < 1e-3) { const h = s.topAt(x + 0.5, y + 0.5) - 1; if (h < z - 0.3 && h > best) best = h; }
+        return best;
+    }
     heightAt(wx, wy, z) {
         let best = z + 1, gap = 1.2;
         for (const { p, s } of this.bucket(wx, wy)) {
@@ -284,7 +308,7 @@ export class BuildWorld extends CoordinateWorld {
         for (const k of [-0.34, -0.17, 0, 0.17, 0.34]) {
             const o = [x + 0.5 + side[0] * k, y + 0.5 + side[1] * k, h], v = [u[0], u[1], slope], n = Math.hypot(...v), d = v.map(c => c / n), max = 1.15 * n;
             let hit = false;
-            const stamp = ++this.stamp;
+            const stamp = ++rays;
             this.walk(o, d, max, list => {
                 if (hit) return;
                 for (const { p, s } of list) {
@@ -330,49 +354,48 @@ export class BuildWorld extends CoordinateWorld {
         }
         return out;
     }
-    findCarriers() {
-        const known = this.build.support;
-        if (known) { for (const p of this.parts) if (known[p.id]) { p.carriers = known[p.id].carriers; p.need = known[p.id].need; } return; }
-        const CELL = 6, cells = new Map();
-        for (const w of this.parts) if (['wall', 'post', 'stair'].includes(w.kind) && !w.parapet) {
-            const q = this.boxOf(w), e = { id: w.id, q, bottom: Math.min(...w.solids.map(s => s.z0)), top: Math.max(...w.solids.map(s => s.z1)) };
-            for (let y = Math.floor((q[1] - SUPPORT_REACH) / CELL); y <= Math.floor((q[3] + SUPPORT_REACH) / CELL); y++) for (let x = Math.floor((q[0] - SUPPORT_REACH) / CELL); x <= Math.floor((q[2] + SUPPORT_REACH) / CELL); x++) { const k = `${x},${y}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e); }
-        }
-        for (const p of this.parts) {
-            if (p.kind === 'ground') continue;
-            const z0 = Math.min(...p.solids.map(s => s.z0)), b = this.boxOf(p), found = new Set();
-            if (p.kind === 'floor' || p.kind === 'roof') {
-                const c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-                for (const { id, q, bottom, top } of cells.get(`${Math.floor(c[0] / CELL)},${Math.floor(c[1] / CELL)}`) || []) {
-                    if (top < z0 - 0.4 || bottom > z0 - 0.5 || top > z0 + 0.7) continue;
-                    if (Math.hypot(Math.max(q[0] - c[0], 0, c[0] - q[2]), Math.max(q[1] - c[1], 0, c[1] - q[3])) <= SUPPORT_REACH) found.add(id);
-                }
-                p.need = p.building ? 0.34 : 0;
-            } else {
-                this.eachBucket(b, list => { for (const { p: q, s } of list) if (q !== p && Math.abs(s.z1 - z0) < 0.45 && s.z0 < z0 - 0.02 && overlap(s.box, b)) found.add(q.id); });
-                p.need = 0;
-            }
-            p.carriers = [...found].sort((x, y) => x - y);
-        }
-        this.build.support = this.parts.map(p => (p.carriers ? { carriers: p.carriers, need: p.need } : null));
-    }
+    get structure() { return this.build.structure ||= new Structure(this.build.parts, p => this.boxOf(p)); }
+    unheld(extra = null) { return this.structure.unheld(id => this.parts[id].broken || !!extra?.has(id), new Set([...this.shaken, ...[...extra || []].map(id => this.parts[id].building)])); }
     settle() {
-        const fallen = []; let removed = 0, again = true;
-        while (again) {
-            again = false;
-            for (const p of this.parts) {
-                if (p.broken || !p.carriers?.length) continue;
-                const left = p.carriers.reduce((n, id) => n + (this.parts[id].broken ? 0 : 1), 0);
-                if (left > p.carriers.length * p.need) continue;
-                const [x, y, z] = this.handle(p), b = this.boxOf(p);
-                this.breakPart(p); removed++; again = true;
-                const cx = Math.floor((b[0] + b[2]) / 2), cy = Math.floor((b[1] + b[3]) / 2);
-                const to = this.surfaces(cx, cy).filter(s => s.z < z).at(-1)?.z ?? this.datum;
-                fallen.push({ x: cx, y: cy, from: z, to: to + 1, material: MATERIALS[p.material].key });
-                void x; void y;
+        const down = [], fallen = [];
+        for (let round = 0; round < 6; round++) {
+            const ids = this.unheld(), late = this.parts.slice(this.structure.nodes.length).filter(p => !p.broken && p.kind !== 'ground' && !this.rests(p)); if (!ids.length && !late.length) break;
+            for (const p of late) this.breakPart(p);
+            const pieces = ids.map(id => this.parts[id]).map(p => ({ p, box: this.boxOf(p), from: Math.min(...p.solids.map(s => s.z0)) }));
+            for (const { p } of pieces) this.breakPart(p);
+            const load = new Map();
+            for (const f of pieces) {
+                const x = Math.floor((f.box[0] + f.box[2]) / 2), y = Math.floor((f.box[1] + f.box[3]) / 2), s = this.surfaces(x, y).filter(q => q.z + 1 < f.from).at(-1);
+                down.push(f); fallen.push({ x, y, from: r3(f.from), to: r3((s?.z ?? this.datum) + 1), material: MATERIALS[f.p.material].key, kind: f.p.kind, look: f.p.look, skin: f.p.skin || null, box: f.box.map(r3), part: f.p.id });
+                if (s && (f.p.kind === 'floor' || f.p.kind === 'roof' || f.p.kind === 'wall')) load.set(s.part, (load.get(s.part) || 0) + 1);
             }
+            for (const [id, n] of load) { const q = this.parts[id]; if (q.kind !== 'floor' || q.broken || !(this.structure.nodes[id]?.limit < Infinity)) continue; q.hp = Math.max(0, q.hp - 2 * n); if (!q.hp) this.breakPart(q); else this.notify(q, 'damaged'); }
         }
-        return { fallen, removed };
+        this.shaken.clear();
+        return { fallen, removed: down.length };
+    }
+    rests(p) {
+        const z0 = Math.min(...p.solids.map(s => s.z0)), b = this.boxOf(p); let ok = false;
+        this.eachBucket(b, list => { for (const { p: q, s } of list) if (q !== p && !q.broken && Math.abs(s.z1 - z0) < 0.45 && s.z0 < z0 - 0.02) ok = true; });
+        return ok;
+    }
+    leaveRubble(fallen, busy = () => false) {
+        const out = [], heavy = fallen.filter(f => f.kind === 'floor' || f.kind === 'roof' || f.kind === 'wall').sort((a, b) => a.y - b.y || a.x - b.x || a.from - b.from), most = Math.min(9, Math.ceil(heavy.length / 3));
+        for (let i = 0; i < heavy.length && out.length < most; i++) {
+            const f = heavy[(i * 7) % heavy.length], x = f.x, y = f.y;
+            const s = this.surfaces(x, y).find(q => Math.abs(q.z + 1 - f.to) < 0.05 && q.headroom >= 2);
+            if (!s || busy(s) || out.some(o => Math.hypot(o.x - x, o.y - y) < 1.9) || !this.openFloor(x, y, s.z)) continue;
+            const p = this.placePart(rubblePart(x + 0.5, y + 0.5, s.z + 1, (x * 57 + y * 113) % 360, this.parts[s.part].building, this.parts[s.part].level));
+            out.push({ x, y, z: s.z, part: p.id });
+        }
+        return out;
+    }
+    openFloor(x, y, z) {
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            if (this.doorAt.get(`${x + dx},${y + dy}`)?.some(d => !d.p.broken && Math.abs(d.z - z) < 0.6)) return false;
+            if (this.surfaces(x + dx, y + dy).some(q => q.voxel.building === 4 && Math.abs(q.z - z) < 1.6)) return false;
+        }
+        return !this.ladders().some(l => [l.foot, l.head].some(e => e && Math.abs(e.z - z) < 0.6 && Math.hypot(e.x - x, e.y - y) < 1.6));
     }
 
     findRooms() {
@@ -409,7 +432,6 @@ export class BuildWorld extends CoordinateWorld {
 }
 
 const EMPTY = [];
-const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 function nearestInside(s, b) {
     const cx = (s.box[0] + s.box[2]) / 2, cy = (s.box[1] + s.box[3]) / 2, h = Math.max(s.z0 + 0.03, Math.min(s.z1 - 0.03, b.h));
     if (G.planGap(s, b.x, b.y) < 0) return [b.x, b.y, h];

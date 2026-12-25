@@ -1,0 +1,19 @@
+"""What each asset is, in words. Size in metres (height), and the triangle budget."""
+ASSETS = {
+ 'rift_core': ('a rift containment core: a glowing cyan crystal cluster held inside an open cage of four dark steel pillars between a round hazard-striped plinth and a heavy round steel cap, copper coolant pipes, a small control terminal at the front', 2.4, 9000),
+ 'generator': ('a field diesel generator: olive green sheet metal housing with louvred vents, dark control panel with three round gauges, a small screen and a red button, bent exhaust stack, yellow tube frame and skid, black rubber feet', 1.46, 4500),
+ 'vending': ('an old abandoned red snack and drink vending machine: glass front with five shelves of cans, keypad, delivery slot, faded cream sign strip, scuffed painted metal, vent slots and service panel on the back', 1.92, 2500),
+ 'console': ('a military field command desk: olive drab steel desk with drawers, one large and two small rugged monitors with teal map screens, black keyboard, red alarm button, antennas', 1.62, 4500),
+ 'gurney': ('a hospital gurney: teal vinyl mattress with raised backrest, white pillow, folded cream blanket, brushed steel tube frame, side rails, four black castor wheels, drip stand with fluid bag, orange medical case and green oxygen bottle underneath', 1.85, 9000),
+ 'dumpster': ('a city dumpster: chipped dark green steel with ribs and rust, one black plastic lid closed and one hanging open at the back, black rubbish bags and cardboard inside, castor wheels', 1.5, 4000),
+ 'forklift': ('a warehouse forklift truck: worn yellow body, dark grey counterweight, black overhead guard, steel mast and forks, black seat and steering wheel, black tyres with yellow hubs, orange beacon', 2.18, 10000),
+ 'crystal': ('a cluster of large violet, blue and cyan alien crystals bursting up through a mound of broken dark asphalt, translucent faceted crystal with internal glow, small shards at the base', 2.1, 2500),
+ 'mossback': ('a huge gentle tortoise-like beast that looks like a walking hill: wrinkled brown leathery skin, thick legs with dark claws, small calm black eyes, a domed back covered in green moss, boulders, small red mushrooms and one little tree', 3.2, 8000),
+ 'lampjaw': ('a horse-sized land predator like a deep sea angler fish: wet dark grey leathery skin, pale belly, huge underslung jaw with long glassy teeth, small pale eyes, four strong clawed legs, spines along the back, a long thin stalk rising from the head that ends in a warm glowing amber bulb', 2.45, 9000),
+ 'boiler_saint': ('a walking furnace dressed as a monk: round riveted cast iron boiler torso with a glowing orange grated furnace door, brass bands and a pressure gauge, heavy brown pleated cloth robe, hood with a dark face and glowing eyes, brass halo of spikes behind the head, two iron smoke pipes on the back, brass gauntlets', 2.55, 9000),
+ 'kiln_knight': ('an armoured knight made of blackened fire-hardened iron plates, orange molten heat glowing through seams at the chest, elbows and visor, great pauldrons, closed helmet, two short chimneys on the back, holding a long iron war hammer with a glowing face', 2.3, 9000),
+}
+SHEET = ('Professional 3D game asset turnaround model sheet, one single object shown six times in a grid of three columns and two rows, orthographic camera, no perspective distortion. '
+ 'Top row: front view, left side view, back view. Bottom row: right side view, top-down plan view, three-quarter view. The same object in every panel, exactly the same proportions and positions as the reference. The object is {d}. '
+ 'High quality realistic game asset in the style of a modern tactical strategy game, detailed sculpted forms, realistic matte materials with fine wear and texture, crisp silhouette, no ink outlines. '
+ 'Flat even diffuse light without cast shadows. Plain seamless flat light grey background, no floor, no text, no labels, no dividers.')

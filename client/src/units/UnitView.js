@@ -47,6 +47,21 @@ export async function loadCharacterArt(art) {
     return p;
 }
 
+const TRACED = 1;
+function silhouetteMaterial(color, clippingPlanes) {
+    const m = new THREE.MeshBasicMaterial({ color, depthWrite: false, depthFunc: THREE.GreaterDepth, toneMapped: false, clippingPlanes, fog: false });
+    m.userData.fill = { value: 0.34 };
+    m.onBeforeCompile = shader => {
+        shader.uniforms.uFill = m.userData.fill;
+        shader.fragmentShader = 'uniform float uFill;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+            vec2 px = mod(floor(gl_FragCoord.xy), 4.0);
+            float grain = mod(px.x * 2.0 + px.y * 5.0 + floor(px.x * 0.5) * 3.0, 8.0) / 8.0;
+            if (grain > uFill) discard;`);
+    };
+    m.customProgramCacheKey = () => 'unit-silhouette-v1';
+    return m;
+}
+
 export class UnitView {
     constructor(scene, unit, art, store, { characterMode = '3d', customModel = null } = {}) {
         this.scene = scene; this.unit = unit; this.id = unit.id; this.art = unit.art;
@@ -71,9 +86,10 @@ export class UnitView {
             this.group.add(this.sprite);
             this.animator = this.model;
         }
-        this.xray = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, Math.max(0.4, h - 0.75), 4, 10), new THREE.MeshBasicMaterial({ color: unit.side === 'player' ? 0x5ff2d6 : 0xff5a4a, transparent: true, opacity: 0.42, depthWrite: false, depthFunc: THREE.GreaterDepth, toneMapped: false, clippingPlanes: scene.clipping }));
-        this.xray.position.y = h / 2 - 0.05; this.xray.renderOrder = 30; this.xray.userData.xray = true; this.xray.userData.noAO = true;
+        this.xray = new THREE.Group(); this.xray.userData.xray = true; this.xray.userData.noAO = true;
+        this.xray.material = silhouetteMaterial(unit.side === 'player' ? 0x7fd8c4 : 0xe8604f, scene.clipping);
         this.group.add(this.xray);
+        this.traced = 0; this.traceBody();
         this.beacon = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0x5ff2d6, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
         this.beacon.renderOrder = 11; this.beacon.visible = false; this.group.add(this.beacon);
         this.barCanvas = document.createElement('canvas'); this.barCanvas.width = 256; this.barCanvas.height = 128;
@@ -91,6 +107,25 @@ export class UnitView {
         scene.scene.add(this.group);
     }
 
+    wash(hex) {
+        const tone = new THREE.Color(hex), made = new Map(), dyed = m => { if (!m?.color) return m; if (!made.has(m)) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; if (Object.hasOwn(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey; c.color.multiply(tone); made.set(m, c); } return made.get(m); };
+        this.sprite?.traverse?.(o => { if (o.isMesh && o.material && !o.userData.xray) o.material = Array.isArray(o.material) ? o.material.map(dyed) : dyed(o.material); });
+    }
+    traceBody() {
+        const meshes = [];
+        this.sprite.traverse(o => { if (o.isMesh && !o.userData.xray && !o.material.transparent) meshes.push(o); });
+        const key = `${meshes.length}:${meshes[0]?.id}:${meshes.at(-1)?.id}`;
+        if (key === this.traced) return;
+        this.traced = key;
+        this.traces = this.traces?.filter(t => { t.removeFromParent(); return false; }) || [];
+        for (const m of meshes) {
+            m.renderOrder = TRACED + 1;
+            if ((m.geometry.index?.count ?? m.geometry.attributes.position.count) < 240) continue;
+            const t = new THREE.Mesh(m.geometry, this.xray.material);
+            t.renderOrder = TRACED; t.raycast = () => {}; t.userData.xray = true; t.userData.noAO = true; t.userData.unitId = this.id;
+            m.add(t); this.traces.push(t);
+        }
+    }
     snap() { this.setCell(this.unit.x, this.unit.y, this.unit.z); this.facingVec = [...(FACING_VEC[this.unit.facing] || [0, 1])]; }
     setCell(x, y, z) {
         const distance = Math.hypot(x + .5 - this.pos.x, y + .5 - this.pos.z);
@@ -151,10 +186,12 @@ export class UnitView {
     flashStatus(ms=1800){this.detailUntil=performance.now()+ms;this.drawBar();clearTimeout(this.detailTimer);this.detailTimer=setTimeout(()=>this.drawBar(),ms+30);}
     inVisibleFloor() {
         return unitBelowCut(this.visualZ, this.scene.cutLevel)
-            && !this.scene.buildingView?.hiddenAt(Math.floor(this.pos.x), Math.floor(this.pos.z), Math.floor(this.visualZ));
+            && !this.scene.buildingView?.hiddenAt(Math.floor(this.pos.x), Math.floor(this.pos.z), this.scene.buildingView.exact ? this.visualZ : Math.floor(this.visualZ));
     }
     update(dt, yaw, camera = this.scene.camera, playbackSpeed = 1) {
-        if (this.xray) this.xray.visible = !this.unit.dead && !this.unit.down && !this.unit.extracted;
+        this.traceBody();
+        const trace = this.xray.visible = !this.unit.dead && !this.unit.down && !this.unit.extracted;
+        for (const t of this.traces) t.visible = trace;
         this.group.visible = this.visibilityRequested !== false && this.inVisibleFloor();
         this.breathTime=(this.breathTime||0)+dt;
 
@@ -225,7 +262,7 @@ export class UnitView {
     setCoverStance(level, leanSide, aiming) { this.model?.setCoverStance?.(level, leanSide, aiming); }
     setOpacity(alpha) { this.model?.setOpacity?.(alpha); }
     getMuzzleWorldPos() { return this.model?.getMuzzleWorldPos?.() || null; }
-    setSelected(on) { this.selected = !!on; this.beacon.visible = !!on && !this.unit.dead; this.xray.material.opacity = on ? 0.62 : 0.32; this.xray.visible = !this.unit.dead && !this.unit.down; this.drawBar(); }
+    setSelected(on) { this.selected = !!on; this.beacon.visible = !!on && !this.unit.dead; this.xray.material.userData.fill.value = on ? 0.5 : 0.34; this.xray.visible = !this.unit.dead && !this.unit.down; this.drawBar(); }
 
     setHovered(on) {
         if (this.hovered === on) return;
@@ -234,6 +271,7 @@ export class UnitView {
     }
     setVisible(on) { this.visibilityRequested = on; this.group.visible = on && this.inVisibleFloor(); }
     dispose() {
+        this.xray.material.dispose();
         this.model?.dispose();
         this.sprite?.geometry?.dispose?.();
         this.sprite?.customDepthMaterial?.dispose?.();

@@ -20,7 +20,7 @@ export class CameraRig {
         this.ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -200, 400);
         this.mode = 'perspective';
         this.target = new THREE.Vector3();
-        this.yaw = BASE; this.yawTarget = BASE;
+        this.yaw = BASE; this.yawTarget = BASE; this.home = BASE;
         this.distance = DEFAULT_DIST; this.distanceTarget = DEFAULT_DIST;
         this.pitchOffset = 0;
         this.pitchOffsetTarget = 0;
@@ -52,7 +52,7 @@ export class CameraRig {
         const yaw={N:0,E:90,S:180,W:270,iso:45}[name];if(yaw!==undefined)this.yawTarget=yaw*DEG;this.apply();
     }
     resetTactical() {
-        this.mode='perspective';this.yaw=this.yawTarget=BASE;
+        this.mode='perspective';this.yaw=this.yawTarget=this.home;
         this.distance=this.distanceTarget=DEFAULT_DIST;this.pitchOffset=this.pitchOffsetTarget=0;
         this.targetYTarget=null;this.topDownActive=false;
         this.panIntent.set(0,0);this.panVel.set(0,0,0);this.glide=null;this.shake=0;this.apply();
@@ -98,6 +98,10 @@ export class CameraRig {
         this.topDownActive = false;
     }
 
+    lookAlong(dx, dz) {
+        this.home = Math.hypot(dx, dz) < 1 ? BASE : BASE + Math.round((Math.atan2(-dx, -dz) - BASE) / STEP) * STEP;
+        this.yaw = this.yawTarget = this.home;
+    }
     syncYawFromDirection(dx, dz) {
         if (Math.hypot(dx, dz) < 1e-4) return;
         const desired = Math.atan2(-dx, -dz);

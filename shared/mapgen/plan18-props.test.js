@@ -114,7 +114,7 @@ test('street_sign and traffic_signal use orthogonal directions and procedural pl
 
     let planted = 0;
     for (const seed of [1, 2, 3, 4]) {
-        const downtown = buildMission({ scenario: OPERATION_ID, seed, operation: { plot: 'downtown' } });
+        const downtown = buildMission({ scenario: OPERATION_ID, seed, operation: { plot: 'downtown' }, legacy: true });
         assert.ok(!Object.values(downtown.visual.hints).some(h => h.piece === 'fountain'));
         const s = downtown.store;
         for (let y=0; y<s.depth; y++) for (let x=0; x<s.width; x++) {

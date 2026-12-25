@@ -1,4 +1,4 @@
-import { MAT, AIR, materialById } from '../voxel/Materials.js';
+import { MAT, AIR, MATERIALS, materialById } from '../voxel/Materials.js';
 import { destroyVoxel, damageBand } from '../voxel/Destruction.js';
 
 export const ELEMENT_IDS = Object.freeze(['pyro', 'hydro', 'cryo', 'anemo', 'geo']);
@@ -18,6 +18,7 @@ export const STATUS_DEFS = Object.freeze({
     burning: { rounds: 2, dotPerRound: 3, removes: [], tags: ['fire'] },
     wet: { rounds: 2, removes: ['burning'], tags: ['water'] },
     chilled: { rounds: 2, maxStacks: 2, tags: ['cold'] },
+    poisoned: { rounds: 3, dotPerRound: 2, tags: ['toxin'] },
     frozen: { rounds: 1, rooted: true, apPenalty: -2, tags: ['cold'] },
     stunned: { rounds: 1, apPenalty: -2, tags: ['concussion'] },
     bleeding: { rounds: 3, dotPerRound: 2, tags: ['wound'] },
@@ -31,6 +32,7 @@ export const STATUS_DEFS = Object.freeze({
 
 const key = (x, y, z) => `${x},${y},${z}`;
 const parse = k => k.split(',').map(Number);
+const at3 = k => { const [x, y, z] = parse(k); return { x, y, z }; };
 const NEIGHBOURS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
 export class ElementField {
@@ -42,7 +44,12 @@ export class ElementField {
         this.smoke = new Map();
     }
     surfaceAt(x, y, z) { return this.surfaces.get(key(x, y, z))?.effect || null; }
-    isSmoke(x, y, z) { return this.smoke.has(key(x, y, z)); }
+    isSmoke(x, y, z) { return this.smoke.has(key(Math.floor(x), Math.floor(y), Math.floor(z))); }
+    smokeBetween(a, b) {
+        const L = Math.hypot(b.x - a.x, b.y - a.y, b.h - a.h), n = Math.ceil(L / 0.4);
+        for (let i = 1; i < n; i++) { const t = i / n; if (this.isSmoke(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.h + (b.h - a.h) * t)) return true; }
+        return false;
+    }
     isBurning(x, y, z) { return this.fires.has(key(x, y, z)); }
 
     setSurface(x, y, z, effect, rounds = 2) {
@@ -70,7 +77,29 @@ export class ElementField {
         return out;
     }
 
+    applyBuilt(element, cx, cy, ch, radius) {
+        const store = this.store, changes = [], R = Math.ceil(radius) + 1, r2 = radius * radius + 0.75;
+        for (let y = Math.floor(cy) - R; y <= Math.floor(cy) + R; y++) for (let x = Math.floor(cx) - R; x <= Math.floor(cx) + R; x++) for (const s of store.surfaces(x, y)) {
+            if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 + (s.z + 1 - ch) ** 2 > r2) continue;
+            const wet = MATERIALS[store.parts[s.part].material].liquid; let e = null;
+            if (element === 'pyro' && !wet) e = 'burning'; else if (element === 'hydro' && !wet) e = 'wet'; else if (element === 'cryo' && (wet || this.surfaceAt(x, y, s.z) === 'wet')) e = 'frozen';
+            if (e) changes.push({ t: 'surface', x, y, z: s.z, effect: this.setSurface(x, y, s.z, e, e === 'burning' ? 2 : 3) });
+        }
+        for (const [x, y, z, , p] of store.blastCells({ x: cx, y: cy, h: ch, radius })) {
+            const [a, b, c] = store.handle(p); void x; void y; void z;
+            if (element === 'pyro' && MATERIALS[p.material].flammable && this.ignite(a, b, c)) changes.push({ t: 'ignite', x: a, y: b, z: c });
+            if ((element === 'hydro' || element === 'cryo') && this.extinguish(a, b, c)) changes.push({ t: 'extinguish', x: a, y: b, z: c });
+        }
+        if (element === 'hydro' || element === 'cryo' || element === 'anemo') for (const k of [...this.fires.keys()]) {
+            const [x, y, z] = parse(k); if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 + (z + 0.5 - ch) ** 2 > r2) continue;
+            if (element !== 'anemo') { this.fires.delete(k); changes.push({ t: 'extinguish', x, y, z }); }
+            else for (const [dx, dy, dz] of NEIGHBOURS) if (this.ignite(x + dx, y + dy, z + dz)) changes.push({ t: 'ignite', x: x + dx, y: y + dy, z: z + dz });
+        }
+        if (element === 'anemo') for (const k of [...this.smoke.keys()]) { const [x, y, z] = parse(k); if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 + (z + 0.5 - ch) ** 2 <= r2) { this.smoke.delete(k); changes.push({ t: 'smoke-cleared', x, y, z }); } }
+        return changes;
+    }
     applyArea(element, cx, cy, ch, radius) {
+        if (this.store.build) return this.applyBuilt(element, cx, cy, ch, radius);
         const store = this.store, changes = [];
         const r2 = radius * radius;
         for (let z = Math.floor(ch - radius) - 1; z <= Math.ceil(ch + radius); z++)
@@ -117,8 +146,9 @@ export class ElementField {
         return changes;
     }
 
-    tick(rng, { spreadChance = 0.3, maxFires = 220 } = {}) {
+    tick(rng, { spreadChance = 0.3, maxFires = 220, douse = null, linger = false } = {}) {
         const store = this.store, changes = [], burnedOut = [], explosions = [];
+        if (douse) { for (const k of [...this.fires.keys()]) if (douse(...parse(k))) { this.fires.delete(k); changes.push({ t: 'extinguish', ...at3(k) }); } for (const [k, s] of [...this.surfaces]) if (s.effect === 'burning' && douse(...parse(k))) { this.surfaces.delete(k); changes.push({ t: 'surface', ...at3(k), effect: null }); } }
         const keys = [...this.fires.keys()].sort();
         for (const k of keys) {
             const [x, y, z] = parse(k);
@@ -138,7 +168,7 @@ export class ElementField {
                 const max = store.maxHpAt?.(x, y, z) ?? m.hp;
                 store.setHp(x, y, z, hp);
                 if (damageBand(m, hp + 1, max) !== damageBand(m, hp, max)) store.markDirty(x, y, z);
-                const left = this.fires.get(k) - 1;
+                const left = this.fires.get(k) - (linger ? 0 : 1);
                 if (left <= 0) { this.fires.delete(k); changes.push({ t: 'burnout', x, y, z }); }
                 else this.fires.set(k, left);
             }
@@ -147,7 +177,7 @@ export class ElementField {
                 if (this.ignite(x + dx, y + dy, z + dz)) changes.push({ t: 'ignite', x: x + dx, y: y + dy, z: z + dz });
             }
         }
-        for (const [k, s] of [...this.surfaces]) { if (--s.rounds <= 0) { this.surfaces.delete(k); const [x, y, z] = parse(k); if (s.effect === 'burning') store.addScorch?.(x, y, z, 2); changes.push({ t: 'surface', x, y, z, effect: null }); } }
+        for (const [k, s] of [...this.surfaces]) { if (linger && s.effect === 'burning') continue; if (--s.rounds <= 0) { this.surfaces.delete(k); const [x, y, z] = parse(k); if (s.effect === 'burning') store.addScorch?.(x, y, z, 2); changes.push({ t: 'surface', x, y, z, effect: null }); } }
         for (const [k, r] of [...this.smoke]) { if (r - 1 <= 0) this.smoke.delete(k); else this.smoke.set(k, r - 1); }
         return { changes, burnedOut, explosions };
     }

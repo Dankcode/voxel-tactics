@@ -98,8 +98,9 @@ export function explodeVoxels(store, blast, { maxChain = 8, maxVoxels = 900, can
             if (d2 <= r2 && store.get(x, y, z) !== AIR) cells.push([x, y, z, Math.sqrt(d2)]);
         }
         cells.sort((a, c) => a[3] - c[3] || a[2] - c[2] || a[1] - c[1] || a[0] - c[0]);
-        for (const [x, y, z, d] of cells) {
+        for (const [x, y, z, d, part] of cells) {
             if (destroyed.length >= maxVoxels) break;
+            if (part) { if (part.broken) continue; store.probe = { x, y, z, p: part }; }
             if (canDamage && !canDamage(x, y, z)) continue;
             const falloff = 1 - d / (r + 0.5);
             const before = materialById(store.get(x, y, z));
@@ -110,6 +111,7 @@ export function explodeVoxels(store, blast, { maxChain = 8, maxVoxels = 900, can
             }
         }
     }
+    if (store.blastCells) store.probe = null;
     return { destroyed, explosions };
 }
 

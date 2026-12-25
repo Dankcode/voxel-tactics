@@ -1,0 +1,18 @@
+The attached picture is a sheet of plain, unpainted 3D models on a flat grey background: 4 rows and 4 columns. Each row is ONE object, turned a quarter turn from one column to the next, so you see all its sides. Paint over it, so that every blank model becomes a finished, realistic object.
+
+Keep exactly as they are:
+- the size and proportions of the picture (16:9), the 4 by 4 grid, and the place, size, angle and outline of every object
+- every edge and part of the models. Add detail as surface only: nothing may stick out past the outline
+- the flat grey background. No floor, no shadows on the background, no frames, no labels, no text
+
+Paint like this:
+- photorealistic materials with real wear, sharp small detail, natural muted colours
+- soft, even light from all sides. No strong highlights, no dark shadow side, no coloured light
+- all four views of a row are the same object: same colours, same marks, same damage, each on the correct side
+
+Theme: Stores and workshop. The back of a hardware shop and a garage at closing time.
+
+Row 1: a warehouse rack: orange and blue steel uprights, wooden shelves, brown boxes, plastic tubs and wrapped goods in muted colours.
+Row 2: a pallet loaded with boxes: rough pale wood, brown cardboard, clear stretch wrap, packing tape.
+Row 3: supermarket shelving, half empty: white steel, tins, packets and bottles in many colours without readable brands, price strips.
+Row 4: a workshop tool wall: perforated board, hung spanners, hammers, saws and coils of cable, painted outlines where tools are missing.

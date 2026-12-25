@@ -169,6 +169,15 @@ export class OnlineSession {
     }
 
     submit(intent) {
+        const sent = this.send(intent);
+        return intent.type === 'endTurn' ? sent.then(r => (r.reason === 'stale_command' ? this.endAgain(intent, r) : r)) : sent;
+    }
+    async endAgain(intent, first) {
+        for (let i = 0; i < 40 && !this.closed && this.state !== 'connected'; i++) await new Promise(r => setTimeout(r, 100));
+        return this.state === 'connected' && this.battle.activeSide === 'player' ? this.send(intent) : first;
+    }
+
+    send(intent) {
         if (this.state !== 'connected') return Promise.resolve({ ok: false, reason: this.state, events: [] });
         if (this.relay) {
             const why = intent.type === 'endTurn'

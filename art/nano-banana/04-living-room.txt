@@ -1,0 +1,18 @@
+The attached picture is a sheet of plain, unpainted 3D models on a flat grey background: 4 rows and 4 columns. Each row is ONE object, turned a quarter turn from one column to the next, so you see all its sides. Paint over it, so that every blank model becomes a finished, realistic object.
+
+Keep exactly as they are:
+- the size and proportions of the picture (16:9), the 4 by 4 grid, and the place, size, angle and outline of every object
+- every edge and part of the models. Add detail as surface only: nothing may stick out past the outline
+- the flat grey background. No floor, no shadows on the background, no frames, no labels, no text
+
+Paint like this:
+- photorealistic materials with real wear, sharp small detail, natural muted colours
+- soft, even light from all sides. No strong highlights, no dark shadow side, no coloured light
+- all four views of a row are the same object: same colours, same marks, same damage, each on the correct side
+
+Theme: Living room. A nineteen-nineties family home left in one afternoon: soft, ordinary, a little worn.
+
+Row 1: a two-seat sofa: woven green-grey cloth, piped seams, sagging cushions, a folded knitted blanket, short dark wooden feet.
+Row 2: an armchair of the same green-grey cloth: worn pale on the arms, one button missing.
+Row 3: a low wooden coffee table: oak veneer, ring marks from cups, a folded newspaper without readable letters.
+Row 4: a tall oak bookcase, full: worn book spines in many muted colours, a few gaps, a small framed photo of a landscape, dust on the shelves.
