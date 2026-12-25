@@ -7,10 +7,11 @@ import { spoilsOf } from '../../../shared/session/Trials.js';
 
 const KEY = 'fireteam.workshop';
 const clean = raw => ({ trials: (raw?.trials || []).filter(id => TRIALS[id]), relics: (raw?.relics || []).filter(id => RELICS[id]), all: raw?.all === true });
-let state = null;
+let state = null, bench = false;
+export const onBench = fn => { const was = bench; bench = true; try { return fn(); } finally { bench = was; } };
 export function workshop() {
     if (!state) { try { state = clean(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { state = clean(null); } }
-    return state;
+    return bench ? { ...state, all: true } : state;
 }
 function save(next) { state = clean(next); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} return state; }
 export const trialOpen = id => workshop().all || workshop().trials.includes(id);

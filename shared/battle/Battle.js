@@ -27,9 +27,10 @@ import { WEAPONS, THROWABLES } from '../content/weapons.js';
 import { gadgetHelps, useGadget } from './FieldItems.js';
 import { acting, release, throwBlast, afterShot, afterSwing, heading, nerve, copy, modsOf, shaped, plan, ruinCost } from './Jewels.js';
 import { validateWreck, executeWreck, smashThrough } from './Wreckers.js';
+import { validateStrange, useStrange, onDeath, strangeRoundEnd } from './Strange.js';
 import { ABILITIES } from '../content/units.js';
 import { B } from '../content/balance.js';
-import { createUnit, alive, hasStatus, addStatus, removeStatus, accuracyMult, mobilityPerAp, partArmor, facingToward, FACING_VEC, EYE, CHEST } from './Units.js';
+import { createUnit, alive, foes, hasStatus, addStatus, removeStatus, accuracyMult, mobilityPerAp, partArmor, facingToward, FACING_VEC, EYE, CHEST } from './Units.js';
 import { estimateShot, chooseMuzzle, chooseThrowOrigin, occupiedBy, sampleCone, sampleSalvoRay, recoilFrame, recoilStability, traceProjectile, traceCenterTrajectory, aimPointOf, partCentre, stepOutTiles, aimedUnit } from './Ballistics.js';
 import { Formations } from './Formations.js';
 import { validateDebug, applyDebug } from './DebugOps.js';
@@ -149,7 +150,11 @@ export class Battle {
     spendRuin(n) { this.ruinSpent += n + Math.max(0, 30 + this.stats.voxelsDestroyed - this.ruinSpent - 200); }
     unit(id) { return this.units.find(u => u.id === id) || null; }
     unitsOf(side) { return this.units.filter(u => u.side === side && alive(u)); }
-    enemiesOf(u) { return this.units.filter(o => o.side !== u.side && alive(o)); }
+    foes(a, b) { return foes(a, b); }
+    enemiesOf(u) { return this.units.filter(o => foes(o, u) && alive(o)); }
+    friendsOf(u) { return this.units.filter(o => o.side === u.side && !foes(o, u) && alive(o)); }
+    get bands() { if (this._bands?.n !== this.units.length) this._bands = { n: this.units.length, list: [...new Set(this.units.map(u => u.band).filter(Boolean))] }; return this._bands.list; }
+    get mixed() { return this.bands.length > 1; }
     occupant(x, y, z) { const near = this.store.build ? 0.9 : 1e-9; return this.units.find(u => alive(u) && occupiedCells(u).some(c => c.x === x && c.y === y && Math.abs(c.z - z) < near)) || null; }
     strayed(u, p) { return u.x !== p.x || u.y !== p.y || Math.abs(u.z - p.z) > 0.01; }
     eye(u) { return { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + (WALKERS[u.type]?WALKERS[u.type].height+.2:EYE) }; }
@@ -197,9 +202,10 @@ export class Battle {
     }
     visibleEnemies(u) { return this.enemiesOf(u).filter(o => this.sees(u, o)); }
 
-    visibleTo(side) {
+    seenBy(u) { return this.visibleTo(u.side, this.mixed ? u.band : null); }
+    visibleTo(side, band = null) {
         const out = new Set();
-        for (const u of this.unitsOf(side)) for (const o of this.enemiesOf(u)) if (!out.has(o.id) && this.sees(u, o)) out.add(o.id);
+        for (const u of this.unitsOf(side)) if (!band || u.band === band) for (const o of this.enemiesOf(u)) if (!out.has(o.id) && this.sees(u, o)) out.add(o.id);
         return out;
     }
 
@@ -381,7 +387,7 @@ export class Battle {
                 if (!intent.aim || (!intent.aim.point && !this.unit(intent.aim.unitId))) return 'no_target';
                 if (intent.aim.unitId) {
                     const target = this.unit(intent.aim.unitId);
-                    if (!target || !alive(target) || !this.visibleTo(u.side).has(target.id)) return 'no_target';
+                    if (!target || !alive(target) || !this.seenBy(u).has(target.id)) return 'no_target';
                 }
 
                 if (intent.from && !isPeekCell(this, u, intent.from)) return 'invalid_peek';
@@ -453,6 +459,7 @@ export class Battle {
                 if(a.intel)return validateIntel(this,u,intent);
                 if (a.wreck) { if (this.ruin < ruinCost(u, a)) return 'no_ruin'; return validateWreck(this, u, a, intent); }
                 if (a.world) return validateWorldSkill(this, u, a, intent);
+                if (a.strange) return validateStrange(this, u, a, intent);
                 if (a.id === 'earth_cover') {
                     const t = intent.to;
                     if (!t || !isSquare(this.store, t) || !this.store.inBounds(t.x, t.y, t.z + 2)) return 'invalid_tile';
@@ -472,7 +479,7 @@ export class Battle {
                 }
                 if (a.id === 'water_mend') {
                     const t = this.unit(intent.targetId);
-                    if (!t || !alive(t) || t.side !== u.side || (t.hp >= t.maxHp && !hasStatus(t,'burning'))) return 'no_target';
+                    if (!t || !alive(t) || foes(t, u) || (t.hp >= t.maxHp && !hasStatus(t,'burning'))) return 'no_target';
                     if (this.distance(u,t) > a.range) return 'out_of_range';
                     if (!this.sees(u,t)) return 'no_target';
                 }
@@ -480,13 +487,13 @@ export class Battle {
                     const supW = this.suppressor(u);
                     if (!supW) return 'wrong_weapon';
                     const target = this.unit(intent.targetId);
-                    if (!target || !alive(target) || !this.visibleTo(u.side).has(target.id)) return 'no_target';
+                    if (!target || !alive(target) || !this.seenBy(u).has(target.id)) return 'no_target';
                     if ((u.ammo[supW.id] ?? 0) < 1) return 'no_ammo';
                     if (Math.hypot(target.x - u.x, target.y - u.y) > shotRange(supW)) return 'out_of_range';
                 }
                 if (a.id === 'mark_target') {
                     const target = this.unit(intent.targetId);
-                    if (!target || !alive(target) || target.side === u.side || !this.sees(u, target)) return 'no_target';
+                    if (!target || !alive(target) || !foes(target, u) || !this.sees(u, target)) return 'no_target';
                     if (this.distance(u, target) > a.range) return 'out_of_range';
                 }
                 return null;
@@ -631,6 +638,7 @@ export class Battle {
             if (hasStatus(u, 'frozen')) ap += STATUS_DEFS.frozen.apPenalty;
             if (hasStatus(u, 'stunned')) ap += STATUS_DEFS.stunned.apPenalty;
             if (hasStatus(u, 'surprised')) ap += STATUS_DEFS.surprised.apPenalty;
+            if (hasStatus(u, 'floored')) ap += STATUS_DEFS.floored.apPenalty;
             if (hasStatus(u, 'panicked')) ap = Math.ceil(ap / 2);
             u.ap = first ? u.maxAp : Math.max(0, ap);
             u.moveOnlyAp = 0;
@@ -639,6 +647,7 @@ export class Battle {
             u.recoilHeat = 0; if (!first) this.hazards.turnStart(u);
             this.clearSuppression(u);
             u.buffs = {};
+            if (hasStatus(u, 'floored') && !first) this.emit({ t: 'stand', unitId: u.id });
             if (!first) u.will = Math.min(u.maxWill, u.will + B.willRegen + perksOf(u).willRegen);
             u.movedThisTurn = 0;
             if (u.kit?.relic === 'glass_hour') u.turnStart = { x: u.x, y: u.y, z: u.z };
@@ -705,6 +714,8 @@ export class Battle {
         }
         if (this.store.version !== before) this.checkFalls();
         this.hazards.roundEnd();
+        this.settleLater();
+        strangeRoundEnd(this);
     }
 
     checkOutcome() {
@@ -980,7 +991,7 @@ export class Battle {
         const rawMuzzle = resolvedMuzzle || chooseMuzzle(this.store, u, aimPoint, { occupied: occupiedBy(this, u), allowStepOut });
         const muzzle = stepFrom && !rawMuzzle.step ? { ...rawMuzzle, step: stepFrom, side: rawMuzzle.side || stepSide } : rawMuzzle;
         const center = aim.point ? traceCenterTrajectory(this, u, muzzle, aimPoint, w, { heat: u.recoilHeat || 0 }) : null;
-        const spreadTarget = target || (center?.kind === 'unit' && center.unit.side !== u.side ? center.unit : (aim.point ? aimedUnit(this, u, aim.point) : null));
+        const spreadTarget = target || (center?.kind === 'unit' && foes(center.unit, u) ? center.unit : (aim.point ? aimedUnit(this, u, aim.point) : null));
         const { spread } = this.spreadFor(u, w, aimPoint, { reaction, breach, fireMode: fm, suppress, target: spreadTarget });
         const dv = [aimPoint.x - muzzle.x, aimPoint.y - muzzle.y, aimPoint.h - muzzle.h];
         const dist = Math.hypot(...dv) || 1;
@@ -1029,11 +1040,11 @@ export class Battle {
                     }
                 }
                 if (res.kind === 'unit') {
-                    if(!reaction&&res.unit.side!==u.side&&!threatened.has(res.unit.id))threatened.set(res.unit.id,{unit:res.unit,visible:this.sees(res.unit,u)});
+                    if(!reaction&&foes(res.unit,u)&&!threatened.has(res.unit.id))threatened.set(res.unit.id,{unit:res.unit,visible:this.sees(res.unit,u)});
                     p.unitId = res.unit.id; p.part = res.part;
                     const headK = res.part === 'head' && !res.unit.drone ? B.headshotMult : 1;
                     if (headK > 1) { p.headshot = true; ws.headshots = (ws.headshots || 0) + 1; }
-                    const flanked = res.unit.side !== u.side && coverAgainst(this.store, res.unit.x, res.unit.y, res.unit.z, flankFrom.x, flankFrom.y, flankFrom.z) === COVER.NONE;
+                    const flanked = foes(res.unit, u) && coverAgainst(this.store, res.unit.x, res.unit.y, res.unit.z, flankFrom.x, flankFrom.y, flankFrom.z) === COVER.NONE;
                     const flankK = flanked ? (B.flankExposureMult || 1) : 1;
                     if (flanked) p.flanked = true;
                     const shredKey = `${res.unit.id}:${res.part}`;
@@ -1051,7 +1062,8 @@ export class Battle {
                     if (kbTiles && alive(res.unit) && !knockedBack.has(res.unit.id)) {
                         knockedBack.add(res.unit.id);
                         this.knockback(res.unit, res.unit.x - u.x, res.unit.y - u.y, kbTiles);
-                    }
+                        if (res.t <= 4 || w.id === 'anti_materiel') this.floor(res.unit);
+                    } else if (!kbTiles && dealt >= 14 && alive(res.unit)) this.shake(res.unit);
                 } else if (res.kind === 'voxel') {
                     const v = res.voxel;
                     p.voxel = v; p.material = this.store.get(v.x, v.y, v.z);
@@ -1092,7 +1104,7 @@ export class Battle {
         if (!u?.suppressing) return;
         const tid = u.suppressing; u.suppressing = null;
         const target = this.unit(tid);
-        if (target && !this.unitsOf(u.side).some(o => o.id !== u.id && alive(o) && o.suppressing === tid)) removeStatus(target, 'suppressed');
+        if (target && !this.units.some(o => o.id !== u.id && alive(o) && o.suppressing === tid)) removeStatus(target, 'suppressed');
     }
 
     doMelee(u, intent) { const id = intent.weaponId || u.weapons.find(id => WEAPONS[id].kind === 'melee'); acting(this, u, 'gun', () => this.swing(u, intent, id), { weaponId: id }); }
@@ -1108,6 +1120,7 @@ export class Battle {
         const ws = this.weaponStats(w.id); ws.shots++; ws.hits++; ws.damage += dealt; ws.ap += w.ap; ws.projectiles++;
         strike.damage = dealt;
         if (w.knockback && alive(t)) this.knockback(t, t.x - u.x, t.y - u.y, w.knockback);
+        if (w.knockback >= 2 && dealt > 0) this.floor(t);
         if (w.pull && alive(t)) drag(this, u, t, w.pull);
         if (w.inflicts && dealt > 0 && alive(t)) this.giveStatus(t, w.inflicts);
         if (w.stun && alive(t)) this.giveStatus(t, 'stunned', 1);
@@ -1136,6 +1149,8 @@ export class Battle {
         if (guard.brittle && part === 'torso' && amount > 0 && p.armor > 0) p.armor -= 1;
         let disabledNow = false;
         if (dmg > 0) {
+            t.lastPart = part;
+            if (t.winding && dmg >= 8) this.loseBreath(t);
             t.overwatch=null;
             this.clearSuppression(t);
             p.hp = Math.max(0, p.hp - dmg);
@@ -1173,11 +1188,25 @@ export class Battle {
         const it = this.objective.item;
         if (it?.carrier === t.id) { Object.assign(it, { carrier: null, x: t.x, y: t.y, z: t.z }); this.emit({ t: 'drop', unitId: t.id, x: t.x, y: t.y, z: t.z, label: it.label }); }
         this.formations.onUnitLost(t);
-        const act = this.act?.u.side !== t.side ? this.act : null, killer = this.unit(source) || act?.u || null;
+        const act = this.act && foes(this.act.u, t) ? this.act : null, killer = this.unit(source) || act?.u || null;
         if (act) { act.bodies.push({ x: t.x + 0.5, y: t.y + 0.5, h: t.z + 1.4 }); act.kills.push(t); }
-        if (killer && killer.side !== t.side) { killer.stats.kills++; this.addStress(killer, -B.stressRelieveOnKill, 'kill'); const ws = this.weaponStats(killer.weapon); ws.kills++; }
-        if (!t.drone) for (const ally of this.unitsOf(t.side)) if (this.distance(ally, t) <= 8 && this.sees(ally, t)) this.addStress(ally, B.stressOnAllyDown, 'ally down');
+        if (killer && foes(killer, t)) { killer.stats.kills++; this.addStress(killer, -B.stressRelieveOnKill, 'kill'); const ws = this.weaponStats(killer.weapon); ws.kills++; }
+        if (!t.drone) for (const ally of this.friendsOf(t)) if (this.distance(ally, t) <= 8 && this.sees(ally, t)) this.addStress(ally, B.stressOnAllyDown, 'ally down');
+        if (t.side === 'enemy') onDeath(this, t, killer);
         this.checkOutcome();
+    }
+    loseBreath(t) { if (!t.winding) return; t.winding = null; this.emit({ t: 'windbreak', unitId: t.id }); }
+    floor(u) {
+        if (!alive(u) || u.drone || WALKERS[u.type] || hasStatus(u, 'floored')) return false;
+        const p = perksOf(u);
+        if (p.rooted || hasStatus(u, 'braced') || (u.flooredAt != null && this.round - u.flooredAt < 2)) { this.shake(u); return false; }
+        u.flooredAt = this.round;
+        this.loseBreath(u); this.giveStatus(u, 'floored', 1);
+        return true;
+    }
+    shake(u) {
+        if (!alive(u) || u.drone || WALKERS[u.type] || hasStatus(u, 'shaken') || perksOf(u).resist.includes('shaken')) return;
+        addStatus(u, 'shaken'); this.emit({ t: 'status', unitId: u.id, statusId: 'shaken', rounds: 1 });
     }
     giveStatus(u, id, rounds) {
         if (perksOf(u).resist.includes(id)) return;
@@ -1312,7 +1341,7 @@ export class Battle {
         if (d > r + 0.5) return null;
         const shielded = castRay(this.store, { x: e.x, y: e.y, h: e.h + 0.2 }, c, { blocks: (s, x, y, z) => materialById(s.get(x, y, z)).projectile !== 'pass' }).hit;
         const dmg = Math.round((e.damage || 0) * Math.max(0.25, 1 - d / (r + 0.5)) * (clustered ? B.clusteredDamageMult : 1) * (shielded ? 0.5 : 1));
-        return { dmg, shielded };
+        return { dmg, shielded, near: d <= r * 0.65 };
     }
 
     forecast(b, units = []) {
@@ -1372,15 +1401,20 @@ export class Battle {
     blastUnits(e, by, item = null) {
         for (const u of this.units.filter(alive)) {
             if (e.excludeUnits?.includes(u.id)) continue;
-            const hit = this.blastHit(e, u);
-            if (!hit) continue;
+            const hit = this.blastHit(e, u), heavy = !e.element || e.element === 'geo' || (e.knockback || 0) >= 2, strong = heavy && (e.damage || 0) >= 8 && (e.power || 0) >= 8;
+            if (!hit) { if (strong && !u.drone && !this.held && this.inShock(e, u)) this.shake(u); continue; }
             const dmg = Math.round(hit.dmg * perksOf(u).blast);
             if (dmg > 0) {
                 const dealt = this.dealDamage(u, 'torso', dmg, { pierce: Math.ceil(partArmor(u, 'torso') / 2), shred: e.shred || 0, element: e.element, source: by });
                 if (item && this.stats.throwables[item]) this.stats.throwables[item].unitDamage += dealt;
             } else if (e.element) for (const s of elementStatusesFor(e.element, u)) this.giveStatus(u, s);
-            if (e.knockback && alive(u)) this.knockback(u, u.x + 0.5 - e.x, u.y + 0.5 - e.y, e.knockback);
+            if (e.knockback && (alive(u) || (this.store.build && u.dead && !u.gone))) this.knockback(u, u.x + 0.5 - e.x, u.y + 0.5 - e.y, e.knockback + (alive(u) ? 0 : 1));
+            if (strong && alive(u)) { if (hit.near && !hit.shielded) this.floor(u); else this.shake(u); }
         }
+    }
+    inShock(e, u) {
+        const c = this.chest(u), d = Math.hypot(c.x - e.x, c.y - e.y, (c.h - e.h) * 1.4);
+        return d <= e.radius * 2 && !castRay(this.store, { x: e.x, y: e.y, h: e.h + 0.2 }, c, { blocks: (s, x, y, z) => materialById(s.get(x, y, z)).projectile !== 'pass' }).hit;
     }
     elementImpact(element, p, radius) {
         const changes = this.store.record(() => {
@@ -1394,7 +1428,7 @@ export class Battle {
         if (element === 'pyro') this.hazards.blast({ ...p, radius, element });
     }
     knockback(u, dx, dy, tiles) {
-        if (WALKERS[u.type] || !alive(u) || perksOf(u).rooted) return;
+        if (WALKERS[u.type] || (!alive(u) && !u.dead) || perksOf(u).rooted) return;
         let vx = dx, vy = dy;
         let len = Math.hypot(vx, vy);
         if (len < 1e-6) {
@@ -1531,6 +1565,7 @@ export class Battle {
             if (fell.spot.hit && alive(fell.spot.hit)) this.dealDamage(fell.spot.hit, 'torso', B.impactDamage, { pierce: 99, source: 'impact' });
             if (alive(u)) this.addStress(u, 8, 'fell');
         }
+        if (hurt && tiles >= 2 || path.length > 3 || fell && fell.from - u.z > 1.2) this.floor(u);
         if (hurt || walls) this.dealDamage(u, 'torso', (hurt ? B.impactDamage : 0) + walls * 6, { pierce: 99, source: 'impact' });
         if (path.length > 1 && alive(u)) this.hazards.step(u);
     }
@@ -1657,7 +1692,7 @@ export class Battle {
             this.useSkill(u, a, intent);
             if (second && alive(u)) this.useSkill(u, a, { ...intent, targetId: second.id });
             if (!act) return;
-            const m = act.mods, spare = this.unitsOf(u.side).map(o => o.id);
+            const m = act.mods, spare = this.friendsOf(u).map(o => o.id);
             if (m.voice && alive(u) && !['swap_places', 'glass_hour', 'grapple', 'skyfall'].includes(a.id)) { if (a.id === 'demolish') u.buffs.demolishLeft = (u.buffs.demolishLeft || 1) * 2; else this.useSkill(u, a, intent); }
             if (!alive(u)) return;
             const here = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1.6 }, t = intent.targetId ? this.unit(intent.targetId) : null, to = intent.to?.z != null ? intent.to : null;
@@ -1679,6 +1714,7 @@ export class Battle {
         if(a.intel){executeIntel(this,u,intent);return;}
         if (a.wreck) { executeWreck(this, u, a, intent, this.act); return; }
         if (a.world) { executeWorldSkill(this, u, a, intent); return; }
+        if (a.strange) { useStrange(this, u, a, intent); return; }
         switch (a.id) {
             case 'killstreak_strike':this.supportUsed++;this.strikeReadyAt=this.round+10;commanderStrike(this,u,intent.to,intent.dir??null);break;
             case 'recon_scan': this.reconScan(u, a); break;
@@ -1723,11 +1759,11 @@ export class Battle {
             case 'deadeye': u.buffs.deadeye = true; if (a.focus) u.buffs.focus = a.focus; if (a.pierce) u.buffs.calledShot = a.pierce; break;
             case 'demolish': u.buffs.demolish = true; if (a.power) u.buffs.demolishPower = a.power; if (a.uses) u.buffs.demolishLeft = a.uses; break;
             case 'brace':
-                for (const o of a.radius ? this.unitsOf(u.side).filter(o => alive(o) && this.distance(o, u) <= a.radius) : [u]) this.giveStatus(o, 'braced', 1);
+                for (const o of a.radius ? this.friendsOf(u).filter(o => alive(o) && this.distance(o, u) <= a.radius) : [u]) this.giveStatus(o, 'braced', 1);
                 u.moveOnlyAp += a.step || 0;
                 break;
             case 'rally':
-                for (const ally of this.unitsOf(u.side)) if (this.distance(ally, u) <= a.radius) { this.addStress(ally, -25, 'rally'); ally.will = Math.min(ally.maxWill, ally.will + 1); if (a.step && ally !== u) ally.moveOnlyAp += a.step; if (a.clear) for (const id of ['panicked', 'suppressed']) removeStatus(ally, id); }
+                for (const ally of this.friendsOf(u)) if (this.distance(ally, u) <= a.radius) { this.addStress(ally, -25, 'rally'); ally.will = Math.min(ally.maxWill, ally.will + 1); if (a.step && ally !== u) ally.moveOnlyAp += a.step; if (a.clear) for (const id of ['panicked', 'suppressed']) removeStatus(ally, id); }
                 break;
             case 'suppress': {
                 const target = this.unit(intent.targetId);
@@ -1746,7 +1782,7 @@ export class Battle {
                 break;
             }
             case 'field_shield': {
-                for (const ally of this.unitsOf(u.side)) {
+                for (const ally of this.friendsOf(u)) {
                     if (alive(ally) && this.distance(ally, u) <= a.radius) this.giveStatus(ally, 'braced', 1);
                 }
                 break;
@@ -1877,26 +1913,27 @@ export class Battle {
         }
         this.settleLater();
     }
+    hearers(x, y, z, r) { return [...new Set(this.units.filter(e => alive(e) && e.side === 'enemy' && Math.hypot(e.x - x, e.y - y, e.z - z) <= r).map(e => e.band))].sort(); }
     noise(x, y, z, radius, by, hidden = false) {
         if (!radius) return;
         radius *= this.hazards.noise * (by ? perksOf(by).noise : 1);
         if (by && !hidden && by.side === 'player' && this.units.some(e => alive(e) && e.side === 'enemy' && Math.hypot(e.x - x, e.y - y, e.z - z) <= radius))
-            this.enemyIntel[by.id] = { x, y, z, round: this.round, source: 'heard' };
+            this.enemyIntel[by.id] = { x, y, z, round: this.round, source: 'heard', ...(this.mixed ? { bands: this.hearers(x, y, z, radius) } : {}) };
         const groups = [], heard = new Set();
 
         const loud = radius >= 10, reach = loud ? radius * 1.75 : radius;
         for (const e of this.units) {
-            if (!alive(e) || (by && e.side === by.side) || e.side !== 'enemy') continue;
+            if (!alive(e) || (by && !foes(e, by)) || e.side !== 'enemy') continue;
             let r = 1;
             const room = this.store.roomAt(e.x, e.y, e.z + 1);
             if (room >= 0 && room !== this.store.roomAt(x, y, z + 1)) r = 0.6;
             const d = Math.hypot(e.x - x, e.y - y, e.z - z);
-            if (d <= radius * r && !e.alerted) groups.push(e.group);
+            if (d <= radius * r && !e.alerted && by?.side !== 'enemy') groups.push(e.group);
             if (d <= reach * r && (loud || !e.alerted)) heard.add(e.group);
         }
         if (heard.size && !hidden) {
             const ids = [];
-            for (const e of this.units) if (alive(e) && e.side === 'enemy' && heard.has(e.group)) { e.investigate = { x, y, z, round: this.round, reached: false, loud }; ids.push(e.id); }
+            for (const e of this.units) if (alive(e) && e.side === 'enemy' && heard.has(e.group) && (!by || foes(e, by))) { e.investigate = { x, y, z, round: this.round, reached: false, loud }; ids.push(e.id); }
             this.emit({ t: 'heard', unitIds: ids, at: { x, y, z }, loud, radius: reach });
         }
         if (groups.length) this.alertGroup(groups, 'noise');
@@ -2024,7 +2061,8 @@ export class Battle {
         const watchers = this.unitsOf('enemy').filter(e => e.alerted);
         if (!watchers.length) return;
         for (const p of this.unitsOf('player')) {
-            if (watchers.some(e => this.sees(e, p))) { this.enemyIntel[p.id] = { x: p.x, y: p.y, z: p.z, round: this.round, source: 'seen' }; continue; }
+            if (this.mixed) { const by = [...new Set(watchers.filter(e => this.sees(e, p)).map(e => e.band))].sort(); if (by.length) { this.enemyIntel[p.id] = { x: p.x, y: p.y, z: p.z, round: this.round, source: 'seen', bands: by }; continue; } }
+            else if (watchers.some(e => this.sees(e, p))) { this.enemyIntel[p.id] = { x: p.x, y: p.y, z: p.z, round: this.round, source: 'seen' }; continue; }
 
             const m = this.enemyIntel[p.id];
             if (m && m.source !== 'lost' && watchers.some(e => Math.hypot(e.x - m.x, e.y - m.y) <= 2 && Math.abs(e.z - m.z) <= 1)) m.source = 'lost';

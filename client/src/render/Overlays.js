@@ -466,7 +466,7 @@ export class Overlays {
             const pos = [], uv = [], idx = []; for (const { box: [x0, y0, x1, y1], h } of pv.falling) { const n = pos.length / 3; pos.push(x0, h + 0.05, y0, x1, h + 0.05, y0, x1, h + 0.05, y1, x0, h + 0.05, y1); uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(n, n + 2, n + 1, n, n + 3, n + 2); }
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
             const slab = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: stripeTexture(), color: 0xffcf6a, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); slab.renderOrder = 19; this.aim.add(own(slab));
-            const q = pv.falling[0], spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag('FALLS', '#ffcf6a'), depthTest: false, transparent: true, toneMapped: false })); spr.scale.set(1.25, 0.45, 1); spr.position.set((q.box[0] + q.box[2]) / 2, q.h + 0.9, (q.box[1] + q.box[3]) / 2); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
+            const q = pv.falling[0], spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag('Falls', '#ffcf6a'), depthTest: false, transparent: true, toneMapped: false })); spr.scale.set(1.25, 0.45, 1); spr.position.set((q.box[0] + q.box[2]) / 2, q.h + 0.9, (q.box[1] + q.box[3]) / 2); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
         }
         for (const hit of pv.units || []) {
             const p = unitPos(hit.id); if (!p) continue;

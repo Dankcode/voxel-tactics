@@ -87,7 +87,7 @@ export function updateReticle(g) {
     const heatTag = heatDeg > 0 ? ` · HEAT +${heatDeg}°` : '';
     const prefix = outOfRange ? 'OUT OF RANGE · ' : friendly ? 'ALLY · ' : blocked ? '✕ COVER · ' : '';
     const partTag = tel?.focusUnit && (tel.hit ?? 0) > 0 && !tel.focusUnit.drone
-        ? ` · ${(g.aimPick?.part || tel.targetPart || 'torso').toUpperCase()}` : '';
+        ? ` · ${g.aimPick?.part || tel.targetPart || 'torso'}` : '';
     const readDist = tel?.focusUnit && (tel.hit ?? 0) > 0 ? tel.distance : dist;
     el.querySelector('span.read').textContent = `${prefix}${readDist.toFixed(1)} m${partTag}${heatTag}`;
 }

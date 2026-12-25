@@ -48,7 +48,7 @@ export function aiOrder(battle, side) {
 }
 
 function knownEnemies(battle, u) {
-    const seen = battle.visibleTo(u.side);
+    const seen = battle.seenBy(u);
     const known = battle.enemiesOf(u).filter(e => seen.has(e.id));
     return known;
 }
@@ -59,7 +59,7 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
     if (u.drone) return policy.patrol === false && !u.alerted ? null : decideDrone(battle, u);
     if (u.side === 'enemy' && policy.patrol !== false) { const l = launchIntent(battle, u); if (l) return l; }
 
-    if (u.side === 'enemy' && !u.alerted) return policy.patrol === false ? null : (investigateStep(battle, u) || patrolStep(battle, u));
+    if (u.side === 'enemy' && !u.alerted && !u.winding && !(battle.mixed && enemyThreats(battle, u).length)) return policy.patrol === false ? null : (investigateStep(battle, u) || patrolStep(battle, u));
     if (u.ap <= 0 && u.moveOnlyAp <= 0) return null;
 
     if (u.side === 'enemy' && !policy.classicEnemies) return decideEnemy(battle, u, policy);
@@ -190,7 +190,7 @@ export function decide(battle, u, policy = DEFAULT_POLICY) {
 
 function healIntent(battle, u) {
     if (u.side !== 'player' || u.ap < 1) return null;
-    const seen = battle.visibleTo(u.side);
+    const seen = battle.seenBy(u);
     const allies = battle.unitsOf(u.side);
     if (u.abilities.includes('water_mend') && u.will >= 2) {
         const patients = allies
@@ -261,7 +261,7 @@ function bestTile(battle, u, w, threats, budgetAp, goal = null, policy = DEFAULT
     if (!nodes.length) return null;
     const stride = Math.max(1, Math.floor(nodes.length / 260));
     const allies = battle.unitsOf(u.side).filter(o => o.id !== u.id);
-    const seen = battle.visibleTo(u.side);
+    const seen = battle.seenBy(u);
     const watchers = battle.enemiesOf(u).filter(e => alive(e) && e.overwatch && seen.has(e.id));
     const pockets = battle.mission.meta?.pockets || [];
     const lead = threats.length ? threats.reduce((a, t) => Math.hypot(t.x - u.x, t.y - u.y) < Math.hypot(a.x - u.x, a.y - u.y) ? t : a, threats[0]) : null;
@@ -403,7 +403,7 @@ export function formationIntents(battle, side) {
         if (coverAgainst(battle.store, leader.x, leader.y, leader.z, Math.round(cx), Math.round(cy), cz) === COVER.NONE) continue;
         const dx = cx - leader.x, dy = cy - leader.y;
         const facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'e' : 'w') : (dy > 0 ? 's' : 'n');
-        const mates = units.filter(o => o !== leader && !o.formationId && Math.max(Math.abs(o.x - leader.x), Math.abs(o.y - leader.y)) <= 3).slice(0, 2);
+        const mates = units.filter(o => o !== leader && !o.formationId && !battle.foes(o, leader) && Math.max(Math.abs(o.x - leader.x), Math.abs(o.y - leader.y)) <= 3).slice(0, 2);
         if (mates.length < 1) continue;
         const intent = { type: 'formation', template: 'shield_line', unitId: leader.id, leaderId: leader.id, memberIds: [leader.id, ...mates.map(m => m.id)], facing };
         const f = { template: 'shield_line', facing, members: intent.memberIds, leaderId: leader.id };

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WEAPONS } from '../../../shared/content/weapons.js';
+import { ENEMIES } from '../../../shared/content/units.js';
+import { HoundModel } from './HoundModel.js';
 import { HITBOX } from '../../../shared/battle/Ballistics.js';
 import { SOLDIER_KIT, SoldierMaterials, bonePieces, fieldWeapon, loadSoldierKit, outfitFor, solveArm } from './SoldierKit.js';
 
@@ -40,6 +42,14 @@ const PALETTES = Object.freeze({
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
+let halo = null;
+function haloTexture() {
+    if (halo) return halo;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32); f.addColorStop(0, 'rgba(255,255,255,1)'); f.addColorStop(.35, 'rgba(255,255,255,.35)'); f.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = f; g.fillRect(0, 0, 64, 64); return halo = new THREE.CanvasTexture(c);
+}
+const paint = geometry => { if (!geometry.attributes.color) geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 3).fill(1), 3)); return geometry; };
 export class HumanoidModel {
     constructor(unit, clipping = null) {
         this.unit = unit;
@@ -224,7 +234,7 @@ export class HumanoidModel {
         this.root.traverse(o => { if (o.isMesh && !o.userData.xray) own.add(o); });
         for (const o of own) { o.removeFromParent(); o.geometry.dispose(); }
         for (const m of this._materials) m.dispose();
-        this.kitMats = new SoldierMaterials(outfit, this.clipping, SKIN[seed % SKIN.length]);
+        this.kitMats = new SoldierMaterials(outfit, this.clipping, outfit.skin ?? SKIN[seed % SKIN.length]);
         const put = (node, bone, variants) => {
             for (const [slot, geometry] of bonePieces(bone, variants)) node.add(new THREE.Mesh(geometry, this.kitMats.get(slot)));
             return node;
@@ -266,11 +276,30 @@ export class HumanoidModel {
             this.upperRig.add(this.shield);
             this.shield.children.forEach(m => { if (m.material === this.kitMats.get('hard')) { m.material = m.material.clone(); m.material.color.setHex(outfit.shield).multiplyScalar(1.75); this.kitMats.bySlot.set('shield', m.material); } });
         }
-        this.aimAmt = 0; this.aimHold = 0; this.fallAmt = unit.dead ? 1 : 0;
+        this.shape = outfit.body || null; if (this.shape) this.growShape(this.shape);
+        this.aimAmt = 0; this.aimHold = 0; this.fallAmt = unit.dead || this.floored || this.rising ? 1 : 0;
         this.kit = true; this._weaponKey = null;
         this.rebuildWeapon(unit.weapon);
         this._materials = [...this.kitMats.bySlot.values()];
         const a = this.opacity; this.opacity = 1; this.setOpacity(a);
+    }
+
+    growShape(s) {
+        const skin = this.kitMats.get('skin'), dark = this.kitMats.get('dark'), glow = hex => new THREE.MeshBasicMaterial({ color: hex, toneMapped: false, clippingPlanes: this.clipping || null });
+        const add = (node, geometry, material, at, turn = null) => { const m = new THREE.Mesh(paint(geometry), material); m.position.fromArray(at); if (turn) m.rotation.fromArray(turn); node.add(m); return m; };
+        this.body.scale.fromArray(s.size);
+        if (s.head) this.headGroup.scale.fromArray(s.head);
+        if (s.belly) { const flesh = skin.clone(), cloth = SOLDIER_KIT.textures.cloth; flesh.color.setHex(s.belly); if (cloth?.map) { flesh.map = cloth.map; flesh.normalMap = cloth.normal || null; } const m = add(this.torsoGroup, new THREE.SphereGeometry(.22, 20, 16), flesh, [0, .10, .075]); m.scale.set(1.06, 1.06, 1.02); for (const [x, y, z, r] of [[.12, .22, .20, .055], [-.10, .03, .25, .045], [.03, .27, .20, .04], [-.15, .16, .19, .04], [.10, .02, .24, .035]]) add(this.torsoGroup, new THREE.SphereGeometry(r, 10, 8), flesh, [x, y, z]); this.kitMats.bySlot.set('belly', flesh); }
+        if (s.glow) for (const x of [-.034, .034]) add(this.headGroup, new THREE.SphereGeometry(.011, 8, 6), glow(s.glow), [x, .125, .118]);
+        if (s.mouth) { const m = add(this.headGroup, new THREE.SphereGeometry(.05, 12, 10), dark, [0, .035, .085]); m.scale.set(.75, 1.35, .6); }
+        if (s.jaw) { const m = add(this.headGroup, new THREE.SphereGeometry(.12, 16, 10, 0, Math.PI * 2, Math.PI * .45, Math.PI * .55), skin, [0, .06, .1]); m.scale.set(1.1, .9, 1.35); for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 2.1; add(this.headGroup, new THREE.ConeGeometry(.011, .07, 5), this.kitMats.get('white'), [Math.sin(a) * .115, .075, .1 + Math.cos(a) * .135]); } }
+        if (s.horns) for (const x of [-1, 1]) add(this.headGroup, new THREE.ConeGeometry(.045, .26, 8), this.kitMats.get('white'), [x * .12, .18, .1], [1.1, 0, -x * .5]);
+        if (s.lamp) {
+            const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, .2, .02), new THREE.Vector3(0, .62, .12), new THREE.Vector3(0, .34, .5));
+            add(this.headGroup, new THREE.TubeGeometry(curve, 10, .013, 6), skin, [0, 0, 0]);
+            this.lampMat = glow(s.lamp); add(this.headGroup, new THREE.SphereGeometry(.05, 12, 10), this.lampMat, [0, .32, .5]);
+            const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: s.lamp, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending, clippingPlanes: this.clipping || null })); halo.scale.setScalar(.9); halo.position.set(0, .32, .5); halo.raycast = () => {}; this.headGroup.add(halo); this.halo = halo;
+        }
     }
 
     rebuildKitWeapon(weaponId) {
@@ -280,7 +309,7 @@ export class HumanoidModel {
             const geometry = SOLDIER_KIT.guns.get(part);
             if (geometry) this.weaponGroup.add(new THREE.Mesh(geometry, this.kitMats.get(/magazine|grip|stock|scope/.test(part) ? 'dark' : 'gun')));
         }
-        else this._put(this.weaponGroup, 'gun', [field.kit]);
+        else if (!field.bare) this._put(this.weaponGroup, 'gun', [field.kit]);
         this.muzzleNode.position.fromArray(field.muzzle);
         this._materials = [...this.kitMats.bySlot.values()];
         this.tagMeshes();
@@ -338,6 +367,10 @@ export class HumanoidModel {
             right.hand.set(-.30 + k * .20, .24 + Math.sin(k * Math.PI) * .12 - k * .10, -.22 + k * .72);
         }
         if (climbing) for (const arm of this.arms) arm.hand.set(arm.side * .17, .22 + arm.side * Math.sin(this.clipTime * 9) * .16, .38);
+        if (f.bare && !climbing) {
+            const sway = Math.sin(this.clipTime * 1.7), stride = moving ? Math.sin(this.stridePhase) : 0, reach = Math.max(aim * .8, moving ? .55 : 0, kick);
+            for (const arm of this.arms) arm.hand.set(arm.side * (.25 - reach * .08), -.46 + reach * .34 + arm.side * (sway * .02 + stride * .05) + kick * .18, .10 + reach * .36 - arm.side * stride * .09 + kick * .1);
+        }
         if (dead) { right.hand.set(-.40, -.28, -.08); left.hand.set(.44, -.12, -.06); }
         for (const arm of this.arms) solveArm(arm.upper, arm.fore, arm.shoulder, arm.hand, arm.pole);
     }
@@ -459,7 +492,7 @@ export class HumanoidModel {
     update(pos, dt = 0, facing = null) {
         this.rebuildWeapon(this.unit.weapon);
         if (dt > 0) this.clipTime += dt;
-        const dead = !!this.unit.dead || this.clip === 'down';
+        const dead = !!this.unit.dead || this.clip === 'down', low = dead || !!this.floored;
 
         const dist = this.lastPos ? Math.hypot(pos.x - this.lastPos.x, pos.z - this.lastPos.z) : 0;
         if (dist > 1e-4) this.stridePhase += dist * 5.2;
@@ -484,8 +517,8 @@ export class HumanoidModel {
         }
         this.root.rotation.y = this.yaw;
 
-        if (dead && this.kit) {
-            this.fallAmt = dt > 0 ? Math.min(1, this.fallAmt + dt / .55) : 1;
+        if (this.kit && (low || this.fallAmt > 0 && dt > 0)) {
+            this.fallAmt = low ? dt > 0 ? Math.min(1, this.fallAmt + dt / (dead ? .55 : .32)) : 1 : Math.max(0, this.fallAmt - dt / .6);
             const k = this.fallAmt, drop = k * k * (3 - 2 * k), buckle = Math.sin(k * Math.PI);
             this.body.rotation.x = -Math.PI / 2 * drop;
             this.body.position.y = .15 * drop;
@@ -497,7 +530,7 @@ export class HumanoidModel {
             return;
         }
         if (this.kit) this.fallAmt = 0;
-        if (dead) {
+        if (low) {
             this.body.rotation.x = -Math.PI / 2;
             this.body.position.y = 0.22;
             this.pelvis.position.y = this.pelvisBaseY;
@@ -547,6 +580,7 @@ export class HumanoidModel {
             if (moving) this.pelvis.position.y -= .045;
             this.torsoGroup.rotation.set(crouchBend * .42 - punch + vaultK * .32 + (moving ? .16 : .03) + (throwing ? Math.sin(throwP * Math.PI) * .2 : 0),
                 throwing ? Math.sin((throwP - .35) * Math.PI) * .4 : moving ? Math.sin(this.stridePhase) * .07 : 0, this.leanAmt);
+            if (this.shape?.slouch) { this.torsoGroup.rotation.x += this.shape.slouch * (1 - vaultK); this.torsoGroup.rotation.z += Math.sin(this.clipTime * 1.3) * .04; }
             this.headGroup.rotation.set(-this.torsoGroup.rotation.x * .8 - this.aimPitch * .45 + .06 * this.aimAmt, 0, -this.aimAmt * .10 - this.leanAmt * .5);
             this.upperRig.rotation.x = -this.aimPitch * this.aimAmt - this.torsoGroup.rotation.x * this.aimAmt - kick * .04 + Math.sin(this.clipTime * 2.2) * .012;
             this.poseKit(dt, { moving, climbing, vaultK, throwing, throwP, kick, dead: false });
@@ -587,5 +621,6 @@ export class HumanoidModel {
 export function createCharacterModel(unit, clipping) {
     const reg = getRegisteredCharacterModel(unit.art);
     if (typeof reg === 'function') return reg(unit, clipping);
+    if (ENEMIES[unit.type]?.body === 'beast') return new HoundModel(unit, clipping);
     return new HumanoidModel(unit, clipping);
 }

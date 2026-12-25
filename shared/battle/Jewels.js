@@ -18,7 +18,7 @@ export function modsOf(u, line, weaponId = null, force = false) {
 
 const EATS = ['feed', 'drink', 'engine', 'skin', 'splinter'];
 export function acting(b, u, line, fn, { weaponId = null, force = false } = {}) {
-    const mods = u?.side === 'player' ? modsOf(u, line, weaponId, force) : null;
+    const mods = u?.side === 'player' || force ? modsOf(u, line, weaponId, force) : null;
     if (!mods) return fn(null);
     const outer = b.act, a = b.act = { u, line, mods, outer, budget: outer?.budget || { left: MOST_BLASTS, near: 60 }, eats: outer?.eats || {}, from: b.stats.voxelsDestroyed, bodies: [], kills: [], at: null };
     for (const k of EATS) if (mods[k]) a.eats[k] = mods[k];

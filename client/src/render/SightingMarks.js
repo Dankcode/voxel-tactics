@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describeLocation } from '../../../shared/mission/BuildingTags.js';
 
 const RED = 0xff5a4a, FLASH = 2.4, MAX_AGE = 3;
-const UI_FONT = '"Inter", "Segoe UI", system-ui, sans-serif';
+const UI_FONT = '"Barlow Semi", "Segoe UI", system-ui, sans-serif';
 const characterOutlineTexture = (kind = 'humanoid', seed = 0) => {
     if (typeof document === 'undefined') {
         const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 230, 255, 90, 82, 160]), 2, 1, THREE.RGBAFormat);
@@ -217,7 +217,7 @@ export class SightingMarks {
             const kind = c.drone ? 'drone' : 'humanoid';
             const group = new THREE.Group();
             const edge = this.silhouette(kind, 0.88, idx % 2);
-            const label = this.sign(labelTexture(c.drone ? 'DRONE?' : 'CONTACT?'), 1);
+            const label = this.sign(labelTexture(c.drone ? 'Drone?' : 'Contact?'), 1);
             label.scale.set(1.15, 0.29, 1);
             label.position.y = c.drone ? 1.72 : 2.12;
             group.add(edge, label); group.position.set(c.x + 0.5, c.z + 1, c.y + 0.5);

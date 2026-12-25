@@ -70,7 +70,8 @@ export const FIELD_WEAPONS = {
     pistol: ref('pistol', [0, -.035, -.004], [.022, -.045, .004], [0, .052, .172], { kit: 'pistol', pistol: true }),
     maul: ref('maul', [0, -.02, -.12], [0, -.02, .24], [0, -.02, .60], { kit: 'maul', twoHanded: true, melee: true }),
     blade: ref('blade', [0, 0, 0], null, [0, 0, .42], { kit: 'blade', melee: true }),
-    baton: ref('baton', [0, 0, 0], null, [0, 0, .44], { kit: 'baton', melee: true })
+    baton: ref('baton', [0, 0, 0], null, [0, 0, .44], { kit: 'baton', melee: true }),
+    bare: ref('bare', [0, 0, 0], null, [0, 0, .3], { bare: true, melee: true })
 };
 const FIELD_FAMILY = {
     blunderbuss: 'shotgun', auto_shotgun: 'shotgun', longrifle: 'sniper', anti_materiel: 'sniper', lmg: 'lmg', grenade_launcher: 'launcher',
@@ -78,7 +79,8 @@ const FIELD_FAMILY = {
     coach_gun: 'shotgun', rib_bow: 'sniper', lamp_rifle: 'sniper', crystal_splitter: 'sniper', crank_gun: 'lmg', meteor_sling: 'launcher', hose_cannon: 'flamer', cold_lance: 'flamer', flare_pistol: 'pistol',
     fire_axe: 'maul', bell_hammer: 'maul', boat_hook: 'maul',
     subsonic_rifle: 'sniper', semi_sniper: 'sniper', coil_rifle: 'sniper', slug_gun: 'shotgun', squad_mg: 'lmg', riot_launcher: 'launcher', smoke_launcher: 'launcher',
-    machine_pistol: 'pistol', heavy_revolver: 'pistol', stun_gun: 'pistol', machete: 'blade', doorkicker: 'shotgun', carpet_roll: 'launcher', thunderhead: 'lmg', long_goodbye: 'sniper', faultline_maul: 'maul'
+    machine_pistol: 'pistol', heavy_revolver: 'pistol', stun_gun: 'pistol', machete: 'blade', doorkicker: 'shotgun', carpet_roll: 'launcher', thunderhead: 'lmg', long_goodbye: 'sniper', faultline_maul: 'maul',
+    long_maw: 'bare', thin_fingers: 'bare', raking_claws: 'bare', gate_fists: 'bare', dead_hands: 'bare', hound_teeth: 'bare'
 };
 export const fieldWeapon = id => FIELD_WEAPONS[FIELD_FAMILY[id] || 'rifle'];
 
@@ -106,6 +108,19 @@ const ROLE_OUTFITS = {
     breacher: variant('warden_foe', { trim: 0xff3d5a, shield: 0, torso: ['std', 'vest', 'collar', 'smallpack', 'radio'] }),
     sniper: variant('archer', { top: 0x5d6350, gear: 0x4c4a3d, trim2: 0x2c2f2c, trim: 0xc45ad8, head: ['balaclava', 'hood'], torso: ['std', 'vest', 'smallpack'] }),
     medic: variant('tech', { top: 0x6f7f80, trim: 0x4de89b, trim2: 0xb03030, lens: 0x4b5a5c, head: ['gaiter', 'cap', 'headset'], torso: ['std', 'vest', 'collar', 'pack'] }),
+    cordon_rifle: variant('vanguard', { top: 0x5d6b58, pants: 0x555f50, gear: 0x3f4438, gear2: 0x4b4f40, helmet: 0x4c5647, mask: 0x25282a, trim: 0xe0b85a, head: ['balaclava', 'helmet', 'nods'], torso: ['std', 'vest', 'collar', 'pack', 'radio'] }),
+    cordon_marksman: variant('marksman', { top: 0x5d6b58, pants: 0x4b5447, gear: 0x3f4438, gear2: 0x4b4f40, trim: 0xe0b85a, head: ['gaiter', 'boonie', 'headset'] }),
+    cordon_shield: variant('warden_foe', { top: 0x55624f, pants: 0x444c40, gear: 0x3f4438, helmet: 0x4c5647, trim: 0xe0b85a, shield: 0x59634f }),
+    cordon_hose: variant('pyromancer', { top: 0x77806a, pants: 0x5d6452, trim: 0xe0b85a, trim2: 0x3c5c6e, metal: 0x8fa3a8 }),
+    cordon_sapper: variant('brute', { top: 0x5d6b58, pants: 0x444c40, bare: false, head: ['balaclava', 'helmet', 'goggles'], helmet: 0x4c5647, torso: ['heavy', 'vest_heavy', 'pack'], trim: 0xe0b85a }),
+    shambler: variant('cultist', { top: 0x6b6a5c, pants: 0x4d4a44, gear: 0x55503f, trim: 0x6b6a5c, skin: 0x8b9180, head: ['bald'], torso: ['std'], body: { size: [.98, .97, .98], slouch: .30 } }),
+    runner: variant('cultist', { top: 0x7a4a42, pants: 0x3a3c42, gear: 0x4a4038, trim: 0x7a4a42, skin: 0x979883, head: ['bald'], torso: ['std'], bare: true, body: { size: [.88, .98, .88], slouch: .42 } }),
+    bloater: variant('brute', { top: 0x77785a, pants: 0x4a463c, gear: 0x55503f, trim: 0xa7b65a, skin: 0x9a9d74, head: ['bald'], torso: ['std'], bare: true, body: { size: [1.12, .98, 1.12], slouch: .1, belly: 0xa0a27c } }),
+    gravecaller: variant('cultist', { top: 0x2f2b33, pants: 0x25232a, gear: 0x3d3730, trim: 0x9fd36a, skin: 0x7d8474, head: ['bald', 'hood'], torso: ['std', 'collar'], body: { size: [.86, 1.12, .86], slouch: .2, glow: 0x9fd36a } }),
+    howler: variant('cultist', { top: 0xa79f94, pants: 0x8b8379, gear: 0x9a9187, trim: 0xc9bfb0, skin: 0xcfc6b8, head: ['bald'], torso: ['std'], bare: true, body: { size: [.84, 1.17, .84], slouch: .22, head: [1, 1.14, 1.04], mouth: true } }),
+    corner_thief: variant('cultist', { top: 0x1d1c22, pants: 0x19181d, gear: 0x232128, gear2: 0x232128, mask: 0x141318, trim: 0x9a6bff, skin: 0x2a2830, head: ['balaclava', 'hood'], torso: ['std'], body: { size: [.8, 1.16, .74], slouch: .14, glow: 0xb48cff } }),
+    lampjaw: variant('brute', { top: 0x3d4a4c, pants: 0x2f3839, gear: 0x3a4142, trim: 0xffd98a, skin: 0x6f7d7c, head: ['bald'], torso: ['heavy'], bare: true, body: { size: [1.05, 1.06, 1.1], slouch: .34, lamp: 0xffdf9a, jaw: true } }),
+    gatebreaker: variant('brute', { top: 0x5b3f38, pants: 0x3d312d, gear: 0x4a3f3a, trim: 0xd8543c, skin: 0x7a5548, hard: 0x6e675c, helmet: 0x6e675c, head: ['bald', 'faceplate'], torso: ['heavy', 'vest_heavy'], bare: true, body: { size: [1.34, 1.2, 1.36], slouch: .3, horns: true } }),
     demolisher: variant('pyromancer', { top: 0xb58a3c, pants: 0x4b4a45, trim: 0xffab00, trim2: 0x5d4a28, torso: ['std', 'vest', 'collar', 'pack'] })
 };
 export const outfitFor = unit => ROLE_OUTFITS[unit.type] || OUTFITS[unit.type] || (unit.side === 'player' ? OUTFITS.vanguard : OUTFITS.cultist);

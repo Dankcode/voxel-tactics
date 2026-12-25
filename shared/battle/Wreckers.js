@@ -1,4 +1,4 @@
-import { alive, facingToward } from './Units.js';
+import { alive, facingToward, foes } from './Units.js';
 import { WALKERS } from './Walker.js';
 import { release, wave, crumble, loose, inhale, heading } from './Jewels.js';
 
@@ -6,7 +6,7 @@ const middle = t => ({ x: t.x + 0.5, y: t.y + 0.5, h: t.z + 1.6 });
 const standing = (b, t) => b.store.surfaces(t.x, t.y).find(s => Math.abs(s.z - t.z) < 0.05 && s.headroom >= 2);
 const low = p => Math.min(...p.solids.map(s => s.z0)), high = p => Math.max(...p.solids.map(s => s.z1));
 const UPRIGHT = new Set(['wall', 'window', 'railing', 'door', 'prop', 'post']);
-const mine = (b, u) => b.unitsOf(u.side).map(o => o.id);
+const mine = (b, u) => b.friendsOf(u).map(o => o.id);
 
 export function smashThrough(b, from, to) {
     const parts = around(b, [Math.min(from.x, to.x) + 0.05, Math.min(from.y, to.y) + 0.05, Math.max(from.x, to.x) + 0.95, Math.max(from.y, to.y) + 0.95], p => UPRIGHT.has(p.kind) && low(p) < from.z + 2.9 && high(p) > from.z + 1.35);
@@ -81,7 +81,7 @@ export function executeWreck(b, u, a, { to }, act) {
     b.noise(to.x, to.y, to.z, 20, u); b.breakConcealment(u, 'wrecking');
 }
 
-function charge(b, u, to, dir, act, spare) {
+export function charge(b, u, to, dir, act, spare) {
     const steps = Math.max(Math.abs(to.x - u.x), Math.abs(to.y - u.y)), start = { x: u.x, y: u.y, z: u.z }; let path = [{ ...start }], here = { ...start }, last = { ...start }; const walked = [{ ...start }];
     const flush = () => { if (path.length > 1) b.emit({ t: 'charge', unitId: u.id, path }); path = [{ ...here }]; };
     act.at = middle(to);
@@ -94,7 +94,7 @@ function charge(b, u, to, dir, act, spare) {
             if (near.length) { flush(); crumble(b, near); }
             const s = b.store.surfaces(x, y).filter(q => q.headroom >= 2 && q.z <= here.z + 1.05).at(-1); if (!s) break;
             for (const e of b.units.filter(o => o !== u && alive(o) && o.x === x && o.y === y && Math.abs(o.z - s.z) < 1.5)) {
-                if (e.side === u.side) continue;
+                if (!foes(e, u)) continue;
                 b.dealDamage(e, 'torso', 10, { pierce: 3, source: u.id });
                 if (alive(e)) { const side = (e.x + e.y + i) % 2 ? 1 : -1; b.knockback(e, dir[0] * 0.6 - dir[1] * side, dir[1] * 0.6 + dir[0] * side, 2); }
             }

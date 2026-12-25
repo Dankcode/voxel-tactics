@@ -42,9 +42,9 @@ function playstyleMarkup(ps) {
 }
 
 function title(r) {
-    if (r.outcome.winner === 'player') return 'MISSION COMPLETE';
-    if (r.outcome.winner === 'enemy') return r.outcome.reason === 'timer' ? 'MISSION FAILED' : 'SQUAD LOST';
-    return 'BATTLE ENDED';
+    if (r.outcome.winner === 'player') return 'Mission complete';
+    if (r.outcome.winner === 'enemy') return r.outcome.reason === 'timer' ? 'Mission failed' : 'Squad lost';
+    return 'Battle ended';
 }
 const usedList = obj => Object.entries(obj).map(([k, n]) => `${esc((ABILITIES[k] || THROWABLES[k])?.name || k)}${n > 1 ? ` ×${n}` : ''}`).join(', ');
 const hpBar = (hp, max) => `<span class="rhp"><i style="width:${Math.round((100 * hp) / Math.max(1, max))}%"></i></span><span class="num">${hp}/${max}</span>`;

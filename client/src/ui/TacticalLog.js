@@ -1,7 +1,5 @@
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CORNERS = ['br', 'bl', 'tr'];
-const CORNER_GLYPH = { br: '↘', bl: '↙', tr: '↗' };
-const CORNER_TITLE = { br: 'Bottom-right', bl: 'Bottom-left', tr: 'Top-right' };
 const INTEL_KINDS = new Set(['intel', 'contact', 'noise', 'alert', 'mark']);
 const STORAGE_KEY = 'fireteam.logCorner';
 
@@ -23,7 +21,7 @@ export class TacticalLog {
         this.buildings = [];
         this.nextId = 1;
         this.corner = readStoredCorner();
-        this.collapsed = false;
+        this.collapsed = true;
         this.filter = 'all';
         this.showBuildings = false;
         this.view = 'log';
@@ -96,6 +94,7 @@ export class TacticalLog {
 
     toggleBuildings() {
         this.showBuildings = !this.showBuildings;
+        if (this.showBuildings) this.collapsed = false;
         this.render();
         return this.showBuildings;
     }
@@ -140,7 +139,14 @@ export class TacticalLog {
         this.entries.push(entry);
         if (this.entries.length > 120) this.entries.shift();
         this.render({ scrollToBottom: true });
+        this.wake();
         return entry;
+    }
+
+    wake() {
+        if (!this.root?.classList || !globalThis.document) return;
+        this.root.classList.add('fresh'); clearTimeout(this.quiet);
+        this.quiet = setTimeout(() => this.root.classList.remove('fresh'), 7000);
     }
 
     visibleEntries() {
@@ -191,14 +197,13 @@ export class TacticalLog {
         if (!this.root) return;
         this.applyCornerClass();
         const visible = this.visibleEntries();
-        const latestIntel = [...this.entries].reverse().find(e => e.location) || this.entries.at(-1) || null;
-        const intelCount = this.entries.filter(e => INTEL_KINDS.has(e.kind)).length;
+        const latest = this.entries.slice(-3);
         const sitesHtml = this.showBuildings && this.buildings.length
             ? `<div class="chatlog-sites">${this.buildings.map(b => `<button type="button" class="site-chip ${b.objective ? 'obj' : ''}" data-act="focusBuilding" data-arg="${esc(b.id)}" title="Zoom to ${esc(b.tag)} (${b.storeys} storey${b.storeys === 1 ? '' : 's'})">${esc(b.tag)}</button>`).join('')}</div>`
             : '';
         const listHtml = visible.length
             ? visible.map(e => this.renderEntryHtml(e)).join('')
-            : '<div class="log-empty">Awaiting field observations…</div>';
+            : '<div class="log-empty">Nothing reported yet.</div>';
         const m = this.missionInfo || {};
         const missionHtml = `<div class="chatlog-mission">
             ${m.title ? `<h4>${esc(m.title)}</h4>` : ''}
@@ -209,19 +214,14 @@ export class TacticalLog {
 
         this.root.innerHTML = `
             <div class="chatlog-head">
-                <span class="chatlog-title">OBSERVATIONS <small>${intelCount || visible.length}</small></span>
-                <div class="chatlog-tools">
-                    <button type="button" data-act="logMission" class="${this.view === 'mission' ? 'on' : ''}" title="Show mission objective and briefing">Mission</button>
-                    ${this.buildings.length ? `<button type="button" data-act="logBuildings" class="${this.showBuildings ? 'on' : ''}" title="Show/hide tagged buildings">Sites</button>` : ''}
-                    <button type="button" data-act="logFilter" class="${this.filter === 'intel' ? 'on' : ''}" title="Show intel &amp; spotted activity only">${this.filter === 'intel' ? 'Intel' : 'All'}</button>
-                    <button type="button" data-act="logCorner" title="Move panel corner (now: ${CORNER_TITLE[this.corner]})">${CORNER_GLYPH[this.corner]}</button>
-                    <button type="button" data-act="logCopy" title="Copy observation log">Copy</button>
-                    <button type="button" data-act="logToggle" title="${this.collapsed ? 'Expand log' : 'Minimize log'}">${this.collapsed ? '+' : '−'}</button>
-                </div>
+                <button type="button" data-act="logToggle" class="chatlog-title" title="${this.collapsed ? 'Open the log' : 'Close the log'}">${this.collapsed ? 'Log' : 'Close log'}</button>
+                <button type="button" data-act="logMission" class="${this.view === 'mission' && !this.collapsed ? 'on' : ''}" title="Objective and briefing">Mission</button>
+                ${this.buildings.length ? `<button type="button" data-act="logBuildings" class="${this.showBuildings && !this.collapsed ? 'on' : ''}" title="Show the tagged buildings">Sites</button>` : ''}
+                ${this.collapsed ? '' : `<button type="button" data-act="logFilter" class="${this.filter === 'intel' ? 'on' : ''}" title="Show sightings only">Sightings</button><button type="button" data-act="logCopy" title="Copy the log">Copy</button>`}
             </div>
             ${sitesHtml}
             <div class="chatlog-body">${this.view === 'mission' ? missionHtml : listHtml}</div>
-            ${this.collapsed && latestIntel ? `<div class="chatlog-ticker">${this.renderEntryHtml(latestIntel, true)}</div>` : ''}`;
+            ${this.collapsed && latest.length ? `<div class="chatlog-ticker">${latest.map(e => this.renderEntryHtml(e, true)).join('')}</div>` : ''}`;
 
         if (scrollToBottom && !this.collapsed) {
             const body = this.root.querySelector?.('.chatlog-body');

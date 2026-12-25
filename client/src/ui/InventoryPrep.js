@@ -4,6 +4,7 @@ import { CLASSES, SQUADS } from '../../../shared/content/units.js';
 import { WEAPONS } from '../../../shared/content/weapons.js';
 import { itemImage } from './ItemArt.js';
 import { kitMarkup, kitClick, freshKit, packedKit, unpackKit, kitSoldier } from './KitPanel.js';
+import { onBench } from './WorkshopStore.js';
 import { spaceOf, fullSpace } from '../../../shared/inventory/Equipment.js';
 export function packMarkup(slots, interactive=true, space=PACK, full=space){
     const cells=Array.from({length:full.width*full.height},(_,i)=>{const x=i%full.width,y=Math.floor(i/full.width),gone=x>=space.width||y>=space.height;return `<button class="inv-cell pack-cell${gone?' gone':''}" style="grid-column:${x+1};grid-row:${y+1}" data-cell="${i}" aria-label="${gone?'Taken up by armour':`Pack column ${x+1}, row ${y+1}`}" ${interactive&&!gone?'':'disabled'}></button>`;}).join('');
@@ -15,7 +16,8 @@ const itemLine = id => { const { name, text } = INVENTORY_ITEMS[id]; return text
 const catalogItems = () => Object.values(INVENTORY_ITEMS).filter(t => (!t.weaponId || PLAYER_WEAPONS.has(t.weaponId)) && !(t.from && t.category === 'Gear'));
 
 export class InventoryPrep{
-    constructor(root,squad,{onChange=null}={}){
+    constructor(root,squad,{onChange=null,bench=false}={}){
+        if(bench)for(const k of ['render','kitChange','kits','setKits','space','full','refit','soldier','reset','swap','loadout']){const fn=this[k].bind(this);this[k]=(...a)=>onBench(()=>fn(...a));}
         this.root=root;this.onChange=onChange;this.reset(squad);root.addEventListener('click',e=>this.click(e));
         this.drag=new InventoryDrag(root,{
             begin:(el,e)=>{this.select(el,false);const f=footprint(this.selected),r=el.getBoundingClientRect();return {offset:el.dataset.packId?{x:Math.min(f.w-1,Math.floor((e.clientX-r.left)/r.width*f.w)),y:Math.min(f.h-1,Math.floor((e.clientY-r.top)/r.height*f.h))}:{x:0,y:0}};},
@@ -40,6 +42,14 @@ export class InventoryPrep{
         for(const s of this.packs[i]){const spot=!validateInventory([...kept,s],cap)?s:findSpace(kept,{...s},cap);if(spot)kept.push(spot);else left.push(INVENTORY_ITEMS[s.itemId].name);}
         this.packs[i]=kept;return left;
     }
+    loadout(i=this.unit){return {type:this.types[i],primary:this.primary[i],kit:packedKit(this.types[i],this.gear[i]),pack:this.packs[i].map(s=>({...s}))};}
+    swap(i,{type,primary=null,kit=null,pack=null}){
+        const put=(list,v)=>list.map((q,k)=>k===i?v:q),C=CLASSES[type];if(!C)return;
+        if(i>=this.types.length){this.types=[...this.types,type];this.packs=[...this.packs,[]];this.primary=[...this.primary,null];this.gear=[...this.gear,null];i=this.types.length-1;}
+        this.types=put(this.types,type);this.primary=put(this.primary,C.primaryOptions?.includes(primary)?primary:C.weapons[0]);this.gear=put(this.gear,unpackKit(type,kit));this.packs=put(this.packs,pack?structuredClone(pack):packItems(C.items));
+        this.unit=i;this.selected=null;this.refit(i);this.render();this.onChange?.();
+    }
+    drop(i=this.unit){if(this.types.length<2)return;const cut=list=>list.filter((_,k)=>k!==i);this.types=cut(this.types);this.packs=cut(this.packs);this.primary=cut(this.primary);this.gear=cut(this.gear);this.unit=Math.min(this.unit,this.types.length-1);this.selected=null;this.render();this.onChange?.();}
     kits(){return this.types.map((t,i)=>packedKit(t,this.gear[i]));}
     setKits(list){if(!Array.isArray(list))return;this.gear=this.types.map((t,i)=>unpackKit(t,list[i]));this.types.forEach((_,i)=>this.refit(i));this.render();}
     kitChange(target){const state={kit:this.gear[this.unit],primary:this.primary[this.unit],open:this.open,part:this.part};if(!kitClick(target,this.types[this.unit],state))return false;this.primary[this.unit]=state.primary;this.gear[this.unit]=state.kit;this.open=state.open;this.part=state.part;const left=this.refit();this.render();if(left.length){const msg=this.root.querySelector('.pack-message');if(msg)msg.textContent=`No room any more: ${left.join(', ')}`;}this.onChange?.();return true;}

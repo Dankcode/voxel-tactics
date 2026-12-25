@@ -1,5 +1,6 @@
 import { withCaliber } from './calibers.js';
 import { ARSENAL, FIELD_THROWABLES } from './arsenal.js';
+import { NATURAL_ARMS } from './factions.js';
 const CONFIG={
  repeater:{ammoType:'ar',ammo:30,projectiles:1,perShot:1,spread:1.45,fireModes:['single','burst','auto'],defaultMode:'burst',damageMult:1.0,minRangeMult:0.65,weight:3.4,recoil:{climb:0.38,drift:0.24,bloom:0.30,heat:0.42}},
  blunderbuss:{ammoType:'shotgun',ammo:8,pellets:8,projectiles:8,perShot:1,spread:3.7,damageMult:1.0,minRangeMult:0.45,weight:3.8,recoil:{climb:1.35,drift:0.45,bloom:0.50,heat:0.65}},
@@ -50,7 +51,7 @@ export const WEAPONS = Object.freeze(Object.fromEntries(Object.entries({
         spread: 1.6, range: 18, maxRange: 28, ammo: 4, perShot: 1, reloadAp: 2, noise: 18, element: null, cutIn: 'heavy',
         blast: { radius: 2.3, power: 10, damage: 12, shred: 1, knockback: 2, element: 'geo' } },
     shock_baton: { name: 'Shock Baton', kind: 'melee', ap: 1, damage: 11, pierce: 2, shred: 0, reach: 1.5, voxel: 1, stun: true, noise: 4, cutIn: 'melee', weight: 1.2 },
-    ...ARSENAL
+    ...ARSENAL, ...NATURAL_ARMS
 }).map(([id, w]) => [id, Object.freeze({ ...withCaliber({ id, ...w }), ...CONFIG[id] })])));
 
 export const THROWABLES = Object.freeze({

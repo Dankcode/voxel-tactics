@@ -30,7 +30,7 @@ export class LoadingScreen {
         this.root.classList.add('loading-screen');
         if (!this.root.querySelector('.ld-progress')) {
             this.root.innerHTML = `<div class="ld-card">
-                <div class="ld-head"><div><p class="ld-eyebrow">FIRETEAM · TACTICAL DEPLOYMENT</p><h2 class="ld-title">Preparing Operation</h2></div><div class="ld-badges"></div></div>
+                <div class="ld-head"><div><p class="ld-eyebrow">Fireteam · tactical deployment</p><h2 class="ld-title">Preparing Operation</h2></div><div class="ld-badges"></div></div>
                 <div class="ld-body">
                     <div class="ld-meta">
                         <progress class="ld-progress" value="0.05" max="1"></progress>

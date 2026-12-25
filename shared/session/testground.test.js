@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBattle, sanitizeDesc } from './Scenarios.js';
-import { sanitizeTest, TEST_LIMITS } from './TestGround.js';
+import { sanitizeTest, TEST_LIMITS, TEST_PRESETS } from './TestGround.js';
 import { battleReport, reportText } from './BattleReport.js';
 import { runAiSide } from '../battle/Ai.js';
 import { reachable, nodeKey } from '../world/PathSearch.js';
@@ -87,4 +87,12 @@ test('classic rules are the default; intel co-op rules are opt-in and labelled i
     assert.equal(r.scenario.rules, 'intel'); assert.equal(r.scenario.intel.support, 'orbital_laser');
     assert.equal(r.hostiles[0].typeName, 'Drone Hunter'); assert.equal(r.squad[0].typeName, 'Faultfinder');
     assert.equal(battleReport(classic, { scenario: 'proving-grounds', seed: 2 }).squad[0].typeName, 'Assault');
+});
+
+test('rival factions are placed in groups of their own, and the test rules reach the battle', () => {
+    const b = createBattle(sanitizeDesc({ scenario: 'world-motor-lodge', seed: 6, squad: ['vanguard'], kits: [{ jewels: { throw: ['cluster_stone'] } }], test: { enemies: Object.entries(TEST_PRESETS.three_way.enemies).map(([type, count]) => ({ type, count })), podSize: 3, arsenal: false, god: true, weather: 'fog', rubble: 90 } }));
+    const pods = new Map(); for (const e of b.unitsOf('enemy')) pods.set(e.group, new Set([...(pods.get(e.group) || []), e.band]));
+    assert.equal(b.bands.length, 3); assert.ok([...pods.values()].every(s => s.size === 1));
+    const p = b.unit('p0'); assert.equal(b.ruin, 120); assert.equal(b.hazards.weatherId, 'fog'); assert.deepEqual(p.kit.jewels.throw, ['cluster_stone']); assert.ok(p.weapons.length <= 3);
+    b.dealDamage(p, 'torso', 50, { pierce: 99 }); assert.equal(p.hp, p.maxHp);
 });

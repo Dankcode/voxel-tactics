@@ -1,6 +1,8 @@
 import { squareInfo } from '../../shared/battle/SquareInfo.js';
 import { stairDirection } from './render/kit/KitView.js';
 import { FORMATIONS } from '../../shared/content/formations.js';
+import { Atmosphere } from './render/Atmosphere.js';
+import { marksOf } from '../../shared/battle/Strange.js';
 import { WEATHERS, STRIKES as PERILS } from '../../shared/content/hazards.js';
 import { TacticalMarks } from './render/TacticalMarks.js';
 import { SightingMarks } from './render/SightingMarks.js';
@@ -93,7 +95,7 @@ export class Game {
     constructor({ canvas, hudRoot, cutinRoot, floatRoot, onExit, onNextOp, onNextWorld, options = {} }) {
         let savedOptions={};try{savedOptions=JSON.parse(localStorage.getItem('tactics-settings')||'{}');}catch{}
         savedOptions=migrateSettings(savedOptions);
-        this.options = { soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, openingShot: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
+        this.options = { atmosphere:true,soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, openingShot: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
         this.audio = new SoundPlayer({ volume: this.options.soundVolume });
         this.ambience = new AmbienceDirector(this.audio);
         this.scene = new Scene(canvas);
@@ -107,6 +109,7 @@ export class Game {
         this.roadMarks=new RoadMarkings(this.scene);
         this.lanterns = new LanternLights(this.scene);
         this.fx = new Fx(this.scene, floatRoot);
+        this.atmosphere = new Atmosphere(this.scene, this.fx.sprites?.light); this.fx.onTracer = (a, b) => this.atmosphere.shot(a, b);
         this.cameraDirector = new CameraDirector(this.scene);
         this.aim = new AimController();
         this.cutins = new CutInDirector(cutinRoot, this.cameraDirector);
@@ -230,6 +233,7 @@ export class Game {
         if (gloom && lightTweaks.sunI) lightTweaks.sunI *= gloom ** 3;
         if (!this.options.lighting) this.scene.setLighting(timeOfDay, Object.keys(lightTweaks).length ? lightTweaks : null);
         if (meta.build || meta.kind === 'build') { const bright = Math.min(1.1, 0.35 + (lightTweaks.sunI ?? 1.2) * 0.32); this.scene.setHaze?.(WEATHERS[meta.hazards?.weather]?.haze || null, meta.brief ? meta.sky?.fog ?? null : null, bright); this.scene.setHorizon?.(!['void', 'dark', 'roofs'].includes(this.battle.mission.map?.outside)); }
+        this.atmosphere.setPlace(meta.hazards?.weather || null, WEATHERS[meta.hazards?.weather]?.haze || null, (meta.streetDatum ?? store.datum ?? 0) + 1);
         this.lanterns.setMode(meta.lightMode || profile.lightMode);
         this.voxelView.rebuildAll();
         await progress?.('squad');
@@ -420,6 +424,7 @@ export class Game {
         if (mk.visible) { const s = 1 + Math.sin(this.time * 5) * 0.08; mk.userData.ring.scale.set(s, 1, s); }
         this.overlays.pulse?.(this.time, dt);
         this.fx.update(dt);
+        if (this.battle && this.atmosphere) { this.atmosphere.on = this.options.atmosphere !== false; this.atmosphere.update(dt, { cine, camera: this.scene.camera, target: this.scene.target, ground: cine && sel ? Math.min(this.views.get(sel.id)?.pos.y ?? 1, aimWorld?.y ?? Infinity) : null, cut: this.renderCut ? this.renderCut() : this.cutLevel, views: this.views.values() }); }
         this.voxelView?.tick?.(6);
         this.library.update(dt);
         this.lanterns.update(dt, this.scene.target, this.renderCut ? this.renderCut() : this.cutLevel);
@@ -447,7 +452,7 @@ export class Game {
     updateEnemyVisibility() {
         for (const v of this.views.values()) {
             const u = v.unit;
-            v.setVisible(!u.extracted && (u.side === 'player' || this.isVisible(u) || (u.dead && !this.fog)));
+            v.setVisible(!u.extracted && (u.side === 'player' || this.isVisible(u) || (u.dead && !this.fog)) && !(u.dead && u.gone));
         }
     }
     refreshOverwatch() {
@@ -461,7 +466,8 @@ export class Game {
     refreshHazards() {
         const h = this.battle?.hazards; if (!h?.on) { this.overlays.showHazards?.([]); this.hud.conditions?.([]); return; }
         const lit = (this.battle.fuses || []).map(q => ({ kind: 'fuse', lands: this.battle.round, x: Math.floor(q.x), y: Math.floor(q.y), z: q.h - 1.15, cells: h.disc(Math.floor(q.x), Math.floor(q.y), q.h - 1.15, (THROWABLES[q.item].radius || 2) * 1.7) }));
-        this.overlays.showHazards?.([...h.pending, ...lit], this.battle.round); const list = [];
+        const wound = marksOf(this.battle); this.overlays.showHazards?.([...h.pending, ...lit, ...wound], this.battle.round); const list = [];
+        for (const m of wound) list.push({ name: m.name, text: 'Lands on their next turn. Leave the marked squares, or hurt it badly first.', color: '#ff8a5a', near: true });
         if (lit.length) list.push({ name: 'Slow fuse', text: 'Goes off once the enemy has moved.', color: '#ffb347', near: true });
         if (h.weather) list.push({ name: h.weather.name, text: h.weather.text, color: h.weather.particles?.[0]?.[1] || '#c9d3d6' });
         for (const kind of h.kinds) { const due = h.pending.filter(p => p.kind === kind), S = PERILS[kind]; list.push(due.length ? { name: `${S.name}: end of round ${due[0].lands}`, text: `${S.warn} at the end of round ${due[0].lands}.`, color: S.color, near: true } : { name: S.name, text: `${S.name}: the ground is marked one round before it hits.`, color: S.color }); }
@@ -1780,7 +1786,7 @@ export class Game {
                         q.height >= 0.5 ? `${q.height} m above the street · sees ${q.range} m${q.extra ? ` (+${q.extra})` : ''}` : `Street level · sees ${q.range} m`,
                         this.battle.mission.meta.imageGenerated && this.battle.light.dark(c.x, c.y, c.z) ? '☾ Dark: harder to hit from a distance' : ''
                     ].filter(Boolean);
-                    this.hud.cursorTip(e.clientX, e.clientY, `<b>${q.name}</b> · <b class="${zone}">${pv.ap ?? '?'} AP</b>${zone === 'yellow' ? ' · DASH' : ''}${dz >= 0.5 ? ` · <b class="up">▲ ${dz} m</b>` : dz <= -0.5 ? ` · <b class="down">▼ ${-dz} m</b>` : ''}${threats.length ? ' · <b class="flank">! OVERWATCH</b>' : ''}<br>${lines.map(l => `<span>${l}</span>`).join('<br>')}`);
+                    this.hud.cursorTip(e.clientX, e.clientY, `<b>${q.name}</b> · <b class="${zone}">${pv.ap ?? '?'} AP</b>${zone === 'yellow' ? ' · Dash' : ''}${dz >= 0.5 ? ` · <b class="up">▲ ${dz} m</b>` : dz <= -0.5 ? ` · <b class="down">▼ ${-dz} m</b>` : ''}${threats.length ? ' · <b class="flank">! Overwatch</b>' : ''}<br>${lines.map(l => `<span>${l}</span>`).join('<br>')}`);
                 } else {
                     this.overlays.clearPath(); this.overlays.showCover(this.battle.store, c);
                     if (unit && unit.side !== u.side && alive(unit) && this.isVisible(unit)) {
@@ -1793,7 +1799,7 @@ export class Game {
                             : mw && adj && u.ap >= mw.ap ? 'Click to melee'
                             : bw && (u.ammo?.[bw.id] ?? 0) < 1 ? '<span class="flank">Empty — press R to reload</span>'
                             : '<span>Not enough AP to attack</span>';
-                        this.hud.cursorTip(e.clientX, e.clientY, `${unit.name} · ${unit.hp}/${unit.maxHp} HP${flk ? ' · <b class="flank">FLANKED</b>' : ''}<br><span>${act}</span>`);
+                        this.hud.cursorTip(e.clientX, e.clientY, `${unit.name} · ${unit.hp}/${unit.maxHp} HP${flk ? ' · <b class="flank">Flanked</b>' : ''}<br><span>${act}</span>`);
                     } else {
                         this.hud.cursorTip(null);
                     }
@@ -1813,7 +1819,7 @@ export class Game {
                 const seen = (pv?.units || []).filter(h => h.side === 'player' || this.isVisible(this.battle.unit(h.id)));
                 const foes = seen.filter(h => h.side !== u.side).length, friends = seen.filter(h => h.side === u.side).length;
                 this.hud.cursorTip(e.clientX, e.clientY, !inRange ? '<i class="flank">Out of range</i>'
-                    : `${t.name} · ${this.battle.throwAp(u, t)} AP${pv?.blasts > 1 ? ` · ${pv.blasts} blasts` : ''}${pv?.smoke ? '' : ` · ${foes} enem${foes === 1 ? 'y' : 'ies'}`}${friends ? ` · <b class="flank">${friends} ALL${friends === 1 ? 'Y' : 'IES'} IN BLAST</b>` : ''}${pv?.scatter > 0.2 ? ` · scatter ±${pv.scatter.toFixed(1)}` : ''}${pv?.blocked ? '<br><b class="flank">HITS COVER — DETONATES AT THE ✕</b>' : ''}`);
+                    : `${t.name} · ${this.battle.throwAp(u, t)} AP${pv?.blasts > 1 ? ` · ${pv.blasts} blasts` : ''}${pv?.smoke ? '' : ` · ${foes} enem${foes === 1 ? 'y' : 'ies'}`}${friends ? ` · <b class="flank">${friends} all${friends === 1 ? 'y' : 'ies'} in blast</b>` : ''}${pv?.scatter > 0.2 ? ` · scatter ±${pv.scatter.toFixed(1)}` : ''}${pv?.blocked ? '<br><b class="flank">Hits cover — detonates AT the ✕</b>' : ''}`);
                 break;
             }
             case 'gadget': {const reason=this.battle.validate({type:'gadget',unitId:u.id,itemId:this.mode.itemId,cargo:this.mode.cargo,targetId:unit?.id,by:'*'});this.overlays.showAbilityTile(unit,!reason);this.hud.cursorTip(e.clientX,e.clientY,reason?`${THROWABLES[this.mode.itemId].name} · ${reasonText(reason)}`:`${THROWABLES[this.mode.itemId].name} · click to use · ${THROWABLES[this.mode.itemId].ap} AP`);break;}

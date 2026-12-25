@@ -219,11 +219,17 @@ export class EventPlayer {
             v.setCell(a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e, a.z + (b.z - a.z) * e);
         });
     }
+    shock(at, reach, force, not = null) {
+        for (const v of this.game.views?.values() || []) {
+            if (v.id === not || v.unit.extracted) continue;
+            const dx = v.pos.x - at.x, dz = v.pos.z - at.y, d = Math.hypot(dx, dz, at.h != null ? (v.pos.y + .8 - at.h) * .8 : 0); if (d < reach) v.jolt?.(dx, dz, force * (1 - d / reach));
+        }
+    }
     async hazard(e, g, fx) {
         const S = STRIKES[e.kind]; if (!S) return;
         if (e.phase === 'warn') {
             g.refreshHazards?.(); g.hud.log(`${S.warn} at the end of round ${e.lands}.`, '', { tactical: true, kind: 'alert' });
-            const p = e.spots?.[0]; if (p) this.observeAt?.('alert', S.name, p, { dedupeKey: `hazard:${e.kind}:${e.lands}` }); g.hud.banner?.(S.name.toUpperCase(), S.warn); await this.d(0.35); return;
+            const p = e.spots?.[0]; if (p) this.observeAt?.('alert', S.name, p, { dedupeKey: `hazard:${e.kind}:${e.lands}` }); g.hud.banner?.(S.name, S.warn); await this.d(0.35); return;
         }
         const at = { x: e.x + 0.5, y: e.y + 0.5, h: e.z + 1 }, place = new THREE.Vector3(at.x, at.h, at.y);
         if (g.options.followCamera) { g.scene.glideTo(place, 5); await this.d(0.25); }
@@ -273,7 +279,7 @@ export class EventPlayer {
                     const sv = this.view(e.unitId), tv = target ? this.view(target.id) : null;
                     const actName = e.kind === 'breach' ? 'BREACH' : (WEAPONS[e.weaponId]?.name || THROWABLES[e.itemId]?.name || ABILITIES[e.abilityId]?.name || e.kind || 'ACTION');
                     const kind = ['shot', 'burst', 'heavy'].includes(e.kind) ? 'shoot' : 'attack';
-                    this.setActiveEnemy(u.id, `${u.name || 'HOSTILE'} · ${actName}`.toUpperCase(), kind);
+                    this.setActiveEnemy(u.id, `${u.name || 'Hostile'} · ${actName}`, kind);
                     const aimPt = e.aim || e.aimPoint;
                     if (aimPt) sv?.face?.(aimPt.x - (u.x + 0.5), aimPt.y - (u.y + 0.5));
                     else if (target) sv?.face?.(target.x - u.x, target.y - u.y);
@@ -437,12 +443,13 @@ export class EventPlayer {
                             v.setVisible?.(curVisible);
                         }
                         if (e.t === 'move' && v.unit.side === 'enemy' && curVisible) {
-                            if (this.activeEnemyId !== v.id) this.setActiveEnemy(v.id, `${v.unit.name || 'HOSTILE'} · MOVING`.toUpperCase(), 'move');
+                            if (this.activeEnemyId !== v.id) this.setActiveEnemy(v.id, `${v.unit.name || 'Hostile'} · moving`, 'move');
                             this.focusEnemyOverview(v.unit, new THREE.Vector3(px + 0.5, pz + 1, py + 0.5), { distance: 19, pitchDeg: 66, speed: 7.5 });
                         }
                     });
                 } finally { stopFootsteps?.(); stopClimb?.(); v.group.scale.y = 1; }
-                v.animator?.play('idle');
+                if (!v.unit.dead) v.animator?.play('idle');
+                if (e.t === 'charge') { g.scene.shake = Math.max(g.scene.shake || 0, .5); this.shock({ x: path.at(-1).x + .5, y: path.at(-1).y + .5 }, 4, .3, v.id); }
                 if (e.unitId && g.selected === e.unitId) g.focusUnit(g.battle.unit(e.unitId));
                 break;
             }
@@ -454,7 +461,7 @@ export class EventPlayer {
                 const isEnemyShooter = shooter?.side === 'enemy';
                 const enemyVisible = isEnemyShooter && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(shooter) : true);
                 if (enemyVisible) {
-                    const label = `${shooter.name || 'HOSTILE'} · ${w?.name || 'FIRING'}`.toUpperCase();
+                    const label = `${shooter.name || 'Hostile'} · ${w?.name || 'Firing'}`;
                     this.setActiveEnemy(e.unitId, label, 'shoot');
                     this.observeAt('contact', 'Gunfire spotted', shooter, {
                         suffix: ` · ${shooter.name || 'Hostile'}`,
@@ -554,7 +561,7 @@ export class EventPlayer {
                 const v = this.view(e.unitId), t = this.view(e.targetId);
                 if (hiddenEnemy(v) && (!t || hiddenEnemy(t))) break;
                 if (v?.unit?.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
-                    this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · MELEE`.toUpperCase(), 'attack');
+                    this.setActiveEnemy(e.unitId, `${v.unit.name || 'Hostile'} · melee`, 'attack');
                     const pos = v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5);
                     this.focusEnemyOverview(v.unit, pos, { distance: 18, pitchDeg: 68, speed: 6.8 });
                     fx.calloutRing?.(pos, 0xff5a4a, 0.36);
@@ -583,7 +590,7 @@ export class EventPlayer {
                 if (hiddenEnemy(v) && !(pts.length && g.battle?.unitsOf?.('player')?.some?.(p => Math.hypot(p.x - pts.at(-1).x, p.y - pts.at(-1).y) <= 8))) break;
                 if (v?.unit?.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
                     const name = THROWABLES[e.itemId]?.name || 'THROWING';
-                    this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · ${name}`.toUpperCase(), 'attack');
+                    this.setActiveEnemy(e.unitId, `${v.unit.name || 'Hostile'} · ${name}`, 'attack');
                     if (pts.length) v.face?.(pts.at(-1).x - (v.unit.x + 0.5), pts.at(-1).y - (v.unit.y + 0.5));
                     const pos = v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5);
                     this.focusEnemyOverview(v.unit, pos, { distance: 18, pitchDeg: 68, speed: 6.8 });
@@ -623,7 +630,7 @@ export class EventPlayer {
             }
             case 'explosion': {
                 g.audio?.play(explosionSound(e, g.scene.target), { volume: e.of > 1 ? 0.7 / Math.sqrt(e.of) : 0.7 });
-                fx.explosion(e, e.radius, e.element);
+                fx.explosion(e, e.radius, e.element); this.shock(e, 2 + e.radius * 3, e.quick ? .28 : .45); g.atmosphere?.blast(e, e.radius, e.element);
                 if (e.radius > 0.5 && g.battle?.store.heightAt) g.voxelView?.addScorch?.(e.x, e.y, g.battle.store.heightAt(e.x, e.y, (e.h ?? 1) - 1), e.radius * 0.9);
                 this._lastBlast = { x: e.x, y: e.y, h: e.h ?? e.z ?? 1.5, at: performance.now() };
                 if (e.quick ? !(this.run > 0) : e.salvo === 0 || !(e.of > 1)) {
@@ -673,6 +680,7 @@ export class EventPlayer {
                     fx.float(new THREE.Vector3(0, 1, 0), 'COLLAPSE', '#ffcc66', 22);
                 }
                 g.scene.shake = Math.min(1.4, 0.6 + e.removed * 0.01); this.run = 0;
+                if (e.fallen?.[0]) { const f = e.fallen[Math.floor(e.fallen.length / 2)], at = { x: f.x, y: f.y, h: (f.to ?? 1) + 1 }; this.shock(at, 6 + Math.min(12, e.removed * .2), .3); g.atmosphere?.collapse(at, e.removed); }
                 if (e.fallen?.[0]?.box && g.voxelView?.drop) {
                     let n = 0; g.voxelView.flush?.({ maxMs: 40 });
                     const down = g.voxelView.drop(e.fallen, { speed: this.speed, land: at => { if (n++ % 2 === 0) fx.cloud(at); if (n % 5 === 0) g.scene.shake = Math.max(g.scene.shake || 0, 0.3); } });
@@ -709,7 +717,7 @@ export class EventPlayer {
                 const dmgLabel = e.amount ? (PART_LABEL[e.part] ? `-${e.amount} ${PART_LABEL[e.part]}` : `-${e.amount}`) : 'ARMOR';
                 fx.float(v.worldPosition(), dmgLabel, e.element ? ELEMENT_COLORS[e.element] : (e.amount ? '#ff8a8a' : '#cfd8dc'), e.amount ? 18 : 14);
                 v.drawBar();
-                if (e.amount) { v.animator?.play('hit', { restart: true }); v.pulseAction?.('hit'); }
+                if (e.amount) { v.animator?.play('hit', { restart: true }); v.pulseAction?.('hit'); const by = g.battle?.unit?.(e.source); if (by) v.jolt?.(v.pos.x - by.x - .5, v.pos.z - by.y - .5, .1 + e.amount * .018); }
                 g.audio?.play?.(e.amount ? 'damage' : 'armourHit', { at: v.unit });
                 break;
             }
@@ -730,13 +738,20 @@ export class EventPlayer {
             }
             case 'zone': g.overlays.showObjective(g.battle); g.hud.log('The objective zone collapsed to the floor below.', '', { tactical: true, kind: 'alert' }); break;
             case 'objective': if (e.kind !== 'hold' || (!e.contested && e.held >= e.rounds)) this.cue('uiObjective'); if (e.kind === 'hold') g.hud.log(e.contested ? `Zone contested — held ${e.held}/${e.rounds}` : `Zone held ${e.held}/${e.rounds}`, '', { tactical: true, kind: 'intel' }); break;
-            case 'status': { const v = this.view(e.unitId); if (v && (v.unit.side === 'player' || g.isVisible(v.unit))) fx.float(v.worldPosition().add(new THREE.Vector3(0, 0.3, 0)), (STATUS_DEFS[e.statusId]?.name || String(e.statusId || '').replace(/_/g, ' ')).toUpperCase(), '#ffe08a', 14); break; }
+            case 'status': { const v = this.view(e.unitId); if (v?.model && e.statusId === 'floored') { v.model.floored = true; if (!hiddenEnemy(v)) g.audio?.play?.('fall', { at: v.unit, volume: .5 }); } if (v && e.statusId !== 'shaken' && (v.unit.side === 'player' || g.isVisible(v.unit))) fx.float(v.worldPosition().add(new THREE.Vector3(0, 0.3, 0)), (STATUS_DEFS[e.statusId]?.name || String(e.statusId || '').replace(/_/g, ' ')).toUpperCase(), '#ffe08a', 14); break; }
             case 'stress': { const v = this.view(e.unitId); if (v) { v.drawBar(); if (e.breakdown) { g.audio?.play?.('stressHit'); fx.float(v.worldPosition(), 'BREAKDOWN', '#c38bff', 22); await this.d(0.4); } } break; }
+            case 'stand': { const v = this.view(e.unitId); if (v?.model) v.model.floored = false; break; }
+            case 'windup': case 'windbreak': {
+                const v = this.view(e.unitId); g.refreshHazards?.(); if (!v || hiddenEnemy(v)) break;
+                fx.float(v.worldPosition().add(new THREE.Vector3(0, 0.4, 0)), e.t === 'windbreak' ? 'INTERRUPTED' : e.abilityId === 'batter' ? 'LOWERS ITS HEAD' : 'DRAWS BREATH', e.t === 'windbreak' ? '#5ff2d6' : '#ffb347', 20);
+                if (e.t === 'windup') g.hud.log(`${v.unit.name}: ${ABILITIES[e.abilityId].name} next turn.`, '', { tactical: true, kind: 'alert' });
+                await this.d(0.45); break;
+            }
             case 'reaction': {
                 const v = this.view(e.watcherId); if (hiddenEnemy(v)) break;
                 if (v) {
                     if (v.unit.side === 'enemy' && (g.isVisible ? g.isVisible(v.unit) : true)) {
-                        this.setActiveEnemy(e.watcherId, `${v.unit.name || 'HOSTILE'} · OVERWATCH!`.toUpperCase(), 'shoot');
+                        this.setActiveEnemy(e.watcherId, `${v.unit.name || 'Hostile'} · overwatch!`, 'shoot');
                         const pos = v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5);
                         this.focusEnemyOverview(v.unit, pos, { distance: 18, pitchDeg: 68, speed: 7.2 });
                         fx.calloutRing?.(pos, 0xffb347, 0.38);
@@ -816,7 +831,7 @@ export class EventPlayer {
             case 'overwatch': {
                 const v = this.view(e.unitId);
                 if (v?.unit?.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
-                    this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · OVERWATCH`.toUpperCase(), 'move');
+                    this.setActiveEnemy(e.unitId, `${v.unit.name || 'Hostile'} · overwatch`, 'move');
                     this.observeAt('intel', 'Overwatch set', v.unit, { dedupeKey: `ow:${v.id}` });
                     this.focusEnemyOverview(v.unit, v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), { distance: 18, pitchDeg: 68, speed: 6.5 });
                 }
@@ -830,7 +845,7 @@ export class EventPlayer {
                 const v = this.view(e.unitId);
                 if (v) {
                     if (v.unit.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
-                        this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · ${(ABILITIES[e.abilityId]?.name || e.abilityId || 'ABILITY')}`.toUpperCase(), 'attack');
+                        this.setActiveEnemy(e.unitId, `${v.unit.name || 'Hostile'} · ${(ABILITIES[e.abilityId]?.name || e.abilityId || 'Ability')}`, 'attack');
                         this.focusEnemyOverview(v.unit, v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), { distance: 18, pitchDeg: 68, speed: 6.5 });
                         v.pulseAction?.('throw');
                     }
@@ -876,7 +891,12 @@ export class EventPlayer {
                 break;
             }
             case 'outcome': g.ambience?.stopMusic?.(); g.audio?.play?.(e.winner === 'player' ? 'uiVictory' : 'uiDefeat'); g.onOutcome(e); break;
-            case 'spawn': await g.onSpawn(e); { const v = this.view(e.unitId); if (v) fx.float(v.worldPosition(), 'SPAWNED', '#b388ff', 16); } break;
+            case 'spawn': {
+                await g.onSpawn(e); const v = this.view(e.unitId); if (!v) break;
+                if (e.from) { const old = this.view(e.from); if (old) { old.setVisible(false); old.gone = true; } if (v.model) v.model.fallAmt = 1; }
+                if (v.unit.side === 'player' || g.isVisible(v.unit)) { fx.float(v.worldPosition(), e.risen ? 'GETS UP' : 'SPAWNED', e.risen ? '#a9cf7a' : '#b388ff', 16); if (e.risen) await this.d(0.5); }
+                break;
+            }
             case 'burst': g.audio?.play?.(e.item === 'vortex_jar' ? 'anemoBurst' : 'smokePop', { at: e }); fx.burst(e, e.radius, e.item); await this.d(0.15); break;
             case 'leap': {
                 const v = this.view(e.unitId); if (!v) break;
@@ -894,7 +914,7 @@ export class EventPlayer {
             case 'splinters': for (const p of e.to) fx.tracer(new THREE.Vector3(e.from.x, e.from.h + 1, e.from.y), new THREE.Vector3(p.x, p.h, p.y), 0xd9d2c4); g.audio.play('glassShatter', { at: e.from, volume: 0.4 }); await this.d(0.18); break;
             case 'fuse': fx.calloutRing({ x: e.x, y: e.y, h: e.h }, 0xffb347, 0.8, e.radius); g.refreshHazards?.(); await this.d(0.2); break;
             case 'spoils': { const v = this.view(e.unitId); if (v) { v.drawBar(); fx.float(v.worldPosition(), [e.ap ? `+${e.ap} AP` : '', e.hp ? `+${e.hp} HP` : '', e.armor ? `+${e.armor} ARMOUR` : ''].filter(Boolean).join('  '), '#5ff2d6', 18); } g.hud?.refresh?.(); await this.d(0.2); break; }
-            case 'pulse': fx.calloutRing({ x: e.x + 0.5, y: e.y + 0.5, h: e.z + 1.1 }, 0xe8d9a8, 0.7, e.radius); await this.d(0.15); break;
+            case 'pulse': if (hiddenEnemy(this.view(e.unitId))) break; if (e.howl) { g.scene.shake = .9; this.shock({ x: e.x + .5, y: e.y + .5 }, e.radius + 3, .5, e.unitId); g.atmosphere?.ring({ x: e.x + .5, y: e.y + .5, h: e.z + 1.6 }, e.radius); } if (e.lamp) g.atmosphere?.pull({ x: e.x + .5, y: e.y + .5, h: e.z + 1.8 }, e.radius); fx.calloutRing({ x: e.x + 0.5, y: e.y + 0.5, h: e.z + 1.1 }, e.lamp ? 0xffdf9a : 0xe8d9a8, 0.7, e.radius); await this.d(0.15); break;
             case 'fixed': { const v = this.view(e.unitId); if (v) { v.drawBar(); fx.float(v.worldPosition(), ({ stim: '+1 AP', plate_patch: 'ARMOUR PATCHED', salts: 'STEADIED' })[e.itemId] || '', '#5ff2d6', 15); } g.hud?.refresh?.(); break; }
             case 'mended': { const v = this.view(e.unitId); if (v) { v.drawBar(); fx.float(v.worldPosition(), `${PARTS_TEXT[e.part] || e.part} MENDED`, '#5ff2d6', 15); } break; }
             case 'blink': {
@@ -912,7 +932,7 @@ export class EventPlayer {
                 const v = this.view(e.unitId);
                 if (v) {
                     if (v.unit.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
-                        this.setActiveEnemy(e.unitId, `${v.unit.name || 'HOSTILE'} · RELOADING`.toUpperCase(), 'move');
+                        this.setActiveEnemy(e.unitId, `${v.unit.name || 'Hostile'} · reloading`, 'move');
                         this.focusEnemyOverview(v.unit, v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5), { distance: 18, pitchDeg: 68, speed: 6.5 });
                     }
                     fx.float(v.worldPosition(), 'RELOAD', '#b0bec5', 14);

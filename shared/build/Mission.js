@@ -37,14 +37,16 @@ export function missionFromMap(map, { seed = 1 } = {}) {
         taken.add(key(pos)); enemy.push({ type, group, pos: { x: pos.x, y: pos.y, z: pos.z }, ...(facing ? { facing } : {}) });
     };
     (map.spawns?.enemy || []).forEach((e, i) => { const at = near(e.x, e.y, e.h ?? null); if (at && search.nodes.has(key(at))) put(e.type || 'cultist', at, e.group ?? i, 3, e.facing); else problems.push(`Enemy ${i + 1} cannot be reached.`); });
-    const guards = enemy.length, squads = map.spawns?.squads ?? (guards ? 0 : 5);
+    const guards = enemy.length, sides = map.spawns?.garrisons?.filter(g => GARRISONS[g]) || [], squads = (map.spawns?.squads ?? (guards ? 0 : 5)) + (sides.length > 1 && !guards ? sides.length - 1 : 0);
     if (squads) {
         const far = cells.filter(c => Math.hypot(c.x - start.x, c.y - start.y) + 3 * Math.abs(c.z - start.z) > 18), posts = enemy.map(e => e.pos);
         for (let n = 0; n < squads && far.length; n++) {
             const pick = Array.from({ length: 24 }, () => far[Math.floor(rng.next() * far.length)]).map(c => ({ c, score: Math.min(12, ...posts.map(p => Math.hypot(p.x - c.x, p.y - c.y) + 3 * Math.abs(p.z - c.z))) + (room(c) >= 0 ? 4 : 0) + (c.z > start.z + 2 ? 2 : 0) + rng.next() })).sort((a, b) => b.score - a.score)[0].c;
             posts.push(pick);
         }
-        const sets = GARRISONS[map.spawns?.garrison]?.squads || SQUADS; posts.slice(guards).forEach((p, g) => sets[(g + seed) % sets.length].forEach(t => put(t, p, g + 20)));
+        const sets = GARRISONS[map.spawns?.garrison]?.squads || SQUADS, spots = posts.slice(guards);
+        if (sides.length > 1) sectors(spots, sides.length, start).forEach(({ p, side }, g) => { const own = GARRISONS[sides[side]].squads; own[(g + seed) % own.length].forEach(t => put(t, p, g + 20)); });
+        else spots.forEach((p, g) => sets[(g + seed) % sets.length].forEach(t => put(t, p, g + 20)));
     }
     const buildings = compiled.buildings.filter(b => !b.solid && !b.structure).map(b => {
         const x0 = Math.max(0, Math.floor(b.box[0])), y0 = Math.max(0, Math.floor(b.box[1]));
@@ -65,9 +67,14 @@ export function missionFromMap(map, { seed = 1 } = {}) {
     return {
         id: map.id, name: map.name, store, rooms, buildings, problems, map,
         spawns: { player, enemy }, objective,
-        meta: { kind: 'build', seed, ...(map.sky ? { sky: map.sky } : {}), ...(map.brief ? { brief: map.brief } : {}), ...(GARRISONS[map.spawns?.garrison]?.tint ? { foeTint: GARRISONS[map.spawns.garrison].tint } : {}), ...(map.weather || map.strikes ? { hazards: { weather: WEATHERS[map.weather] ? map.weather : null, strikes: map.strikes || null, lane: map.lane || null } } : {}), theme: map.theme || 'Built', lighting: map.lighting || 'dusk', timeOfDay: map.lighting || 'dusk', streetDatum: compiled.base - 1, cutLevels: [...cuts, Infinity], defaultCut: map.outside === 'dark' && cuts.find(c => c > start.z + 2.4) || Infinity, build: true, plot: { family: map.plot || 'downtown', seed }, lineOfPlay: { main: [[player[0]?.x || 0, player[0]?.y || 0], [goal.x, goal.y]], flanks: tactics.flanks.map(f => ({ path: f.cells })) }, ...tactics, imageGenerated: false },
+        meta: { kind: 'build', seed, ...(map.sky ? { sky: map.sky } : {}), ...(map.brief ? { brief: map.brief } : {}), ...(!(map.spawns?.garrisons?.length > 1) && GARRISONS[map.spawns?.garrison]?.tint ? { foeTint: GARRISONS[map.spawns.garrison].tint } : {}), ...(map.weather || map.strikes ? { hazards: { weather: WEATHERS[map.weather] ? map.weather : null, strikes: map.strikes || null, lane: map.lane || null } } : {}), theme: map.theme || 'Built', lighting: map.lighting || 'dusk', timeOfDay: map.lighting || 'dusk', streetDatum: compiled.base - 1, cutLevels: [...cuts, Infinity], defaultCut: map.outside === 'dark' && cuts.find(c => c > start.z + 2.4) || Infinity, build: true, plot: { family: map.plot || 'downtown', seed }, lineOfPlay: { main: [[player[0]?.x || 0, player[0]?.y || 0], [goal.x, goal.y]], flanks: tactics.flanks.map(f => ({ path: f.cells })) }, ...tactics, imageGenerated: false },
         visual: { decor: compiled.lamps, hints: {}, roadPaint: null }
     };
+}
+function sectors(posts, count, start) {
+    const cx = posts.reduce((n, p) => n + p.x, 0) / posts.length, cy = posts.reduce((n, p) => n + p.y, 0) / posts.length, turn = Math.atan2(start.y - cy, start.x - cx);
+    const round = posts.map((p, i) => ({ p, i, a: (Math.atan2(p.y - cy, p.x - cx) - turn + Math.PI * 4) % (Math.PI * 2) })).sort((a, b) => a.a - b.a || a.i - b.i);
+    return round.map(({ p }, n) => ({ p, side: Math.min(count - 1, Math.floor(n * count / round.length)) }));
 }
 export function reviewMap(map, opts) {
     const m = missionFromMap(map, opts), s = m.store, notes = s.build.warnings.map(w => ({ ref: w.ref, level: 'warning', text: w.text })), start = m.spawns.player[0];

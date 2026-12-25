@@ -25,6 +25,8 @@ export const STATUS_DEFS = Object.freeze({
     suppressed: { rounds: 1, accuracyMult: 0.6, tags: ['fear'] },
     braced: { rounds: 1, armorBonus: 2, tags: ['buff'] },
     staggered: { rounds: 1, accuracyMult: 0.8, untilOwnTurn: true, tags: ['move'] },
+    shaken: { name: 'Shaken', rounds: 1, accuracyMult: 0.88, tags: ['concussion'] },
+    floored: { name: 'Knocked down', rounds: 1, apPenalty: -1, untilOwnTurn: true, noReaction: true, tags: ['concussion'] },
     surprised: { rounds: 1, apPenalty: -1, noReaction: true, tags: ['breach'] },
     marked: { rounds: 2, spreadMult: 0.78, damageBonus: 2, tags: ['debuff'] },
     panicked: { rounds: 1, apMult: 0.5, noAbilities: true, tags: ['stress'] }

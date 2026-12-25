@@ -6,6 +6,8 @@ import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { MAT } from '../voxel/Materials.js';
 import { createRng, hashString } from '../util/Rng.js';
 import { facingToward } from '../battle/Units.js';
+import { bandOf } from '../content/factions.js';
+import { WEATHERS } from '../content/hazards.js';
 
 export const TEST_TIMES = Object.freeze(['day', 'dawn', 'dusk', 'overcast', 'night', 'night-ops', 'noir']);
 export const TEST_LIMITS = Object.freeze({ perType: 12, total: 24, podSize: [1, 4], rounds: [3, 60], minSpawnDistance: 10 });
@@ -20,7 +22,12 @@ export const TEST_PRESETS = Object.freeze({
     swarm: { name: 'Mixed swarm', enemies: { cultist: 4, archer: 3, pyromancer: 2, brute: 2, warden_foe: 2 } },
     command_pod: { name: 'Command Pod', enemies: { officer: 1, heavy_gunner: 1, medic: 1, breacher: 1 } },
     heavy_assault: { name: 'Heavy Siege Force', enemies: { officer: 1, heavy_gunner: 1, demolisher: 1, sniper: 1, gun_drone: 2 } },
-    solo: { name: 'Single target', enemies: { cultist: 1 } }
+    solo: { name: 'Single target', enemies: { cultist: 1 } },
+    cordon: { name: 'Cordon squad', enemies: { cordon_rifle: 2, cordon_marksman: 1, cordon_shield: 1, cordon_sapper: 1, cordon_hose: 1 } },
+    interlopers: { name: 'Interlopers', enemies: { hush_hound: 3, howler: 1, gatebreaker: 1, lampjaw: 1, corner_thief: 1 } },
+    risen: { name: 'The Risen', enemies: { shambler: 5, runner: 3, bloater: 1, gravecaller: 1 } },
+    dead_line: { name: 'Cordon against Risen', enemies: { cordon_rifle: 2, cordon_shield: 1, cordon_marksman: 1, shambler: 5, runner: 2, bloater: 1 } },
+    three_way: { name: 'Three-way war', enemies: { cultist: 2, brute: 1, officer: 1, cordon_rifle: 2, cordon_shield: 1, cordon_hose: 1, shambler: 4, bloater: 1, runner: 2 } }
 });
 
 export function sanitizeTest(t) {
@@ -46,16 +53,19 @@ export function sanitizeTest(t) {
     const rounds = t.rounds == null || t.rounds === '' || !Number.isFinite(r) || r <= 0 ? null : Math.min(TEST_LIMITS.rounds[1], Math.max(TEST_LIMITS.rounds[0], Math.round(r)));
     return {
         enemies, podSize, alerted: t.alerted === true, objective: t.objective === 'eliminate' ? 'eliminate' : 'map', rounds,
-        timeOfDay: TEST_TIMES.includes(t.timeOfDay) ? t.timeOfDay : null
+        timeOfDay: TEST_TIMES.includes(t.timeOfDay) ? t.timeOfDay : null,
+        ...(t.arsenal === false ? { arsenal: false } : {}), ...(t.god === true ? { god: true } : {}), ...(WEATHERS[t.weather] ? { weather: t.weather } : {}),
+        ...(Number.isInteger(t.rubble) && t.rubble > 0 ? { rubble: Math.min(200, t.rubble) } : {})
     };
 }
 
-export const isTestActive = test => !!test && (!!test.enemies || test.alerted || test.objective !== 'map' || !!test.rounds || !!test.timeOfDay);
+export const isTestActive = test => !!test && (!!test.enemies || test.alerted || test.objective !== 'map' || !!test.rounds || !!test.timeOfDay || !!test.weather);
 
 export function applyTestGround(mission, test, seed = 1) {
     if (!isTestActive(test)) return null;
     mission.meta ||= {};
     if (test.timeOfDay) mission.meta.timeOfDay = test.timeOfDay;
+    if (test.weather && mission.store.build) { mission.meta.hazards = { ...(mission.meta.hazards || {}), weather: test.weather }; if (mission.map) mission.map = { ...mission.map, weather: test.weather }; if (mission.meta.brief?.conditions) mission.meta.brief = { ...mission.meta.brief, conditions: [{ kind: 'weather', name: WEATHERS[test.weather].name, text: WEATHERS[test.weather].text }, ...mission.meta.brief.conditions.filter(c => c.kind !== 'weather')] }; }
     if (test.objective === 'eliminate') mission.objective = { kind: 'eliminate', text: 'Test ground: eliminate every hostile.' };
     if (test.rounds) mission.objective = { ...(mission.objective || { kind: 'eliminate' }), turns: test.rounds };
     let enemies = null;
@@ -97,10 +107,16 @@ export function placeTestEnemies(mission, test, seed = 1) {
         if (c && anchors.every(a => Math.hypot(a.x - c.x, a.y - c.y) + Math.abs(a.z - c.z) >= 6)) anchors.push(c);
     }
 
-    const queues = test.enemies.map(e => Array(e.count).fill(e.type)), units = [];
-    while (queues.some(q => q.length)) for (const q of queues) if (q.length) units.push(q.shift());
-    const pods = [];
-    for (let i = 0; i < units.length; i += test.podSize) pods.push(units.slice(i, i + test.podSize));
+    const bands = [...new Set(test.enemies.map(e => bandOf(e.type)))], sides = bands.map(band => {
+        const queues = test.enemies.filter(e => bandOf(e.type) === band).map(e => Array(e.count).fill(e.type)), units = [], own = [];
+        while (queues.some(q => q.length)) for (const q of queues) if (q.length) units.push(q.shift());
+        for (let i = 0; i < units.length; i += test.podSize) own.push(units.slice(i, i + test.podSize));
+        return own;
+    }), pods = sides.flat();
+    if (sides.length > 1) {
+        const cx = anchors.reduce((n, a) => n + a.x, 0) / anchors.length, cy = anchors.reduce((n, a) => n + a.y, 0) / anchors.length, turn = Math.atan2(start.y - cy, start.x - cx), used = anchors.slice(0, Math.max(pods.length, 3)).map((a, i) => ({ a, i, k: (Math.atan2(a.y - cy, a.x - cx) - turn + Math.PI * 4) % (Math.PI * 2) })).sort((p, q) => p.k - q.k || p.i - q.i);
+        if (used.length >= pods.length) anchors.splice(0, anchors.length, ...used.map(q => q.a));
+    }
     const taken = new Set(), key = c => `${c.x},${c.y},${c.z}`, out = [];
     pods.forEach((pod, g) => {
         const anchor = anchors[g % Math.max(1, anchors.length)];

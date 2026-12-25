@@ -107,5 +107,5 @@ test('aim HUD displays trajectory per-part odds, caliber label, and weapon-balan
  assert.match(el.innerHTML,/61%/);
  assert.match(el.innerHTML,/21%/);
  assert.match(el.innerHTML,/7\.62×51 mm NATO/);
- assert.match(el.innerHTML,/<b>16<\/b><small>BULLET DMG/);
+ assert.match(el.innerHTML,/<b>16<\/b><small>Bullet dmg/);
 });

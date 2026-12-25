@@ -5,6 +5,7 @@ import { shell } from './Wreckage.js';
 import { applyClimate, climateFor, climateNotes } from './Climate.js';
 import { surfaceLook } from './Surfaces.js';
 import { createRng, hashString } from '../util/Rng.js';
+import { FACTION_MAPS } from '../content/factions.js';
 import { GARRISONS } from '../content/garrisons.js';
 
 const SKIES = {
@@ -106,10 +107,10 @@ export function makeWorld(id, seed = 1, changes = null) {
         size: { info: { name: w.name, theme: w.shelf, text: w.text, times: [time], fixed: true }, width: L.size[0], depth: L.size[1], surface: w.surface || 'paving', outside: indoor ? 'dark' : w.outside || 'plain', skin: { extends: 'downtown', looks }, sky, ...(w.foliage ? { foliage: w.foliage } : {}), ...(w.outsideTrees ? { outsideTrees: w.outsideTrees.map(k => (k === 'boulder' ? 'rock' : k)) } : {}), ...(w.outsideArt ? { outsideArt: w.outsideArt } : {}), ...(w.outsideGap ? { outsideGap: w.outsideGap } : {}) },
         make(s) {
             let n = s.seed; s.dressed = doc => { if (w.inner) { doc.inner ??= w.inner; for (const r of doc.rooms || []) r.look ??= w.inner; } if (!w.walls || !doc.blocks?.length) return; const [wall, roof] = w.walls[n++ % w.walls.length], base = typeof doc.skin === 'string' ? doc.skin : doc.skin?.extends; doc.skin = { extends: base, looks: { ...looks, wall: surfaceLook(wall), roof: surfaceLook(roof), pitched: surfaceLook(roof) } }; };
-            L.make(s, { small: w.build, yards: YARD, ...w, climate }); applyClimate(s, w, climate); s.map.id = `world-${id}`; s.map.seed = seed; s.map.brief = { shelf: w.shelf, code: shelfCode(w, seed), text: w.text, ref: w.ref, mark: `w_${w.mark.kind}`, changes: list.map(k => ({ name: ALTERATIONS[k].name, text: ALTERATIONS[k].text })) }; s.map.spawns.garrison = climate.garrison;
+            L.make(s, { small: w.build, yards: YARD, ...w, climate }); applyClimate(s, w, climate); s.map.id = `world-${id}`; s.map.seed = seed; s.map.brief = { shelf: w.shelf, code: shelfCode(w, seed), text: w.text, ref: w.ref, mark: `w_${w.mark.kind}`, changes: list.map(k => ({ name: ALTERATIONS[k].name, text: ALTERATIONS[k].text })) }; const sides = FACTION_MAPS[id] || [climate.garrison]; s.map.spawns.garrison = sides[0]; if (sides.length > 1) s.map.spawns.garrisons = sides;
             for (const k of list) alter(s, k, { ...w, climate });
             if (w.ruin) shell(s, w.ruin, 3.1);
-            s.map.brief.conditions = [...climateNotes(s.map), { kind: 'foes', name: GARRISONS[climate.garrison].name, text: GARRISONS[climate.garrison].text }];
+            s.map.brief.conditions = [...climateNotes(s.map), ...sides.map(g => ({ kind: 'foes', name: GARRISONS[g].name, text: GARRISONS[g].text })), ...(sides.length > 1 ? [{ kind: 'foes', name: 'At war', text: 'They fight each other as well as you. Noise brings them together.' }] : [])];
         }
     };
     return composeSite(`world-${id}`, seed, recipe);

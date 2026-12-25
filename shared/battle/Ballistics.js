@@ -6,7 +6,7 @@ import { castRay, fitArc, traceArc } from '../voxel/Raycast.js';
 import { materialById, MAT } from '../voxel/Materials.js';
 import { coverAgainst, COVER } from '../voxel/Cover.js';
 import { createRng, hashString } from '../util/Rng.js';
-import { FACING_VEC, alive, hasStatus, partArmor, SHOULDER } from './Units.js';
+import { foes, FACING_VEC, alive, hasStatus, partArmor, SHOULDER } from './Units.js';
 import { traceDistance, projectileDamage, bulletDamageSummary, roundsFor, weaponBuild, fireMode as resolveFireMode } from './FireControl.js';
 import { B } from '../content/balance.js';
 
@@ -642,7 +642,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
     const centerTrace = traceCenterTrajectory(battle, shooter, o, target, built, { heat, highGround: aimHighGround });
     const initHighGround = aim.unitId
         ? shooter.z - (battle.unit?.(aim.unitId)?.z ?? shooter.z) >= 2
-        : (centerTrace?.kind === 'unit' && centerTrace.unit.side !== shooter.side)
+        : (centerTrace?.kind === 'unit' && foes(centerTrace.unit, shooter))
             ? shooter.z - centerTrace.unit.z >= 2
             : aimHighGround;
     const stability = recoilStability(shooter, { highGround: initHighGround });
@@ -677,7 +677,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
                 const sampled = perRoundProj === 1 ? sr : sampleConeRay(sr.recoilDir, sr.roundSpread, rng);
                 const res = traceProjectile(battle, o, sampled.dir, maxDist, { ignore: shooter.id, energy: built.energy || 0, velocity: built.velocity || 0, zeroRange: built.range || 0, phase: built.phase || 0 });
                 if (res.kind === 'unit') {
-                    if (res.unit.side === shooter.side) {
+                    if (!foes(res.unit, shooter)) {
                         friendly++;
                     } else {
                         const rec = ensureRec(res.unit);
@@ -730,7 +730,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
                 || (Math.hypot(a.unit.x + 0.5 - o.x, a.unit.y + 0.5 - o.y) - Math.hypot(b.unit.x + 0.5 - o.x, b.unit.y + 0.5 - o.y))
             );
             focusUnit = ranked[0].unit;
-        } else if (centerTrace?.kind === 'unit' && centerTrace.unit.side !== shooter.side) {
+        } else if (centerTrace?.kind === 'unit' && foes(centerTrace.unit, shooter)) {
             focusUnit = centerTrace.unit;
         }
     }
@@ -753,7 +753,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
         || (topPart && topPart[1] > 0 ? topPart[0] : null)
         || 'torso';
     const flankFrom = o.step || shooter;
-    const focusFlanked = focusUnit && focusUnit.side !== shooter.side
+    const focusFlanked = focusUnit && foes(focusUnit, shooter)
         ? coverAgainst(battle.store, focusUnit.x, focusUnit.y, focusUnit.z, flankFrom.x, flankFrom.y, flankFrom.z) === COVER.NONE
         : false;
     const expectedDamage = focusRec ? Math.round(focusRec.damageSum / salvos) : 0;
@@ -835,7 +835,7 @@ export function resolveAimPoint(battle, shooter, origin, point, maxDist = 60, { 
 export function aimedUnit(battle, shooter, point, filter = null) {
     let best = null, bd = 1.1;
     for (const t of battle.units) {
-        if (!alive(t) || t.side === shooter.side || (filter && !filter(t))) continue;
+        if (!alive(t) || !foes(t, shooter) || (filter && !filter(t))) continue;
         const c = partCentre(t, 'torso'), d = Math.hypot(c.x - point.x, c.y - point.y, (c.h - point.h) * 0.6);
         if (d < bd) { bd = d; best = t; }
     }
@@ -848,7 +848,7 @@ export function stickyAim(battle, shooter, origin, point, { filter = null, maxDe
     const d = dv.map(c => c / L);
     let best = null;
     for (const t of battle.units) {
-        if (!alive(t) || t.side === shooter.side || (filter && !filter(t))) continue;
+        if (!alive(t) || !foes(t, shooter) || (filter && !filter(t))) continue;
 
         for (const part of t.drone ? ['torso'] : ['torso', 'head', 'legs', 'armL', 'armR']) {
             if (t.parts?.[part]?.disabled && part !== 'torso') continue;
@@ -877,7 +877,7 @@ export function partUnderRay(battle, shooter, origin, point, { filter = null } =
     const maxT = cover.hit ? cover.t : reach;
     let best = null;
     for (const t of battle.units) {
-        if (!alive(t) || t.side === shooter.side || (filter && !filter(t))) continue;
+        if (!alive(t) || !foes(t, shooter) || (filter && !filter(t))) continue;
         const hit = rayUnit(origin, d, t, maxT, battle.store);
         if (hit && (!best || hit.t < best.t)) best = { unit: t, part: hit.part, t: hit.t };
     }
@@ -890,7 +890,7 @@ export function aimFriction(battle, shooter, origin, point, { filter = null, deg
     if (L < 1e-6) return 1;
     const d = dv.map(c => c / L);
     for (const t of battle.units) {
-        if (!alive(t) || t.side === shooter.side || (filter && !filter(t))) continue;
+        if (!alive(t) || !foes(t, shooter) || (filter && !filter(t))) continue;
         for (const part of ['torso', 'head']) {
             const c = partCentre(t, part), v = [c.x - origin.x, c.y - origin.y, c.h - origin.h], along = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
             if (along <= 0.5) continue;

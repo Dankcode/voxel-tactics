@@ -1,6 +1,7 @@
 import { WRECKING } from './jewels.js';
 import { RECRUITS, RECRUIT_SKILLS, PRIMARY_EXTRAS, SIDE_OPTIONS } from './arsenal.js';
 import { RELICS } from './relics.js';
+import { BANDS, FACTION_ENEMIES, STRANGE_SKILLS } from './factions.js';
 export const UNIT_HP = 30;
 export const BODY = Object.freeze({
 
@@ -69,7 +70,8 @@ export const ENEMIES = Object.freeze({
     gun_drone: { id: 'gun_drone', name: 'Armed Drone', faction: 'syndicate', art: 'drone', drone: true, hp: 15, accuracy: 0.66, mobility: 4.0, will: 9, armor: 'light',
         weapons: ['smg'], items: {}, abilities: [],
         visual: { gunPod: true, ringColor: 0xff5252 },
-        role: 'Lightly armoured combat quadcopter mounting a rapid-fire 45 ACP gun pod and tactical optics.' }
+        role: 'Lightly armoured combat quadcopter mounting a rapid-fire 45 ACP gun pod and tactical optics.' },
+    ...FACTION_ENEMIES
 });
 
 export const ABILITIES = Object.freeze({
@@ -95,7 +97,7 @@ export const ABILITIES = Object.freeze({
     launch_drone: { id: 'launch_drone', name: 'Launch Drone', wp: 0, ap: 1, cooldown: 3, max: 2, text: 'Enemy techs: put a search drone in the air beside them (two at most, one launch every 3 rounds).' },
     mark_target: { id: 'mark_target', name: 'Mark Target', targeting: 'enemy', wp: 1, ap: 1, range: 20, text: 'Paint a visible hostile (+22% hit chance and +2 incoming damage per hit for two rounds).' },
     field_shield: { id: 'field_shield', name: 'Aegis Shield', targeting: 'self', wp: 2, ap: 1, radius: 5, text: 'Project kinetic plating around yourself and allies within 5 tiles (+2 armour until next turn).' },
-    ...RECRUIT_SKILLS, ...WRECKING,
+    ...RECRUIT_SKILLS, ...WRECKING, ...STRANGE_SKILLS,
     ...Object.fromEntries(Object.entries(RELICS).filter(([, r]) => r.kind === 'power'))
 });
 
@@ -117,12 +119,15 @@ export const ENEMY_PODS = Object.freeze({
     breach: ['breacher', 'breacher', 'medic'],
     overwatch: ['sniper', 'archer', 'officer'],
     demolition: ['demolisher', 'heavy_gunner', 'pyromancer'],
-    drone_hunter: ['tech', 'search_drone', 'gun_drone']
+    drone_hunter: ['tech', 'search_drone', 'gun_drone'],
+    cordon: ['cordon_rifle', 'cordon_shield', 'cordon_marksman'],
+    siege: ['cordon_sapper', 'cordon_hose', 'cordon_shield'],
+    pack: ['hush_hound', 'hush_hound', 'hush_hound'],
+    dead: ['shambler', 'shambler', 'runner'],
+    grave: ['gravecaller', 'shambler', 'bloater']
 });
 
-export const FACTIONS = Object.freeze({
-    syndicate: { id: 'syndicate', name: 'The Syndicate', text: 'Organised crime crews holding homes, shops and warehouses.' }
-});
+export const FACTIONS = BANDS;
 
 export const CALLSIGNS = Object.freeze(['Reyes', 'Kowalski', 'Okafor', 'Tanaka', 'Moreau', 'Lindqvist', 'Haddad', 'Novak']);
 

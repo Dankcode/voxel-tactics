@@ -41,7 +41,7 @@ export function flushShot(battle, u, w, threats, { T = { flush: 1 } } = {}) {
     if (u.ap < shotAp || (u.ammo[w.id] || 0) < 1) return null;
     const store = battle.store, mode = heaviestMode(u, w), rounds = Math.min(u.ammo[w.id] || 0, FIRE_MODES[mode] || 1);
     const perAction = rounds * (w.voxel || 0) * FLUSH.hitShare * (u.buffs?.demolish ? 2 : 1);
-    const mates = battle.unitsOf(u.side).filter(o => o.id !== u.id && !o.drone);
+    const mates = battle.friendsOf(u).filter(o => o.id !== u.id && !o.drone);
     let best = null;
     for (const t of threats) {
         if (t.ghost && t.age > FLUSH.maxAge) continue;

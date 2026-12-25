@@ -4,13 +4,14 @@ import { projectileDamage, roundsFor, shotRange } from './FireControl.js';
 import { alive, hasStatus } from './Units.js';
 import { evaluateBallisticShot } from './Ballistics.js';
 import { enemyThreats } from './EnemyAi.js';
+import { isStrange } from './Strange.js';
 
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const ballistic = u => u.weapons.map(id => WEAPONS[id]).find(w => w?.kind === 'ballistic' && (u.ammo[w.id] ?? 0) > 0) || null;
 const hasThrowable = u => Object.entries(u.items || {}).some(([id, n]) => n > 0 && THROWABLES[id] && !THROWABLES[id].placed && THROWABLES[id].kind !== 'gadget');
 
 export function podMembers(battle, group) {
-    return battle.units.filter(o => o.side === 'enemy' && alive(o) && !o.drone && !WALKERS[o.type] && (o.group ?? 0) === group).sort(byId);
+    return battle.units.filter(o => o.side === 'enemy' && alive(o) && !o.drone && !WALKERS[o.type] && !isStrange(o) && (o.group ?? 0) === group).sort(byId);
 }
 
 export function podPlan(battle, group) {

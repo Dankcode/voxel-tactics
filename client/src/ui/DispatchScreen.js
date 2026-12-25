@@ -10,7 +10,7 @@ function doctrineSummary(battle) {
  const note = battle.biome && BIOME_DOCTRINE_NOTES[battle.biome] ? BIOME_DOCTRINE_NOTES[battle.biome] : 'Hostiles execute standard biome-aware patrol and cover tactics.';
  const top = Object.entries(battle.aiTuning || {}).filter(([, v]) => v >= 1.1).sort((a, b) => b[1] - a[1]).slice(0, 4);
  const chips = top.map(([k, v]) => `<span>${esc(k)} ×${v}</span>`).join('');
- return `<div class="dispatch-intel"><b>Hostile AI Doctrine${battle.biome ? ` · ${esc(battle.biome.replace(/_/g, ' ').toUpperCase())}` : ''}</b><p>${esc(note)}</p>${chips ? `<div class="gate-list">${chips}</div>` : ''}</div>`;
+ return `<div class="dispatch-intel"><b>Hostile AI Doctrine${battle.biome ? ` · ${esc(battle.biome.replace(/_/g, ' '))}` : ''}</b><p>${esc(note)}</p>${chips ? `<div class="gate-list">${chips}</div>` : ''}</div>`;
 }
 
 export function reviewDispatch(root,session) {

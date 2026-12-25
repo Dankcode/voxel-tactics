@@ -6,6 +6,7 @@ import { ARMOR, WEAPONS, THROWABLES } from '../content/weapons.js';
 import { STATUS_DEFS } from '../elements/Elements.js';
 import { B } from '../content/balance.js';
 import { perksOf } from './Perks.js';
+import { bandOf } from '../content/factions.js';
 
 export const FACINGS = Object.freeze(['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']);
 export const FACING_VEC = Object.freeze({ n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0], nw: [-1, -1] });
@@ -38,6 +39,7 @@ export function createUnit(typeId, side, pos, id, overrides = {}) {
         weapons, weapon: weapons[0], ammo, items: { ...def.items }, inventory:packItems(def.items), abilities: def.abilities.slice(),
         statuses: [], overwatch: null, reactionsLeft: 1, recoilHeat: 0, alerted: side === 'player', group: overrides.group ?? null,
         down: false, dead: false, formationId: null, buffs: {}, stats: { shots: 0, hits: 0, damage: 0, kills: 0 },
+        ...(side === 'enemy' && ENEMIES[typeId] ? { band: bandOf(typeId) } : {}),
         ...overrides.extra
     };
     initializeEquipment(unit,def);
@@ -51,6 +53,7 @@ export function createUnit(typeId, side, pos, id, overrides = {}) {
 }
 
 export const alive = u => !u.dead && !u.down && !u.extracted;
+export const foes = (a, b) => a.side !== b.side || (a.side === 'enemy' && !!a.band && !!b.band && a.band !== b.band);
 export const hasStatus = (u, id) => u.statuses.some(s => s.id === id);
 export function addStatus(u, id, rounds) {
     const def = STATUS_DEFS[id]; if (!def) return null;
@@ -71,6 +74,7 @@ export function accuracyMult(u) {
     if (u.parts.head.disabled) m *= 0.8;
     if (hasStatus(u, 'suppressed')) m *= STATUS_DEFS.suppressed.accuracyMult;
     if (hasStatus(u, 'staggered')) m *= STATUS_DEFS.staggered.accuracyMult;
+    if (hasStatus(u, 'shaken')) m *= STATUS_DEFS.shaken.accuracyMult;
     if (u.stress >= 75) m *= 0.9;
     return m;
 }

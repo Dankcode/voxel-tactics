@@ -1,3 +1,4 @@
+import { plain } from '../ui/Words.js';
 import * as THREE from 'three';
 import { ELEMENT_COLORS } from '../../../shared/elements/Elements.js';
 import { FxSprites } from './FxSprites.js';
@@ -135,7 +136,7 @@ export class Fx {
     }
 
     tracer(from, to, color = 0xfff0b0, { speed = TRACER_SPEED, length = TRACER_LENGTH, delay = 0, light = false, onArrive = null, arc = null } = {}) {
-        const a = w2t(from), b = w2t(to);
+        const a = w2t(from), b = w2t(to); if (delay) setTimeout(() => this.onTracer?.(a, b), delay * 1000); else this.onTracer?.(a, b);
         const pts = Array.isArray(arc) && arc.length >= 2 ? arc.map(w2t) : [a, b];
         const cum = [0];
         for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i - 1].distanceTo(pts[i]));
@@ -375,7 +376,7 @@ export class Fx {
         this.calloutRing(at, look[0], .6, r);
     }
     float(pos, text, color = '#fff', size = 14) {
-        const label = String(text ?? '').trim();
+        const label = plain(text).trim();
         if (!label || !this.floatRoot) return;
         const pxSize = Math.max(10, Math.min(16, Math.round((Number(size) || 14) * 0.78)));
         const spawnPos = pos.clone().add(new THREE.Vector3(0, 2.2, 0));

@@ -735,8 +735,8 @@ test('spotted enemy actions zoom and tilt to top-down turntable framing without 
     assert.equal(cameraBegins, 0, 'no cameraDirector angle switch on enemy cutins');
     assert.equal(cameraEnds, 8, 'active 3D cameraDirector is closed for enemy actions');
     assert.ok(animatorPlays.includes('aim'), 'ballistic enemy cutin poses shooter to aim');
-    assert.ok(actorCalls.some(([m, l]) => m === 'shoot' && /GUNMAN/.test(l)), 'highlights shooting enemy');
-    assert.match(enemySpan.textContent, /GUNMAN/);
+    assert.ok(actorCalls.some(([m, l]) => m === 'shoot' && /gunman/i.test(l)), 'highlights shooting enemy');
+    assert.match(enemySpan.textContent, /gunman/i);
     assert.ok(rig.target.x > 2 && rig.target.z > 2, 'overview camera glides smoothly toward enemy action');
     assert.equal(rig.topDownActive, true, 'spotted enemy activates top-down focus');
     assert.ok(rig.distance < dist0, 'spotted enemy zooms camera closer');
@@ -1121,8 +1121,10 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     assert.equal(rings.length, 1, 'pings the focused estimated location');
 
     assert.equal(log.toggleFilter(), 'intel');
-    assert.equal(log.toggleCollapse(), true);
+    assert.equal(log.collapsed, true, 'starts as a few lines, not a panel');
     assert.match(rootEl.innerHTML, /chatlog-ticker/);
+    assert.equal(log.toggleCollapse(), false);
+    assert.doesNotMatch(rootEl.innerHTML, /chatlog-ticker/);
     assert.match(log.toText(), /\[R2 · INTEL\] Movement spotted on the 2nd floor of Office A/);
 });
 

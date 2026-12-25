@@ -1,4 +1,4 @@
-const KEYS = { reports: 'fireteam.reports.v1', scenarios: 'fireteam.testScenarios.v1', last: 'fireteam.testLast.v1' };
+const KEYS = { reports: 'fireteam.reports.v1', scenarios: 'fireteam.testScenarios.v1', last: 'fireteam.testLast.v1', loadouts: 'fireteam.loadouts.v1' };
 const MAX_REPORTS = 20;
 
 function read(key, fallback) {
@@ -24,6 +24,10 @@ export function saveScenario(name, desc, client = {}) {
     return write(KEYS.scenarios, list.slice(0, 40));
 }
 export const deleteScenario = name => write(KEYS.scenarios, loadScenarios().filter(s => s.name !== name));
+
+export const loadLoadouts = () => read(KEYS.loadouts, []);
+export const saveLoadout = (name, loadout) => write(KEYS.loadouts, [{ name, ...loadout }, ...loadLoadouts().filter(l => l.name !== name)].slice(0, 60));
+export const deleteLoadout = name => write(KEYS.loadouts, loadLoadouts().filter(l => l.name !== name));
 
 export const loadLastSetup = () => read(KEYS.last, null);
 export const saveLastSetup = setup => write(KEYS.last, setup);

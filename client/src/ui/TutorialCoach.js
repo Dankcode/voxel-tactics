@@ -506,12 +506,12 @@ export class TutorialCoach {
                     <div class="tut-popup-body">
                         <h3 class="tut-title">${esc(s.title)}</h3>
                         <p class="tut-summary">${esc(s.summary)}</p>
-                        <div class="tut-do"><b>DO THIS:</b> ${esc(s.action)}</div>
+                        <div class="tut-do"><b>DO this:</b> ${esc(s.action)}</div>
                     </div>`;
             } else if (this.active && this.freePlay) {
                 this.coachEl.innerHTML = `
                     <div class="tut-popup-head">
-                        <span class="tut-badge">TRAINING COMPLETE · FREE PLAY UNLOCKED</span>
+                        <span class="tut-badge">Training complete · free play unlocked</span>
                         <div class="tut-head-tools">
                             <button type="button" data-act="tutManual">Guide</button>
                             <button type="button" data-act="tutDismiss">Start Free Play ✕</button>
@@ -535,7 +535,7 @@ export class TutorialCoach {
                     <div class="manual-card">
                         <div class="manual-head">
                             <div>
-                                <span class="tut-badge">TACTICAL FIELD MANUAL · ALL TECHNIQUES &amp; SKILLS</span>
+                                <span class="tut-badge">Tactical field manual · all techniques &amp; skills</span>
                                 <h3>${esc(sec.headline)}</h3>
                             </div>
                             <button type="button" class="manual-close" data-act="tutCloseManual" aria-label="Close manual">✕</button>

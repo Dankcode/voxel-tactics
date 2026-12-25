@@ -99,6 +99,7 @@ export class UnitView {
         this.bar.scale.set(1.3, 0.65, 1); this.bar.position.y = h + 0.25; this.bar.renderOrder = 10;
         this.group.add(this.bar);
 
+        this.jolts = []; if (this.model && unit.statuses?.some(s => s.id === 'floored')) this.model.floored = true;
         this.activeActor = null; this.activeActionLabel = null; this.stridePhase = 0; this.actionPulse = null;
         this.pos = new THREE.Vector3();
         this.facingVec = [...(FACING_VEC[unit.facing] || [0, 1])];
@@ -155,18 +156,18 @@ export class UnitView {
         const card=player&&this.detailUntil&&performance.now()<this.detailUntil;
         const enemyTag=u.side==='enemy'&&!u.dead&&!!this.activeActor;
         if(enemyTag){
-            const label=(this.activeActionLabel||u.name||'HOSTILE').toUpperCase().slice(0,18);
+            const label=(this.activeActionLabel||u.name||'Hostile').slice(0,22);
             const accent=(this.activeActor==='shoot'||this.activeActor==='attack')?'#ff6a5c':'#ffb347';
             c.fillStyle='rgba(22,10,12,0.86)';c.fillRect(bx-6,by-32,bw+12,26);
             c.strokeStyle=accent;c.lineWidth=2;c.strokeRect(bx-5,by-31,bw+10,24);
-            c.shadowColor='#000';c.shadowBlur=3;c.textAlign='center';c.font='700 13px "Inter", "Segoe UI", system-ui, sans-serif';c.fillStyle=accent;
+            c.shadowColor='#000';c.shadowBlur=3;c.textAlign='center';c.font='700 13px "Barlow Semi", "Segoe UI", system-ui, sans-serif';c.fillStyle=accent;
             c.fillText(label,W/2,by-14);
             c.shadowBlur=0;
         }
         if(tag||card){
             c.shadowColor='#000';c.shadowBlur=3;
             c.fillStyle='rgba(8,10,14,0.66)';c.fillRect(bx-3,by-30,bw+6,26);
-            c.textAlign='left';c.font='700 15px "Inter", "Segoe UI", system-ui, sans-serif';c.fillStyle=this.selected?'#5ff2d6':'#e5e5e9';c.fillText((u.name||'').toUpperCase().slice(0,14),bx+3,by-11);
+            c.textAlign='left';c.font='700 15px "Barlow Semi", "Segoe UI", system-ui, sans-serif';c.fillStyle=this.selected?'#5ff2d6':'#e5e5e9';c.fillText((u.name||'').slice(0,14),bx+3,by-11);
             const max=Math.max(u.maxAp??4,u.ap+(u.moveOnlyAp||0),1);
             for(let i=0;i<max;i++){const x=bx+bw-10-(max-1-i)*15,y=by-17;c.beginPath();c.arc(x,y,5.5,0,Math.PI*2);
                 const on=i<u.ap,move=!on&&i<u.ap+(u.moveOnlyAp||0);c.fillStyle=on?'#4fd3ff':move?'#ffcf5a':'rgba(255,255,255,0.12)';c.fill();}
@@ -175,8 +176,8 @@ export class UnitView {
         if(card){
             const info=this.statusLines?.(u)||[];
             c.fillStyle='rgba(8,10,14,0.78)';c.fillRect(bx-3,by-88,bw+6,56);
-            c.shadowColor='#000';c.shadowBlur=3;c.textAlign='left';c.font='700 16px "Inter", "Segoe UI", system-ui, sans-serif';c.fillStyle=hpColor;c.fillText(`${u.hp}/${u.maxHp} HP`,bx+4,by-70);
-            c.font='600 13px "Inter", "Segoe UI", system-ui, sans-serif';c.fillStyle='#cfd6dc';
+            c.shadowColor='#000';c.shadowBlur=3;c.textAlign='left';c.font='700 16px "Barlow Semi", "Segoe UI", system-ui, sans-serif';c.fillStyle=hpColor;c.fillText(`${u.hp}/${u.maxHp} HP`,bx+4,by-70);
+            c.font='600 13px "Barlow Semi", "Segoe UI", system-ui, sans-serif';c.fillStyle='#cfd6dc';
             info.slice(0,2).forEach((line,i)=>c.fillText(line,bx+4,by-53+i*16));
             c.shadowBlur=0;
         }
@@ -196,7 +197,7 @@ export class UnitView {
         this.breathTime=(this.breathTime||0)+dt;
 
         if (this.model) {
-            this.model.update(this.pos, dt, this.facingVec);
+            this.model.update(this.pos, dt, this.facingVec); if (this.animator) this.swayBody(dt);
             this.bar.position.set(0, this.spriteHeight + 0.47, 0);
         } else if (camera) {
             this.sprite.quaternion.copy(camera.quaternion);
@@ -254,6 +255,18 @@ export class UnitView {
         this.drawBar();
     }
 
+    jolt(dx, dz, force = .3) {
+        if (!this.animator || this.group.visible === false) return;
+        const l = Math.hypot(dx, dz) || 1; this.jolts.push({ x: dx / l, z: dz / l, force: Math.min(.55, force), t: 0 });
+        if (this.jolts.length > 4) this.jolts.shift();
+    }
+    swayBody(dt) {
+        const s = this.sprite; if (!this.jolts.length) { if (this.swayed) { s.position.x = s.position.z = 0; s.rotation.x = s.rotation.z = 0; this.swayed = false; } return; }
+        let x = 0, z = 0; for (const j of this.jolts) { j.t += dt; const k = Math.exp(-j.t * 5.2) * Math.cos(j.t * 21) * j.force; x += j.x * k; z += j.z * k; }
+        this.jolts = this.jolts.filter(j => j.t < .85); this.swayed = true;
+        s.position.x = x * .22; s.position.z = z * .22; s.rotation.order = 'YXZ';
+        const c = Math.cos(s.rotation.y), n = Math.sin(s.rotation.y); s.rotation.x = (x * n + z * c) * .55; s.rotation.z = -(x * c - z * n) * .55;
+    }
     pulseAction(kind) {
         if (this.model?.play) this.model.play(kind, { restart: true });
         this.actionPulse = { kind, t: 0, dur: kind === 'fire' ? 0.24 : kind === 'hit' ? 0.22 : 0.26 };

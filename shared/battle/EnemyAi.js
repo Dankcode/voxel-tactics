@@ -14,6 +14,7 @@ import { B } from '../content/balance.js';
 import { hashString } from '../util/Rng.js';
 import { flushShot, blastCoverValue, FLUSH } from './FlushAi.js';
 import { planRole, planFocus } from './PodPlanner.js';
+import { isStrange, decideStrange } from './Strange.js';
 
 const why = (intent, text) => { if (intent && !intent.why) intent.why = text; return intent; };
 
@@ -23,12 +24,13 @@ const tuningOf = b => b.aiTuning || DEFAULT_TUNING;
 const ballisticOf = u => u.weapons.map(id => WEAPONS[id]).find(w => w?.kind === 'ballistic') || null;
 
 export function enemyThreats(battle, u) {
-    const seen = battle.visibleTo(u.side), out = [];
+    const seen = battle.seenBy(u), out = [];
     const memory = 3 + Math.round(2 * (tuningOf(battle).hunt - 1));
     for (const e of battle.enemiesOf(u)) {
+        if (battle.mixed && !u.alerted && e.side === 'player') continue;
         if (seen.has(e.id)) { out.push({ u: e, x: e.x, y: e.y, z: e.z, ghost: false, age: 0 }); continue; }
         const m = battle.enemyIntel?.[e.id];
-        if (m && m.source !== 'lost' && battle.round - m.round <= memory) out.push({ u: e, x: m.x, y: m.y, z: m.z, ghost: true, age: battle.round - m.round });
+        if (m && m.source !== 'lost' && (!m.bands || m.bands.includes(u.band)) && battle.round - m.round <= memory) out.push({ u: e, x: m.x, y: m.y, z: m.z, ghost: true, age: battle.round - m.round });
     }
     return out;
 }
@@ -50,6 +52,7 @@ function decideEnemyCore(battle, u, policy) {
     const T = tuningOf(battle);
     if (WALKERS[u.type]) return decideMonster(battle, u);
     const threats = enemyThreats(battle, u), known = threats.filter(t => !t.ghost);
+    if (isStrange(u)) return decideStrange(battle, u, threats);
     const guns = u.weapons.map(id => WEAPONS[id]).filter(w => w.kind === 'ballistic');
     const ranged = guns.find(w => (u.ammo[w.id] || 0) > 0) || guns.find(w => !w.boltAction && reserveAmmo(u, w) > 0);
     const melee = u.weapons.map(id => WEAPONS[id]).find(w => w.kind === 'melee');
@@ -79,7 +82,7 @@ function decideEnemyCore(battle, u, policy) {
     const shot = ammoOk && u.ap >= shotAp ? bestEnemyShot(battle, u, ranged, known, T) : null;
 
     const wounded = u.hp <= u.maxHp * 0.5;
-    const near = battle.unitsOf(u.side).filter(o => o.id !== u.id && dist2(o, u) <= 10).length + 1;
+    const near = battle.friendsOf(u).filter(o => o.id !== u.id && dist2(o, u) <= 10).length + 1;
     const outnumbered = !!B.aiHideWhenOutnumbered && known.length > near;
     const pod = battle.units.filter(o => o.side === u.side && (o.group ?? 0) === (u.group ?? 0) && !WALKERS[o.type]);
     const depleted = pod.length >= 2 && pod.filter(alive).length * 2 <= pod.length;
@@ -183,7 +186,7 @@ function overwatchToward(battle, u, w, t, { force = false } = {}) {
     if (!force) {
         const podCap = (tuningOf(battle).ambush ?? 1) >= 1.25 ? 2 : 1;
         const sideCap = 3;
-        const allies = battle.unitsOf(u.side).filter(o => o.id !== u.id && o.overwatch);
+        const allies = battle.friendsOf(u).filter(o => o.id !== u.id && o.overwatch);
         const podWatchers = allies.filter(o => (o.group ?? 0) === (u.group ?? 0)).length;
         if (podWatchers >= podCap || allies.length >= sideCap) return null;
     }
@@ -212,7 +215,7 @@ export function bestEnemyShot(battle, u, w, known, T = DEFAULT_TUNING) {
             const recoilPenalty = climb > 1.5 && est.hitRate < 0.45 ? 1 / (1 + (climb - 1.5) * 0.25 * (T.recoilDiscipline ?? 1)) : 1;
 
             let value = (expDmg / apCost) * recoilPenalty * (kill ? 1.35 : 1) * (hasStatus(e, 'frozen') ? 1.3 : 1);
-            const friendly = battle.unitsOf(u.side).some(o => o.id !== u.id && segDist(u, e, o) < 0.7 && dist2(o, u) < dist2(e, u));
+            const friendly = battle.friendsOf(u).some(o => o.id !== u.id && segDist(u, e, o) < 0.7 && dist2(o, u) < dist2(e, u));
             if (friendly) value *= 0.2;
             if (focus && e.id === focus) value *= 1.18;
             if (e.hp < e.maxHp) value *= 1.1;
@@ -239,9 +242,9 @@ export function enemyTile(battle, u, w, threats, budgetAp, { role = 'anchor', hi
     const nodes = [...search.nodes.values()];
     if (!nodes.length) return null;
     const stride = Math.max(1, Math.floor(nodes.length / 260));
-    const allies = battle.unitsOf(u.side).filter(o => o.id !== u.id);
+    const allies = battle.friendsOf(u).filter(o => o.id !== u.id);
     const pockets = battle.mission.meta?.pockets || [];
-    const seen = battle.visibleTo(u.side);
+    const seen = battle.seenBy(u);
     const watchers = battle.enemiesOf(u).filter(p => alive(p) && p.overwatch && !hasStatus(p, 'surprised') && seen.has(p.id));
     const brawlers = battle.enemiesOf(u).filter(p => WEAPONS[p.weapon]?.kind === 'melee' || WEAPONS[p.weapon]?.range <= 8);
     const flankK = role === 'flanker' ? 1.8 : role === 'support' ? 0.6 : 1;
@@ -363,7 +366,7 @@ function approachCovered(battle, u, target, keepAp, threats) {
 export function patrolStep(battle, u) {
     const radius = B.aiPatrolRadius;
     if (!radius || WALKERS[u.type] || u.movedThisTurn || u.ap < 1 || u.formationId || hasStatus(u, 'frozen')) return null;
-    const pod = battle.unitsOf(u.side).filter(o => (o.group ?? 0) === (u.group ?? 0) && !o.alerted && !WALKERS[o.type]).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    const pod = battle.friendsOf(u).filter(o => (o.group ?? 0) === (u.group ?? 0) && !o.alerted && !WALKERS[o.type]).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     const leader = pod[0], home = u.home || leader?.home || { x: u.x, y: u.y, z: u.z };
     const room = battle.store.roomAt(home.x, home.y, home.z + 1);
     const search = battle.reach(u, battle.mobility(u));
@@ -389,7 +392,7 @@ export function patrolStep(battle, u) {
 
 export function gadget(battle, u, known, T = DEFAULT_TUNING, role = 'anchor') {
     if (!known.length) return null;
-    const friends = battle.unitsOf(u.side);
+    const friends = battle.friendsOf(u);
     const wet = e => hasStatus(e, 'wet') || battle.field.surfaceAt(e.x, e.y, e.z) === 'wet';
     const plays = [];
     const inRange = (t, e) => dist2(e, u) <= t.range;
@@ -583,7 +586,7 @@ export function launchIntent(battle, u) {
 export function decideDrone(battle, u) {
     if (hasStatus(u, 'frozen')) return null;
     const gun = (u.weapons || []).map(id => WEAPONS[id]).find(w => w?.kind === 'ballistic' && (u.ammo[w.id] ?? 0) > 0);
-    const seen = battle.enemiesOf(u).filter(p => battle.sees(u, p));
+    const seen = battle.enemiesOf(u).filter(p => (u.alerted || !battle.mixed || p.side !== 'player') && battle.sees(u, p));
     if (gun && seen.length && u.ap >= battle.shotAp(u, gun)) {
         if (u.weapon !== gun.id) return { type: 'switchWeapon', unitId: u.id, weaponId: gun.id };
         const shot = bestEnemyShot(battle, u, gun, seen.map(p => ({ u: p, x: p.x, y: p.y, z: p.z, ghost: false, age: 0 })), tuningOf(battle));

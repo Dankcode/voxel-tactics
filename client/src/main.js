@@ -113,7 +113,7 @@ function launchTheaterOp(op, { skipReview = true, debug = false, seed = null, sq
             title: `${op.code} · ${op.name}`,
             badges: [
                 PLOT_FAMILIES[op.plot]?.name || op.plot,
-                op.objective?.toUpperCase(),
+                op.objective,
                 FLOW_LABELS[op.verticalFlow] || op.verticalFlow
             ],
             briefing: op.briefing
@@ -236,9 +236,9 @@ async function showMenu(opts = {}) {
               <details class="theater-index"><summary>Operation directory</summary>
               <div class="op-track" id="m-op-track">
                 ${catalog.map(c => `
-                  <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}" ${c.unlocked ? '' : 'disabled'} title="${esc(`${c.code} · ${c.name} · ${PLOT_FAMILIES[c.plot]?.name || c.plot} · ${c.objective.toUpperCase()} · ${FLOW_LABELS[c.verticalFlow] || c.verticalFlow}`)}">
+                  <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}" ${c.unlocked ? '' : 'disabled'} title="${esc(`${c.code} · ${c.name} · ${PLOT_FAMILIES[c.plot]?.name || c.plot} · ${c.objective} · ${FLOW_LABELS[c.verticalFlow] || c.verticalFlow}`)}">
                     <span class="op-name">${esc(c.code)} · ${esc(c.name)}</span>
-                    <span class="op-meta">${esc(PLOT_FAMILIES[c.plot]?.name || c.plot)} · ${esc(c.objective.toUpperCase())}</span>
+                    <span class="op-meta">${esc(PLOT_FAMILIES[c.plot]?.name || c.plot)} · ${esc(c.objective)}</span>
                     <span class="op-state ${esc(c.status)}">${c.status === 'completed' ? 'Secured' : c.status === 'available' ? 'Ready' : 'Locked'}</span>
                   </button>`).join('')}
               </div>
@@ -247,9 +247,9 @@ async function showMenu(opts = {}) {
               <h4 class="op-section-title">Regional Contracts · Day ${theaterState.day}</h4>
               <div class="contracts-row" id="m-contracts-track">
                 ${contracts.map(c => `
-                  <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}" title="${esc(`${c.code} · ${c.name} · ${PLOT_FAMILIES[c.plot]?.name || c.plot} · ${c.objective.toUpperCase()} · ${FLOW_LABELS[c.verticalFlow] || c.verticalFlow}`)}">
+                  <button class="op-card ${c.id === activeOp.id ? 'on' : ''}" data-op-id="${esc(c.id)}" title="${esc(`${c.code} · ${c.name} · ${PLOT_FAMILIES[c.plot]?.name || c.plot} · ${c.objective} · ${FLOW_LABELS[c.verticalFlow] || c.verticalFlow}`)}">
                     <span class="op-name">${esc(c.code)} · ${esc(c.name)}</span>
-                    <span class="op-meta">${esc(PLOT_FAMILIES[c.plot]?.name || c.plot)} · ${esc(c.objective.toUpperCase())}</span>
+                    <span class="op-meta">${esc(PLOT_FAMILIES[c.plot]?.name || c.plot)} · ${esc(c.objective)}</span>
                     <span class="op-state available">Contract</span>
                   </button>`).join('')}
               </div>
@@ -353,6 +353,7 @@ async function showMenu(opts = {}) {
     };
     $('#m-intel').onchange = e => { $('#m-support-row').hidden = !e.target.checked; };
 
+    let bench = null;
     const theaterSeed = () => {
         const val = Number($('#m-th-seed')?.value);
         return Number.isInteger(val) && val >= 0 ? val : activeOp?.seed ?? 1;
@@ -580,6 +581,7 @@ async function showMenu(opts = {}) {
     });
 
     $('#m-local').onclick = () => {
+        if (tab === 'test') return bench.play();
         if (tab === 'campaign' && activeOp) return launchTheaterOp(activeOp, { skipReview: true, debug: $('#m-debug').checked, seed: theaterSeed(), squad: $('#m-squad')?.value, inventories: prep.inventories() });
         const d = desc();
         saveSquadLoadout(d.squad, d.inventories);
@@ -596,7 +598,7 @@ async function showMenu(opts = {}) {
         return launch(() => LocalSession.create(d), { generating: d.scenario === OPERATION_ID, skipReview: false });
     };
 
-    new TestGroundPanel($('#m-testground'), {
+    bench = new TestGroundPanel($('#m-testground'), {
         launch: (d, client) => launch(() => LocalSession.create(d), { generating: d.scenario === OPERATION_ID, debug: !!d.debug, autopilot: !!client?.autopilot, skipReview: true }),
         host: (d, client) => launch(() => OnlineSession.connect({ url: $('#m-server')?.value || defaultServer, desc: d, support: d.support }), { generating: d.scenario === OPERATION_ID, debug: !!d.debug, autopilot: !!client?.autopilot, skipReview: true }),
         status
