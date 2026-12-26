@@ -86,7 +86,7 @@ export class Clutter {
     }
     apply(view) {
         if (!this.mesh) return; let i = 0;
-        for (const d of this.list) { if (d.part?.broken || d.group && !view.shows({ building: d.group.building, level: d.group.level, bottom: d.p[2] - 0.05 }) || !d.group && (d.p[2] > view.cutZ || view.buildingView?.under)) continue; this.mesh.setMatrixAt(i, d.m); this.at.aA.setXYZ(i, d.ink[0].x, d.ink[0].y, d.ink[0].z); this.at.aB.setXYZ(i, d.ink[1].x, d.ink[1].y, d.ink[1].z); this.at.aCell.setXY(i, d.cell, d.strength); this.at.aNear.setXYZW(i, ...(d.part && view.isOpen({ building: d.part.building, level: d.part.level }) && nearOf(d.part) || FLAT)); i++; }
+        for (const d of this.list) { if (d.part?.broken || !view.whole && view.buildingView?.peeled?.(d.p[0], d.p[1], d.p[2] - 1) || d.group && !view.shows({ building: d.group.building, level: d.group.level, bottom: d.p[2] - 0.05 }) || !d.group && (d.p[2] > view.cutZ || view.buildingView?.under)) continue; this.mesh.setMatrixAt(i, d.m); this.at.aA.setXYZ(i, d.ink[0].x, d.ink[0].y, d.ink[0].z); this.at.aB.setXYZ(i, d.ink[1].x, d.ink[1].y, d.ink[1].z); this.at.aCell.setXY(i, d.cell, d.strength); this.at.aNear.setXYZW(i, ...(d.part && view.isOpen({ building: d.part.building, level: d.part.level }) && nearOf(d.part) || FLAT)); i++; }
         this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; for (const a of Object.values(this.at)) a.needsUpdate = true;
     }
     clear() { if (this.mesh) { this.parent.remove(this.mesh); this.geo.dispose(); this.mesh.dispose(); this.mesh = null; } }

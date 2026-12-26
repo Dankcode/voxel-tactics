@@ -24,7 +24,7 @@ function face(b) {
     throw Error('no wall to stand at');
 }
 function yard(kit, { type = 'grenadier', primary = null, items = { powder_bomb: 3 }, squad = [type] } = {}) {
-    const b = createBattle(sanitizeDesc({ scenario: 'operation', operation: { plot: 'downtown' }, seed: 1, squad, kits: [kit], ...(primary ? { primaries: [primary] } : {}) })), u = b.unit('p0'), F = face(b);
+    const b = createBattle(sanitizeDesc({ scenario: 'operation', operation: { plot: 'downtown' }, seed: 2, squad, kits: [kit], ...(primary ? { primaries: [primary] } : {}) })), u = b.unit('p0'), F = face(b);
     let i = 0; for (const e of b.unitsOf('enemy')) { e.scattered = true; e.hp = e.maxHp = e.parts.torso.hp = e.parts.torso.max = 400; e.inventory = []; e.items = {}; if (i++) { const s = b.store.surfaces(1 + i * 2, 1).find(q => q.headroom >= 2); if (s) Object.assign(e, { x: s.x, y: s.y, z: s.z }); } }
     b.updateVisibility(); Object.assign(u, F.out); const foe = b.unitsOf('enemy')[0]; Object.assign(foe, F.inside);
     u.inventory = Object.entries(items).flatMap(([id, n]) => Array.from({ length: n }, (_, k) => ({ id: `${id}${k}`, itemId: id, x: (k % 3) * 2, y: Math.floor(k / 3) * 2, rotated: false })));

@@ -8,15 +8,20 @@ import { rubblePart } from './Ruin.js';
 
 export const STEP = 0.55;
 export const CLIMB = 1.25;
-export const DROP_MAX = 4.3;
+export const SCALE = 2.05;
+const PANE_MIN = 1;
+export const DROP_MAX = 4.3, DROP_HARD = 9;
+const SKY = 7.9;
 export const BODY = 0.26, TALL = 1.75;
 const LOW_BAND = 0.55, HIGH_BAND = 1.4;
 const r3 = v => Math.round(v * 1000) / 1000;
 const CARDINAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
+const hardship = fall => (fall > DROP_MAX ? 3 + (fall - DROP_MAX) : 0), hurt = fall => (fall > DROP_MAX ? { fall: Math.round(fall * 10) / 10 } : {});
+const OPEN_GAP = Object.freeze({ wall: false, low: -Infinity, glass: null, panes: [], thing: null, high: null, shift: 0 });
 let rays = 0;
 export class BuildWorld extends CoordinateWorld {
-    constructor(compiled) {
+    constructor(compiled, twin = null) {
         super(compiled.width, compiled.depth, compiled.height);
         this.build = compiled;
         this.datum = compiled.base - 1;
@@ -24,16 +29,17 @@ export class BuildWorld extends CoordinateWorld {
         this.parts = compiled.parts.map(p => ({ ...p, broken: !!p.broken }));
         this.buckets = Array.from({ length: this.width * this.depth }, () => []);
         this.doorAt = new Map();
-        this.footing = new Map(); this.linkCache = new Map(); this.shaken = new Set();
+        this.footing = new Map(); this.linkCache = new Map(); this.shaken = new Set(); this.calm = new Uint8Array(this.width * this.depth); this.tops = new Float32Array(this.width * this.depth).fill(-1); this.doorish = new Uint8Array(this.width * this.depth);
         this.partListeners = new Set();
         for (const p of this.parts) if (!p.broken) this.insert(p);
-        this.findRooms();
+        if (twin) { this.footing = new Map(twin.footing); this.linkCache = new Map(twin.linkCache); this.roomCells = new Map(twin.roomCells); this.roomList = twin.roomList.map(r => ({ ...r })); }
+        else this.findRooms();
     }
 
     insert(p) {
         p.seen = 0;
-        p.solids.forEach(s => this.eachBucket(s.box, list => list.push({ p, s })));
-        if (p.kind === 'door') for (const [x, y, z] of p.tiles) this.doorAt.set(`${x},${y}`, [...(this.doorAt.get(`${x},${y}`) || []), { p, z }]);
+        p.solids.forEach(s => this.eachBucket(s.box, (list, x, y) => { list.push({ p, s }); const k = y * this.width + x; if (s.z1 > this.tops[k]) this.tops[k] = s.z1 + 0.01; }));
+        if (p.kind === 'door') for (const [x, y, z] of p.tiles) { if (x >= 0 && y >= 0 && x < this.width && y < this.depth) this.doorish[y * this.width + x] = 1; this.doorAt.set(`${x},${y}`, [...(this.doorAt.get(`${x},${y}`) || []), { p, z }]); }
     }
     eachBucket([x0, y0, x1, y1], fn) {
         const W = this.width, D = this.depth;
@@ -43,13 +49,14 @@ export class BuildWorld extends CoordinateWorld {
     bucket(x, y) { return x >= 0 && y >= 0 && x < this.width && y < this.depth ? this.buckets[Math.floor(y) * this.width + Math.floor(x)] : EMPTY; }
     boxOf(p) { return p.box ||= p.solids.reduce((b, s) => [Math.min(b[0], s.box[0]), Math.min(b[1], s.box[1]), Math.max(b[2], s.box[2]), Math.max(b[3], s.box[3])], [Infinity, Infinity, -Infinity, -Infinity]); }
     partAtPoint(x, y, h) {
-        for (const { p, s } of this.bucket(x, y)) if (!p.broken && h >= s.z0 - 1e-6 && h <= s.z1 + 1e-6 && G.insideSolid(s, x, y, h, 1e-6)) return p;
+        const k = Math.floor(y) * this.width + Math.floor(x); if (!(x >= 0 && y >= 0 && x < this.width && y < this.depth) || h > this.tops[k]) return null;
+        for (const { p, s } of this.buckets[k]) if (!p.broken && h >= s.z0 - 1e-6 && h <= s.z1 + 1e-6 && G.insideSolid(s, x, y, h, 1e-6)) return p;
         return null;
     }
     partAt(x, y, z) {
         const probe = this.probe;
         if (probe && probe.x === x && probe.y === y && probe.z === z) return probe.p;
-        const door = this.doorAt.get(`${x},${y}`);
+        const door = x >= 0 && y >= 0 && x < this.width && y < this.depth && this.doorish[Math.floor(y) * this.width + Math.floor(x)] ? this.doorAt.get(`${x},${y}`) : null;
         if (door) for (const d of door) if (!d.p.broken && z > d.z + 0.5 && z < d.z + 2.5) return d.p;
         return this.partAtPoint(x + 0.5, y + 0.5, z + 0.5) || this.partAtPoint(x + 0.5, y + 0.5, z + 0.95);
     }
@@ -63,8 +70,9 @@ export class BuildWorld extends CoordinateWorld {
     handle(p) { const b = this.boxOf(p), z0 = Math.min(...p.solids.map(s => s.z0)), z1 = Math.max(...p.solids.map(s => s.z1)); return [r3((b[0] + b[2]) / 2 - 0.5), r3((b[1] + b[3]) / 2 - 0.5), r3((z0 + z1) / 2 - 0.5)]; }
     notify(p, what) { this.version++; for (const l of this.partListeners) l(p, what); }
     refresh(p) {
+        this.touched = true;
         const b = this.boxOf(p);
-        for (let y = Math.floor(b[1]) - 2; y <= Math.ceil(b[3]) + 1; y++) for (let x = Math.floor(b[0]) - 2; x <= Math.ceil(b[2]) + 1; x++) { this.footing.delete(x + y * this.width); this.linkCache.delete(x + y * this.width); }
+        for (let y = Math.floor(b[1]) - 2; y <= Math.ceil(b[3]) + 1; y++) for (let x = Math.floor(b[0]) - 2; x <= Math.ceil(b[2]) + 1; x++) { this.footing.delete(x + y * this.width); this.linkCache.delete(x + y * this.width); if (x >= 0 && y >= 0 && x < this.width && y < this.depth) this.calm[x + y * this.width] = 0; }
         this.profileSurfaceCache.clear();
     }
     set(x, y, z, id) {
@@ -184,16 +192,30 @@ export class BuildWorld extends CoordinateWorld {
     roofed(x, y, z) { for (const { p, s } of this.bucket(x + 0.5, y + 0.5)) if (!p.broken && p.kind !== 'ladder' && p.kind !== 'prop' && s.z0 > z + 1.9 && G.planGap(s, x + 0.5, y + 0.5) < 1e-4) return true; return false; }
     topSolid(x, y) { const s = this.surfaces(x, y).at(-1); return s ? s.z : -1; }
     wades(wx, wy, z) { const s = this.surfaces(Math.floor(wx), Math.floor(wy)).find(q => Math.abs(q.z - z) < 0.5); return !!s && !!MATERIALS[this.parts[s.part].material].liquid; }
-    deckOver(x, y, z) {
-        const cx = x + 0.5, cy = y + 0.5, over = this.bucket(x, y).filter(({ p, s }) => p.kind === 'floor' && p.deck && !p.broken && s.z0 > z + 2.2 && G.planGap(s, cx, cy) < 1e-4).sort((a, b) => a.s.z0 - b.s.z0)[0]?.p;
-        if (!over || !this.build.buildings.find(b => b.id === over.building)?.structure) return null;
-        const nodes = this.structure.nodes, seen = new Set([over.id]), queue = [over.id], box = [...this.boxOf(over)]; let h = Infinity;
-        while (queue.length) {
-            const n = nodes[queue.pop()], b = n.box; h = Math.min(h, n.z0); box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]); box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]);
-            for (const id of n.next) if (!seen.has(id) && nodes[id].p.deck && nodes[id].z0 > z + 2.2) { seen.add(id); queue.push(id); }
+    get overhead() {
+        if (this.build.overhead) return this.build.overhead; const out = [], nodes = this.structure.nodes, high = this.build.base + 2.2, seen = new Set(), frames = new Set(this.build.buildings.filter(b => b.structure).map(b => b.id));
+        for (const n of nodes) {
+            if (!n?.p.deck || n.p.kind !== 'floor' || n.z0 < high || seen.has(n.id) || !frames.has(n.building)) continue;
+            const deck = { id: out.length, building: n.building, parts: new Set(), cells: new Map(), low: Infinity }, queue = [n.id]; seen.add(n.id);
+            while (queue.length) {
+                const q = nodes[queue.pop()]; deck.parts.add(q.id); deck.low = Math.min(deck.low, q.z0);
+                for (let y = Math.floor(q.box[1] - 0.3); y <= q.box[3] + 0.3; y++) for (let x = Math.floor(q.box[0] - 0.3); x <= q.box[2] + 0.3; x++) { const k = `${x},${y}`, c = deck.cells.get(k), core = q.p.solids.some(s => G.planGap(s, x + 0.5, y + 0.5) < 0.05); if (!c) deck.cells.set(k, { low: q.z0, top: q.z1, core }); else { c.low = Math.min(c.low, q.z0); c.top = Math.max(c.top, q.z1); c.core ||= core; } }
+                for (const id of q.next) if (!seen.has(id) && nodes[id].p.deck && nodes[id].z0 >= high) { seen.add(id); queue.push(id); }
+            }
+            out.push(deck);
         }
-        return { box: [box[0] - 0.4, box[1] - 0.4, box[2] + 0.4, box[3] + 0.4], h: h - 0.02 };
+        return this.build.overhead = out;
     }
+    overheadOf(p) {
+        if (!this.overhead.length || p.kind === 'ground') return null; const b = this.boxOf(p), z0 = Math.min(...p.solids.map(s => s.z0));
+        for (const d of this.overhead) {
+            if (d.parts.has(p.id)) return d; if (p.building && p.building !== d.building || p.deck || z0 < d.low - 1.1) continue;
+            for (let y = Math.floor(b[1]); y <= b[3]; y++) for (let x = Math.floor(b[0]); x <= b[2]; x++) { const c = d.cells.get(`${x},${y}`); if (c && z0 >= c.low - 1.1) return d; }
+        }
+        return null;
+    }
+    overheadAt(x, y, h, building = null) { for (const d of this.overhead) { if (building && building !== d.building) continue; const c = d.cells.get(`${Math.floor(x)},${Math.floor(y)}`); if (c && h >= c.low - 1.1) return d; } return null; }
+    decksOver(x, y, z) { return this.overhead.filter(d => { const c = d.cells.get(`${Math.floor(x)},${Math.floor(y)}`); return !!c?.core && c.low > z + 2.2; }); }
     belowFoot(x, y, z, gone) {
         let best = this.datum;
         for (const { p, s } of this.bucket(x, y)) if (p.walk && !p.broken && !gone.has(p.id) && G.planGap(s, x + 0.5, y + 0.5) < 1e-3) { const h = s.topAt(x + 0.5, y + 0.5) - 1; if (h < z - 0.3 && h > best) best = h; }
@@ -209,23 +231,36 @@ export class BuildWorld extends CoordinateWorld {
         return best;
     }
 
+    quiet(x, y) {
+        const k = y * this.width + x, was = this.calm[k]; if (was) return was === 1;
+        const calm = this.buckets[k].every(({ p }) => p.kind === 'ground'); this.calm[k] = calm ? 1 : 2; return calm;
+    }
     between(a, b) {
-        const ha = a.z + 1, hb = b.z + 1, floor = Math.max(ha, hb), ax = a.x + 0.5, ay = a.y + 0.5, bx = b.x + 0.5, by = b.y + 0.5;
-        const L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L * 0.2, ny = (bx - ax) / L * 0.2;
-        let low = -Infinity, wall = false, glass = null, thing = null;
-        const seen = new Set();
+        let calm = true; for (let y = Math.min(a.y, b.y); calm && y <= Math.max(a.y, b.y); y++) for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) if (!this.quiet(x, y)) { calm = false; break; }
+        if (calm) return OPEN_GAP;
+        const floor = Math.max(a.z, b.z) + 1, ax = a.x + 0.5, ay = a.y + 0.5, bx = b.x + 0.5, by = b.y + 0.5;
+        const L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L, ny = (bx - ax) / L, near = [], seen = new Set();
         for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++) for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) for (const { p, s } of this.bucket(x, y)) {
-            if (seen.has(s) || p.broken || !this.stands(p) || p.kind === 'ground' || s.z1 <= floor + 0.3 || s.z0 >= floor + TALL) continue;
+            if (seen.has(s) || p.broken || !this.stands(p) || p.kind === 'ground' || s.z1 <= floor + 0.3 || s.z0 >= floor + SCALE + 0.9) continue;
             if (p.kind === 'stair' && (p.id === a.part || p.id === b.part || p.step)) continue;
-            seen.add(s);
-            const crosses = [-1, 0, 1].some(k => { const o = [ax + nx * k, ay + ny * k, 0]; return this.crossesPlan(s, o, [bx + nx * k, by + ny * k]); });
-            if (!crosses) continue;
-            if (p.kind === 'window' && s.z0 > floor + 0.3) { glass = p; continue; }
-            if (s.z0 > floor + CLIMB + 0.2) { if (s.z0 < floor + CLIMB + 0.9) wall = true; continue; }
-            if (s.z1 > floor + CLIMB) wall = true;
-            else if (s.z1 > low) { low = s.z1; thing = p; }
+            seen.add(s); near.push({ p, s });
         }
-        return { wall, low, glass, thing };
+        const read = lines => {
+            let low = -Infinity, wall = false, high = -Infinity, shut = false, thing = null; const panes = [];
+            for (const { p, s } of near) {
+                if (!lines.some(k => this.crossesPlan(s, [ax + nx * k, ay + ny * k, 0], [bx + nx * k, by + ny * k]))) continue;
+                if (s.z0 >= floor + TALL) { if (s.z0 < floor + SCALE + 0.9) shut = true; continue; }
+                if (p.kind === 'window' && s.z1 > floor + CLIMB && s.z0 <= floor + CLIMB && s.z1 - Math.max(s.z0, floor) >= PANE_MIN) { panes.push(p); if (s.z0 > low && s.z0 > floor + 0.3) low = s.z0; continue; }
+                if (s.z0 > floor + CLIMB + 0.2) { shut = true; if (s.z0 < floor + CLIMB + 0.9) wall = true; continue; }
+                if (s.z1 > floor + CLIMB) { wall = true; if (s.z1 > floor + SCALE || p.kind === 'window') shut = true; else high = Math.max(high, s.z1); }
+                else if (s.z1 > low) { low = s.z1; thing = p; }
+            }
+            return { wall, low, glass: panes[0] || null, panes, thing, high: wall && !shut && !panes.length ? high : null, shift: 0 };
+        };
+        const gap = read([-0.2, 0, 0.2]);
+        if (!gap.wall || (a.x !== b.x && a.y !== b.y) || !near.some(n => n.p.kind === 'window')) return gap;
+        for (const shift of [0, 0.15, -0.15, 0.3, -0.3, 0.42, -0.42]) { const g = read([shift - 0.15, shift + 0.15]); if (!g.wall && g.glass) return { ...g, shift }; }
+        return gap;
     }
     crossesPlan(s, a, b) {
         let t0 = 0, t1 = 1;
@@ -254,15 +289,17 @@ export class BuildWorld extends CoordinateWorld {
                     if (up > STEP && !stairs && !ramp) continue;
                     if (!straight.has(`${dx},0`) || !straight.has(`0,${dy}`)) continue;
                 }
-                if (up > DROP_MAX) continue;
-                if (up > STEP && (dz < 0 ? to : here).clear < up + TALL - 0.1) continue;
+                if (up > (dz < 0 ? DROP_HARD : DROP_MAX)) continue;
+                if (up > STEP && (dz < 0 ? to : here).clear < Math.min(SKY, up + TALL - 0.1)) continue;
                 const gap = this.between(here, to), clear = !gap.wall && !gap.glass && gap.low < Math.max(here.z, to.z) + 1 + 0.45;
                 const cost = flat * to.info.moveCost;
                 if (clear && up <= (stairs || ramp ? 1.1 : STEP)) { out.push({ x: to.x, y: to.y, z: to.z, cost: cost + (dz > 0 ? dz * 0.5 : -dz * 0.15), kind: 'walk' }); if (!dx || !dy) straight.add(`${dx},${dy}`); continue; }
-                if (dx && dy || gap.wall) continue;
-                const over = Math.max(gap.low, to.z + 1) - (from.z + 1), fall = Math.max(gap.low, from.z + 1) - (to.z + 1);
-                if (over <= CLIMB && fall <= CLIMB) out.push({ x: to.x, y: to.y, z: to.z, cost: 2.4 + Math.max(0, dz) * 0.5, kind: 'vault', ...(gap.glass ? { glass: gap.glass.id } : {}) });
-                else if (dz < -CLIMB && over <= CLIMB && !gap.glass) out.push({ x: to.x, y: to.y, z: to.z, cost: 3, kind: 'jump' });
+                if (dx && dy) continue;
+                const pane = gap.glass ? { glass: gap.glass.id, panes: gap.panes.map(p => p.id), ...(gap.shift ? { shift: [r3(-dy * gap.shift), r3(dx * gap.shift)] } : {}) } : {};
+                if (gap.wall) { if (gap.high !== null && up <= STEP) out.push({ x: to.x, y: to.y, z: to.z, cost: 3.6, kind: 'vault', rise: r3(gap.high - from.z - 1) }); continue; }
+                const rise = r3(Math.max(0, gap.low - from.z - 1)), over = Math.max(gap.low, to.z + 1) - (from.z + 1), fall = Math.max(gap.low, from.z + 1) - (to.z + 1);
+                if (over <= CLIMB && (fall <= CLIMB || dz >= -CLIMB)) out.push({ x: to.x, y: to.y, z: to.z, cost: 2.4 + Math.max(0, dz) * 0.5, kind: 'vault', rise, ...pane });
+                else if (dz < -CLIMB && over <= CLIMB) out.push({ x: to.x, y: to.y, z: to.z, cost: (gap.glass ? 3.4 : 3) + hardship(-dz), kind: 'jump', ...hurt(-dz), ...pane });
             }
         };
         for (const [dx, dy] of CARDINAL) consider(dx, dy);
@@ -270,10 +307,15 @@ export class BuildWorld extends CoordinateWorld {
         for (const [dx, dy] of CARDINAL) {
             const near = this.surfaces(from.x + dx, from.y + dy);
             if (near.some(s => Math.abs(s.z - from.z) <= CLIMB)) continue;
-            const to = this.surfaces(from.x + 2 * dx, from.y + 2 * dy).find(s => fits(s) && Math.abs(s.z - from.z) <= STEP);
-            if (!to) continue;
+            const far = this.surfaces(from.x + 2 * dx, from.y + 2 * dy).filter(fits), to = far.find(s => Math.abs(s.z - from.z) <= STEP);
+            if (!to) {
+                const low = far.filter(s => s.z < from.z - STEP && s.z >= from.z - DROP_HARD && s.clear >= Math.min(SKY, from.z - s.z + TALL - 0.1)).at(-1); if (!low || near.some(s => fits(s) && s.z > low.z + STEP && s.z < from.z + CLIMB)) continue; const gap = this.between(here, low), fall = r3(from.z - low.z);
+                if (gap.glass && !gap.wall && gap.low - (from.z + 1) <= CLIMB) out.push({ x: low.x, y: low.y, z: low.z, cost: 3.8 + hardship(fall), kind: fall > CLIMB ? 'jump' : 'vault', rise: r3(Math.max(0, gap.low - from.z - 1)), ...hurt(fall), glass: gap.glass.id, panes: gap.panes.map(p => p.id), ...(gap.shift ? { shift: [r3(-dy * gap.shift), r3(dx * gap.shift)] } : {}) });
+                continue;
+            }
             const gap = this.between(here, to);
-            if (!gap.wall && gap.low > -Infinity && gap.low - (from.z + 1) <= CLIMB) out.push({ x: to.x, y: to.y, z: to.z, cost: 2.8, kind: 'vault', ...(gap.glass ? { glass: gap.glass.id } : {}) });
+            if (!gap.wall && (gap.low > -Infinity || gap.glass) && gap.low - (from.z + 1) <= CLIMB) out.push({ x: to.x, y: to.y, z: to.z, cost: 2.8, kind: 'vault', rise: r3(Math.max(0, gap.low - from.z - 1)), ...(gap.glass ? { glass: gap.glass.id, panes: gap.panes.map(p => p.id) } : {}) });
+            else if (gap.high !== null && gap.wall) out.push({ x: to.x, y: to.y, z: to.z, cost: 4, kind: 'vault', rise: r3(gap.high - from.z - 1) });
         }
         for (const l of this.ladders()) for (const [a, b] of [[l.foot, l.head], [l.head, l.foot]]) if (a && b && a.x === from.x && a.y === from.y && a.z === from.z) out.push({ x: b.x, y: b.y, z: b.z, cost: 1.5 + Math.abs(b.z - a.z), kind: 'climb' });
         return out;
@@ -300,7 +342,7 @@ export class BuildWorld extends CoordinateWorld {
     }
     link(a, b) { return this.links(a).find(l => l.x === b.x && l.y === b.y && l.z === b.z) || null; }
     stepKind(a, b) { return this.link(a, b)?.kind || (Math.abs(b.z - a.z) >= 1.3 ? 'jump' : 'walk'); }
-    breakPanes(a, b) { const l = this.link(a, b), p = l?.glass != null ? this.parts[l.glass] : null; if (p && !p.broken) { this.breakPart(p); return 1; } return 0; }
+    breakPanes(a, b) { let n = 0; for (const id of this.link(a, b)?.panes || []) { const p = this.parts[id]; if (!p.broken) { this.breakPart(p); n++; } } return n; }
 
     shelter(x, y, h, dir, rise = 0) {
         const l = Math.hypot(dir[0], dir[1]) || 1, u = [dir[0] / l, dir[1] / l], side = [-u[1], u[0]], slope = rise / l;
@@ -404,7 +446,7 @@ export class BuildWorld extends CoordinateWorld {
             const z = b.floors[l] - 1, inside = new Map();
             for (let y = Math.max(0, Math.floor(b.box[1])); y <= Math.min(this.depth - 1, Math.ceil(b.box[3])); y++) for (let x = Math.max(0, Math.floor(b.box[0])); x <= Math.min(this.width - 1, Math.ceil(b.box[2])); x++) {
                 const s = this.surfaces(x, y).find(q => Math.abs(q.z - z) < 0.3 && q.headroom < 8 && this.parts[q.part].building === b.id && this.parts[q.part].kind === 'floor' && !this.parts[q.part].deck);
-                if (s && !this.doorAt.get(`${x},${y}`)?.some(d => Math.abs(d.z - s.z) < 0.5)) inside.set(`${x},${y}`, s);
+                if (s && !(this.doorish[y * this.width + x] && this.doorAt.get(`${x},${y}`)?.some(d => Math.abs(d.z - s.z) < 0.5))) inside.set(`${x},${y}`, s);
             }
             const left = new Set(inside.keys());
             while (left.size) {
@@ -422,7 +464,8 @@ export class BuildWorld extends CoordinateWorld {
     }
     roomAt(x, y, z) { const r = this.roomCells.get(`${Math.floor(x)},${Math.floor(y)}`)?.find(c => z >= c.z - 0.3 && z < c.z + 3); return r ? r.id : -1; }
 
-    clone() { const c = new BuildWorld(this.build); c.copyMarks?.(this); return c; }
+    clone() { const c = new BuildWorld(this.build, this.pristine() ? this : null); c.copyMarks?.(this); return c; }
+    pristine() { return !this.touched && this.parts.length === this.build.parts.length; }
     healthHash() {
         let h = 0x811c9dc5;
         for (const p of this.parts) { h ^= p.hp + p.material * 131 + (p.broken ? 7919 : 0); h = Math.imul(h, 0x01000193); }

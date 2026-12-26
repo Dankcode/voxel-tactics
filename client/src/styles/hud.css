@@ -1,7 +1,7 @@
 :root{
-    --surface:rgba(13,17,21,.94);--surface-2:#1a2026;--surface-3:#252d34;
+    --surface:rgba(9,13,17,.6);--solid:rgba(13,17,21,.93);--surface-2:#1a2026;--surface-3:#252d34;
     --hair:rgba(255,255,255,.11);--hair-2:rgba(255,255,255,.24);
-    --text:#eceff1;--text-2:#a9b3ba;--text-3:#76828a;
+    --text:#eceff1;--text-2:#c0c9cf;--text-3:#8d99a1;
     --sel:#6cc8e8;--cost:#e8b84a;--foe:#e8604f;--ok:#79c48c;
     --glass:var(--surface);--edge:var(--hair);--soft:0 6px 18px rgba(0,0,0,.35);--r:3px;--accent:var(--sel)
 }
@@ -101,13 +101,12 @@
 #hud .chatlog.collapsed .chatlog-head{height:22px;padding:0;justify-content:flex-end;border:0;opacity:.75}
 #hud .chatlog.collapsed .chatlog-head button{text-shadow:0 1px 3px #000,0 0 6px #000}
 #hud .chatlog.collapsed .chatlog-head:hover{opacity:1}
-#hud .chatlog-ticker{padding:0;opacity:0;transition:opacity .6s}
-#hud .chatlog.fresh .chatlog-ticker,#hud .chatlog.collapsed:has(.chatlog-head:hover) .chatlog-ticker{opacity:1}
+#hud .chatlog-ticker{padding:0}
 #hud .chatlog-ticker .log-item{padding:1px 0;border:0;background:none;color:#e6ebee;font-size:13px;line-height:1.3;text-shadow:0 1px 3px #000,0 0 6px #000;pointer-events:none}
 #hud .chatlog-ticker .log-msg{text-align:right}
 #hud .chatlog-ticker .log-item::before,#hud .chatlog-ticker :is(.log-rd,.log-ping){content:none;display:none}
-#hud .chatlog.fresh .chatlog-ticker .log-item.clickable{pointer-events:auto}
-#hud .chatlog-body{gap:0;padding:0;max-height:170px;scrollbar-width:thin;scrollbar-color:var(--surface-3) transparent}
+#hud .chatlog-ticker .log-item.clickable{pointer-events:auto}
+#hud .chatlog-body{gap:0;padding:4px 0;height:116px;max-height:none;scrollbar-width:thin;scrollbar-color:var(--surface-3) transparent}
 #hud .chatlog-mission{padding:12px}
 #hud .chatlog-sites{padding:8px 12px;gap:4px 14px;background:none;border-bottom:1px solid var(--hair)}
 #hud .chatlog-sites .site-chip{padding:2px 0;background:none;border:0;border-bottom:1px solid var(--hair-2);border-radius:0;color:var(--text-2);font-size:12px}
@@ -177,7 +176,7 @@
 #hud .aim-free-read span{color:var(--text-2)}
 #hud .aim-mods{gap:2px 12px;margin:0;padding:8px 14px}
 #hud .aim-mods span{padding:0;background:none;color:var(--text-2);font-size:12px}
-#hud.shooter-mode .target .tbtns{position:sticky;bottom:0;gap:10px;margin:0;padding:10px 14px;background:#0d1115}
+#hud.shooter-mode .target .tbtns{position:sticky;bottom:0;gap:10px;margin:0;padding:10px 14px;background:rgba(9,13,17,.5)}
 #hud .aim-hint{color:var(--text-3);font-size:12px}
 #hud.shooter-mode .target .tbtns button{height:36px;padding:0 14px;background:var(--surface-2);border:1px solid var(--hair);border-radius:2px;font-size:12px;box-shadow:none}
 #hud.shooter-mode .target .tbtns button.firebtn{min-width:104px;background:#c9412f;border:0;border-radius:2px;font-size:14px;font-weight:700;letter-spacing:0}
@@ -215,3 +214,20 @@
 #hud .unitcard :is(.uc-wp,.uc-stress,.uc-ap b,.uc-ap){white-space:nowrap}
 #hud .unitcard .uc-ap i{width:13px;height:5px}
 .dbg-info:empty{display:none!important}
+
+.helmet-cam > *:not(.banner):not(.chatlog) { opacity: 0 !important; pointer-events: none; transition: opacity .12s; }
+.helmet-cam > .chatlog { opacity: .5; }
+
+#hud :is(.panel,.options,.tutorial-coach){background:var(--solid)!important}
+#hud :is(.unitcard,.chatlog,.slots,.topbar .tools,.target,.toast,.cursortip,.unit-callout){transition:background-color .15s}
+#hud :is(.unitcard,.chatlog:not(.collapsed),.slots,.topbar .tools,.cursortip):hover{background:rgba(11,15,19,.86)!important}
+#hud :is(.unitcard,.chatlog,.slots,.target,.topbar .tools,.squad,.camera-nav,.cursortip){text-shadow:0 1px 2px rgba(0,0,0,.85)}
+#hud .endturn{text-shadow:none}
+#hud .chatlog .log-item{color:#d3dbe0}
+#hud .chatlog .log-item.latest,#hud .chatlog-body .log-item:last-child{color:#fff}
+#hud .part-btn.on,#hud .aim-modes button.on,#hud .slots .slot.on{background:rgba(108,200,232,.16)}
+#hud.shooter-mode>.chatlog{opacity:1!important;visibility:visible!important;left:104px;right:auto;bottom:14px;width:290px;pointer-events:auto!important}
+#hud.shooter-mode>.chatlog .chatlog-body{height:84px}
+#hud.helmet-cam>.chatlog{opacity:.6!important}
+#hud.shooter-mode .target .tbtns{background:#0b0f13}
+#hud .squad .squad-head{text-shadow:0 1px 2px #000,0 0 5px rgba(0,0,0,.9)}

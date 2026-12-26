@@ -1,5 +1,5 @@
-import { createBattle, squadFor, scenarioId, OPERATION_ID } from '../../../shared/session/Scenarios.js';
-import { ensureOperation } from './MapGeneration.js';
+import { createBattle, squadFor, scenarioId, OPERATION_ID, isWorld } from '../../../shared/session/Scenarios.js';
+import { ensureMap } from './MapGeneration.js';
 
 import { generateDebugMap } from '../../../shared/mapgen/DebugGenerator.js';
 import { Battle } from '../../../shared/battle/Battle.js';
@@ -20,7 +20,7 @@ export class LocalSession {
 
         if (PLACE_IDS.has(desc.scenario)) await preloadBaked(desc.scenario, desc.seed ?? 1);
 
-        else if (scenarioId(desc.scenario) === OPERATION_ID) await ensureOperation(desc);
+        else if (isWorld(desc) || scenarioId(desc.scenario) === OPERATION_ID) await ensureMap(desc);
         return new LocalSession(desc, createBattle(desc));
     }
     constructor(desc, battle) { this.desc = desc; this.battle = battle; this.local = true; this.playerId = '*'; }

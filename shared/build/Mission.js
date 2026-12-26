@@ -8,8 +8,10 @@ import { GARRISONS } from '../content/garrisons.js';
 
 const SQUADS = GARRISONS.patrol.squads;
 
-export function missionFromMap(map, { seed = 1 } = {}) {
-    const compiled = compileMap(map), store = new BuildWorld(compiled), problems = [];
+const searches = new WeakMap();
+export const searchOf = (store, start) => { const known = searches.get(store); return known && known.start === `${start.x},${start.y},${start.z}` ? known.search : reachable(store, start, Infinity, undefined, { hard: false }); };
+export function missionFromMap(map, { seed = 1, memo = null } = {}) {
+    const compiled = compileMap(map, memo), store = new BuildWorld(compiled), problems = [];
     const near = (x, y, h = null) => {
         let best = null;
         for (let r = 0; r <= 4 && !best; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -25,7 +27,7 @@ export function missionFromMap(map, { seed = 1 } = {}) {
     const starts = (map.spawns?.player || []).map(p => near(...p)).filter(Boolean);
     if (!starts.length) problems.push('The squad has nowhere to start.');
     const start = starts[0] || near(compiled.width / 2, compiled.depth / 2);
-    const search = reachable(store, start, Infinity), cells = [...search.nodes.values()], taken = new Set();
+    const search = reachable(store, start, Infinity, undefined, { hard: false }); searches.set(store, { start: `${start.x},${start.y},${start.z}`, search }); const eaves = store.parts.some(p => p.kind === 'roof' && p.walk), onEaves = c => eaves && store.parts[store.surfaces(c.x, c.y).find(q => q.z === c.z)?.part]?.kind === 'roof', cells = [...search.nodes.values()].filter(c => !onEaves(c)), taken = new Set();
     const key = p => `${p.x},${p.y},${p.z}`, room = p => store.roomAt(p.x, p.y, p.z + 1);
     const player = map.spawns?.player?.length >= 6 ? [...new Map(starts.map(p => [key(p), p])).values()].filter(p => search.nodes.has(key(p))) : [...cells].filter(c => Math.abs(c.z - start.z) < 1.2 && room(c) === room(start)).sort((a, b) => Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y) || a.y - b.y || a.x - b.x).slice(0, 6);
     player.forEach(p => taken.add(key(p)));
@@ -79,7 +81,7 @@ function sectors(posts, count, start) {
 export function reviewMap(map, opts) {
     const m = missionFromMap(map, opts), s = m.store, notes = s.build.warnings.map(w => ({ ref: w.ref, level: 'warning', text: w.text })), start = m.spawns.player[0];
     for (const p of m.problems) notes.push({ ref: 'spawns', level: 'error', text: p });
-    const seen = start ? reachable(s, start, Infinity).nodes : new Map();
+    const seen = start ? searchOf(s, start).nodes : new Map();
     for (const r of m.rooms) if (!r.cells.some(([x, y]) => s.surfaces(x, y).some(q => Math.abs(q.z - r.floorZ) < 0.3 && seen.has(`${x},${y},${q.z}`)))) notes.push({ ref: `buildings/${r.buildingId}/levels/${r.storey}`, level: r.cells.length < 6 ? 'warning' : 'error', text: `A room of ${r.cells.length} m² on level ${r.storey} cannot be reached. Add a door, a stair or a ladder.` });
     for (const l of s.ladders()) if (!l.foot || !l.head) notes.push({ ref: s.parts[l.part].ref, level: 'error', text: `This ladder has no standing room at its ${l.foot ? 'top' : 'bottom'}.` });
     for (const p of s.parts.filter(p => p.flight)) { const f = p.flight, a = Math.cos(f.yaw * Math.PI / 180), b = Math.sin(f.yaw * Math.PI / 180); for (const [end, k, h] of [['bottom', -0.6, f.h0], ['top', f.run + 0.6, f.h1]]) if (![[k, 0], [k < 0 ? 0.5 : f.run - 0.5, f.width / 2 + 0.55], [k < 0 ? 0.5 : f.run - 0.5, -f.width / 2 - 0.55]].some(([u, v]) => s.surfaces(Math.floor(f.at[0] + a * u - b * v), Math.floor(f.at[1] + b * u + a * v)).some(q => Math.abs(q.z + 1 - h) < 0.6))) notes.push({ ref: p.ref, level: 'error', text: `This stair has no landing at its ${end}.` }); }

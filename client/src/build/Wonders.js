@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng, hashString } from '../../../shared/util/Rng.js';
-import { at, ball, bend, box, cone, lumpy, plain, ring, spin, stretch, tube, V } from './Shapes.js';
+import { at, ball, bend, box, cone, lumpy, plain, ring, spin, stretch, tube, V, detail } from './Shapes.js';
 import { GEAR } from './Gear.js';
 
 const BUILD = {
@@ -45,8 +45,8 @@ const BUILD = {
 export const isWonder = id => id.startsWith('w_') && Object.hasOwn(BUILD, id.slice(2));
 export const WONDER_KINDS = Object.keys(BUILD);
 const cache = new Map();
-export function wonderParts(id, variant = 0) {
-    const key = `${id}|${variant}`; if (cache.has(key)) return cache.get(key);
-    const parts = BUILD[id.slice(2)](createRng(hashString(`wonder:${id}:${variant}`))).map((list, i) => list.length ? { slot: `w${i}`, geometry: mergeGeometries(list.map(plain)) } : null).filter(Boolean); for (const p of parts) p.geometry.computeBoundingSphere();
+export function wonderParts(id, variant = 0, far = false) {
+    const key = `${id}|${variant}|${far}`; if (cache.has(key)) return cache.get(key);
+    detail.k = far ? 0.5 : 1; const parts = BUILD[id.slice(2)](createRng(hashString(`wonder:${id}:${variant}`))).map((list, i) => list.length ? { slot: `w${i}`, geometry: mergeGeometries(list.map(plain)) } : null).filter(Boolean); detail.k = 1; for (const p of parts) p.geometry.computeBoundingSphere();
     cache.set(key, parts); return parts;
 }

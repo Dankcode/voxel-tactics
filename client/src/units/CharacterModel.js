@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { WEAPONS } from '../../../shared/content/weapons.js';
 import { ENEMIES } from '../../../shared/content/units.js';
 import { HoundModel } from './HoundModel.js';
+import { dropParts, fuse, release } from './Fuse.js';
 import { HITBOX } from '../../../shared/battle/Ballistics.js';
 import { SOLDIER_KIT, SoldierMaterials, bonePieces, fieldWeapon, loadSoldierKit, outfitFor, solveArm } from './SoldierKit.js';
 
@@ -280,7 +281,6 @@ export class HumanoidModel {
         this.aimAmt = 0; this.aimHold = 0; this.fallAmt = unit.dead || this.floored || this.rising ? 1 : 0;
         this.kit = true; this._weaponKey = null;
         this.rebuildWeapon(unit.weapon);
-        this._materials = [...this.kitMats.bySlot.values()];
         const a = this.opacity; this.opacity = 1; this.setOpacity(a);
     }
 
@@ -304,6 +304,7 @@ export class HumanoidModel {
 
     rebuildKitWeapon(weaponId) {
         for (const ch of [...this.weaponGroup.children]) if (ch !== this.muzzleNode) this.weaponGroup.remove(ch);
+        dropParts(this, this.weaponGroup);
         const field = this.field = fieldWeapon(weaponId);
         if (field.parts) for (const part of field.parts) {
             const geometry = SOLDIER_KIT.guns.get(part);
@@ -311,8 +312,8 @@ export class HumanoidModel {
         }
         else if (!field.bare) this._put(this.weaponGroup, 'gun', [field.kit]);
         this.muzzleNode.position.fromArray(field.muzzle);
-        this._materials = [...this.kitMats.bySlot.values()];
-        this.tagMeshes();
+        this.tagMeshes(); const body = fuse(this, { key: `${this.unit.type}|${weaponId}` });
+        this._materials = [...this.kitMats.bySlot.values(), ...(body ? [body.material] : [])];
     }
 
     poseKit(dt, { moving, climbing, vaultK, throwing, throwP, kick, dead }) {
@@ -610,7 +611,7 @@ export class HumanoidModel {
     }
 
     dispose() {
-        this.disposed = true;
+        this.disposed = true; release(this); this.skinMaterial?.dispose();
         const geos = new Set();
         if (!this.kit) this.root.traverse(o => { if (o.geometry) geos.add(o.geometry); });
         for (const g of geos) g.dispose();

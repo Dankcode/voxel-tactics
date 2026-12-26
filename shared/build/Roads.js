@@ -94,7 +94,7 @@ function routes(net) {
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
     const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]]; for (let i = 0; i < W * D; i++) if (tied[i]) for (let d = 0; d < 4; d++) { best[i * 4 + d] = 0; push(0, i * 4 + d); }
     while (heap.length) {
-        const [c, s] = pop(); if (c > best[s] + 1e-6) continue; const d = s & 3, i = s >> 2, x = i % W, y = (i - x) / W; if (c > 46) break;
+        const [c, s] = pop(); if (c > best[s] + 1e-6) continue; const d = s & 3, i = s >> 2, x = i % W, y = (i - x) / W; if (c > 32) break;
         for (let e = 0; e < 4; e++) { if ((e ^ d) === 2) continue; const u = x + DIR[e][0], v = y + DIR[e][1]; if (u < 0 || v < 0 || u >= W || v >= D) continue; const j = v * W + u; if (!open(j) && !(way[j] && wide[j] > 0.7)) continue; const step = tied[j] ? 0 : (way[j] ? 0.25 : 0.5) + (far[j] < 1.5 ? 0.2 : 0), k = c + step + (e === d || tied[i] ? 0 : 4), t = j * 4 + e; if (k < best[t] - 1e-6) { best[t] = k; from[t] = s; push(k, t); } }
     }
     return { best, from };

@@ -14,6 +14,7 @@ function buildStamp(command) {
 
 export default defineConfig(({ command, mode }) => ({
     root: path.resolve(__dirname),
+    json: { stringify: true },
     define: { __SOLO_ONLY__: JSON.stringify(mode === 'solo'), __HAS_KIT_ART__: JSON.stringify(command === 'serve' || fs.existsSync(path.resolve(__dirname,'public/assets/kit/tileset-art.glb'))), __BUILD__: JSON.stringify(buildStamp(command)) },
     server: { fs: { allow: [path.resolve(__dirname, '..')] } },
 

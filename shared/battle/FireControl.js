@@ -59,6 +59,14 @@ export function traceDistance(w, store) {
     return Number.isFinite(limit) ? limit : Math.hypot(store.width, store.depth, store.height) + 2;
 }
 
+export const SHOVE=Object.freeze({close:4,near:7});
+export function shotPush(w,distance){
+    if(w.blast?.knockback)return w.blast.knockback;
+    if(!w.knockback)return 0;
+    if(w.id==='anti_materiel')return w.knockback;
+    return (w.pellets||1)>1&&distance<=SHOVE.close?w.knockback+1:distance<=SHOVE.near?w.knockback:0;
+}
+
 export function projectileDamage(w,distance,index=0){
     const pellets=w.pellets||1;
     const bulletBase=w.shellDamage??((w.damage??0)*pellets);

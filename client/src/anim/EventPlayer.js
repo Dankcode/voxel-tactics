@@ -1,6 +1,7 @@
 import { grenadeModel } from '../units/SoldierKit.js';
 import { impactFace } from '../../../shared/voxel/VoxelStore.js';
 import * as THREE from 'three';
+import { HELMET } from './HelmetCam.js';
 import { EVENT_TO_CLIP, CLIP_HOLD } from './AnimationClips.js';
 import { WEAPONS, THROWABLES } from '../../../shared/content/weapons.js';
 import { ELEMENT_COLORS, STATUS_DEFS } from '../../../shared/elements/Elements.js';
@@ -49,6 +50,7 @@ export class EventPlayer {
                 const e = this.queue.shift();
                 try { await this.play(e); } catch (err) { console.error('event playback', e, err); }
             }
+            await this.leaveHelmet();
             const camera=this.game.cameraDirector;
             if (camera.phase === 'action') {
                 const resume = !this.game.battle?.outcome && this.game.mode.kind === 'shoot' && this.game.selected === camera.aimUnitId;
@@ -68,6 +70,7 @@ export class EventPlayer {
         }
     }
     d(s) { return wait(s / this.speed); }
+    async leaveHelmet() { const h = this.game.helmet; if (!h?.on) return; if (!h.skipped) await this.d(HELMET.hold); h.leave(); this.game.firing = false; }
 
     async animate(durationSec, step) {
         if (durationSec <= 0.004) { step(1); return; }
@@ -78,6 +81,13 @@ export class EventPlayer {
             if (k >= 1) break;
             await animateFrame();
         }
+    }
+
+    sayMiss(e, shooter) {
+        const g = this.game, shots = e.projectiles || []; if (shooter?.side !== 'player' || !e.aim || !shots.length || shots.some(p => p.unitId)) return;
+        const near = p => Math.hypot(p.x + 0.5 - e.aim.x, p.y + 0.5 - e.aim.y), t = g.battle?.units?.filter(o => o.side !== 'player' && !o.gone && g.isVisible(o) && near(o) < 1.1).sort((a, b) => near(a) - near(b))[0]; if (!t) return;
+        const reach = Math.hypot(e.aim.x - e.muzzle.x, e.aim.y - e.muzzle.y), stopped = shots.filter(p => p.kind === 'voxel' && Math.hypot(p.to.x - e.muzzle.x, p.to.y - e.muzzle.y) < reach - 0.4).length;
+        this.game.fx.float(new THREE.Vector3(t.x + 0.5, t.z + 1, t.y + 0.5), stopped * 2 >= shots.length ? 'Cover stopped it' : 'Missed', '#dfe7ec', 17);
     }
 
     focusOverview(pos, speed = 6.5) {
@@ -299,7 +309,11 @@ export class EventPlayer {
                 if (!group.length) break;
 
                 if (['shot', 'burst', 'heavy'].includes(e.kind)) {
-                    if (u.side === 'player' && g.cameraDirector?.phase === 'prepare') g.cameraDirector.commitAim(u.id);
+                    if (u.side === 'player' && g.cameraDirector?.phase === 'prepare') {
+                        g.cameraDirector.commitAim(u.id);
+                        const p = e.aimPoint; g.firing = !!p; if (g.helmet) g.helmet.skipped = false;
+                        if (p && u.id === g.selected && g.options.helmetCam !== false && this.speed < 50 && g.helmet?.enter(this.view(u.id), new THREE.Vector3(p.x, p.h, p.y))) await this.d(HELMET.lead);
+                    }
                     break;
                 }
                 const sv = this.view(e.unitId), tv = target ? this.view(target.id) : null;
@@ -314,6 +328,7 @@ export class EventPlayer {
                 break;
             }
             case 'peek': case 'peekBack': {
+                if (e.t === 'peekBack') await this.leaveHelmet();
                 const v = this.view(e.unitId);
                 if (v && e.from && e.to) {
                     v.animator?.play?.('run');
@@ -366,7 +381,7 @@ export class EventPlayer {
                     const kind = e.kinds?.[i - 1] || (Math.hypot(dx, dy) > 1.5 ? 'vault' : 'walk');
                     const windowVault = !!e.windowVaults?.[i - 1];
                     const len = Math.max(0.05, Math.hypot(dx, dy, b.z - a.z) * (kind === 'climb' ? 1.55 : 1));
-                    segs.push({ a, b, dx, dy, kind, windowVault, start: totalLen, end: totalLen + len, len });
+                    segs.push({ a, b, dx, dy, kind, windowVault, leap: e.leaps?.[i - 1] || null, start: totalLen, end: totalLen + len, len });
                     totalLen += len;
                 }
                 v.animator?.play(e.t === 'move' ? 'run' : 'hit');
@@ -419,17 +434,27 @@ export class EventPlayer {
                         if (e.t === 'knockback' && seg.b.z < seg.a.z - 0.5) {
                             pz = seg.a.z + (seg.b.z - seg.a.z) * (k * k) + Math.sin(k * Math.PI) * 0.45;
                         } else if (seg.kind === 'vault') {
-                            pz += Math.sin(k * Math.PI) * (seg.windowVault ? 1 : 1.1);
-                            if (seg.windowVault) v.group.scale.y = 1 - 0.5 * Math.sin(k * Math.PI);
+                            const arc = Math.sin(k * Math.PI), rise = seg.leap?.rise ?? (seg.windowVault ? 0.9 : 1);
+                            pz += arc * (seg.leap ? rise + 0.12 : seg.windowVault ? 1 : 1.1);
+                            if (seg.windowVault) v.group.scale.y = 1 - (rise > 0.5 ? 0.5 : 0.12) * arc;
+                            if (seg.leap?.shift) { px += seg.leap.shift[0] * arc; py += seg.leap.shift[1] * arc; }
                         } else if (seg.kind === 'jump') {
                             const h = Math.min(1, k / 0.35);
                             px = seg.a.x + (seg.b.x - seg.a.x) * h; py = seg.a.y + (seg.b.y - seg.a.y) * h;
-                            pz = k < 0.35 ? seg.a.z + Math.sin(h * Math.PI / 2) * 0.25 : seg.a.z + 0.25 - (seg.a.z + 0.25 - seg.b.z) * ((k - 0.35) / 0.65) ** 2;
+                            if (seg.leap && k < 0.35) {
+                                const arc = Math.min(1, 1.4 * Math.sin(h * Math.PI)); pz = seg.a.z + 0.25 * h + arc * (seg.leap.rise + 0.05); v.group.scale.y = 1 - (seg.leap.rise > 0.5 ? 0.45 : 0.12) * arc;
+                                if (seg.leap.shift) { px += seg.leap.shift[0] * arc; py += seg.leap.shift[1] * arc; }
+                            } else { if (seg.leap) v.group.scale.y = 1; pz = k < 0.35 ? seg.a.z + Math.sin(h * Math.PI / 2) * 0.25 : seg.a.z + 0.25 - (seg.a.z + 0.25 - seg.b.z) * ((k - 0.35) / 0.65) ** 2; }
                         } else if (seg.kind === 'climb') {
                             const up = seg.b.z > seg.a.z, split = 0.8;
                             const vk = up ? Math.min(1, k / split) : Math.max(0, (k - (1 - split)) / split);
                             const hk = up ? Math.max(0, (k - split) / (1 - split)) : Math.min(1, k / (1 - split));
                             px = seg.a.x + (seg.b.x - seg.a.x) * hk; py = seg.a.y + (seg.b.y - seg.a.y) * hk; pz = seg.a.z + (seg.b.z - seg.a.z) * vk;
+                        }
+                        if (seg.leap?.glass && k > (seg.kind === 'jump' ? 0.14 : 0.32) && !seg.shattered) {
+                            seg.shattered = true;
+                            if (!hiddenEnemy(v)) { fx.impact({ x: px + 0.5, y: py + 0.5, h: pz + 2 }, 'glass'); g.audio.play(impactSound('glass'), { volume: 0.5 }); }
+                            g.voxelView?.flush();
                         }
                         if (k > 0.72 && curIdx + 1 < segs.length) {
                             const nxt = segs[curIdx + 1], t = (k - 0.72) / 0.28;
@@ -511,7 +536,7 @@ export class EventPlayer {
                 if (isEnemyShooter) v?.pulseAction?.('fire');
                 if (e.aim && v) v.face(e.aim.x - (v.unit.x + 0.5), e.aim.y - (v.unit.y + 0.5));
                 if (audible) g.audio.play(weaponSound(e.weaponId), { volume: e.weaponId === 'longrifle' ? 0.72 : 0.58 });
-                const tracerFrom = g.cutins?.tracerOrigin?.(e.muzzle, e.aim) || e.muzzle;
+                const gun = v?.getMuzzleWorldPos?.(), tracerFrom = gun && Math.hypot(gun.x - e.muzzle.x, gun.y - e.muzzle.y, gun.h - e.muzzle.h) < 1.7 ? gun : g.cutins?.tracerOrigin?.(e.muzzle, e.aim) || e.muzzle;
 
                 const color = w?.element ? new THREE.Color(ELEMENT_COLORS[w.element]).getHex() : e.reaction ? 0xffb347 : isEnemyShooter ? 0xff6a4a : 0xfff0c8;
                 fx.flash(tracerFrom, color, isEnemyShooter ? 0.44 : 0.25, isEnemyShooter ? 0.18 : 0.12, e.aim || e.projectiles?.[0]?.to);
@@ -522,6 +547,7 @@ export class EventPlayer {
                         this.focusOverview(new THREE.Vector3(e.aim.x, e.aim.h, e.aim.y), 5.5);
                     }
                 }
+                if (g.helmet?.on) for (let r = 0; r < Math.max(1, e.rounds || 1); r++) setTimeout(() => g.helmet.kick(w?.pellets > 1 || w?.ap >= 3 ? 1.7 : 0.8), r * BURST_GAP * 1000 / this.speed);
                 const perRound = Math.max(1, Math.round(e.projectiles.length / Math.max(1, e.rounds || 1)));
                 let last = 0, flankFloatShown = false;
                 e.projectiles.forEach((p, i) => {
@@ -544,6 +570,7 @@ export class EventPlayer {
                     } });
                 });
                 await this.d(Math.max(CLIP_HOLD.fire, last * this.speed));
+                g.firing = false; this.sayMiss(e, shooter);
                 if (e.weaponId === 'blunderbuss' && v && (v.unit.side === 'player' || g.isVisible(v.unit))) g.audio.play('shotgunPump', { volume: 0.6 });
                 g.voxelView?.flush();
                 if (step) {
@@ -603,8 +630,10 @@ export class EventPlayer {
                     const ball = grenadeModel(e.itemId, e.size);
                     g.scene.scene.add(ball);
                     try {
+                        let pane = e.glass ? pts.reduce((best, p, i) => Math.hypot(p.x - e.glass[0] - 0.5, p.y - e.glass[1] - 0.5) < Math.hypot(pts[best].x - e.glass[0] - 0.5, pts[best].y - e.glass[1] - 0.5) ? i : best, 0) : -1;
                         await this.animate(0.34 / this.speed, k => {
                             const f = k * (pts.length - 1);
+                            if (pane >= 0 && f >= pane) { fx.impact(pts[pane], 'glass'); g.audio.play(impactSound('glass'), { volume: 0.55 }); g.voxelView?.flush(); pane = -1; }
                             const i0 = Math.min(pts.length - 1, Math.floor(f));
                             const i1 = Math.min(pts.length - 1, i0 + 1);
                             const frac = f - i0;
@@ -634,7 +663,7 @@ export class EventPlayer {
                 if (e.radius > 0.5 && g.battle?.store.heightAt) g.voxelView?.addScorch?.(e.x, e.y, g.battle.store.heightAt(e.x, e.y, (e.h ?? 1) - 1), e.radius * 0.9);
                 this._lastBlast = { x: e.x, y: e.y, h: e.h ?? e.z ?? 1.5, at: performance.now() };
                 if (e.quick ? !(this.run > 0) : e.salvo === 0 || !(e.of > 1)) {
-                    this.observeAt('alert', e.element ? `${e.element} blast` : 'Explosion', e, {
+                    this.observeAt('alert', e.element && e.element !== 'geo' ? `${e.element} blast` : 'Explosion', e, {
                         dedupeKey: `exp:${Math.floor(e.x)},${Math.floor(e.y)},${Math.floor(e.z)}`
                     });
                 }
@@ -715,7 +744,8 @@ export class EventPlayer {
                     const src = g.battle?.unit?.(e.source);
                     if (src && src.side === 'enemy' && !g.isVisible(src)) this.observeUnknownHit(v.unit, src);
                 }
-                const dmgLabel = e.amount ? (PART_LABEL[e.part] ? `-${e.amount} ${PART_LABEL[e.part]}` : `-${e.amount}`) : 'ARMOR';
+                let sum = e.amount || 0, spot = e.part; while (e.amount && this.queue[0]?.t === 'damage' && this.queue[0].unitId === e.unitId && this.queue[0].source === e.source && this.queue[0].amount && !this.queue[0].element && !e.element) { const n = this.queue.shift(); sum += n.amount; if (n.part !== spot) spot = null; }
+                const dmgLabel = sum ? (PART_LABEL[spot] ? `-${sum} ${PART_LABEL[spot]}` : `-${sum}`) : 'ARMOR';
                 fx.float(v.worldPosition(), dmgLabel, e.element ? ELEMENT_COLORS[e.element] : (e.amount ? '#ff8a8a' : '#cfd8dc'), e.amount ? 18 : 14);
                 v.drawBar();
                 if (e.amount) { v.animator?.play('hit', { restart: true }); v.pulseAction?.('hit'); const by = g.battle?.unit?.(e.source); if (by) v.jolt?.(v.pos.x - by.x - .5, v.pos.z - by.y - .5, .1 + e.amount * .018); }

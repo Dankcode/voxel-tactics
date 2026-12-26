@@ -125,11 +125,11 @@ test('trajectory-based hit chance handles bullet drop compensation, cover occlus
     });
     const pDrop = dropArena.unit('p0'), foeDrop = dropArena.unit('e0');
     const hc = weaponBuild(pDrop, WEAPONS.handcannon);
-    const highAim = { x: foeDrop.x + 0.5, y: foeDrop.y + 0.5, h: foeDrop.z + 1 + 1.98 };
+    const highAim = { x: foeDrop.x + 0.5, y: foeDrop.y + 0.5, h: foeDrop.z + 1 + 1.02 };
     const dropEst = estimateShot(dropArena, pDrop, { point: highAim }, { weapon: hc, spread: hc.spread, fireMode: 'single', samples: 72 });
-    assert.equal(dropEst.targetId, foeDrop.id, 'drop-compensated trajectory detects distant target even when straight line passes above head');
-    assert.ok(dropEst.hit > 0.25, `dropping 9mm rounds still register trajectory hits (${dropEst.hit})`);
-    assert.ok(dropEst.parts.head + dropEst.parts.torso > 0.2, 'per-part breakdown reflects where dropping trajectories land');
+    assert.equal(dropEst.targetId, foeDrop.id, 'the gun is zeroed on the point aimed at, so a distant torso stays the target');
+    assert.ok(dropEst.hit > 0.25, `slow 9mm rounds land where the sight points (${dropEst.hit})`);
+    assert.ok(dropEst.parts.head + dropEst.parts.torso > 0.2, 'per-part breakdown reflects where the shots land');
     assert.equal(dropEst.bullet.caliberId, '9mm');
     assert.equal(dropEst.bullet.perRound, 5);
 

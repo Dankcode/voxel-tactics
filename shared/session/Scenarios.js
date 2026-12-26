@@ -164,6 +164,10 @@ function rebuiltMission(desc, map) {
     return cloneMission(rebuiltCache.get(key));
 }
 
+const worldMaps = new Map();
+export const isWorld = desc => String(scenarioId(desc.scenario)).startsWith('world-');
+export const hasWorld = desc => missionCache.has(missionKey(desc)) || worldMaps.has(missionKey(desc));
+export const primeWorld = (desc, map) => setLru(worldMaps, missionKey(desc), map);
 export function buildMission(desc) {
     const rebuilt = operationMap(desc);
     if (rebuilt) return rebuiltMission(desc, rebuilt);
@@ -172,6 +176,7 @@ export function buildMission(desc) {
     if (!missionCache.has(key)) {
         const id = scenarioId(desc.scenario);
         if (id === OPERATION_ID) operationFor(desc);
+        else if (worldMaps.has(key)) setLru(missionCache, key, missionFromMap(worldMaps.get(key), { seed: desc.seed ?? 1 }));
         else setLru(missionCache, key, mapById(id).build({ ...desc.district, seed: desc.seed ?? 1 }));
     }
     return cloneMission(missionCache.get(key));

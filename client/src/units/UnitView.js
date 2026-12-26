@@ -3,6 +3,7 @@ import { WalkerModel } from './WalkerModel.js';
 import { DroneModel, DRONE_HOVER } from './DroneModel.js';
 import { createCharacterModel } from './CharacterModel.js';
 import { WALKERS } from '../../../shared/battle/Walker.js';
+import { skin } from './Fuse.js';
 
 import * as THREE from 'three';
 import { surfaceHeightAt } from '../render/Ground.js';
@@ -62,6 +63,7 @@ function silhouetteMaterial(color, clippingPlanes) {
     return m;
 }
 
+const BEACON = new THREE.ConeGeometry(0.16, 0.32, 4).rotateX(Math.PI);
 export class UnitView {
     constructor(scene, unit, art, store, { characterMode = '3d', customModel = null } = {}) {
         this.scene = scene; this.unit = unit; this.id = unit.id; this.art = unit.art;
@@ -90,7 +92,7 @@ export class UnitView {
         this.xray.material = silhouetteMaterial(unit.side === 'player' ? 0x7fd8c4 : 0xe8604f, scene.clipping);
         this.group.add(this.xray);
         this.traced = 0; this.traceBody();
-        this.beacon = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0x5ff2d6, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
+        this.beacon = new THREE.Mesh(BEACON, new THREE.MeshBasicMaterial({ color: 0x5ff2d6, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
         this.beacon.renderOrder = 11; this.beacon.visible = false; this.group.add(this.beacon);
         this.barCanvas = document.createElement('canvas'); this.barCanvas.width = 256; this.barCanvas.height = 128;
         this.barTex = new THREE.CanvasTexture(this.barCanvas);
@@ -109,10 +111,11 @@ export class UnitView {
     }
 
     wash(hex) {
-        const tone = new THREE.Color(hex), made = new Map(), dyed = m => { if (!m?.color) return m; if (!made.has(m)) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; if (Object.hasOwn(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey; c.color.multiply(tone); made.set(m, c); } return made.get(m); };
+        const tone = new THREE.Color(hex), made = new Map(), dyed = m => { if (!m?.color) return m; if (m.userData.fused) { if (!made.has(m)) { made.set(m, m); m.color.multiply(tone); } return m; } if (!made.has(m)) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; if (Object.hasOwn(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey; c.color.multiply(tone); made.set(m, c); } return made.get(m); };
         this.sprite?.traverse?.(o => { if (o.isMesh && o.material && !o.userData.xray) o.material = Array.isArray(o.material) ? o.material.map(dyed) : dyed(o.material); });
     }
     traceBody() {
+        const body = this.model?.fused; if (body && body === this.tracedBody) return; this.tracedBody = body || null;
         const meshes = [];
         this.sprite.traverse(o => { if (o.isMesh && !o.userData.xray && !o.material.transparent) meshes.push(o); });
         const key = `${meshes.length}:${meshes[0]?.id}:${meshes.at(-1)?.id}`;
@@ -122,9 +125,9 @@ export class UnitView {
         for (const m of meshes) {
             m.renderOrder = TRACED + 1;
             if ((m.geometry.index?.count ?? m.geometry.attributes.position.count) < 240) continue;
-            const t = new THREE.Mesh(m.geometry, this.xray.material);
+            const t = m.isSkinnedMesh ? skin(m.geometry, this.xray.material, m.skeleton) : new THREE.Mesh(m.geometry, this.xray.material);
             t.renderOrder = TRACED; t.raycast = () => {}; t.userData.xray = true; t.userData.noAO = true; t.userData.unitId = this.id;
-            m.add(t); this.traces.push(t);
+            (m.isSkinnedMesh ? m.parent : m).add(t); this.traces.push(t);
         }
     }
     snap() { this.setCell(this.unit.x, this.unit.y, this.unit.z); this.facingVec = [...(FACING_VEC[this.unit.facing] || [0, 1])]; }
@@ -197,7 +200,8 @@ export class UnitView {
         this.breathTime=(this.breathTime||0)+dt;
 
         if (this.model) {
-            this.model.update(this.pos, dt, this.facingVec); if (this.animator) this.swayBody(dt);
+            this.restDt = (this.restDt || 0) + dt; if (this.group.visible || (this.restCount = (this.restCount || 0) + 1) % 12 === 0) { this.model.update(this.pos, this.group.visible ? dt : this.restDt, this.facingVec); if (this.animator) this.swayBody(dt); this.restDt = 0; }
+            for (const m of [this.model.fused, ...this.traces]) if (m?.isSkinnedMesh) m.boundingSphere.center.set(this.pos.x, this.pos.y + 1, this.pos.z);
             this.bar.position.set(0, this.spriteHeight + 0.47, 0);
         } else if (camera) {
             this.sprite.quaternion.copy(camera.quaternion);
@@ -284,7 +288,7 @@ export class UnitView {
     }
     setVisible(on) { this.visibilityRequested = on; this.group.visible = on && this.inVisibleFloor(); }
     dispose() {
-        this.xray.material.dispose();
+        this.xray.material.dispose(); this.beacon?.material.dispose();
         this.model?.dispose();
         this.sprite?.geometry?.dispose?.();
         this.sprite?.customDepthMaterial?.dispose?.();

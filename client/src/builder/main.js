@@ -1,3 +1,4 @@
+import { shutWays } from '../../../shared/build/Ways.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -18,7 +19,7 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const r2 = v => Math.round(v * 100) / 100;
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('#stage'), antialias: true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400), controls = new OrbitControls(camera, renderer.domElement);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const sun = new THREE.DirectionalLight(), hemi = new THREE.HemisphereLight(); scene.add(sun, sun.target, hemi);
@@ -48,6 +49,7 @@ function edit(edits, { select = null } = {}) {
 }
 function show(next) {
     let review; try { review = reviewMap(next); } catch (e) { toast(`That does not work: ${e.message}`); return false; }
+    review.notes.push(...shutWays(review.mission.store).map(p => ({ ref: p.ref, level: 'warning', text: `Nobody can get through this ${p.kind}.` })));
     view?.dispose(); mission = review.mission;
     view = new BuildView(scene, mission.store, materials, kit, { map: next, preview: true });
     view.flush(); applyFloor(); view.looks.ready().then(draw);

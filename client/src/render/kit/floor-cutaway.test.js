@@ -26,7 +26,7 @@ test('PLAN-10: focusing a unit picks the cut of its own storey',async()=>{
     assert.equal(unitCutLevel(mission,{x:2,y:2,z:7}),10,'on an outdoor deck above the street');
 });
 
-test('manual floor lock survives wheel zoom, while auto zoom pulls toward cursor and reaches 1st floor at max zoom',()=>{
+test('the wheel steps whole floors: in goes down, out goes up, and the view pulls toward the cursor',()=>{
     const store=new VoxelStore(24,24,18);
     store.fill(0,0,0,23,23,4,'concrete');
     const mission={meta:{streetDatum:4,cutLevels:[4,7,10,13,Infinity]},store,buildings:[{id:'b0',x0:8,y0:8,w:6,d:6,baseZ:6,storeys:3}]};
@@ -53,22 +53,20 @@ test('manual floor lock survives wheel zoom, while auto zoom pulls toward cursor
     });
 
     const anchor=new THREE.Vector3(20,5,20);
-    g.zoomMap(0.65,anchor);
+    g.zoomMap(0.9,anchor);
+    assert.equal(g.cutLevel,10,'a small nudge of the wheel only zooms');
+    g.zoomMap(0.72,anchor);
     rig.update(0.1);
-    assert.equal(g.levelLocked,true,'manual floor button keeps levelLocked during scroll zoom');
-    assert.equal(g.cutLevel,10,'manual floor cut stays on selected Floor 2 during scroll zoom');
+    assert.equal(g.cutLevel,7,'zooming in goes down one floor, also after a floor button was used');
     assert.ok(rig.target.x>12&&rig.target.z>12,'zoom-in still pulls target toward mouse cursor anchor');
-
-    g.levelLocked=false;
-    g.levelSource=null;
-    g.zoomMap(0.65,anchor);
-    rig.update(0.1);
     assert.equal(g.renderCut(g.cutLevel),Infinity,'global cut stays Infinity so elevated 1st floors stay intact');
     assert.ok(g.hud.floorLabelCalls>=1,'zoom only updates floor label without flashing HUD');
 
+    g.zoomMap(1.5,anchor);
+    assert.equal(g.cutLevel,10,'zooming out goes up one floor');
     g.zoomMap(0.05,anchor);
     assert.equal(rig.distanceTarget,8,'max zoom clamps at MIN_DIST=8');
-    assert.equal(g.cutLevel,7,'max zoom reaches 1st floor cut in auto mode');
+    assert.equal(g.cutLevel,4,'a long zoom in walks down to the lowest floor');
 
     const zoomedOutBefore=rig.target.clone();
     g.zoomMap(10,anchor);

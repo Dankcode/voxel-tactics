@@ -1,4 +1,4 @@
-import { operationFor, hasOperation, primeOperation, OPERATION_ID } from '../../../shared/session/Scenarios.js';
+import { operationFor, hasOperation, primeOperation, isWorld, hasWorld, primeWorld, OPERATION_ID } from '../../../shared/session/Scenarios.js';
 import { unpackMission } from '../../../shared/session/MissionSnapshot.js';
 
 let worker = null, nextId = 1, broken = false;
@@ -34,6 +34,13 @@ const viaWorker = desc => new Promise((resolve, reject) => {
     w.postMessage({ id, desc });
 });
 
+export function ensureMap(desc) {
+    if (!isWorld(desc)) return ensureOperation(desc);
+    if (hasWorld(desc)) return Promise.resolve();
+    const key = JSON.stringify([desc.scenario, desc.district || {}, desc.seed ?? 1]); if (inflight.has(key)) return inflight.get(key);
+    const job = viaWorker(desc).then(({ map }) => { primeWorld(desc, map); }).catch(() => {}).finally(() => inflight.delete(key));
+    inflight.set(key, job); return job;
+}
 export function ensureOperation(desc) {
     desc = { ...desc, scenario: OPERATION_ID };
     if (hasOperation(desc)) return Promise.resolve(operationFor(desc));
@@ -51,4 +58,4 @@ export function ensureOperation(desc) {
     return job;
 }
 
-export function prefetchOperation(desc) { ensureOperation(desc).catch(() => {}); }
+export function prefetchOperation(desc) { ensureMap(desc).catch(() => {}); }

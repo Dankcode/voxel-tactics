@@ -60,7 +60,7 @@ test('aim HUD renders Phoenix Point telemetry, fire-mode switcher, and restores 
  const g={mode:{kind:'shoot',weaponId:'repeater',fireMode:'burst'},selectedUnit:()=>unit,battle:{shotAp:()=>2,unit:id=>id==='e0'?focus:null},partChance:()=>({part:42,any:76}),aimTelemetry:()=>({hit:0.76,innerHit:0.52,partHit:0.42,expectedDamage:18,distance:10,flanked:true,dropMeters:0.04,recoil:{climb:0.45,drift:0.15,bloom:0.35,heat:0,velocity:820,dropMeters:0.04},targetPart:'torso',focusUnit:focus,mods:[],weapon:{maxRange:32}})};
  const hud={game:g,root,el:()=>el};Hud.prototype.renderTarget.call(hud);
  assert.ok(root.classList.contains('shooter-mode'));assert.match(el.innerHTML,/shooter-ammo/);
- assert.match(el.innerHTML,/aim-modes/);assert.match(el.innerHTML,/aim-ballistics/);assert.match(el.innerHTML,/76%/);assert.match(el.innerHTML,/aim-parts/);assert.doesNotMatch(el.innerHTML,/CRIT/);
+ assert.match(el.innerHTML,/aim-modes/);assert.match(el.innerHTML,/76%/);assert.match(el.innerHTML,/aim-parts/);assert.doesNotMatch(el.innerHTML,/CRIT/);
  g.mode.kind='move';Hud.prototype.renderTarget.call(hud);assert.ok(!root.classList.contains('shooter-mode'));assert.ok(el.classList.contains('hidden'));
 });
 

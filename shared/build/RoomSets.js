@@ -1,4 +1,5 @@
 import * as G from './Geometry.js';
+import { zones } from './Ways.js';
 import { OPENINGS, PROPS } from './Catalogue.js';
 
 const wall = (id, kind, sides = 'nwes', at = 0.5, o = {}) => ({ id, kind, sides, at, ...o });
@@ -96,14 +97,14 @@ function blockers(b, level, floors, areaAt, anchorOf) {
     }
     for (const h of b.hatches || []) if ((h.level ?? 1) === level) { const pts = h.points || (h.r ? [[h.x - h.r, h.y - h.r], [h.x + h.r, h.y + h.r]] : h.rects ? h.rects.flatMap(([x, y, w, d]) => [[x, y], [x + w, y + d]]) : [[h.x, h.y], [h.x + h.w, h.y + h.d]]); solid.push([Math.min(...pts.map(p => p[0])) - 1.1, Math.min(...pts.map(p => p[1])) - 1.1, Math.max(...pts.map(p => p[0])) + 1.1, Math.max(...pts.map(p => p[1])) + 1.1]); }
     for (const p of b.props || []) { const def = PROPS[p.kind], h = p.h ?? floors[p.level || 0]; if (def && p.kind !== 'piece' && def.mat && Math.abs(h - f) < 0.5) solid.push(box(p.x, p.y, p.kind, p.yaw || 0)); }
-    return { doors, panes, solid, walls, area: areaAt(level) };
+    return { ways: zones(b, level), doors, panes, solid, walls, area: areaAt(level) };
 }
 
 export function layoutRoom(b, room, floors, areaAt, anchorOf, taken = []) {
     const set = ROOM_SETS[room.set]; if (!set) return [];
     const level = room.level || 0, k = blockers(b, level, floors, areaAt, anchorOf), out = [], { x, y, w, d } = room, own = [...taken];
     const inside = (px, py) => G.pointInArea(k.area, px, py), backed = (px, py, n) => !inside(px + n[0] * 0.45, py + n[1] * 0.45) || k.walls.some(([a, e]) => { const L = G.dist(a, e), t = ((px - a[0]) * (e[0] - a[0]) + (py - a[1]) * (e[1] - a[1])) / L / L; return t > -0.02 && t < 1.02 && G.dist(G.lerp(a, e, t), [px, py]) < 0.4; });
-    const free = (q, tall, gap = 0.05) => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]], [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2]].every(p => inside(...p)) && !k.solid.some(s => hit(q, s)) && !own.some(s => hit(q, s, gap)) && !k.doors.some(o => hit(q, [o.p[0] - o.w / 2 - 0.45, o.p[1] - o.w / 2 - 0.55, o.p[0] + o.w / 2 + 0.45, o.p[1] + o.w / 2 + 0.55])) && !(tall && k.panes.some(o => hit(q, [o.p[0] - o.w / 2, o.p[1] - o.w / 2, o.p[0] + o.w / 2, o.p[1] + o.w / 2]) && Math.min(Math.abs(q[0] - o.p[0]), Math.abs(q[2] - o.p[0]), Math.abs(q[1] - o.p[1]), Math.abs(q[3] - o.p[1])) < 0.5));
+    const free = (q, tall, gap = 0.05) => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]], [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2]].every(p => inside(...p)) && !k.solid.some(s => hit(q, s)) && !own.some(s => hit(q, s, gap)) && !k.ways.some(o => hit(q, o)) && !(tall && k.panes.some(o => hit(q, [o.p[0] - o.w / 2, o.p[1] - o.w / 2, o.p[0] + o.w / 2, o.p[1] + o.w / 2]) && Math.min(Math.abs(q[0] - o.p[0]), Math.abs(q[2] - o.p[0]), Math.abs(q[1] - o.p[1]), Math.abs(q[3] - o.p[1])) < 0.5));
     const sides = { n: { from: [x, y], u: [1, 0], n: [0, -1], L: w }, s: { from: [x, y + d], u: [1, 0], n: [0, 1], L: w }, w: { from: [x, y], u: [0, 1], n: [-1, 0], L: d }, e: { from: [x + w, y], u: [0, 1], n: [1, 0], L: d } };
     const cells = []; for (let cy = Math.floor(y); cy < y + d; cy++) for (let cx = Math.floor(x); cx < x + w; cx++) if (inside(cx + 0.5, cy + 0.5)) cells.push([cx, cy]);
     const cut = extra => {

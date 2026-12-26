@@ -1,10 +1,10 @@
 import { CONTENT_CONTRACT } from '../../../shared/session/ContentContract.js';
 import { replayBattle } from '../../../shared/session/BattleReplay.js';
-import { createBattle, scenarioId, OPERATION_ID } from '../../../shared/session/Scenarios.js';
+import { createBattle, scenarioId, OPERATION_ID, isWorld } from '../../../shared/session/Scenarios.js';
 import { applyRelayIntent } from '../../../shared/session/RelayStep.js';
 import { preloadBaked } from '../../../shared/mission/BakedMaps.js';
 import { PLACE_IDS } from '../../../shared/mission/PlaceMaps.js';
-import { ensureOperation } from './MapGeneration.js';
+import { ensureMap } from './MapGeneration.js';
 import { openMissionRoom, reconnectMissionRoom, getViewerId } from './CoopTransport.js';
 
 export class OnlineSession {
@@ -15,7 +15,7 @@ export class OnlineSession {
         }
         const desc = snapshot.desc || {};
         if (PLACE_IDS.has(desc.scenario)) await preloadBaked(desc.scenario, desc.seed ?? 1);
-        else if (scenarioId(desc.scenario) === OPERATION_ID) await ensureOperation(desc);
+        else if (isWorld(desc) || scenarioId(desc.scenario) === OPERATION_ID) await ensureMap(desc);
         const battle = createBattle(desc);
         let seq = 0;
         for (const entry of snapshot.log || []) {

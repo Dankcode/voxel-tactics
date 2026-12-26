@@ -15,7 +15,7 @@ function fixture() {
 test('watch accuracy uses reaction ballistics, distinguishes distance and wounds, and never mutates battle',()=>{
     const b=fixture(),u=b.unit('p0'),hash=b.hash();
     const near=watchAccuracy(b,u,{x:4,y:7,z:1},'blunderbuss');
-    const far=watchAccuracy(b,u,{x:11,y:7,z:1},'blunderbuss');
+    const far=watchAccuracy(b,u,{x:16,y:7,z:1},'blunderbuss');
     assert.ok(near>far,`${near} > ${far}`);assert.equal(watchBand(near),'high');assert.equal(watchBand(far),'low');
     assert.equal(b.hash(),hash);assert.equal(watchAccuracy(b,u,{x:4,y:7,z:1},'blunderbuss'),near);
     u.parts.armL.disabled=true;u.parts.armR.disabled=true;

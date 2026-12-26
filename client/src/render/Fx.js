@@ -383,7 +383,7 @@ export class Fx {
         const nearby = this.floats.filter(f => f.t < 0.55 && f.pos.distanceTo(spawnPos) < 1.5).length;
         spawnPos.y += nearby * 0.46;
         const el = document.createElement('div');
-        el.className = 'float'; el.textContent = label; el.style.color = color; el.style.fontSize = `${pxSize}px`;
+        el.className = 'float'; el.textContent = label; el.style.color = color; el.style.fontSize = `${pxSize}px`; el.style.visibility = 'hidden';
         this.floatRoot.appendChild(el);
         this.floats.push({ el, pos: spawnPos, t: 0 });
     }
@@ -566,6 +566,7 @@ export class Fx {
             const v = f.pos.clone(); v.y += f.t * 0.9;
             const p = this.scene.project(v);
             f.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
+            f.el.style.visibility = p.visible === false ? 'hidden' : 'visible';
             f.el.style.opacity = String(Math.min(1, 2.4 - f.t * 2));
             return true;
         });

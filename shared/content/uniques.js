@@ -1,7 +1,7 @@
 const kick = (climb, drift, bloom, heat) => ({ climb, drift, bloom, heat });
 export const UNIQUE_ARMS = Object.freeze({
     doorkicker: { name: 'Doorkicker', trial: 'breach', family: 'shotgun', kind: 'ballistic', ammoType: 'shotgun', ammo: 2, pellets: 8, projectiles: 8, breaks: true,
-        ap: 2, damage: 2.4, pierce: 0, voxel: 6, energy: 2, velocity: 360, shred: 1, knockback: 4, spread: 7, range: 4, maxRange: 11, reloadAp: 1, noise: 22, weight: 4.2, minRangeMult: 0.35, recoil: kick(1.8, 0.6, 0.7, 0.9), cutIn: 'shot', text: 'Takes out the wall it is fired at, and throws whoever was behind it four squares.' },
+        ap: 2, damage: 2.4, pierce: 0, voxel: 6, energy: 2, velocity: 360, shred: 1, knockback: 4, spread: 6, range: 5, maxRange: 14, reloadAp: 1, noise: 22, weight: 4.2, minRangeMult: 0.35, recoil: kick(1.8, 0.6, 0.7, 0.9), cutIn: 'shot', text: 'Takes out the wall it is fired at, and throws whoever was behind it four squares.' },
     carpet_roll: { name: 'Carpet Roll', trial: 'crash', family: 'heavy', parts: ['sight', 'grip', 'stock'], kind: 'ballistic', ammoType: 'high', ammo: 2, innate: { walk: 4, boom: true },
         ap: 3, damage: 2, pierce: 0, voxel: 4, energy: 2, velocity: 90, shred: 0, spread: 1.6, range: 16, maxRange: 26, reloadAp: 2, noise: 22, weight: 7, minRangeMult: 1, blast: { radius: 1.7, power: 10, damage: 9, knockback: 1 }, recoil: kick(0.8, 0.3, 0.4, 0.6), cutIn: 'heavy', text: 'One shell, five blasts, each two squares further than the last.' },
     thunderhead: { name: 'Thunderhead', trial: 'level', family: 'heavy', kind: 'ballistic', ammoType: 'high', ammo: 30, fireModes: ['burst', 'auto'], defaultMode: 'burst', innate: { cap: true, boom: true },

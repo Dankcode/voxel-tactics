@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SOLDIER_KIT, loadSoldierKit } from './SoldierKit.js';
+import { fuse, release } from './Fuse.js';
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (rate, dt) => (dt > 0 ? 1 - Math.exp(-rate * dt) : 1);
@@ -39,7 +40,7 @@ export class HoundModel {
         }
         this.tail = new THREE.Group(); this.tail.position.set(0, .06, -.46); this.spine.add(this.tail);
         add(this.tail, new THREE.ConeGeometry(.04, .42, 8), hide, [0, -.04, -.2], [-1.75, 0, 0]);
-        this.root.traverse(o => { o.userData.unitId = unit.id; if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+        this.root.traverse(o => { o.userData.unitId = unit.id; if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); this.clipping = clipping; const body = fuse(this, { key: 'hound' }); if (body) this._materials.push(body.material);
     }
 
     play(clip, { restart = false } = {}) { if (clip && (clip !== this.clip || restart)) { this.clip = clip; this.clipTime = 0; } }
@@ -71,5 +72,5 @@ export class HoundModel {
             l.hip.rotation.x = (l.front ? .12 : -.38) + k * (1 - drop) + (l.front ? -swing * .8 : swing * .3) + drop * .5; l.knee.rotation.x = (l.front ? -.12 : .62) + Math.max(0, Math.cos(p)) * (l.front ? .9 : .5) * run + drop * .4;
         }
     }
-    dispose() { this.disposed = true; this.root.traverse(o => o.geometry?.dispose()); for (const m of this._materials) m.dispose(); }
+    dispose() { this.disposed = true; release(this); this.root.traverse(o => o.geometry?.dispose()); for (const m of this._materials) m.dispose(); }
 }

@@ -3,7 +3,7 @@ export const OPENINGS = Object.freeze({
     window:     { label: 'Window', w: 1.4, h: 1.3, sill: 0.9, fill: 'glass', panes: 2 },
     tall_window:{ label: 'Tall window', w: 1.2, h: 2.1, sill: 0.35, fill: 'glass', panes: 1 },
     wide_window:{ label: 'Wide window', w: 2.8, h: 1.4, sill: 0.85, fill: 'glass', panes: 3 },
-    strip:      { label: 'High strip window', w: 3.2, h: 0.7, sill: 1.9, fill: 'glass', panes: 4 },
+    strip:      { label: 'High strip window', w: 3.2, h: 1.1, sill: 1.1, fill: 'glass', panes: 4 },
     storefront: { label: 'Shop front', w: 3.6, h: 2.5, sill: 0.15, fill: 'glass', panes: 3 },
     curtain:    { label: 'Full glass wall', w: 4.0, h: 2.7, sill: 0.05, fill: 'glass', panes: 4 },
     door:       { label: 'Door', w: 1.15, h: 2.2, sill: 0, fill: 'door' },

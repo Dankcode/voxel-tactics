@@ -14,6 +14,10 @@ function storeCorner(c) {
     try { globalThis.localStorage?.setItem?.(STORAGE_KEY, c); } catch {}
 }
 
+const CLOSED_KEY = 'fireteam.logClosed';
+function storedClosed() { try { return globalThis.localStorage?.getItem(CLOSED_KEY) === '1'; } catch { return false; } }
+function storeClosed(on) { try { globalThis.localStorage?.setItem(CLOSED_KEY, on ? '1' : '0'); } catch { return; } }
+
 export class TacticalLog {
     constructor(rootEl = null) {
         this.root = rootEl;
@@ -21,7 +25,7 @@ export class TacticalLog {
         this.buildings = [];
         this.nextId = 1;
         this.corner = readStoredCorner();
-        this.collapsed = true;
+        this.collapsed = storedClosed();
         this.filter = 'all';
         this.showBuildings = false;
         this.view = 'log';
@@ -80,7 +84,7 @@ export class TacticalLog {
     }
 
     toggleCollapse() {
-        this.collapsed = !this.collapsed;
+        this.collapsed = !this.collapsed; storeClosed(this.collapsed);
         this.root?.classList?.toggle?.('collapsed', this.collapsed);
         this.render();
         return this.collapsed;
@@ -139,14 +143,7 @@ export class TacticalLog {
         this.entries.push(entry);
         if (this.entries.length > 120) this.entries.shift();
         this.render({ scrollToBottom: true });
-        this.wake();
         return entry;
-    }
-
-    wake() {
-        if (!this.root?.classList || !globalThis.document) return;
-        this.root.classList.add('fresh'); clearTimeout(this.quiet);
-        this.quiet = setTimeout(() => this.root.classList.remove('fresh'), 7000);
     }
 
     visibleEntries() {
@@ -212,6 +209,7 @@ export class TacticalLog {
             ${!m.title && !m.objective && !m.briefing ? '<div class="log-empty">No briefing available.</div>' : ''}
         </div>`;
 
+        const was = this.root.querySelector?.('.chatlog-body'), stay = was && was.scrollHeight - was.scrollTop - was.clientHeight > 24 ? was.scrollTop : null;
         this.root.innerHTML = `
             <div class="chatlog-head">
                 <button type="button" data-act="logToggle" class="chatlog-title" title="${this.collapsed ? 'Open the log' : 'Close the log'}">${this.collapsed ? 'Log' : 'Close log'}</button>
@@ -223,9 +221,9 @@ export class TacticalLog {
             <div class="chatlog-body">${this.view === 'mission' ? missionHtml : listHtml}</div>
             ${this.collapsed && latest.length ? `<div class="chatlog-ticker">${latest.map(e => this.renderEntryHtml(e, true)).join('')}</div>` : ''}`;
 
-        if (scrollToBottom && !this.collapsed) {
+        if (!this.collapsed) {
             const body = this.root.querySelector?.('.chatlog-body');
-            if (body) body.scrollTop = body.scrollHeight;
+            if (body) body.scrollTop = this.view === 'mission' ? 0 : scrollToBottom || stay == null ? body.scrollHeight : stay;
         }
     }
 }

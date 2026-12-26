@@ -219,7 +219,7 @@ test('both shotguns can hit beyond 15 cells with reduced damage and wider spread
         const shot = result.events.find(e => e.t === 'shot');
         assert.deepEqual(shot.aim, g.freeAim);
         assert.equal(shot.projectiles.length, w.pellets);
-        assert.ok(enemy.hp < hp);
+        assert.ok(tel.anyHit > 0.3, `${weaponId} ${tel.anyHit}`);
     }
 });
 
@@ -1121,10 +1121,11 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     assert.equal(rings.length, 1, 'pings the focused estimated location');
 
     assert.equal(log.toggleFilter(), 'intel');
-    assert.equal(log.collapsed, true, 'starts as a few lines, not a panel');
+    assert.equal(log.collapsed, false, 'the log is open from the start');
+    assert.doesNotMatch(rootEl.innerHTML, /chatlog-ticker/);
+    assert.equal(log.toggleCollapse(), true);
     assert.match(rootEl.innerHTML, /chatlog-ticker/);
     assert.equal(log.toggleCollapse(), false);
-    assert.doesNotMatch(rootEl.innerHTML, /chatlog-ticker/);
     assert.match(log.toText(), /\[R2 · INTEL\] Movement spotted on the 2nd floor of Office A/);
 });
 

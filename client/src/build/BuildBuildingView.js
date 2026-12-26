@@ -1,7 +1,7 @@
 import { BuildingView } from '../render/BuildingView.js';
 
 export class BuildBuildingView extends BuildingView {
-    constructor(mission) { super(mission); this.exact = true; this.byId = new Map(this.buildings.map(b => [b.id, b])); this.levels = new Map(); }
+    constructor(mission) { super(mission); this.exact = true; this.byId = new Map(this.buildings.map(b => [b.id, b])); this.levels = new Map(); this.gone = new Set(); }
     levelAt(b, z) { let l = 0; b.floors.slice(0, -1).forEach((f, i) => { if (z + 1 >= f - 0.4) l = i; }); return l; }
     levelByCut(b, cutZ) { let l = 0; b.floors.slice(0, -1).forEach((f, i) => { if (f < cutZ - 0.5) l = i; }); return l; }
     below(unit, cutZ, away) {
@@ -31,7 +31,11 @@ export class BuildBuildingView extends BuildingView {
         const b = this.byId.get(g.building); return b?.within !== u.id || b.floors[0] > u.ceiling - 0.6;
     }
     ceilingOf(id) { const l = this.levels.get(id), b = this.byId.get(id); return l === undefined ? Infinity : b.floors[l + 1] - 0.3; }
-    peeled(x, y, z) { const d = this.peel; return !!d && z + 1 > d.h && x > d.box[0] && y > d.box[1] && x < d.box[2] && y < d.box[3]; }
+    lift(seen) {
+        const was = [...this.gone].join(), over = new Set(), on = new Set(); for (const [i, u] of seen.entries()) for (const d of this.store.overhead || []) { const c = d.cells.get(`${Math.floor(u.x)},${Math.floor(u.y)}`); if (c?.core) { if (u.z + 1 <= c.low) over.add(d.id); else if (!i) on.add(d.id); } }
+        this.gone = new Set([...over].filter(id => !on.has(id)).sort((a, b) => a - b)); return was !== [...this.gone].join();
+    }
+    peeled(x, y, z) { if (!this.gone.size) return false; const k = `${Math.floor(x)},${Math.floor(y)}`; for (const id of this.gone) { const c = this.store.overhead[id].cells.get(k); if (c && z + 1 > c.low - 0.3) return true; } return false; }
     above(x, y, h) { const b = this.buildingAt(x, y); return !!b && h >= this.ceilingOf(b.id); }
     hiddenAt(x, y, z) { return !!this.under && z + 0.9 >= this.under.ceiling || this.peeled(x, y, z) || this.above(x, y, z + 0.9); }
     pickHiddenAt(x, y, z) {

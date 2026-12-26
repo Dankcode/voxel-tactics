@@ -93,25 +93,36 @@ export function stepKind(world, a, b) {
     return flat >= 2 ? 'vault' : 'walk';
 }
 
+export function leapOf(world, a, b, kind) {
+    const l = kind === 'vault' || kind === 'jump' ? world.link?.(a, b) : null;
+    return l && (l.rise || l.shift || l.fall || l.glass != null) ? { rise: l.rise || 0, ...(l.fall ? { fall: l.fall } : {}), ...(l.shift ? { shift: l.shift } : {}), ...(l.glass != null ? { glass: true } : {}) } : null;
+}
+
 export const nodeKey = p => `${p.x},${p.y},${p.z}`;
+function walkLinks(world, start, budget, options, { costs, parents, nodes }) {
+    const heap = new MinHeap(), W = world.width, D = world.depth, ids = new Map(), at = [], cost = [], from = [], shut = [], { blocked, vault, jump, ladders, hard, glass, goal } = options;
+    const idOf = (x, y, z) => { const k = (Math.round(z * 1000) + 4096) * W * D + y * W + x; let i = ids.get(k); if (i === undefined) { ids.set(k, i = at.length); at.push(null); cost.push(Infinity); from.push(-1); shut.push(-1); } return i; };
+    const root = idOf(start.x, start.y, start.z), order = [root]; at[root] = start; cost[root] = 0; heap.push(root, 0);
+    while (heap.size) {
+        const { value: i, priority } = heap.pop(); if (priority !== cost[i]) continue; if (goal?.(at[i])) break;
+        for (const to of world.links(at[i])) {
+            const next = priority + to.cost; if (next > budget || to.kind === 'vault' && vault === false || to.kind === 'jump' && jump === false || to.kind === 'climb' && ladders === false || to.fall && hard === false || to.glass != null && glass === false) continue;
+            const j = idOf(to.x, to.y, to.z); if (next >= cost[j]) continue; if (blocked) { if (shut[j] < 0) shut[j] = blocked(to) ? 1 : 0; if (shut[j]) continue; }
+            if (cost[j] === Infinity) order.push(j); at[j] ||= { x: to.x, y: to.y, z: to.z }; cost[j] = next; from[j] = i; heap.push(j, next);
+        }
+    }
+    const keys = []; for (const i of order) { const k = keys[i] = nodeKey(at[i]); costs.set(k, cost[i]); nodes.set(k, at[i]); } for (const i of order) if (from[i] >= 0) parents.set(keys[i], keys[from[i]]);
+    return { costs, parents, nodes };
+}
 export function reachable(world, start, budget = Infinity, profile = AGENT_PROFILES.player, options = {}) {
     const heap = new MinHeap(), costs = new Map(), parents = new Map(), nodes = new Map();
     if (!surfacesAt(world, start.x, start.y, profile).some(s => s.z === start.z)) return { costs, parents, nodes };
+    if (world.links) return walkLinks(world, start, budget, options, { costs, parents, nodes });
     const root = nodeKey(start); costs.set(root, 0); nodes.set(root, start); heap.push(start, 0);
     while (heap.size) {
         const { value: from, priority } = heap.pop(), key = nodeKey(from);
         if (priority !== costs.get(key)) continue;
         if (options.goal?.(from)) break;
-        if (world.links) {
-            for (const to of world.links(from)) {
-                if (options.blocked?.(to) || (to.kind === 'vault' && options.vault === false) || (to.kind === 'jump' && options.jump === false) || (to.kind === 'climb' && options.ladders === false)) continue;
-                const next = priority + to.cost, nextKey = nodeKey(to);
-                if (next > budget || next >= (costs.get(nextKey) ?? Infinity)) continue;
-                costs.set(nextKey, next); parents.set(nextKey, key); nodes.set(nextKey, { x: to.x, y: to.y, z: to.z });
-                heap.push(nodes.get(nextKey), next);
-            }
-            continue;
-        }
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
             if (!dx && !dy) continue;
             for (const to of surfacesAt(world, from.x + dx, from.y + dy, profile)) {

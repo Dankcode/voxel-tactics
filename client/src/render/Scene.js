@@ -10,6 +10,7 @@ import { missionBackdrop, backdropAssetFor } from './MissionBackdrop.js';
 
 export const EDGE_DARK = 0x040506;
 import { CameraRig } from './CameraRig.js';
+import { lensPass } from './LensPass.js';
 import { Sky } from './Sky.js';
 
 export const LIGHTING = {
@@ -31,7 +32,7 @@ export class Scene {
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap; this.sunStamp = 0;
         this.scene = new THREE.Scene();
         this.rig = new CameraRig(window.innerWidth / Math.max(1, window.innerHeight));
         this.cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
@@ -191,7 +192,13 @@ export class Scene {
         cam.updateProjectionMatrix();
         this.placeSun();
     }
+    setScale(k) {
+        this.renderer.setPixelRatio(Math.min(QUALITY.pixelRatio, window.devicePixelRatio || 1) * k);
+        for (const c of [this.composer, this.plain]) c?.setPixelRatio(this.renderer.getPixelRatio());
+        this.resize();
+    }
     placeSun() {
+        this.sunStamp++;
         if (!this.bounds || !this.sunDir) return;
         const { w, d } = this.bounds, c = new THREE.Vector3(w / 2, 0, d / 2), r = Math.hypot(w, d);
         this.sun.target.position.copy(c);
@@ -222,12 +229,18 @@ export class Scene {
         this.gtao = gtao;
         this.composer.addPass(gtao);
         this.composer.addPass(new OutputPass());
+        this.lensOver = lensPass(); this.composer.addPass(this.lensOver);
         this.composer.setSize(w, h);
         this.composer.setPixelRatio(this.renderer.getPixelRatio());
         this.syncPassCamera();
     }
+    makePlain() {
+        this.plain = new EffectComposer(this.renderer); this.plainPass = new RenderPass(this.scene, this.camera); this.plain.addPass(this.plainPass); this.plain.addPass(new OutputPass());
+        this.plainLens = lensPass(); this.plain.addPass(this.plainLens); this.plain.setPixelRatio(this.renderer.getPixelRatio()); this.plain.setSize(window.innerWidth, window.innerHeight);
+    }
     resize() {
         const w = window.innerWidth, h = window.innerHeight;
+        this.plain?.setSize(w, h);
         this.renderer.setSize(w, h, false);
         this.composer?.setSize(w, h);
         this.aspect = w / h;
@@ -269,7 +282,10 @@ export class Scene {
         if (this.sky.mesh.visible) this.sky.tick(performance.now() / 1000);
         this.shake = Math.max(0, this.shake - dt * 3);
         this.updateCamera(dt);
-        if (this.ao) { if (!this.composer) this.makeComposer(); this.composer.render(dt); }
+        const lens = this.lens > 0; if (this.ao && !this.composer) this.makeComposer(); if (lens && !this.ao && !this.plain) this.makePlain();
+        const over = this.ao ? this.lensOver : this.plainLens; if (over) { over.enabled = lens; over.uniforms.uTime.value = performance.now() / 1000; over.uniforms.uAspect.value = this.aspect || 1.6; }
+        if (this.ao) this.composer.render(dt);
+        else if (lens) { this.plainPass.camera = this.camera; this.plain.render(dt); }
         else this.renderer.render(this.scene, this.camera);
     }
 

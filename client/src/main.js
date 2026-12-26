@@ -17,7 +17,7 @@ import { OPERATION_OBJECTIVES, OPERATION_TIMES, OPERATION_FLOWS } from '../../sh
 import { FLOW_LABELS } from '../../shared/mapgen/TerrainFeatures.js';
 import { decodeSetup } from './ui/TestGroundStore.js';
 import { loading } from './ui/LoadingScreen.js';
-import { ensureOperation, prefetchOperation } from './net/MapGeneration.js';
+import { ensureMap, prefetchOperation } from './net/MapGeneration.js';
 
 const $ = s => document.querySelector(s);
 
@@ -223,7 +223,7 @@ async function showMenu(opts = {}) {
         bench?.useMap({ ...map.desc, seed: scenarioSeed($('#m-seed').value) });
         await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); if (myReq !== previewReq) return;
         try {
-            const t0 = performance.now(), d = sanitizeDesc(desc()); if (!map.world) await ensureOperation(d); if (myReq !== previewReq) return;
+            const t0 = performance.now(), d = sanitizeDesc(desc()); await ensureMap(d); if (myReq !== previewReq) return;
             const mission = drawBuiltPreview($('#m-canvas'), d); $('#m-map-info').innerHTML = visitMarkup(map, mission, performance.now() - t0); status('');
         } catch (err) { if (myReq !== previewReq) return; console.error(err); status(`Generation failed: ${err.message}`); }
     };
@@ -421,6 +421,9 @@ if (playId === BUILDER_ID) {
 } else if (params.get('staged') && !SOLO_ONLY) {
     const launch = JSON.parse(sessionStorage.getItem('fireteam.launch') || 'null');
     showMenu().then(() => launch ? startBattle(() => OnlineSession.connect(launch), { skipReview: true, status: text => { $('#m-status').textContent = text; } }) : $('#m-status').textContent = 'No staging seat found. Open the co-op briefing lobby.');
+} else if (params.has('speed')) {
+    ensureGame(); menu.classList.add('hidden'); window.__game = game;
+    import('./debug/SpeedCheck.js').then(m => m.speedCheck(game, { ids: params.get('speed')?.split(',').filter(id => id && id !== 'all').length ? params.get('speed').split(',') : null, seed: scenarioSeed(params.get('seed')) || 1, start: session => game.start(session) }));
 } else if (params.get('test')) {
     let setup = null;
     try { setup = decodeSetup(params.get('test')); setup.desc = sanitizeDesc(setup.desc); } catch (err) { console.error(err); setup = null; }

@@ -23,6 +23,7 @@ export const blockRing = (b, block) => block.shape === 'rects' ? (G.shapeArea(bl
 const covers = (block, level, count) => level >= num(block.from, 0) && level <= num(block.to, count - 1);
 export const levelArea = (b, level, count = buildingLevels(b).length) => G.union((b.blocks || []).filter(k => covers(k, level, count)).map(k => G.shapeArea(k, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 })));
 
+const SILL = 1.1;
 export function openingAnchor(b, block, o) {
     if (o.point) return G.place([o.point], { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 })[0];
     let p;
@@ -61,7 +62,8 @@ export function arcPath(points, bulge = 0) {
     return out.map(G.roundPt);
 }
 
-export function compileMap(doc) {
+const copyInfo = q => ({ ...q, ...Object.fromEntries(Object.entries(q).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.slice()])) });
+export function compileMap(doc, memo = null) {
     const parts = [], warnings = [], lights = [], lamps = [], decor = [], paint = [], marks = [], buildings = [];
     const warn = (ref, text) => warnings.push({ ref, text });
     const lowest = Math.min(0, ...(doc.ground || []).map(g => num(g.h, 0)), ...(doc.buildings || []).map(b => num(b.h, 0)));
@@ -128,7 +130,12 @@ export function compileMap(doc) {
     });
 
     for (const m of doc.marks || []) marks.push({ path: m.path, width: num(m.width, 0.12), color: m.color === 'yellow' ? 'paint_yellow' : 'paint', dash: m.dash || null, h: num(m.h, groundAt(...m.path[0])) + base });
-    for (const b of doc.buildings || []) compileBuilding(b);
+    if (memo) { const under = JSON.stringify([base, doc.surface, doc.ground, doc.roads, doc.steps, doc.voids, doc.skin]); if (memo.under !== under) { memo.clear(); memo.under = under; } }
+    for (const b of doc.buildings || []) {
+        const key = memo && JSON.stringify(b), known = memo?.get(key), lists = [parts, buildings, lights, lamps, decor, warnings, marks], from = lists.map(l => l.length);
+        if (known) { known.forEach((l, i) => { for (const q of l) lists[i].push(i ? (i === 1 ? copyInfo(q) : { ...q }) : { ...q, id: parts.length }); }); continue; }
+        compileBuilding(b); if (memo) memo.set(key, lists.map((l, i) => l.slice(from[i]).map(q => (i === 1 ? copyInfo(q) : { ...q }))));
+    }
 
     function compileBuilding(b) {
         const ref = `buildings/${b.id}`, levels = buildingLevels(b), n = levels.length, F = levelHeights(b);
@@ -308,7 +315,7 @@ export function compileMap(doc) {
             const slab = (u0, u1, v0, v1, low, high) => G.solid(tr([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]), p => H(height(p) + low), p => H(height(p) + high)), common = { mat: 'roof_metal', look: 'pitched', skin: b.skin, ref: cref, building: b.id, level: l + 1 };
             for (let i = 0; i < n2; i++) {
                 const u0 = -over + (run + 2 * over) * i / n2, u1 = -over + (run + 2 * over) * (i + 1) / n2;
-                add({ kind: 'roof', ...common, solids: [slab(u0, u1, 0, span + over, -0.08, 0.06), slab(u0, u1, span + over, span + over + 0.05, -0.16, 0.08)] });
+                add({ kind: 'roof', ...common, walk: true, slope: true, solids: [slab(u0, u1, 0, span + over, -0.08, 0.06), slab(u0, u1, span + over, span + over + 0.05, -0.16, 0.08)] });
             }
             const edge = lo - 0.08, posts = c.posts || Array.from({ length: Math.max(2, Math.round(run / 3) + 1) }, (_, i, a) => run * i / (a.length - 1));
             for (const u of posts) { const k = u < 0.2 ? 0.1 : u > run - 0.2 ? -0.1 : 0; add({ kind: 'post', mat: 'timber', look: 'trim', skin: b.skin, ref: cref, building: b.id, level: l, solids: [G.solid(tr([at(u + k - 0.08, span - 0.2), at(u + k + 0.08, span - 0.2), at(u + k + 0.08, span - 0.04), at(u + k - 0.08, span - 0.04)]), H(F[l] - 0.2), H(edge))] }); }
@@ -376,7 +383,7 @@ export function compileMap(doc) {
         }
     }
     function attach(line, closed, p, o) {
-        const def = { ...OPENINGS[o.kind || 'window'], ...Object.fromEntries(['w', 'h', 'sill', 'panes'].filter(k => Number.isFinite(o[k])).map(k => [k, o[k]])), kind: o.kind || 'window' };
+        const def = { ...OPENINGS[o.kind || 'window'], ...Object.fromEntries(['w', 'h', 'sill', 'panes'].filter(k => Number.isFinite(o[k])).map(k => [k, o[k]])), kind: o.kind || 'window' }; if (def.fill === 'glass' && (def.sill > SILL || def.h < 1.05)) { const top = Math.max(def.sill + def.h, Math.min(def.sill, SILL) + 1.05); def.sill = Math.min(def.sill, SILL); def.h = top - def.sill; }
         let hit = G.project(line, closed, p);
         if (!hit || hit.off > 0.4) return null;
         if (def.sill < 0.1 && def.fill !== 'glass' && def.fill !== 'shut') {

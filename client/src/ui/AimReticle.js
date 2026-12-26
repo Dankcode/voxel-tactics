@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WEAPONS } from '../../../shared/content/weapons.js';
 import { INNER_RING_RATIO } from '../../../shared/battle/Ballistics.js';
+import { BODY } from '../../../shared/content/units.js';
 import { weaponBuild, fireMode, shotRange } from '../../../shared/battle/FireControl.js';
 
 export function reticleRadius(px) { return Math.max(1.5, Math.min(260, px)); }
@@ -21,7 +22,7 @@ export function updateReticle(g) {
         coverEl?.classList.add('hidden');
         return;
     }
-    const p = g.freeAim, camera = g.scene.camera;
+    const block = g.aimBlock?.() || null, p = !block && g.aimTrace?.point && !(g.aimTrace.unit && g.isVisible && !g.isVisible(g.aimTrace.unit)) ? g.aimTrace.point : g.freeAim, camera = g.scene.camera;
     const rect = g.scene.renderer.domElement.getBoundingClientRect();
 
     const point = new THREE.Vector3(p.x, p.h, p.y);
@@ -35,22 +36,20 @@ export function updateReticle(g) {
 
     const shooter = g.shooterOf?.(u) || u, rawWeapon = WEAPONS[g.mode.weaponId], w = rawWeapon ? weaponBuild(shooter, rawWeapon) : null;
     const fm = g.mode.fireMode || (w ? fireMode(shooter, w) : 'single');
-    const spread = g.battle.spreadFor(shooter, rawWeapon, p, { target: g.aimTargetNear?.(p), fireMode: fm, suppress: !!g.mode.suppress }).spread;
+    const spread = g.battle.spreadFor(shooter, rawWeapon, g.freeAim, { target: g.aimTargetNear?.(g.freeAim), fireMode: fm, suppress: !!g.mode.suppress }).spread;
     const m = g.aimStance?.muzzle, muzzleVec = m ? new THREE.Vector3(m.x, m.h, m.y) : new THREE.Vector3(shooter.x + 0.5, shooter.z + 2.35, shooter.y + 0.5);
     const impact = g.aimTrace?.point || p;
     const impactVec = new THREE.Vector3(impact.x, impact.h, impact.y);
     const dist = muzzleVec.distanceTo(impactVec);
 
     const tel = g.aimTelemetry?.();
-    const blocked = tel ? !!tel.blocked : (g.aimTrace?.kind === 'voxel');
+    const blocked = !!block;
     const outOfRange = tel ? !!tel.outOfRange : dist > shotRange(w) + 0.05;
     el.classList.toggle('blocked', !!blocked);
     el.classList.toggle('out-of-range', outOfRange);
 
     if (coverEl) {
-        const hitNdc = blocked && g.aimTrace?.kind === 'voxel' && g.aimTrace.point
-            ? new THREE.Vector3(g.aimTrace.point.x, g.aimTrace.point.h, g.aimTrace.point.y).project(camera)
-            : null;
+        const hitNdc = blocked ? new THREE.Vector3(block.point.x, block.point.h, block.point.y).project(camera) : null;
         if (hitNdc && hitNdc.z >= -1 && hitNdc.z <= 1) {
             coverEl.classList.remove('hidden');
             coverEl.style.setProperty('--cx', `${((hitNdc.x + 1) * rect.width / 2 + rect.left).toFixed(1)}px`);
@@ -82,12 +81,8 @@ export function updateReticle(g) {
     el.classList.toggle('on-target', lockedTarget);
     el.classList.toggle('friendly', !!friendly);
 
-    const heat = u.recoilHeat || 0;
-    const heatDeg = heat > 0.05 ? +(heat * (w?.recoil?.bloom ?? 0.35)).toFixed(1) : 0;
-    const heatTag = heatDeg > 0 ? ` · HEAT +${heatDeg}°` : '';
-    const prefix = outOfRange ? 'OUT OF RANGE · ' : friendly ? 'ALLY · ' : blocked ? '✕ COVER · ' : '';
-    const partTag = tel?.focusUnit && (tel.hit ?? 0) > 0 && !tel.focusUnit.drone
-        ? ` · ${g.aimPick?.part || tel.targetPart || 'torso'}` : '';
-    const readDist = tel?.focusUnit && (tel.hit ?? 0) > 0 ? tel.distance : dist;
-    el.querySelector('span.read').textContent = `${prefix}${readDist.toFixed(1)} m${partTag}${heatTag}`;
+    const aimed = tel?.focusUnit && (tel.hit ?? 0) > 0, far = tel?.focusUnit ? tel.distance : dist, many = (tel?.rounds ?? 1) > 1 && (w?.pellets ?? 1) < 2;
+    const chance = aimed ? Math.round((many ? tel.anyHit ?? tel.hit : tel.hit) * 100) : 0, part = aimed && !tel.focusUnit.drone ? BODY[g.aimPick?.part || tel.targetPart || 'torso']?.label.toLowerCase() : '';
+    const text = outOfRange ? `Too far, ${far.toFixed(0)} of ${shotRange(w).toFixed(0)} m` : friendly ? 'Ally in the way' : blocked ? `${block.name} in the way${chance ? `, ${chance}%` : ''}` : aimed ? `${chance}% ${part}` : `${far.toFixed(1)} m`;
+    const read = el.querySelector('span.read'); if (read.textContent !== text) read.textContent = text;
 }

@@ -436,6 +436,7 @@ export function recoilStability(shooter, { highGround = false } = {}) {
     return Math.max(0.55, Math.min(2.2, mult));
 }
 
+export const zeroFor = (w, dist) => Math.max(w.range || 0, Math.min(w.maxRange || Infinity, dist + 0.5));
 export function ballisticDropAt(dist, velocity, zeroRange = 0) {
     if (!velocity || velocity <= 0 || dist <= zeroRange) return 0;
     const s = (dist - zeroRange) / (velocity / 100);
@@ -469,7 +470,7 @@ export function ballisticProfile(shooter, weapon, aimPoint, { spread, rounds = 1
     const finalSpread = Math.max(0.08, spread + maxK * (rec.bloom || 0) * (B.recoilBloomMult || 1) * stab);
     const totalClimbDeg = maxK * (rec.climb || 0) * (B.recoilClimbMult || 1) * stab;
     const maxDriftDeg = maxK > 0 ? (rec.drift || 0) * Math.sqrt(maxK) * (B.recoilDriftMult || 1) * stab : 0;
-    const dropMeters = ballisticDropAt(dist, built.velocity || 0, built.range || 0);
+    const dropMeters = ballisticDropAt(dist, built.velocity || 0, zeroFor(built, dist));
     return {
         baseSpread: +spread.toFixed(2),
         finalSpread: +finalSpread.toFixed(2),
@@ -616,7 +617,7 @@ export function traceCenterTrajectory(battle, shooter, muzzle, aimPoint, weapon,
         ignore: shooter?.id ?? null,
         energy: built.energy || 0,
         velocity: built.velocity || 0,
-        zeroRange: built.range || 0,
+        zeroRange: zeroFor(built, dist),
         phase: built.phase || 0
     });
     return { ...res, muzzle };
@@ -639,7 +640,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
     const aimHighGround = aim.unitId
         ? shooter.z - (battle.unit?.(aim.unitId)?.z ?? shooter.z) >= 2
         : (target.h - o.h) <= -2;
-    const centerTrace = traceCenterTrajectory(battle, shooter, o, target, built, { heat, highGround: aimHighGround });
+    const centerTrace = traceCenterTrajectory(battle, shooter, o, target, built, { heat: 0, highGround: aimHighGround });
     const initHighGround = aim.unitId
         ? shooter.z - (battle.unit?.(aim.unitId)?.z ?? shooter.z) >= 2
         : (centerTrace?.kind === 'unit' && foes(centerTrace.unit, shooter))
@@ -675,7 +676,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
             const sr = sampleSalvoRay(dir, spread, built, rIdx, rng, { heat, stability, frame });
             for (let pIdx = 0; pIdx < perRoundProj; pIdx++) {
                 const sampled = perRoundProj === 1 ? sr : sampleConeRay(sr.recoilDir, sr.roundSpread, rng);
-                const res = traceProjectile(battle, o, sampled.dir, maxDist, { ignore: shooter.id, energy: built.energy || 0, velocity: built.velocity || 0, zeroRange: built.range || 0, phase: built.phase || 0 });
+                const res = traceProjectile(battle, o, sampled.dir, maxDist, { ignore: shooter.id, energy: built.energy || 0, velocity: built.velocity || 0, zeroRange: zeroFor(built, dist), phase: built.phase || 0 });
                 if (res.kind === 'unit') {
                     if (!foes(res.unit, shooter)) {
                         friendly++;

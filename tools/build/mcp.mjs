@@ -14,11 +14,12 @@ import { makeWorld, WORLDS } from '../../shared/build/Worlds.js';
 import { ALTERATIONS } from '../../shared/build/Alterations.js';
 import { SURFACES_ART, FOLIAGE } from '../../shared/build/Surfaces.js';
 import { LIQUIDS, STRIKES, WEATHERS } from '../../shared/content/hazards.js';
+import { blockedWays } from '../../shared/build/Ways.js';
 import { GARRISONS } from '../../shared/content/garrisons.js';
 
 const history = new Map();
 const remember = map => { const h = history.get(map.id) || []; h.push(map); history.set(map.id, h.slice(-40)); };
-const report = map => { const r = reviewMap(map), notes = [...r.notes.map(n => `${n.level}: ${n.ref}: ${n.text}`), ...stranded(map).map(t => `warning: roads: ${t}`)]; return `${notes.length ? notes.join('\n') : 'No problems found.'}\n${r.stats.rooms} rooms, ${r.stats.reachable} positions the squad can reach, ${r.stats.parts} parts.`; };
+const report = map => { const r = reviewMap(map), notes = [...r.notes.map(n => `${n.level}: ${n.ref}: ${n.text}`), ...stranded(map).map(t => `warning: roads: ${t}`), ...blockedWays(r.mission.store).map(t => `warning: ${t}`)]; return `${notes.length ? notes.join('\n') : 'No problems found.'}\n${r.stats.rooms} rooms, ${r.stats.reachable} positions the squad can reach, ${r.stats.parts} parts.`; };
 
 const GUIDE = {
     'the shape of a building, its windows, doors, floors, stairs or props': 'Not code: use edit_map. The file is maps/<id>.map.js.',

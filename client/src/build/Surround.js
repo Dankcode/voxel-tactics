@@ -10,20 +10,14 @@ const REACH = 24, FADE = 16;
 const FACADES = { downtown: ['brick:red', 'concrete_panel:grey', 'brick:brown', 'concrete_panel:warm', 'brick:buff'], brick: ['brick:red', 'brick:brown', 'brick:buff'], industrial: ['corrugated:grey', 'corrugated:olive', 'corrugated:blue', 'block:grey'], suburb: ['clapboard:white', 'stucco:cream', 'clapboard:sage', 'stucco:ochre'], timber: ['clapboard:white', 'clapboard:sand', 'clapboard:sage'], civic: ['ashlar:cream', 'ashlar:grey', 'brick:red'], lab: ['metal_panel:white', 'concrete_panel:dark', 'metal_panel:navy'] };
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function buildSurround(map, compiled, looks, materials, painter) {
+export function buildSurround(map, compiled, looks, painter) {
     const { width: W, depth: D, base } = compiled, group = new THREE.Group(), bufs = new Buffers(), style = map.outside || 'streets', trees = [], ways = [...(map.roads || []), ...exits(map)];
-    group.userData.trees = trees;
+    group.userData.trees = trees; group.userData.bufs = bufs;
     if (style === 'dark' || style === 'void') return group;
     const voids = G.union((map.voids || []).map(v => G.shapeArea(v))), inVoid = (x, y) => x < 0 || y < 0 || x > W || y > D || G.pointInArea(voids, x, y);
     const away = p => Math.hypot(Math.max(-p[0], 0, p[0] - W), Math.max(-p[1], 0, p[1] - D)), dark = p => Math.max(0, 1 - away(p) / FADE) ** 1.6;
     const wet = /water|acid|(?<!s)oil|molten|spring|sewage/, edge = (x, y) => compiled.topAt(Math.max(0.05, Math.min(W - 0.05, x)), Math.max(0.05, Math.min(D - 0.05, y)));
     if (style === 'roofs') towers(); else if (!voids.length && uneven()) slopes(); else land();
-    for (const [slot, b] of bufs.map) {
-        if (!b.idx.length) continue;
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setIndex(b.idx);
-        const m = new THREE.Mesh(g, materials.get(lookAt(looks, slot))); m.receiveShadow = true; if (lookAt(looks, slot).liquid) m.renderOrder = 4; group.add(m);
-    }
     return group;
 
     function uneven() { for (let i = 0.5; i < W; i++) for (const y of [0, D]) if (Math.abs(edge(i, y).h - 0.12) > 0.5) return true; for (let i = 0.5; i < D; i++) for (const x of [0, W]) if (Math.abs(edge(x, i).h - 0.12) > 0.5) return true; return false; }

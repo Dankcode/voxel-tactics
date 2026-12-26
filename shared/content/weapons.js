@@ -3,7 +3,7 @@ import { ARSENAL, FIELD_THROWABLES } from './arsenal.js';
 import { NATURAL_ARMS } from './factions.js';
 const CONFIG={
  repeater:{ammoType:'ar',ammo:30,projectiles:1,perShot:1,spread:1.45,fireModes:['single','burst','auto'],defaultMode:'burst',damageMult:1.0,minRangeMult:0.65,weight:3.4,recoil:{climb:0.38,drift:0.24,bloom:0.30,heat:0.42}},
- blunderbuss:{ammoType:'shotgun',ammo:8,pellets:8,projectiles:8,perShot:1,spread:3.7,damageMult:1.0,minRangeMult:0.45,weight:3.8,recoil:{climb:1.35,drift:0.45,bloom:0.50,heat:0.65}},
+ blunderbuss:{ammoType:'shotgun',ammo:8,pellets:8,projectiles:8,perShot:1,spread:3.3,damageMult:1.0,minRangeMult:0.45,weight:3.8,recoil:{climb:1.35,drift:0.45,bloom:0.50,heat:0.65}},
  longrifle:{ammoType:'high',ammo:1,perShot:1,spread:0.42,boltAction:true,scoped:true,damageMult:1.0,minRangeMult:0.80,weight:5.2,recoil:{climb:1.15,drift:0.16,bloom:0.35,heat:0.65}},
  handcannon:{ammoType:'ar',spread:1.5,damageMult:1.0,minRangeMult:0.55,weight:.9,recoil:{climb:0.55,drift:0.35,bloom:0.36,heat:0.48}},
  crossbow:{ammoType:'ar',ammo:30,spread:1.18,fireModes:['single','burst'],defaultMode:'burst',damageMult:1.0,minRangeMult:0.60,weight:2.8,recoil:{climb:0.26,drift:0.18,bloom:0.22,heat:0.34}},
@@ -12,7 +12,7 @@ const CONFIG={
  firelance:{ammoType:'shotgun',ammo:10,pellets:5,shellDamage:18,spread:3.5,damageMult:1.0,minRangeMult:0.45,weight:7,velocity:160,recoil:{climb:0.4,drift:0.7,bloom:0.6,heat:0.4}},
  smg:{ammoType:'ar',ammo:32,projectiles:1,perShot:1,spread:2.1,fireModes:['single','burst','auto'],defaultMode:'burst',damageMult:1.0,minRangeMult:0.55,weight:2.6,recoil:{climb:0.34,drift:0.28,bloom:0.32,heat:0.36}},
  lmg:{ammoType:'ar',ammo:60,projectiles:1,perShot:1,spread:1.9,fireModes:['burst','auto'],defaultMode:'auto',damageMult:1.0,minRangeMult:0.68,weight:6.8,recoil:{climb:0.44,drift:0.30,bloom:0.34,heat:0.46}},
- auto_shotgun:{ammoType:'shotgun',ammo:12,pellets:8,projectiles:8,perShot:1,spread:4.0,fireModes:['single','burst'],defaultMode:'single',damageMult:1.0,minRangeMult:0.45,weight:4.4,recoil:{climb:1.10,drift:0.42,bloom:0.48,heat:0.55}},
+ auto_shotgun:{ammoType:'shotgun',ammo:12,pellets:8,projectiles:8,perShot:1,spread:3.6,fireModes:['single','burst'],defaultMode:'single',damageMult:1.0,minRangeMult:0.45,weight:4.4,recoil:{climb:1.10,drift:0.42,bloom:0.48,heat:0.55}},
  anti_materiel:{ammoType:'high',ammo:1,perShot:1,spread:0.36,boltAction:true,scoped:true,damageMult:1.0,minRangeMult:0.85,weight:7.6,recoil:{climb:1.35,drift:0.20,bloom:0.40,heat:0.70}},
  grenade_launcher:{ammoType:'high',ammo:4,projectiles:1,perShot:1,spread:1.6,damageMult:1.0,minRangeMult:0.90,weight:5.4,recoil:{climb:0.95,drift:0.25,bloom:0.30,heat:0.50}}
 };
@@ -21,7 +21,7 @@ export const WEAPONS = Object.freeze(Object.fromEntries(Object.entries({
     repeater: { name: 'Assault Rifle', kind: 'ballistic', caliber: '5.56', ap: 2, projectiles: 1, shred: 0,
         spread: 1.45, range: 20, maxRange: 34, ammo: 9, perShot: 3, reloadAp: 1, noise: 14, element: null, cutIn: 'burst' },
     blunderbuss: { name: 'Combat Shotgun', kind: 'ballistic', caliber: '12g', softRange: true, ap: 2, projectiles: 8, shred: 1, knockback: 1,
-        spread: 3.7, range: 7, maxRange: 15, ammo: 4, perShot: 1, reloadAp: 1, noise: 14, element: null, cutIn: 'shot' },
+        spread: 3.3, range: 9, maxRange: 18, ammo: 4, perShot: 1, reloadAp: 1, noise: 14, element: null, cutIn: 'shot' },
     longrifle: { name: 'Sniper Rifle', kind: 'ballistic', caliber: '338', ap: 3, projectiles: 1, shred: 1,
         spread: 0.42, range: 30, maxRange: 48, ammo: 3, perShot: 1, reloadAp: 1, noise: 18, element: null, cutIn: 'heavy' },
     handcannon: { name: 'Sidearm', kind: 'ballistic', caliber: '9mm', ap: 1, projectiles: 1, shred: 0,
@@ -44,7 +44,7 @@ export const WEAPONS = Object.freeze(Object.fromEntries(Object.entries({
     lmg: { name: 'Light Machine Gun', kind: 'ballistic', caliber: '5.56', ap: 2, projectiles: 1, shred: 1,
         spread: 1.9, range: 22, maxRange: 36, ammo: 60, perShot: 1, reloadAp: 2, noise: 16, element: null, cutIn: 'burst' },
     auto_shotgun: { name: 'Auto Shotgun', kind: 'ballistic', caliber: '12g', softRange: true, ap: 2, projectiles: 8, shred: 2, knockback: 1,
-        spread: 4.0, range: 8, maxRange: 15, ammo: 12, perShot: 1, reloadAp: 1, noise: 15, element: null, cutIn: 'shot' },
+        spread: 3.6, range: 9, maxRange: 18, ammo: 12, perShot: 1, reloadAp: 1, noise: 15, element: null, cutIn: 'shot' },
     anti_materiel: { name: 'Anti-Materiel Rifle', kind: 'ballistic', caliber: '50bmg', ap: 3, projectiles: 1, shred: 3, knockback: 1,
         spread: 0.36, range: 34, maxRange: 52, ammo: 1, perShot: 1, reloadAp: 1, noise: 22, element: null, cutIn: 'heavy' },
     grenade_launcher: { name: 'Grenade Launcher', kind: 'ballistic', caliber: '40mm', ap: 2, projectiles: 1, shred: 1,

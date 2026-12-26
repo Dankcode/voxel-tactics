@@ -5,13 +5,14 @@ import { materialById } from '../../../shared/voxel/Materials.js';
 import { DEG, pointInArea, dist, lerp, planGap, offsetLine } from '../../../shared/build/Geometry.js';
 import { Looks, LightGrid, litByGrid, lightUniforms, nearCut, capMaterial } from './Looks.js';
 import { Buffers, nearOf, PartPainter } from './PartMesh.js';
-import { modelMaterial, linear } from './Sheets.js';
+import { modelMaterial, linear, surfaces } from './Sheets.js';
+import { Batch, SHOW } from './Batch.js';
 import { Clutter } from './Clutter.js';
 import { isWonder, wonderParts } from './Wonders.js';
 import { buildWeather, shelter } from './Weather.js';
 import { liquidTime } from './Liquids.js';
 import { WEATHERS } from '../../../shared/content/hazards.js';
-import { crownMaterial, crownShadow, isTree, treeParts, VARIANTS } from './Trees.js';
+import { crownMaterial, isTree, treeParts, VARIANTS } from './Trees.js';
 import { BlankMesh } from './BlankMesh.js';
 import { buildSurround } from './Surround.js';
 import { buildColossi } from './Colossi.js';
@@ -33,6 +34,7 @@ export class BuildView {
         parent.add(this.group);
         this.hollow = resolveSkin(map?.skin) === 'hollow'; this.foliage = this.hollow ? 'hollow' : map?.foliage || 'summer'; this.clutter = new Clutter(this.group);
         this.wet = WEATHERS[map?.weather]?.douse || map?.weather === 'blackrain' ? 0.75 : 0; this.looks = new Looks(library); this.plain = new BlankMesh(kit);
+        this.batch = new Batch(this.group, { looks: this.looks, capMaterial: () => (this.capMat ||= capMaterial()) });
         this.groups = new Map(); this.dirty = new Set(); this.pendingChunks = this.dirty;
         this.stats = { meshes: 0, lastRebuildMs: 0 };
         this.cutZ = Infinity; this.chunks = { size: 1 };
@@ -45,21 +47,22 @@ export class BuildView {
         store.partListeners.add(this.listener);
         this.marks = new Marks(this.group);
         for (const s of compiled.scars || []) this.addScorch(s.x, s.y, Math.max(compiled.base, s.h - 1.6) + 0.05, s.r * 0.95);
-        this.dress(); this.fetchSolids();
+        this.solids = this.fetchSolids();
     }
     fetchSolids() {
         const need = new Map(), want = (model, building, level) => { const s = solidFor(model, this.scopeOf(model, building, level)); if (s && !solidParts(s)) need.set(s.file, s); };
         for (const p of this.store.parts) if (p.kind === 'prop' && p.model) want(p.model, p.building, p.level); for (const d of this.compiled.decor) want(d.model, d.building, d.level); for (const q of this.map?.horizon || []) want({ pieces: [[q.kind, 0, 0, 0]], art: q.art, at: [q.x, q.y, 0] });
-        if (!need.size) return;
-        const p = Promise.all([...need.values()].map(loadSolid)).then(() => { this.looks.waiting.delete(p); if (!this.gone) this.repaint(); }); this.looks.waiting.add(p);
+        if (!need.size) return Promise.resolve();
+        const p = Promise.all([...need.values()].map(loadSolid)).then(() => { this.looks.waiting.delete(p); if (!this.gone && this.dressed) this.repaint(); }); this.looks.waiting.add(p); return p;
     }
     scopeOf(model, building, level = 0) { return { map: this.map?.id, style: building ? this.styleAt(building, level, model.at[0], model.at[1]) : '' }; }
     dress() {
+        this.dressed = true;
         this.paintRoads(); this.placeDecor(); if (!this.blank) this.clutter.plan(this);
         if (this.surround) { this.group.remove(this.surround); this.surround.traverse(o => o.geometry?.dispose()); }
         if (this.colossi) { this.group.remove(this.colossi); for (const m of this.colossi.children) m.geometry.dispose(); this.colossi = null; } if (this.map?.colossi?.length && !this.preview) { this.colossi = buildColossi(this.map, this.compiled, this.looks, this.looksOf({})); this.group.add(this.colossi); }
-        this.surround = this.map ? buildSurround(this.map, this.compiled, this.looksOf({}), this.looks, this.painter) : null;
-        if (this.surround) { for (const m of this.instances([...(this.surround.userData.trees || []), ...(this.map.horizon || []).map(q => ({ pieces: [[q.kind, 0, 0, 0]], at: [q.x, q.y, this.compiled.base + (q.h || 0)], rot: q.yaw || 0, scale: q.scale || 1, art: q.art, shade: q.shade ?? 0.55 }))].map(model => ({ model, hurt: model.shade ?? 1 })))) this.surround.add(m);
+        this.surround = this.map ? buildSurround(this.map, this.compiled, this.looksOf({}), this.painter) : null; this.batch.set('surround', this.surround ? this.shells(this.surround.userData.bufs, this.looksOf({}), { cast: false }) : null);
+        if (this.surround) { for (const m of this.instances([...(this.surround.userData.trees || []), ...(this.map.horizon || []).map(q => ({ pieces: [[q.kind, 0, 0, 0]], at: [q.x, q.y, this.compiled.base + (q.h || 0)], rot: q.yaw || 0, scale: q.scale || 1, art: q.art, shade: q.shade ?? 0.55 }))].map(model => ({ model: { ...model, far: true }, hurt: model.shade ?? 1 })))) this.surround.add(m);
         if (this.weather) { this.group.remove(this.weather); this.weather.userData.dispose(); this.weather = null; } if (this.map?.weather && !this.preview) { this.roofs = shelter(this.store, this.compiled.base); this.weather = buildWeather(this.map.weather, ...this.size, this.compiled.base, this.map.weatherColor, this.roofs); if (this.weather) this.group.add(this.weather); }
         this.group.add(this.surround); }
     }
@@ -115,16 +118,18 @@ export class BuildView {
     standsOn(p) { const q = p.line[0]; return this.support((q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2, p.h0) != null; }
     inward(p, a, b) { const m = lerp(a, b, 0.5), L = dist(a, b), n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], h = p.h0 - this.compiled.base; void h; const room = (k) => this.store.roomAt(m[0] + n[0] * k, m[1] + n[1] * k, p.h0 - 0.5) >= 0; return room(0.9) ? 1 : room(-0.9) ? -1 : 1; }
 
-    enlist(p) { const k = keyOf(p); this.push(this.members, k, p); if (!this.groups.has(k)) this.groups.set(k, { key: k, building: p.building, level: p.level || 0, roof: k.endsWith('roof'), meshes: [], bottom: Infinity }); const g = this.groups.get(k); g.bottom = Math.min(g.bottom, ...p.solids.map(s => s.z0)); this.dirty.add(k); }
+    keyOf(p) { const d = this.store.overheadOf(p); return d ? `${p.building || ''}|${p.level || 0}|deck${d.id}` : keyOf(p); }
+    enlist(p) { const k = this.keyOf(p); this.push(this.members, k, p); if (!this.groups.has(k)) this.groups.set(k, { key: k, building: p.building, level: p.level || 0, roof: k.endsWith('roof'), deck: /deck\d+$/.test(k) ? +k.split('deck').at(-1) : null, meshes: [], bottom: Infinity }); const g = this.groups.get(k); g.bottom = Math.min(g.bottom, ...p.solids.map(s => s.z0)); this.dirty.add(k); }
     onPart(p, what) {
         if (what === 'placed') this.enlist(p);
-        this.dirty.add(keyOf(p));
+        this.dirty.add(this.keyOf(p));
         if (what === 'broken' && (p.kind === 'roof' || p.kind === 'floor')) this.leaking = true;
         if (what === 'broken' && p.building) for (const k of this.groups.keys()) if (k.startsWith(`${p.building}|${p.level}|`)) this.dirty.add(k);
     }
     rebuildAll() { for (const k of this.groups.keys()) this.dirty.add(k); this.flush(); this.applyVisibility(); }
     rebuildBoxes() { this.applyVisibility(); }
     flush({ maxMs = Infinity } = {}) {
+        if (!this.dressed) this.dress();
         this.refreshLight();
         if (!this.dirty.size) return 0;
         const t = performance.now(); let n = 0;
@@ -134,51 +139,33 @@ export class BuildView {
         this.applyVisibility();
         return n;
     }
-    tick(maxMs = 6) { const whole = !!this.showing?.(); if (whole !== !!this.whole) { this.whole = whole; this.applyVisibility(); } if (this.camera && this.colossi?.visible) this.colossi.userData.update(this.camera(), !!this.showing?.()); this.stepFalling(); liquidTime.value = performance.now() / 1000; if (this.dirty.size) this.flush({ maxMs }); }
+    tick(maxMs = 6) { if (surfaces.queue.length) surfaces.upload(this.library?.renderer); const whole = !!this.showing?.(); if (whole !== !!this.whole) { this.whole = whole; this.applyVisibility(); } if (this.camera && this.colossi?.visible) this.colossi.userData.update(this.camera(), !!this.showing?.()); this.stepFalling(); liquidTime.value = performance.now() / 1000; if (this.dirty.size) this.flush({ maxMs }); }
     rebuild(key) {
         const g = this.groups.get(key); if (!g) return;
-        this.openUp(g, false);
-        for (const m of g.meshes) { this.group.remove(m); if (!m.isInstancedMesh) m.geometry.dispose(); else m.dispose(); }
+        for (const m of g.meshes) { this.group.remove(m); m.dispose(); }
         g.meshes = [];
-        const bySkin = new Map(), models = [], plain = [];
+        const bySkin = new Map(), models = [], plain = [], bake = this.batch.bake();
         for (const p of this.members.get(key) || []) {
             if (p.kind === 'prop') { if (!p.broken) (this.blank && this.indoors(p) ? plain : models).push(p); continue; }
             const sk = JSON.stringify(p.skin || null); if (!bySkin.has(sk)) bySkin.set(sk, { bufs: new Buffers(), looks: this.looksOf(p) });
             this.painter.paint(bySkin.get(sk).bufs, p);
         }
-        for (const { bufs, looks } of bySkin.values()) for (const [slot, b] of bufs.map) {
-            if (!b.idx.length) continue;
-            const mesh = this.surface(slot, b, looks); mesh.castShadow = slot !== 'glass' && !key.startsWith('|0|');
-            this.group.add(mesh); g.meshes.push(mesh);
-        }
-        for (const m of this.instances(models.map(p => ({ model: p.model, skin: p.skin, hurt: p.hp / p.maxHp, self: materialById(p.material).key, building: p.building, level: p.level || 0 })))) { this.group.add(m); g.meshes.push(m); }
+        for (const { bufs, looks } of bySkin.values()) this.shells(bufs, looks, { cast: !key.startsWith('|0|') }, bake);
+        this.bakeModels(models.map(p => ({ model: p.model, skin: p.skin, hurt: p.hp / p.maxHp, self: materialById(p.material).key, building: p.building, level: p.level || 0 })), bake);
         for (const m of this.plain.meshes(plain.map(p => ({ model: p.model, hurt: p.hp / p.maxHp })))) { this.group.add(m); g.meshes.push(m); }
-        if (this.isOpen(g)) this.openUp(g, true);
+        this.batch.set(key, bake);
         this.stats.meshes = this.group.children.length;
     }
+    shells(bufs, looks, { cast = true } = {}, bake = this.batch.bake()) { for (const [slot, b] of bufs.map) if (b.idx.length) bake.shell(slot, b, lookAt(looks, slot), { cast, wet: this.wet, outdoor: OUTDOOR.has(slot) }); return bake; }
+    modeOf(g, on) { return !on ? SHOW.HIDDEN : this.isOpen(g) ? SHOW.CUT : SHOW.SOLID; }
     isOpen(g) { if (this.whole) return false; const open = g.building && !g.roof ? this.buildingView?.levels?.get(g.building) : undefined; return open !== undefined && (open === (g.level || 0) || (g.level || 0) < open && this.buildingView.under?.id === g.building); }
-    openUp(g, open) {
-        g.open = open;
-        for (const m of g.meshes) { const near = m.geometry.userData.near; if (near) { if (open) m.geometry.setAttribute('aNear', near); else m.geometry.deleteAttribute('aNear'); } }
-        for (const c of g.caps || []) this.group.remove(c);
-        g.caps = open ? g.meshes.filter(m => m.geometry.userData.near && m.userData.slot && m.userData.slot !== 'glass').map(m => { const c = new THREE.Mesh(m.geometry, this.capMat ||= capMaterial()); this.group.add(c); return c; }) : null;
-    }
     seaColor() { const looks = this.looksOf({}), wet = [this.map?.sea, ...(this.map?.ground || []).map(g => g.surface), ...(this.map?.buildings || []).map(b => b.under)].find(s => s && looks[s]?.liquid); return wet ? looks[wet].color : null; }
-    surface(slot, b, looks) {
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-        geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); geo.setIndex(b.idx);
-        if (b.near?.some(Boolean)) geo.userData.near = new THREE.Float32BufferAttribute(b.near, 4);
-        const mesh = new THREE.Mesh(geo, this.looks.get(lookAt(looks, slot), { glass: slot === 'glass', wet: this.wet && OUTDOOR.has(slot) ? this.wet : 0 }));
-        mesh.castShadow = slot !== 'glass'; mesh.receiveShadow = true; mesh.renderOrder = slot === 'glass' ? 3 : lookAt(looks, slot).liquid ? 4 : 0; mesh.userData.slot = slot;
-        return mesh;
-    }
     drop(fallen, { land = null, speed = 1, most = 30 } = {}) {
         const list = fallen.map(f => ({ f, p: this.store.parts[f.part] })).filter(({ p }) => p && ['floor', 'roof', 'wall', 'post', 'window'].includes(p.kind)), step = Math.max(1, list.length / most), made = [];
         for (let i = 0; i < list.length; i += step) {
-            const { f, p } = list[Math.floor(i)], bufs = new Buffers(), looks = this.looksOf(p), c = [(f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2], z1 = Math.max(...p.solids.map(s => s.z1)), h = (f.from + z1) / 2, piece = new THREE.Group();
+            const { f, p } = list[Math.floor(i)], bufs = new Buffers(), looks = this.looksOf(p), c = [(f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2], z1 = Math.max(...p.solids.map(s => s.z1)), h = (f.from + z1) / 2;
             this.painter[`draw_${p.kind}`](bufs, p, looks);
-            for (const [slot, b] of bufs.map) if (b.idx.length) { const m = this.surface(slot, b, looks); m.geometry.translate(-c[0], -h, -c[1]); piece.add(m); }
+            const piece = this.batch.loose(this.shells(bufs, looks), [c[0], h, c[1]]);
             piece.position.set(c[0], h, c[1]); this.group.add(piece);
             const r = Math.sin(f.part * 12.9) * 0.5 + 0.5;
             made.push({ piece, c, v: 0, wait: Math.min(0.5, made.length * 0.025) + r * 0.06, floor: f.to + Math.min(0.5, (z1 - f.from) / 2), tip: [(r - 0.5) * 2.4, (Math.cos(f.part * 7.7)) * 1.2], land, speed, done: null });
@@ -198,29 +185,38 @@ export class BuildView {
         });
     }
     scrap(piece) { this.group.remove(piece); piece.traverse(o => o.geometry?.dispose()); }
-    instances(list) {
-        const inst = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), v = new THREE.Vector3();
+    pieces(list, emit) {
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), v = new THREE.Vector3();
         for (const { model, skin, hurt = 1, self = 'metal', building = null, level = 0, near = null } of list) {
             const wash = new THREE.Color(this.looksOf({ skin }).props.color), tint = wash.clone().multiply(new THREE.Color(model.tint || '#ffffff')).multiplyScalar(0.7 + 0.3 * hurt), set = building ? this.themeAt(building, level, model.at[0], model.at[1])?.set : null;
             const solid = solidFor(model, this.scopeOf(model, building, level)), made = solid && solidParts(solid);
             for (const [id, dx, dy, dh, size = 1, dress = null] of made ? [[solid.key, 0, 0, 0, solid.scale]] : model.pieces) {
-                const seed = Math.abs(Math.round(model.at[0] * 7 + model.at[1] * 13)), tree = !made && isTree(id), parts = made || (tree ? treeParts(id, seed % VARIANTS, !EVERGREEN.test(id) && (this.foliage === 'bare' || this.foliage === 'hollow')) : isWonder(id) ? wonderParts(id, seed % VARIANTS) : this.kit?.piece(id)); if (!parts) continue;
+                const seed = Math.abs(Math.round(model.at[0] * 7 + model.at[1] * 13)), tree = !made && isTree(id), parts = made || (tree ? treeParts(id, seed % VARIANTS, !EVERGREEN.test(id) && (this.foliage === 'bare' || this.foliage === 'hollow')) : isWonder(id) ? wonderParts(id, seed % VARIANTS, !!model.far) : this.kit?.piece(id)); if (!parts) continue;
                 const a = model.rot * DEG, k = model.scale || 1, ox = (dx * Math.cos(a) - dy * Math.sin(a)) * k, oy = (dx * Math.sin(a) + dy * Math.cos(a)) * k;
                 q.setFromAxisAngle(up, -a); s.setScalar(k * size * (tree ? 0.9 + (seed % 7) * 0.035 : 1)); v.set(model.at[0] + ox, model.at[2] + dh * k, model.at[1] + oy); m4.compose(v, q, s);
                 parts.forEach((part, i) => {
                     const again = part.mean ? repaintLook(part.slot, self, set || {}, { tint: model.tint, art: model.art, palette: this.map?.palette }) : null, coat = again && !again.glow ? repaint(part.mean, again.colors[0]) : null;
-                    const own = SELF[id] || self, look = made ? null : modelLook(part.slot, own, set || {}, { foliage: EVERGREEN.test(id) && this.foliage !== 'hollow' && this.foliage !== 'dark' ? this.map?.surface === 'snow' ? '#3a5546/#aebcc2/#2a3f33' : '#3f5f3c/#557548/#2f4a30' : this.foliage, tint: model.tint, palette: this.map?.palette, art: dress || model.art }), key = `${id}|${i}|${look?.sheet || ''}${look?.glow || ''}|${tree || isWonder(id) ? seed % VARIANTS : ''}${again?.glow ? 'lit' : ''}`; let e = inst.get(key); if (!e) inst.set(key, e = { part, lit: !!again?.glow, id, self: own, look, mats: [], cols: [], layers: [[], [], []], hurt: [], near: [] });
-                    e.mats.push(m4.clone()); e.near.push(...(near || [0, 0, 0, 0])); const burnt = id === 'abandoned_car' || made && this.hollow ? 0.42 : 1; const base = made ? wash.clone().multiplyScalar(0.7 + 0.3 * hurt) : tint; e.cols.push(base.r * burnt * (coat?.[0] ?? 1), base.g * burnt * (coat?.[1] ?? 1) * (burnt < 1 || !made ? 0.92 : 1), base.b * burnt * (coat?.[2] ?? 1) * (burnt < 1 || !made ? 0.86 : 1)); if (look) { look.colors.forEach((c, j) => { const l = linear(c); e.layers[j].push(l.x * wash.r, l.y * wash.g, l.z * wash.b); }); e.hurt.push(0.6 + 0.4 * hurt); }
+                    const own = SELF[id] || self, look = made ? null : modelLook(part.slot, own, set || {}, { foliage: EVERGREEN.test(id) && this.foliage !== 'hollow' && this.foliage !== 'dark' ? this.map?.surface === 'snow' ? '#3a5546/#aebcc2/#2a3f33' : '#3f5f3c/#557548/#2f4a30' : this.foliage, tint: model.tint, palette: this.map?.palette, art: dress || model.art });
+                    const burnt = id === 'abandoned_car' || made && this.hollow ? 0.42 : 1, base = made ? wash.clone().multiplyScalar(0.7 + 0.3 * hurt) : tint, lit = !!again?.glow;
+                    emit({ key: `${id}|${i}|${look?.sheet || ''}${look?.glow || ''}|${tree || isWonder(id) ? seed % VARIANTS : ''}${lit ? 'lit' : ''}`, part, look, lit, self: own, matrix: m4, near, twoSided: /^w|canvas|cloth|leaves|needles/.test(part.slot), cast: !/glass|glow|lamp|rug/.test(part.slot), hurt: 0.6 + 0.4 * hurt,
+                        color: [base.r * burnt * (coat?.[0] ?? 1), base.g * burnt * (coat?.[1] ?? 1) * (burnt < 1 || !made ? 0.92 : 1), base.b * burnt * (coat?.[2] ?? 1) * (burnt < 1 || !made ? 0.86 : 1)], colors: look?.colors.map(c => { const l = linear(c); return [l.x * wash.r, l.y * wash.g, l.z * wash.b]; }) });
                 });
             }
         }
+    }
+    bakeModels(list, bake) {
+        this.pieces(list, ({ part, look, lit, self, matrix, near, twoSided, cast, hurt, color, colors }) => bake.model({ geometry: part.geometry, matrix, look, colors, hurt, twoSided, cast, near, crown: !!part.crown, tint: color, material: look ? null : (lit && part.lamp || part.material) || this.kitMaterial(part.slot, self) }));
+        return bake;
+    }
+    instances(list) {
+        const inst = new Map();
+        this.pieces(list, q => { let e = inst.get(q.key); if (!e) inst.set(q.key, e = { ...q, mats: [], cols: [], layers: [[], [], []], hurts: [] }); e.mats.push(q.matrix.clone()); e.cols.push(...q.color); if (q.look) { q.colors.forEach((c, j) => e.layers[j].push(...c)); e.hurts.push(q.hurt); } });
         return [...inst.values()].map(e => {
-            let geometry = e.part.geometry; const { look } = e;
-            if (look) { const g = new THREE.BufferGeometry(); for (const k of e.part.crown ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal']) g.setAttribute(k, geometry.attributes[k]); if (geometry.index) g.setIndex(geometry.index); g.boundingSphere = geometry.boundingSphere; ['aA', 'aB', 'aC'].forEach((k, j) => g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(e.layers[j]), 3))); g.setAttribute('aHurt', new THREE.InstancedBufferAttribute(new Float32Array(e.hurt), 1)); geometry = g; }
-            if (e.near.some(Boolean)) { if (!look) { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geometry.attributes)) g.setAttribute(k, a); if (geometry.index) g.setIndex(geometry.index); g.boundingSphere = geometry.boundingSphere; geometry = g; } geometry.userData.near = new THREE.InstancedBufferAttribute(new Float32Array(e.near), 4); }
-            const mesh = new THREE.InstancedMesh(geometry, e.part.crown ? crownMaterial() : look ? this.sheetMaterial(look, /^w|canvas|cloth|leaves|needles/.test(e.part.slot)) : (e.lit && e.part.lamp || e.part.material) || this.kitMaterial(e.part.slot, e.self), e.mats.length);
+            let geometry = e.part.geometry; const { look, part } = e;
+            if (look) { const g = new THREE.BufferGeometry(); for (const k of part.crown ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal']) g.setAttribute(k, geometry.attributes[k]); if (geometry.index) g.setIndex(geometry.index); g.boundingSphere = geometry.boundingSphere; ['aA', 'aB', 'aC'].forEach((k, j) => g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(e.layers[j]), 3))); g.setAttribute('aHurt', new THREE.InstancedBufferAttribute(new Float32Array(e.hurts), 1)); geometry = g; }
+            const mesh = new THREE.InstancedMesh(geometry, part.crown ? crownMaterial() : look ? this.sheetMaterial(look, e.twoSided) : (e.lit && part.lamp || part.material) || this.kitMaterial(part.slot, e.self), e.mats.length);
             e.mats.forEach((m, i) => mesh.setMatrixAt(i, m)); if (!look) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(e.cols), 3);
-            if (e.part.crown) mesh.customDepthMaterial = crownShadow(); mesh.castShadow = !/glass|glow|lamp|rug/.test(e.part.slot); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.kit = true; mesh.userData.own = !!look;
+            mesh.castShadow = false; mesh.receiveShadow = true; mesh.computeBoundingSphere(); mesh.matrixAutoUpdate = false; mesh.userData.kit = true; mesh.userData.own = !!look;
             return mesh;
         });
     }
@@ -238,15 +234,18 @@ export class BuildView {
     plainFloor(p) { return this.blank && !p.roof && !p.deck && this.indoors(p); }
     indoors(p) { return !!p.building && (p.level || 0) < (this.storeys.get(p.building) || 0); }
     placeDecor() {
-        for (const m of this.decorMeshes || []) { this.group.remove(m); m.dispose(); }
-        this.decorMeshes = []; const by = new Map();
-        for (const d of this.compiled.decor) this.push(by, `${d.building || ''}|${d.level || 0}|${d.ceiling ? 'ceiling' : ''}`, d.building && !d.ceiling ? { ...d, near: this.hungOn(d) } : d);
+        for (const m of this.decorMeshes || []) { this.group.remove(m); m.dispose(); } for (const g of this.decorGroups || []) this.batch.set(g.key, null);
+        this.decorMeshes = []; this.decorGroups = []; const by = new Map();
+        for (const d of this.compiled.decor) this.push(by, `${d.building || ''}|${d.level || 0}|${d.ceiling ? 'ceiling' : ''}|${this.store.overheadAt(d.model.at[0], d.model.at[1], d.model.at[2], d.building)?.id ?? ''}`, d.building && !d.ceiling ? { ...d, near: this.hungOn(d) } : d);
         const lit = d => /lamp|light|sconce|lantern|strip/.test(d.model.pieces[0]?.[0] || ''), quiet = d => this.blank && this.indoors(d) && !lit(d);
-        for (const [k, list] of by) for (const m of [...this.instances(list.filter(d => !quiet(d))), ...this.plain.meshes(list.filter(quiet))]) { const [b, l] = k.split('|'); m.userData.group = { building: b || null, level: +l, bottom: Math.min(...list.map(d => d.model.at[2])) }; this.group.add(m); this.decorMeshes.push(m); }
+        for (const [k, list] of by) {
+            const [b, l, , deck] = k.split('|'), g = { key: `decor|${k}`, deck: deck ? +deck : null, building: b || null, level: +l, bottom: Math.min(...list.map(d => d.model.at[2])) };
+            this.batch.set(g.key, this.bakeModels(list.filter(d => !quiet(d)), this.batch.bake())); this.decorGroups.push(g);
+            for (const m of this.plain.meshes(list.filter(quiet))) { m.userData.group = g; this.group.add(m); this.decorMeshes.push(m); }
+        }
     }
     paintRoads() {
-        if (this.roadMesh) { this.group.remove(this.roadMesh); this.roadMesh.traverse(o => o.geometry?.dispose()); }
-        const bufs = new Buffers(), L = this.looksOf({}), h = this.compiled.base + 0.012, P = this.painter;
+        const bufs = new Buffers(), L = this.looksOf({}), h = this.compiled.base + 0.012, P = this.painter, high = new Map(), sheetFor = (x, y, z) => { const d = z > this.compiled.base + 2 ? this.store.overheadAt(x, y, z) : null; if (!d) return bufs; if (!high.has(d.id)) high.set(d.id, new Buffers()); return high.get(d.id); };
         const inRoad = (x, y) => this.groundTop(x, y) != null && Math.abs(this.groundTop(x, y) - this.compiled.base) < 0.02;
         for (const r of this.compiled.paint) {
             const strip = (off, w, on, gap, slot = 'paint') => {
@@ -267,26 +266,27 @@ export class BuildView {
             const on = m.dash?.[0] || 1e6, gap = m.dash?.[1] || 0; let s = 0;
             for (let i = 0; i + 1 < m.path.length; i++) {
                 const p = m.path[i], q = m.path[i + 1], len = dist(p, q); if (len < 0.01) continue; const n = [-(q[1] - p[1]) / len * m.width / 2, (q[0] - p[0]) / len * m.width / 2];
-                for (let u = 0; u < len;) { const phase = (s + u) % (on + gap), draw = phase < on, next = Math.min(len, u + Math.min(1.5, draw ? on - phase : on + gap - phase) + 1e-4); if (draw && next - u > 0.03) { const e = lerp(p, q, u / len), f = lerp(p, q, next / len); P.out(bufs, m.color, L, [0, 0, 1], [[e[0] - n[0], e[1] - n[1]], [f[0] - n[0], f[1] - n[1]], [f[0] + n[0], f[1] + n[1]], [e[0] + n[0], e[1] + n[1]]].map(v => [...v, m.h + 0.012])); } u = next; }
+                for (let u = 0; u < len;) { const phase = (s + u) % (on + gap), draw = phase < on, next = Math.min(len, u + Math.min(1.5, draw ? on - phase : on + gap - phase) + 1e-4); if (draw && next - u > 0.03) { const e = lerp(p, q, u / len), f = lerp(p, q, next / len); P.out(sheetFor(p[0], p[1], m.h), m.color, L, [0, 0, 1], [[e[0] - n[0], e[1] - n[1]], [f[0] - n[0], f[1] - n[1]], [f[0] + n[0], f[1] + n[1]], [e[0] + n[0], e[1] + n[1]]].map(v => [...v, m.h + 0.012])); } u = next; }
                 s += len;
             }
         }
-        this.roadMesh = new THREE.Group();
-        for (const [slot, b] of bufs.map) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); geo.setIndex(b.idx); const mesh = new THREE.Mesh(geo, this.looks.get(L[slot])); mesh.receiveShadow = true; this.roadMesh.add(mesh); }
-        this.group.add(this.roadMesh);
+        this.batch.set('roads', this.shells(bufs, L, { cast: false })); this.paintedDecks = [...high.keys()]; for (const [id, b] of high) this.batch.set(`roads|${id}`, this.shells(b, L, { cast: false }));
     }
 
     shows(g) {
-        if (this.buildingView?.shut?.(g)) return false; if (this.whole) return true;
+        if (this.buildingView?.shut?.(g)) return false; if (this.whole) return true; if (g.deck != null && this.buildingView?.gone?.has(g.deck)) return false;
         const open = g.roof && g.building ? this.buildingView?.levels?.get(g.building) : undefined;
         if (open !== undefined && g.level > open || g.bottom >= this.cutZ - 0.05) return false;
         const top = g.building && this.buildingView?.ceilingOf?.(g.building);
         return !(Number.isFinite(top) && g.bottom >= top - 0.05);
     }
     applyVisibility() {
-        for (const g of this.groups.values()) { const on = this.shows(g), open = on && this.isOpen(g); for (const m of g.meshes) m.visible = on; if (open !== !!g.open) this.openUp(g, open); }
-        for (const m of this.decorMeshes || []) { m.visible = this.shows(m.userData.group); const near = m.geometry.userData.near; if (near) { if (this.isOpen(m.userData.group)) m.geometry.setAttribute('aNear', near); else m.geometry.deleteAttribute('aNear'); } }
-        const up = !this.buildingView?.under; for (const m of [this.roadMesh, this.surround, this.weather, this.colossi]) if (m) m.visible = up;
+        for (const g of this.groups.values()) { const on = this.shows(g); this.batch.show(g.key, this.modeOf(g, on)); for (const m of g.meshes) m.visible = on; }
+        for (const g of this.decorGroups || []) this.batch.show(g.key, this.modeOf(g, this.shows(g)));
+        for (const m of this.decorMeshes || []) m.visible = this.shows(m.userData.group);
+        const up = !this.buildingView?.under; for (const m of [this.surround, this.weather, this.colossi]) if (m) m.visible = up; for (const k of ['roads', 'surround']) this.batch.show(k, up ? SHOW.SOLID : SHOW.HIDDEN);
+        for (const id of this.paintedDecks || []) this.batch.show(`roads|${id}`, up && (this.whole || !this.buildingView?.gone?.has(id)) ? SHOW.SOLID : SHOW.HIDDEN);
+        this.batch.flush();
         this.marks.apply(this); this.clutter.apply(this);
     }
     setCut(top) { this.cutZ = Number.isFinite(top) ? top : Infinity; this.applyVisibility(); this.refreshLight(true); }
@@ -311,9 +311,10 @@ export class BuildView {
     addScorch(x, y, h, r) { this.marks.add([x, y, h + 0.015], [0, 0, 1], r, 'scorch', null); }
     dispose() {
         this.gone = true; this.store.partListeners.delete(this.listener); for (const m of this.falling) { this.scrap(m.piece); m.done?.(); } this.falling = [];
-        for (const g of this.groups.values()) for (const m of g.meshes) { if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); }
+        for (const g of this.groups.values()) for (const m of g.meshes) m.dispose(); this.batch.dispose();
         this.clutter.dispose(); this.marks.dispose(); this.looks.dispose(); this.plain.dispose(); this.grid?.dispose(); this.parent.remove(this.group);
         for (const m of this.kitMats.values()) m.dispose();
+        for (const g of [this.surround, this.colossi]) g?.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); this.weather?.userData.dispose?.();
     }
 }
 const SELF = { jersey: 'jersey', planter: 'planter', sandbags: 'sandbag', crate: 'crate', container: 'container', hedge: 'hedge', rock: 'rock', barrel: 'barrel_powder', bench: 'bench', bin: 'bin', dumpster: 'dumpster', pump: 'pump', pallet: 'pallet', drystone: 'drystone', table: 'desk' };
@@ -331,7 +332,7 @@ class Marks {
     apply(view) {
         this.view = view || this.view; const at = { hole: 0, scorch: 0 }, m = new THREE.Matrix4(), z = new THREE.Vector3(0, 0, 1), q = new THREE.Quaternion(), s = new THREE.Vector3(), spin = new THREE.Quaternion();
         for (const k of this.list) {
-            if (k.part?.broken || (this.view && (k.p[2] > this.view.cutZ || this.view.buildingView?.shut?.({ building: k.part?.building, level: k.part?.level || 0 })))) continue;
+            if (k.part?.broken || (this.view && (k.p[2] > this.view.cutZ || this.view.buildingView?.peeled?.(k.p[0], k.p[1], k.p[2] - 1) || this.view.buildingView?.shut?.({ building: k.part?.building, level: k.part?.level || 0 })))) continue;
             q.setFromUnitVectors(z, new THREE.Vector3(k.n[0], k.n[2], k.n[1]).normalize()).multiply(spin.setFromAxisAngle(z, k.spin));
             m.compose(new THREE.Vector3(k.p[0] + k.n[0] * 0.012, k.p[2] + k.n[2] * 0.012, k.p[1] + k.n[1] * 0.012), q, s.setScalar(k.r));
             const near = k.part && this.view?.isOpen?.({ building: k.part.building, level: k.part.level }) && nearOf(k.part); this.meshes[k.kind].geometry.attributes.aNear.setXYZW(at[k.kind], ...(near || [0, 0, 0, 0]));

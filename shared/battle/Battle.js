@@ -1,6 +1,6 @@
 import { reserveAmmo, consumeAmmo, inventoryMove, equipCargo, grantTestArsenal, itemCount, consumeItem, syncItems, storageOf, fitCargo } from '../inventory/Equipment.js';
 import { INVENTORY_ITEMS } from '../inventory/Inventory.js';
-import { shotRange, traceDistance, FIRE_MODE_SPREAD, fireMode, fireModes, roundsFor, weaponBuild, armOf, reachSpread, projectileDamage } from './FireControl.js';
+import { shotPush, shotRange, traceDistance, FIRE_MODE_SPREAD, fireMode, fireModes, roundsFor, weaponBuild, armOf, reachSpread, projectileDamage } from './FireControl.js';
 import { perksOf, skillOf } from './Perks.js';
 import { applyKit } from './Kit.js';
 import { validateWorldSkill, executeWorldSkill, hedgeSquares, drag } from './WorldSkills.js';
@@ -15,11 +15,11 @@ import { BIOME_PRIORS, blendLiveAdaptation, counterTuningFrom } from '../ai/Adap
 import { LightField } from '../lighting/LightField.js';
 
 import { createRng, hashString } from '../util/Rng.js';
-import { reachable, pathTo, nodeKey, stepKind, isWindowVault } from '../world/PathSearch.js';
+import { reachable, pathTo, nodeKey, stepKind, isWindowVault, leapOf } from '../world/PathSearch.js';
 import { AGENT_PROFILES } from '../world/TraversalRules.js';
 import { MAT, AIR, materialById, isSolidWallMaterial } from '../voxel/Materials.js';
 import { elevationEdge, isSquare, sightRangeOf } from './Elevation.js';
-import { castRay, fitArc, blocksSight } from '../voxel/Raycast.js';
+import { castRay, fitArc, blocksSight, panesAlong } from '../voxel/Raycast.js';
 import { voxelDamageMultiplier, damageVoxel, destroyVoxel, explodeVoxels, settleUnsupported, groundFloorLevels, scorchBlast, isProtectedFloor } from '../voxel/Destruction.js';
 import { coverAgainst, coverAt, COVER } from '../voxel/Cover.js';
 import { ElementField, elementStatusesFor, STATUS_DEFS } from '../elements/Elements.js';
@@ -31,7 +31,7 @@ import { validateStrange, useStrange, onDeath, strangeRoundEnd } from './Strange
 import { ABILITIES } from '../content/units.js';
 import { B } from '../content/balance.js';
 import { createUnit, alive, foes, hasStatus, addStatus, removeStatus, accuracyMult, mobilityPerAp, partArmor, facingToward, FACING_VEC, EYE, CHEST } from './Units.js';
-import { estimateShot, chooseMuzzle, chooseThrowOrigin, occupiedBy, sampleCone, sampleSalvoRay, recoilFrame, recoilStability, traceProjectile, traceCenterTrajectory, aimPointOf, partCentre, stepOutTiles, aimedUnit } from './Ballistics.js';
+import { estimateShot, zeroFor, chooseMuzzle, chooseThrowOrigin, occupiedBy, sampleCone, sampleSalvoRay, recoilFrame, recoilStability, traceProjectile, traceCenterTrajectory, aimPointOf, partCentre, stepOutTiles, aimedUnit } from './Ballistics.js';
 import { Formations } from './Formations.js';
 import { validateDebug, applyDebug } from './DebugOps.js';
 import { createObjective, inZone, extractionOpen } from './Objectives.js';
@@ -155,7 +155,7 @@ export class Battle {
     friendsOf(u) { return this.units.filter(o => o.side === u.side && !foes(o, u) && alive(o)); }
     get bands() { if (this._bands?.n !== this.units.length) this._bands = { n: this.units.length, list: [...new Set(this.units.map(u => u.band).filter(Boolean))] }; return this._bands.list; }
     get mixed() { return this.bands.length > 1; }
-    occupant(x, y, z) { const near = this.store.build ? 0.9 : 1e-9; return this.units.find(u => alive(u) && occupiedCells(u).some(c => c.x === x && c.y === y && Math.abs(c.z - z) < near)) || null; }
+    occupant(x, y, z) { const near = this.store.build ? 0.9 : 1e-9; for (const u of this.units) if (u.footprint || WALKERS[u.type] ? alive(u) && occupiedCells(u).some(c => c.x === x && c.y === y && Math.abs(c.z - z) < near) : u.x === x && u.y === y && Math.abs(u.z - z) < near && alive(u)) return u; return null; }
     strayed(u, p) { return u.x !== p.x || u.y !== p.y || Math.abs(u.z - p.z) > 0.01; }
     eye(u) { return { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + (WALKERS[u.type]?WALKERS[u.type].height+.2:EYE) }; }
     chest(u) { return { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + (WALKERS[u.type]?.height??CHEST) }; }
@@ -225,9 +225,12 @@ export class Battle {
     reach(u, budget = this.moveBudget(u)) {
         if(WALKERS[u.type])return walkerReach(this,u,budget);
         return reachable(this.store, { x: u.x, y: u.y, z: u.z }, budget, PROFILE, {
+            hard: u.side === 'player' && u.hp > 1,
             blocked: to => { const o = this.occupant(to.x, to.y, to.z); return (o && o.id !== u.id) || (u.side==='player' && (this.store.get(to.x,to.y,to.z+1)===MAT.door)); }
         });
     }
+    hardLanding(u, fall) { return fall ? Math.min(u.hp - 1, Math.round((fall - 3) * B.fallDamagePerLevel * 0.8)) : 0; }
+    landingDamage(u, path) { return Math.round((perksOf(u).fall ?? 1) * path.reduce((n, p, i) => n + (i && path[i - 1].z - p.z > 4 ? this.hardLanding(u, leapOf(this.store, path[i - 1], p, stepKind(this.store, path[i - 1], p))?.fall) : 0), 0)); }
     apForCost(u, cost) { return cost <= 0 ? 0 : Math.ceil(cost / this.mobility(u) - 1e-9); }
 
     spreadFor(shooter, weapon, aimPoint, { reaction = false, breach = false, target = null, fireMode: requestedMode = null, suppress = false } = {}) {
@@ -286,7 +289,8 @@ export class Battle {
                 const search = this.reach(u);
                 const k = nodeKey(intent.to);
                 const cost = search.costs.get(k);
-                return { ok: true, path: pathTo(search, k), cost, ap: this.apForCost(u, cost), cover: coverAgainstAll(this, intent.to, u) };
+                const path = pathTo(search, k), fall = this.landingDamage(u, path);
+                return { ok: true, path, cost, ap: this.apForCost(u, cost), cover: coverAgainstAll(this, intent.to, u), ...(fall ? { fall } : {}) };
             }
             case 'shoot': {
                 const w = armOf(u, intent.weaponId || u.weapon);
@@ -782,7 +786,7 @@ export class Battle {
         this.clearSuppression(u);
         const walked = [path[0]], kinds = [], windowVaults=[], reacted=new Set();
         const movementEvent=this.emit({t:'move',unitId:u.id,path:walked,kinds,windowVaults,ap:ap+fromMoveOnly});
-        let jumped = false;
+        let jumped = false; const leaps = [];
         for (let i = 1; i < path.length; i++) {
             const p = path[i];
             if ((WALKERS[u.type] ? occupiedCells(u, p, this.store) : [p]).some(c => { const o = this.occupant(c.x, c.y, c.z); return o && o.id !== u.id; })) break;
@@ -793,11 +797,13 @@ export class Battle {
             if(this.mission.meta?.streetDatum&&p.z<this.mission.meta?.streetDatum)this.stats.undergroundSteps++;
             if(u.side==='player'&&this.flankCells.has(`${p.x},${p.y}`))this.stats.flankSteps++;
             this.openDoorsOnStep(u, path[i - 1], p);
+            leaps.push(leapOf(this.store,path[i-1],p,kind));
             this.breakGlassOnStep(u,path[i-1],p,kind);
             u.facing = facingToward(p.x - u.x, p.y - u.y);
             u.x = p.x; u.y = p.y; u.z = p.z;
             if(WALKERS[u.type])u.footprint=occupiedCells(u,{x:u.x,y:u.y,z:u.z},this.store);
             walked.push(p); this.hazards.step(u); if (!alive(u)) break;
+            if (leaps.at(-1)?.fall) this.dealDamage(u, 'legs', this.hardLanding(u, leaps.at(-1).fall), { pierce: 99, source: 'fall', applyStatuses: false });
             u.movedThisTurn = (u.movedThisTurn || 0) + 1;
             this.revealRoomOf(u);
             if(windowVaults.at(-1)&&u.side==='player')this.revealRoom(this.roomOf(u),u);
@@ -810,6 +816,7 @@ export class Battle {
             if (u.statuses.some(s => s.id === 'frozen')) break;
         }
         movementEvent.kinds = kinds.slice(0,walked.length-1);
+        if (leaps.some(Boolean)) movementEvent.leaps = leaps.slice(0, walked.length - 1);
         if (alive(u) && jumped) this.giveStatus(u, 'staggered', 1);
         if (alive(u)) {
             const surf = this.field.surfaceAt(u.x, u.y, u.z);
@@ -994,7 +1001,7 @@ export class Battle {
         w=weaponBuild(u,w);
         const rawMuzzle = resolvedMuzzle || chooseMuzzle(this.store, u, aimPoint, { occupied: occupiedBy(this, u), allowStepOut });
         const muzzle = stepFrom && !rawMuzzle.step ? { ...rawMuzzle, step: stepFrom, side: rawMuzzle.side || stepSide } : rawMuzzle;
-        const center = aim.point ? traceCenterTrajectory(this, u, muzzle, aimPoint, w, { heat: u.recoilHeat || 0 }) : null;
+        const center = aim.point ? traceCenterTrajectory(this, u, muzzle, aimPoint, w, { heat: 0 }) : null;
         const spreadTarget = target || (center?.kind === 'unit' && foes(center.unit, u) ? center.unit : (aim.point ? aimedUnit(this, u, aim.point) : null));
         const { spread } = this.spreadFor(u, w, aimPoint, { reaction, breach, fireMode: fm, suppress, target: spreadTarget });
         const dv = [aimPoint.x - muzzle.x, aimPoint.y - muzzle.y, aimPoint.h - muzzle.h];
@@ -1027,7 +1034,7 @@ export class Battle {
                     maxClimb = Math.max(maxClimb, sr.climbDeg);
                 }
                 const d = pellets === 1 ? firstRay : sampleCone(roundDir, roundSpread, this.rng);
-                const res = traceProjectile(this, muzzle, d, maxDist, { ignore: u.id, energy: w.energy || 0, velocity: w.velocity || 0, zeroRange: w.range || 0, phase: w.phase || 0 });
+                const res = traceProjectile(this, muzzle, d, maxDist, { ignore: u.id, energy: w.energy || 0, velocity: w.velocity || 0, zeroRange: zeroFor(w, dist), phase: w.phase || 0 });
                 for (const [gx, gy, gz] of res.glass) if (this.store.get(gx, gy, gz) === MAT.glass) { this.store.set(gx, gy, gz, AIR); this.stats.voxelsDestroyed++; }
                 const p = { to: res.point, kind: res.kind, ...(res.arc ? { arc: res.arc } : {}), ...(res.drop > 0.02 ? { drop: +res.drop.toFixed(2) } : {}) };
                 const mult = this.demolishPower(u);
@@ -1062,7 +1069,7 @@ export class Battle {
                     ws.hits++; ws.damage += dealt; u.stats.hits++; u.stats.damage += dealt;
                     if (target && res.unit.id === target.id) targetHit = true;
                     if (w.element) this.elementImpact(w.element, res.point, 0.6);
-                    const kbTiles = w.blast?.knockback || (w.knockback && (w.id === 'anti_materiel' || res.t <= 6) ? w.knockback : 0);
+                    const kbTiles = shotPush(w, res.t);
                     if (kbTiles && alive(res.unit) && !knockedBack.has(res.unit.id)) {
                         knockedBack.add(res.unit.id);
                         this.knockback(res.unit, res.unit.x - u.x, res.unit.y - u.y, kbTiles);
@@ -1277,7 +1284,9 @@ export class Battle {
             const tx = Math.round(intent.to.x + Math.cos(a) * r), ty = Math.round(intent.to.y + Math.sin(a) * r);
             const arc = from ? this.throwArc(u, { x: tx, y: ty, z: intent.to.z }, { allowStepOut: false }) : this.throwArc(u, { x: tx, y: ty, z: intent.to.z });
             centre = arc.ok ? arc.land : (arc.blockedAt || arc.land);
-            this.emit({ t: 'throw', unitId: u.id, itemId: t.id, points: arc.points, scatter: +r.toFixed(2) });
+            const panes = panesAlong(this.store, arc.points);
+            this.emit({ t: 'throw', unitId: u.id, itemId: t.id, points: arc.points, scatter: +r.toFixed(2), ...(panes.length ? { glass: panes[0] } : {}) });
+            if (panes.length) { const changes = this.store.record(() => { for (const c of panes) { this.store.set(...c, AIR); this.stats.voxelsDestroyed++; } }); if (changes.length) this.emit({ t: 'voxels', changes }); }
             if (from && alive(u)) {
                 const back = this.occupant(home.x, home.y, home.z);
                 if (!back || back === u) {
@@ -1554,7 +1563,7 @@ export class Battle {
             const nx = u.x + sx, ny = u.y + sy, here = { x: u.x, y: u.y, z: u.z }; if (!store.inBounds(nx, ny, 0)) break;
             const below = store.surfaces(nx, ny).filter(q => q.z <= u.z + 0.5 && q.headroom >= 2).at(-1), level = below && u.z - below.z < 1 ? below : { x: nx, y: ny, z: u.z };
             let gap = store.between(here, level);
-            if (gap.glass) { const changes = store.record(() => { store.breakPart(gap.glass); this.stats.voxelsDestroyed++; }); if (changes.length) this.emit({ t: 'voxels', changes }); gap = store.between(here, level); }
+            if (gap.glass) { const changes = store.record(() => { for (const p of gap.panes) { store.breakPart(p); this.stats.voxelsDestroyed++; } }); if (changes.length) this.emit({ t: 'voxels', changes }); gap = store.between(here, level); }
             if (flung && walls < 3 && (gap.wall || gap.low - (u.z + 1) > 0.45) && smashThrough(this, here, level)) { walls++; gap = store.between(here, level); }
             const over = gap.low - (u.z + 1), drop = below ? u.z - below.z : 0;
             if (gap.wall || over > 0.45 && drop < 2 || drop <= 1 && this.occupant(nx, ny, level.z)) { hurt = true; break; }
@@ -2015,12 +2024,12 @@ export class Battle {
             const candidates=[...search.nodes.values()].filter(c=>(c.x!==e.x||c.y!==e.y||c.z!==e.z)&&this.distance(c,target)>2)
                 .sort((a,b)=>score(b)-score(a)||a.z-b.z||a.y-b.y||a.x-b.x);
             const dest=candidates[0];if(!dest)continue;taken.push(dest);
-            const path=pathTo(search,nodeKey(dest)),walked=[path[0]],kinds=[];
+            const path=pathTo(search,nodeKey(dest)),walked=[path[0]],kinds=[],leaps=[];
             const event=this.emit({t:'move',unitId:e.id,path:walked,kinds,ap:0,scatter:true});
             for(let i=1;i<path.length&&alive(e);i++) {
-                const kind=WALKERS[e.type]&&path[i].z!==path[i-1].z?'climb':stepKind(this.store,path[i-1],path[i]);kinds.push(kind);this.breakGlassOnStep(e,path[i-1],path[i],kind);e.facing=facingToward(path[i].x-e.x,path[i].y-e.y);Object.assign(e,path[i]);if(WALKERS[e.type])e.footprint=occupiedCells(e,{x:e.x,y:e.y,z:e.z},this.store);walked.push(path[i]);this.checkReactions(e,walked);if(this.strayed(e,path[i]))break;
+                const kind=WALKERS[e.type]&&path[i].z!==path[i-1].z?'climb':stepKind(this.store,path[i-1],path[i]);kinds.push(kind);leaps.push(leapOf(this.store,path[i-1],path[i],kind));this.breakGlassOnStep(e,path[i-1],path[i],kind);e.facing=facingToward(path[i].x-e.x,path[i].y-e.y);Object.assign(e,path[i]);if(WALKERS[e.type])e.footprint=occupiedCells(e,{x:e.x,y:e.y,z:e.z},this.store);walked.push(path[i]);this.checkReactions(e,walked);if(this.strayed(e,path[i]))break;
             }
-            event.kinds=kinds.slice(0,walked.length-1);
+            event.kinds=kinds.slice(0,walked.length-1);if(leaps.some(Boolean))event.leaps=leaps.slice(0,walked.length-1);
         }
     }
     breakConcealment(by = null, why = 'compromised') {

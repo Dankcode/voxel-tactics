@@ -4,8 +4,8 @@ import * as K from './BuildingKit.js';
 import { PROPS, OPENINGS } from './Catalogue.js';
 import { emptyMap } from './Edit.js';
 import { levelArea, levelHeights, openingAnchor } from './Compile.js';
-import { reviewMap } from './Mission.js';
-import { reachable } from '../world/PathSearch.js';
+import { reviewMap, searchOf } from './Mission.js';
+import { clearOutside, openWays, zones } from './Ways.js';
 import { groundGrid, layDrives, settle, spread, WHEELS } from './Roads.js';
 import { outskirts, wingsFor } from './Outskirts.js';
 import { declutter, infill } from './Blocks.js';
@@ -18,13 +18,7 @@ const R = v => Math.round(v * 100) / 100, ROAD = 4.8, WALK = 1.4;
 
 export const APART = 7;
 export function levelOf(map, x, y) { let h = 0.12; for (const g of map.ground) if (g.h != null && !g.ramp && !g.drive && G.pointInArea(G.shapeArea(g), x, y)) h = g.h; return h; }
-const PANES = /window|storefront|curtain|strip|gap|hole/;
-export function doorways(b, l) {
-    const out = [], add = (x, y, n, w) => { const u = n[0] ? 1.15 : w / 2 + 0.05, v = n[0] ? w / 2 + 0.05 : 1.15; out.push([x - u, y - v, x + u, y + v]); };
-    for (const o of b.openings || []) { if ((o.level || 0) !== l || PANES.test(o.kind)) continue; const k = b.blocks.find(q => q.id === o.block); if (!k || k.shape !== 'box' || !o.side) continue; const p = openingAnchor({ x: 0, y: 0 }, k, o); add(p[0], p[1], /[ew]/.test(o.side) ? [1, 0] : [0, 1], o.w || OPENINGS[o.kind]?.w || 1.4); }
-    for (const q of b.walls || []) if ((q.level || 0) === l) { const L = q.path.slice(1).reduce((n, p, i) => n + G.dist(p, q.path[i]), 0); for (const o of q.openings || []) { if (PANES.test(o.kind)) continue; let s = L * (o.at ?? 0.5), i = 0; while (i + 2 < q.path.length && s > G.dist(q.path[i], q.path[i + 1])) s -= G.dist(q.path[i], q.path[++i]); const c = q.path[i], e = q.path[i + 1], p = G.lerp(c, e, s / (G.dist(c, e) || 1)); add(p[0], p[1], Math.abs(e[0] - c[0]) < 0.1 ? [1, 0] : [0, 1], o.w || OPENINGS[o.kind]?.w || 1.4); } }
-    return out;
-}
+export const doorways = (b, l) => zones(b, l);
 function clearways(b) {
     const F = levelHeights(b); for (let l = 0; l < b.levels.length; l++) { const free = doorways(b, l); b.props = b.props.filter(p => !PROPS[p.kind]?.mat || (p.h == null ? (p.level || 0) !== l : Math.abs(p.h - F[l]) > 0.6) || WHEELS.has(p.kind) || !free.some(q => hit(boxOf(p), q))); }
 }
@@ -187,9 +181,9 @@ function furnish(map, s, no, kept, areas, blocked) {
     const [px, py] = map.spawns.player[0] || [-99, -99], o = map.objective, spots = [o?.item && [o.item.x, o.item.y, 2.4], o?.zone && [(o.zone.x0 + o.zone.x1) / 2, (o.zone.y0 + o.zone.y1) / 2, 1.8], [px, py, 3.4]].filter(Boolean), bare = map.foliage === 'bare' || !s.leafy, turn = {}, used = {}, extra = s.scenes || [];
     const times = new Map(), next = (type, list) => { for (let i = 0; i < list.length * 2; i++) { const p = list[(used[type] = (used[type] ?? -1) + 1) % list.length], n = times.get(p) || 0; if (n >= (RARE.has(p) || typeof p !== 'string' ? 2 : 4 + Math.floor(map.width * map.depth / 3000))) continue; times.set(p, n + 1); return p; } if (type === 'street') return null; const spare = [...new Set([...list, ...FITS.hard, ...FITS.asphalt].filter(k => !(s.ban || []).includes(k) && !(bare && /tree|green/.test(k))))].sort((a, b) => (times.get(a) || 0) + (RARE.has(a) ? 3 : 0) - (times.get(b) || 0) - (RARE.has(b) ? 3 : 0)), p = spare[0]; times.set(p, (times.get(p) || 0) + 1); return p; };
     for (let n = 0, most = map.width * map.depth / 260; n < most; n++) {
-        sweep(); let best = 0; const open = (x, y) => { const X = (x + 0.5) / N, Y = (y + 0.5) / N; return spots.some(([a, b, r]) => Math.hypot(a - X, b - Y) < r + 1) ? 0 : Math.min(far[cell(x, y)], Math.min(X, Y, map.width - X, map.depth - Y) + 1.1); };
-        for (let y = 2; y < D - 2; y++) for (let x = 2; x < W - 2; x++) best = Math.max(best, open(x, y)); if (best < (s.dense ?? 4.6)) break;
-        const top = []; for (let y = 2; y < D - 2; y++) for (let x = 2; x < W - 2; x++) if (open(x, y) > best - 0.3) top.push([x, y]); const [x, y] = s.pick(top), at = [R((x + 0.5) / N), R((y + 0.5) / N)], street = kerbside(map, at), [X, Y] = street?.p || at, type = street ? 'street' : groundKind(kind[cell(x, y)]), list = turn[type] ||= s.shuffle([...FITS[type].filter(k => !(bare && /tree|green/.test(k)) && !(s.ban || []).includes(k)), ...(/asphalt|street/.test(type) ? [] : extra)]), pick = next(type, list); if (!pick) { cover([at[0] - 2.4, at[1] - 2.4, at[0] + 2.4, at[1] + 2.4], wall); continue; } const items = typeof pick === 'string' ? SCENES[pick] : pick, a = street ? street.yaw + s.pick([0, 180]) - (pick === 'car' ? 10 : 0) + s.span(-2, 2) : s.pick([0, 90, 180, 270]) + (/car|wreck|block/.test(pick) ? 0 : s.span(-14, 14));
+        sweep(); let best = 0; const open = (x, y, floor) => { const v = far[y * W + x]; if (v <= floor) return 0; const X = (x + 0.5) / N, Y = (y + 0.5) / N, w = Math.min(v, Math.min(X, Y, map.width - X, map.depth - Y) + 1.1); return w <= floor || spots.some(([a, b, r]) => Math.hypot(a - X, b - Y) < r + 1) ? 0 : w; };
+        for (let y = 2; y < D - 2; y++) for (let x = 2; x < W - 2; x++) best = Math.max(best, open(x, y, best)); if (best < (s.dense ?? 4.6)) break;
+        const top = []; for (let y = 2; y < D - 2; y++) for (let x = 2; x < W - 2; x++) if (open(x, y, best - 0.3) > best - 0.3) top.push([x, y]); const [x, y] = s.pick(top), at = [R((x + 0.5) / N), R((y + 0.5) / N)], street = kerbside(map, at), [X, Y] = street?.p || at, type = street ? 'street' : groundKind(kind[cell(x, y)]), list = turn[type] ||= s.shuffle([...FITS[type].filter(k => !(bare && /tree|green/.test(k)) && !(s.ban || []).includes(k)), ...(/asphalt|street/.test(type) ? [] : extra)]), pick = next(type, list); if (!pick) { cover([at[0] - 2.4, at[1] - 2.4, at[0] + 2.4, at[1] + 2.4], wall); continue; } const items = typeof pick === 'string' ? SCENES[pick] : pick, a = street ? street.yaw + s.pick([0, 180]) - (pick === 'car' ? 10 : 0) + s.span(-2, 2) : s.pick([0, 90, 180, 270]) + (/car|wreck|block/.test(pick) ? 0 : s.span(-14, 14));
         for (const [k, dx, dy, yaw, q] of items) { const [u, v] = G.rotatePt([dx, dy], a * G.DEG), p = { kind: k === 'tree' ? s.pick(s.leafy || ['tree']) : k === 'sedan' ? s.pick(['sedan', 'sedan', 'suv', 'pickup', 'van']) : k, ...(k === 'tree' && s.leafArt ? { art: s.leafArt } : {}), x: R(X + u), y: R(Y + v), yaw: Math.round(yaw + a), ...(k === 'sedan' ? { tint: s.pick(PAINTS) } : {}), ...(q || {}) }; if (PROPS[p.kind] && !blocked(p)) { map.props.push({ id: `f${map.props.length + 1}`, ...p }); if (PROPS[p.kind].mat) kept.push(p); } }
         cover([X - 1.1, Y - 1.1, X + 1.1, Y + 1.1], wall); if (street) cover([at[0] - 1.1, at[1] - 1.1, at[0] + 1.1, at[1] + 1.1], wall);
     }
@@ -234,7 +228,7 @@ const blindDoors = store => new Set(store.parts.filter(p => /\/openings\//.test(
     return x < 0.1 || y < 0.1 || x > store.width - 0.1 || y > store.depth - 0.1 || p.level > 0 && !store.surfaces(Math.floor(x), Math.floor(y)).some(s => Math.abs(s.z + 1 - p.h0) < 0.9);
 }).map(p => p.ref));
 const deadDoors = m => {
-    const w = m.store, seen = m.spawns.player[0] ? reachable(w, m.spawns.player[0], Infinity).nodes : null; if (!seen) return [];
+    const w = m.store, seen = m.spawns.player[0] ? searchOf(w, m.spawns.player[0]).nodes : null; if (!seen) return [];
     const walk = (x, y, z, r) => w.surfaces(Math.floor(x), Math.floor(y)).some(s => Math.abs(s.z - z) < r && seen.has(`${Math.floor(x)},${Math.floor(y)},${s.z}`));
     return w.parts.filter(p => p.kind === 'door' && !p.broken && /\/openings\//.test(p.ref || '') && p.line?.length).filter(p => { const a = p.line[0][0], b = p.line.at(-1)[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L], tall = m.buildings.find(q => q.id === p.building)?.within ? 1.2 : 0.7; return [1, -1].some(side => ![0.3, 0.5, 0.7].some(t => [0.6, 1].some(d => walk(a[0] + (b[0] - a[0]) * t + n[0] * d * side, a[1] + (b[1] - a[1]) * t + n[1] * d * side, p.h0 - 1, tall)))); }).map(p => p.ref);
 };
@@ -251,10 +245,10 @@ export function composeSite(family, seed, recipe) {
     let best = null;
     for (let turn = 0; turn < 6; turn++) {
         const s = new Site(family, seed, turn, recipe.size); recipe.make(s); if (recipe.grow) outskirts(s, wingsFor(s.W, s.D, recipe.grow.keep), { ...recipe.grow, build: recipe.grow.build?.map(b => (typeof b === 'function' ? b : maker(b))) }); if (roomyMap(s, recipe)) infill(s, { kits: (recipe.grow?.build || []).map(b => (typeof b === 'function' ? b : maker(b))), ...(recipe.infill || {}) }); recipe.after?.(s); if (recipe.loose) loosen(s); declutter(s, PROPS);
-        const p = s.map.spawns.player[0], drives = layDrives(s); tidy(s.map, [...(s.free || []), ...drives, ...(p[2] === undefined || Math.abs(p[2] - 0.12) < 0.2 ? [[p[0] - 1.6, p[1] - 1.6, p[0] + 1.6, p[1] + 1.6]] : [])], s); settle(s.map);
-        let notes, mission;
-        for (let pass = 0; pass < 4; pass++) {
-            ({ notes, mission } = reviewMap(s.map, { seed })); const drop = notes.filter(n => /\/openings\//.test(n.ref)), weak = [...new Set(notes.filter(n => n.level === 'error').map(n => s.map.buildings.find(b => b.id === n.ref.split('/')[1])).filter(b => b?.scars?.length))]; const blind = [...new Set([...blindDoors(mission.store), ...(pass < 3 && !notes.some(n => n.level === 'error') ? deadDoors(mission) : [])])].map(ref => { const [, b, , o] = ref.split('/'); return s.map.buildings.find(q => q.id === b)?.openings?.find(q => q.id === o); }).filter(o => o && o.kind !== 'window'); const stuck = notes.filter(n => /has no (standing room|landing)/.test(n.text)).map(n => { const [, b, list, id] = n.ref.split('/'), h = s.map.buildings.find(q => q.id === b); return h && (list === 'ladders' || list === 'stairs' && h.stairs?.find(t => t.id === id)?.open) ? [h, list, id] : null; }).filter(Boolean); if (!drop.length && !weak.length && !blind.length && !stuck.length) break; for (const b of weak) delete b.scars; if (!weak.length) for (const [h, list, id] of stuck) h[list] = h[list].filter(t => t.id !== id); for (const o of blind) { o.kind = 'window'; delete o.locked; delete o.torn; }
+        const p = s.map.spawns.player[0], drives = layDrives(s); tidy(s.map, [...(s.free || []), ...drives, ...(p[2] === undefined || Math.abs(p[2] - 0.12) < 0.2 ? [[p[0] - 1.6, p[1] - 1.6, p[0] + 1.6, p[1] + 1.6]] : [])], s); settle(s.map); clearOutside(s.map, (x, y) => levelOf(s.map, x, y), (p, f) => p.main || WHEELS.has(p.kind) && f.shut);
+        const memo = new Map(); let notes, mission;
+        for (let pass = 0; pass < 6; pass++) {
+            ({ notes, mission } = reviewMap(s.map, { seed, memo })); const drop = notes.filter(n => /\/openings\//.test(n.ref)), weak = [...new Set(notes.filter(n => n.level === 'error').map(n => s.map.buildings.find(b => b.id === n.ref.split('/')[1])).filter(b => b?.scars?.length))]; const blind = [...new Set([...blindDoors(mission.store), ...(pass < 3 && !notes.some(n => n.level === 'error') ? deadDoors(mission) : [])])].map(ref => { const [, b, , o] = ref.split('/'); return s.map.buildings.find(q => q.id === b)?.openings?.find(q => q.id === o); }).filter(o => o && o.kind !== 'window'); const stuck = notes.filter(n => /has no (standing room|landing)/.test(n.text)).map(n => { const [, b, list, id] = n.ref.split('/'), h = s.map.buildings.find(q => q.id === b); return h && (list === 'ladders' || list === 'stairs' && h.stairs?.find(t => t.id === id)?.open) ? [h, list, id] : null; }).filter(Boolean); const opened = pass < 5 && openWays(s.map, mission.store); if (!drop.length && !weak.length && !blind.length && !stuck.length && !opened) break; for (const b of weak) delete b.scars; if (!weak.length) for (const [h, list, id] of stuck) h[list] = h[list].filter(t => t.id !== id); for (const o of blind) { o.kind = 'window'; delete o.locked; delete o.torn; }
             for (const n of drop) { const [, b, , o] = n.ref.split('/'), h = s.map.buildings.find(q => q.id === b); h.openings = h.openings.filter(q => q.id !== o); }
         }
         const errors = notes.filter(n => n.level === 'error'); if (!best || errors.length < best.errors.length) best = { map: s.map, errors, mission }; if (!errors.length) break;

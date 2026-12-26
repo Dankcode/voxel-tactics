@@ -213,6 +213,7 @@ describe('Phoenix Point reticle + separate cover obstruction marker', () => {
             mode: { kind: 'shoot', weaponId: 'carbine' },
             freeAim: { x: 20.5, y: 20.5, h: 3.0 },
             aimTrace: { kind: 'voxel', point: { x: 15.0, y: 20.2, h: 2.5 } },
+            aimBlock: () => ({ name: 'Wall', point: { x: 15.0, y: 20.2, h: 2.5 } }),
             aimStance: { muzzle: { x: 10.5, y: 20.5, h: 2.35 } },
             aimTelemetry: () => ({ blocked: true, outOfRange: false, recoil: { finalSpread: 2.2, totalClimbDeg: 0 } }),
             aimTargetNear: () => null,

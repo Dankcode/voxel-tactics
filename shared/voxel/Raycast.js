@@ -65,11 +65,20 @@ export function traceArc(store, from, to, apex) {
     return { ok: true, points };
 }
 
+export function panesAlong(store, points) {
+    const found = new Map();
+    for (let i = 1; i < points.length; i++) castRay(store, points[i - 1], points[i], { skipStart: false, blocks: () => false, visit: (x, y, z) => {
+        const part = store.partAt?.(x, y, z)?.id;
+        if (materialById(store.get(x, y, z)).shatters) found.set(part ?? `${x},${y},${z}`, [x, y, z]);
+    } });
+    return [...found.values()];
+}
+
 export function fitArc(store, from, to, requestedApex = 3) {
     const first = traceArc(store, from, to, requestedApex);
     if (first.ok) return { apex: requestedApex, ...first };
 
-    for (const apex of [requestedApex + 1.5, requestedApex * 0.6, 1.2, 0.6, 0.4]) {
+    for (const apex of [requestedApex + 1.5, requestedApex * 0.6, 1.2, 0.6, 0.4, 0.2, 0.05]) {
         const r = traceArc(store, from, to, apex);
         if (r.ok) return { apex, ...r };
     }

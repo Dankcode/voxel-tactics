@@ -1,3 +1,4 @@
+import { Pace } from './render/Pace.js';
 import { squareInfo } from '../../shared/battle/SquareInfo.js';
 import { stairDirection } from './render/kit/KitView.js';
 import { FORMATIONS } from '../../shared/content/formations.js';
@@ -11,7 +12,7 @@ import { RoadMarkings } from './render/RoadMarkings.js';
 import { updateReticle } from './ui/AimReticle.js';
 import { AimController, aimTau, swayDegrees, aimDelta } from './ui/AimController.js';
 import { AimPointer } from './ui/AimPointer.js';
-import { floorCutLevels, zoomCutLevel, unitCutLevel, STAIR_REACH } from './render/FloorCutaway.js';
+import { ROOF_CUT_DIST, floorCutLevels, floorStops, nextStop, sameStop, zoomCutLevel, unitCutLevel, STAIR_REACH } from './render/FloorCutaway.js';
 import { BuildingView, BUILDING_VIEWS } from './render/BuildingView.js';
 import { pickVisibleTile, pickReachableAlongRay } from './render/TilePicking.js';
 import { footprint } from '../../shared/battle/IntelOps.js';
@@ -36,7 +37,7 @@ import { BuildView } from './build/BuildView.js';
 import { interiorStyle } from './build/Interiors.js';
 import { BuildBuildingView } from './build/BuildBuildingView.js';
 import { VoxelView } from './render/VoxelView.js';
-import { peel } from './build/Looks.js';
+
 import { setGroundStore } from './render/Ground.js';
 import { MaterialLibrary } from './render/MaterialLibrary.js';
 import { KitLibrary } from './render/kit/KitLibrary.js';
@@ -46,15 +47,18 @@ import { AmbienceDirector } from './audio/Ambience.js';
 import { themeProfile, themeLighting } from '../../shared/content/ThemeProfiles.js';
 import { Fx } from './render/Fx.js';
 import { loadSoldierKit } from './units/SoldierKit.js';
+import { soldierSheets } from './units/Fuse.js';
 import { UnitView } from './units/UnitView.js';
 import { SoundPlayer } from './audio/SoundPlayer.js';
 import { EventPlayer } from './anim/EventPlayer.js';
+import { HelmetCam } from './anim/HelmetCam.js';
 import { CutInDirector, CUTIN_MODES } from './anim/CutInDirector.js';
 import { CameraDirector } from './anim/CameraDirector.js';
 import { Hud } from './ui/Hud.js';
 import { DebugTools } from './debug/DebugTools.js';
 import { reasonText } from './ui/Reasons.js';
 import { castRay } from '../../shared/voxel/Raycast.js';
+import { PROPS } from '../../shared/build/Catalogue.js';
 import { MAT, AIR, materialById } from '../../shared/voxel/Materials.js';
 import { nodeKey, pathTo } from '../../shared/world/PathSearch.js';
 import { estimateShotTelemetry, resolveAimPoint, rayUnit, partCentre, chooseMuzzle, occupiedBy, aimedUnit, traceProjectile, traceCenterTrajectory } from '../../shared/battle/Ballistics.js';
@@ -91,11 +95,13 @@ function canSelectFromMap(game, unit, current) {
         && (unit.side === 'player' || game.controllable(unit));
 }
 
+const WHEEL_FLOOR = 0.4;
+
 export class Game {
     constructor({ canvas, hudRoot, cutinRoot, floatRoot, onExit, onNextWorld, options = {} }) {
         let savedOptions={};try{savedOptions=JSON.parse(localStorage.getItem('tactics-settings')||'{}');}catch{}
         savedOptions=migrateSettings(savedOptions);
-        this.options = { atmosphere:true,soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, openingShot: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
+        this.options = { atmosphere:true,helmetCam:true,soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, openingShot: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
         this.audio = new SoundPlayer({ volume: this.options.soundVolume });
         this.ambience = new AmbienceDirector(this.audio);
         this.scene = new Scene(canvas);
@@ -114,8 +120,9 @@ export class Game {
         this.aim = new AimController();
         this.cutins = new CutInDirector(cutinRoot, this.cameraDirector);
         this.cutins.unitView = id => this.views.get(id);
+        this.helmet = new HelmetCam(this.cameraDirector, this.scene);
 
-        this.cameraDirector.onEnd = () => this.cutins.endAim();
+        this.cameraDirector.onEnd = () => { this.helmet.leave(); this.cutins.endAim(); };
         this.cameraDirector.xray = cells => this.voxelView?.setXray(cells);
         this.player = new EventPlayer(this);this.player.speed=this.options.turnSpeed;
         this.hud = new Hud(hudRoot, this);
@@ -130,7 +137,7 @@ export class Game {
         this.time = 0;
         this.loop = this.loop.bind(this);
         this.running = false;
-        this._rafId = null;
+        this._rafId = null; this.pace = new Pace(); for (const k of ['pointermove', 'pointerdown', 'wheel', 'keydown']) globalThis.addEventListener?.(k, () => this.pace.touch(), { passive: true });
         this._savedTurnCamera = null;
         this._baseTurnCamera = null;
         this._preTopDownView = null;
@@ -218,7 +225,7 @@ export class Game {
         };
         setGroundStore(store);
         this.voxelView.setVisual(this.battle.mission?.visual);
-        this.cutLevel = this.options.buildingView === 'exterior' ? Infinity : zoomCutLevel(this.battle.mission, this.scene.rig.distanceTarget);
+        this.cutLevel = this.options.buildingView === 'exterior' ? Infinity : sameStop(this.battle.mission, zoomCutLevel(this.battle.mission, this.scene.rig.distanceTarget), this.battle.mission.meta?.build ? this.buildingsInView() : []);
         const rc = this.renderCut(this.cutLevel);
         this.voxelView.cutZ = rc; this.scene.setCut(rc);
         this.refreshBuildingView({ rebuild: false });
@@ -235,9 +242,10 @@ export class Game {
         if (meta.build || meta.kind === 'build') { const bright = Math.min(1.1, 0.35 + (lightTweaks.sunI ?? 1.2) * 0.32); this.scene.setHaze?.(WEATHERS[meta.hazards?.weather]?.haze || null, meta.brief ? meta.sky?.fog ?? null : null, bright); const out = this.battle.mission.map?.outside; this.scene.setHorizon?.(!['void', 'dark', 'roofs'].includes(out), out === 'dark' ? null : lightTweaks, { seed: meta.seed || 0, weather: meta.hazards?.weather || null }); }
         this.atmosphere.setPlace(meta.hazards?.weather || null, WEATHERS[meta.hazards?.weather]?.haze || null, (meta.streetDatum ?? store.datum ?? 0) + 1);
         this.lanterns.setMode(meta.lightMode || profile.lightMode);
+        if (this.voxelView.solids) await Promise.race([this.voxelView.solids, new Promise(r => setTimeout(r, 6000))]);
         this.voxelView.rebuildAll();
         await progress?.('squad');
-        await Promise.all(this.battle.units.map(u => this.addView(u)));
+        await Promise.all([...this.battle.units.map(u => this.addView(u)), Promise.race([this.voxelView.looks?.ready?.(), new Promise(r => setTimeout(r, 8000))])]); await Promise.race([soldierSheets.ready(), new Promise(r => setTimeout(r, 4000))]); soldierSheets.upload(this.scene.renderer);
         this.selected = null; this.mode = { kind: 'move' };
         this.intelOverlaySeq = null; this.overlays.showIntel(this.battle);
         const first = this.battle.unitsOf('player').find(u => this.controllable(u));
@@ -308,10 +316,13 @@ export class Game {
     async warmShaders() {
         const renderer = this.scene?.renderer;
         if (!renderer?.compileAsync) return;
-        const started = performance.now();
+        const started = performance.now(), made = this.scene.ao, past = renderer.getRenderTarget();
+        if (made && !this.scene.composer) this.scene.makeComposer();
         try {
+            if (made) renderer.setRenderTarget(this.scene.composer.renderTarget1);
             await Promise.race([renderer.compileAsync(this.scene.scene, this.scene.camera), new Promise(r => setTimeout(r, 6000))]);
         } catch {  }
+        renderer.setRenderTarget(past);
         this.shaderWarmMs = Math.round(performance.now() - started);
     }
     async addView(u) {
@@ -354,7 +365,10 @@ export class Game {
     loop(now) {
         if (!this.running) { this._rafId = null; return; }
 
+        if (!this.pace.due(now)) { this._rafId = requestAnimationFrame(this.loop); return; }
+        const began = performance.now();
         try { this.frame(now); } catch (err) { if (!this.frameErrorAt || now - this.frameErrorAt > 2000) { this.frameErrorAt = now; console.warn('frame:', err); } }
+        const scale = this.options.adaptive === false ? null : this.pace.scale(now, performance.now() - began); if (scale) this.scene.setScale(scale);
         if (this.running) this._rafId = requestAnimationFrame(this.loop);
     }
     frame(now) {
@@ -375,7 +389,7 @@ export class Game {
         this.hud?.tutorial?.tick?.(this.time);
         if(this.battle)updateReticle(this);
         const cine = this.cameraDirector.active;
-        const charPoint = this.framedAimPoint || this.freeAim;
+        const charPoint = this.freeAim;
         const charAim = this.mode.kind === 'shoot' && charPoint ? new THREE.Vector3(charPoint.x, charPoint.h, charPoint.y) : null;
         const aimWorld = this.mode.kind === 'shoot' && this.freeAim ? new THREE.Vector3(this.freeAim.x, this.freeAim.h, this.freeAim.y) : null;
         const sel = this.selectedUnit();
@@ -398,7 +412,7 @@ export class Game {
                 }
             }
             v.update(dt, cine ? Math.atan2(this.cameraDirector.cam.position.x - v.pos.x, this.cameraDirector.cam.position.z - v.pos.z) : yaw, this.scene.camera, this.player.speed);
-            v.bar.visible = (!cine || (this.mode.kind === 'shoot' && v.unit.side !== 'player') || !!v.activeActor) && !v.unit.dead && v.group.visible && (v.unit.side==='player'||this.options.showEnemyBars||!!v.activeActor);
+            v.bar.visible = !this.helmet?.on && (!cine || (this.mode.kind === 'shoot' && v.unit.side !== 'player') || !!v.activeActor) && !v.unit.dead && v.group.visible && (v.unit.side==='player'||this.options.showEnemyBars||!!v.activeActor);
             const blocksAim = cine && sel && v.unit.side === sel.side && v.id !== this.selected && (
                 this.cameraDirector.obstructsAim?.(v.pos, aimWorld, { height: v.spriteHeight || 2.4 })
                 || this.cameraDirector.foregroundUnit?.(v.pos)
@@ -410,8 +424,8 @@ export class Game {
                 let alpha = 1;
                 if (cine && camPos) {
                     const dCam = camPos.distanceTo(v.pos);
-                    if (blocksAim) alpha = 0.25;
-                    else if (isAimingShooter && dCam < 1.15) alpha = Math.max(0.28, (dCam - 0.35) / 0.8);
+                    if (blocksAim && !this.helmet?.on) alpha = 0.25;
+                    else if (isAimingShooter && dCam < 1.15 && !this.helmet?.on) alpha = Math.max(0.28, (dCam - 0.35) / 0.8);
                 }
                 v.setOpacity?.(alpha);
             }
@@ -419,12 +433,12 @@ export class Game {
             if (v.beacon) v.beacon.visible = !cine && !v.unit.dead && (!!v.selected || !!v.activeActor);
         }
 
-        const mk = this.overlays.marker;
-        if (mk.visible) { const s = 1 + Math.sin(this.time * 5) * 0.08; mk.userData.ring.scale.set(s, 1, s); }
+        this.helmet?.frame(dt); this.hud?.root?.classList?.toggle('helmet-cam', !!this.helmet?.on);
+        this.updateLaser?.();
         this.overlays.pulse?.(this.time, dt);
         this.fx.update(dt);
         if (this.battle && this.atmosphere) { this.atmosphere.on = this.options.atmosphere !== false; this.atmosphere.update(dt, { cine, camera: this.scene.camera, target: this.scene.target, ground: cine && sel ? Math.min(this.views.get(sel.id)?.pos.y ?? 1, aimWorld?.y ?? Infinity) : null, cut: this.renderCut ? this.renderCut() : this.cutLevel, views: this.views.values() }); }
-        this.voxelView?.tick?.(6);
+        this.voxelView?.tick?.(6); soldierSheets.upload(this.scene.renderer);
         this.library.update(dt);
         this.lanterns.update(dt, this.scene.target, this.renderCut ? this.renderCut() : this.cutLevel);
         this.kit?.setLampLevel?.(LAMP_LEVEL[this.scene.lightingName || 'day'] ?? 1);
@@ -432,6 +446,7 @@ export class Game {
             const t = this.scene.target, st = this.battle.store;
             this.ambience?.update(dt, { listener: { x: t.x, y: t.z }, indoor: st.roomAt(Math.floor(t.x), Math.floor(t.z), Math.floor(t.y) + 1) >= 0, field: this.battle.field });
         }
+        if (this.pace) this.shadowTurn(now);
         if (this.cameraDirector.active) {
             this.scene.updateCamera(dt);
             this.scene.renderer.render(this.scene.scene, this.cameraDirector.cam);
@@ -440,6 +455,10 @@ export class Game {
         this.hud.tick?.(dt);
     }
 
+    shadowTurn(now) {
+        this.pace.watch(this.views, this.player.busy || this.cameraDirector.active || !!this.opening || !!this.voxelView?.falling?.length);
+        const shadows = this.scene.renderer.shadowMap; shadows.autoUpdate = false; if (this.pace.shadows(now, `${this.scene.sunStamp}:${this.voxelView?.batch?.version ?? this.voxelView?.revision ?? 0}:${this.voxelView?.falling?.length ? now : 0}`)) shadows.needsUpdate = true;
+    }
     selectedUnit() { const u = this.battle?.unit(this.selected); return u && alive(u) ? u : null; }
 
     controllable(u) {
@@ -533,7 +552,7 @@ export class Game {
         if (cut === null) {
             if (force) {
                 this.levelLocked = false; this.levelSource = null;
-                const next = zoomCutLevel(this.battle.mission, this.scene.rig.distanceTarget);
+                const next = sameStop(this.battle.mission, zoomCutLevel(this.battle.mission, this.scene.rig.distanceTarget), this.battle.mission.meta?.build ? this.buildingsInView() : []);
                 const safe = u && Number.isFinite(next) && next <= u.z + 1 ? Math.max(next, u.z + 3) : next;
                 if (safe !== this.cutLevel) this.setLevel(safe);
                 return;
@@ -801,7 +820,7 @@ export class Game {
         }
         const inclines = inclineDirections(store, this.search.nodes, zones, new Set([...stairKeys, 'road_slope', 'cobble_slope']), this.voxelView?.kitView?.hints);
         this.zones = zones;
-        this.overlays.showZones(this.search.nodes, zones, portals, { inclines, ghost, from: u.z, store });
+        this.overlays.showZones(this.search.nodes, zones, portals, { inclines, ghost, from: u.z, store, taken: this.battle.unitsOf('player').filter(alive) });
     }
 
     renderCut(top = this.cutLevel) {
@@ -849,7 +868,7 @@ export class Game {
         this.levelLocked=false;this.levelSource=null;
         const mission = this.battle.mission;
         const next = this.options.buildingView === 'exterior' ? Infinity : mission.meta?.lab && this.selectedUnit()
-            ? unitCutLevel(mission, this.selectedUnit()) : zoomCutLevel(mission, this.scene.rig.distanceTarget);
+            ? unitCutLevel(mission, this.selectedUnit()) : sameStop(mission, zoomCutLevel(mission, this.scene.rig.distanceTarget), mission.meta?.build ? this.buildingsInView() : []);
         this.setLevel(next);
         const rig=this.scene?.rig,store=this.battle.store;
         if(rig?.target){
@@ -864,20 +883,20 @@ export class Game {
     zoomMap(factor, anchor = null) {
         this.scene.zoom(factor, anchor);
         if (this.options.buildingView === 'exterior' || this.battle?.mission?.meta?.lab) return;
-        if (this.levelLocked && this.levelSource === 'manual') return;
-        const u = this.selectedUnit();
-        if (this.levelLocked && this.levelSource === 'unit' && u && Number.isFinite(this.cutLevel)) {
-            const unitFloorCut = unitCutLevel(this.battle.mission, u);
-            if (Number.isFinite(unitFloorCut) && unitFloorCut > (this.battle.mission.meta?.streetDatum ?? 1) + 3) return;
-            const next = zoomCutLevel(this.battle.mission, this.scene.rig.distanceTarget);
-            if (Number.isFinite(unitFloorCut) && Number.isFinite(next) && next < unitFloorCut) return;
-        }
-        this.applyZoomCut();
+        if (factor > 1 && this.battle?.mission?.meta?.build && this.scene.rig.distanceTarget >= ROOF_CUT_DIST) { this._zoomRun = 0; if (Number.isFinite(this.cutLevel)) this.chooseFloor(Infinity, { glide: true }); return; }
+        const turn = Math.log(factor), run = Math.sign(turn) === Math.sign(this._zoomRun || 0) ? this._zoomRun + turn : turn, steps = Math.trunc(run / WHEEL_FLOOR);
+        this._zoomRun = run - steps * WHEEL_FLOOR;
+        for (let i = 0; i < Math.abs(steps); i++) this.changeLevel(steps < 0 ? -1 : 1, { glide: true });
+    }
+    lookedUnder(units) {
+        const store = this.battle.store; this.underDecks = []; if (!store.overhead?.length || !Number.isFinite(this.cutLevel) || this.options.buildingView === 'exterior') return '';
+        const at = this.scene.rig.target, u = this.selectedUnit(), low = [...(u ? [u] : []), ...units.filter(p => alive(p) && p !== u)]; this.underDecks = low; if (!u || !store.decksOver(u.x, u.y, u.z).length && !store.overheadAt(u.x + 0.5, u.y + 0.5, u.z + 1)) { const floor = store.surfaces(Math.floor(at.x), Math.floor(at.z))[0]; if (floor) this.underDecks = [...low, { x: at.x, y: at.z, z: floor.z }]; }
+        return this.underDecks.map(p => `${store.decksOver(p.x, p.y, p.z).map(d => d.id)}/${store.overheadAt(p.x + 0.5, p.y + 0.5, p.z + 1)?.id ?? ''}`).join('|');
     }
     refreshBuildingView({rebuild=true}={}) {
         if(!this.battle||!this.buildingView||this.aiRunning)return;
-        const u=this.selectedUnit(),units=this.battle.unitsOf('player'),key=`${u?.id}:${units.map(p=>`${p.id}:${p.x},${p.y},${p.z}`).join(';')}:${u?.x},${u?.y},${u?.z}:${this.cutLevel}:${this.options.buildingView}`;
-        if(key===this.buildingViewKey)return;this.buildingViewKey=key;const under=u&&this.battle.store.deckOver&&this.options.buildingView!=='exterior'?this.battle.store.deckOver(u.x,u.y,u.z):null,peeled=!!under!==!!this.buildingView.peel||under&&under.h!==this.buildingView.peel.h;this.buildingView.peel=under;peel(under);
+        const u=this.selectedUnit(),units=this.battle.unitsOf('player'),key=`${u?.id}:${units.map(p=>`${p.id}:${p.x},${p.y},${p.z}`).join(';')}:${u?.x},${u?.y},${u?.z}:${this.cutLevel}:${this.options.buildingView}:${this.lookedUnder(units)}`;
+        if(key===this.buildingViewKey)return;this.buildingViewKey=key;const peeled=!!this.buildingView.lift?.(this.underDecks);
         const changed=this.buildingView.update({unit:u,units,cutZ:this.cutLevel,mode:this.options.buildingView,zoomFloor:Number.isFinite(this.cutLevel)?Math.max(1,Math.round((this.cutLevel-(this.battle.mission.meta.streetDatum??1))/3)):0});
         const below=this.buildingView.under,buried=this.buildingView.buildings.find(b=>b.buried);this.scene.setBelow?.(!!below);if(below)this.lanterns?.setLayer(-Infinity,below.ceiling+0.4);else if(buried)this.lanterns?.setLayer(buried.floors.at(-1)-0.6);else this.lanterns?.setLayer();
         const ovHidden=!!this.buildingView.isOverpassHidden?.();
@@ -887,23 +906,29 @@ export class Game {
             if (o.userData?.isOverpassContinuation) o.visible = !ovHidden;
             if (o.userData?.isMetroContinuation) o.visible = !mtHidden;
         });
-        if(peeled&&!changed)this.refreshRange();
+        if(peeled&&!changed){this.voxelView.applyVisibility?.();this.refreshRange();}
         if(changed){if(rebuild){if(this.voxelView.rebuildBoxes&&this.buildingView.lastChanged?.length)this.voxelView.rebuildBoxes(this.buildingView.lastChanged);else this.voxelView.rebuildAll();}this.refreshRange();}
     }
-    changeLevel(d) {
-        const levels = floorCutLevels(this.battle.mission);
-        const next = d < 0 ? levels.findLast(l => l < this.cutLevel) : levels.find(l => l > this.cutLevel);
-        if (next !== undefined) this.chooseFloor(next);
+    changeLevel(d, opts) {
+        const mission = this.battle.mission, levels = floorCutLevels(mission);
+        const next = mission.meta?.build ? nextStop(mission, this.cutLevel, d, this.buildingsInView())?.cut : d < 0 ? levels.findLast(l => l < this.cutLevel) : levels.find(l => l > this.cutLevel);
+        const at = next ?? (mission.meta?.build ? sameStop(mission, this.cutLevel, this.buildingsInView()) : null);
+        if (at != null && at !== this.cutLevel) this.chooseFloor(at, opts);
     }
-    chooseFloor(top) {
+    buildingsInView(reach = Math.max(9, this.scene.rig.distanceTarget * 0.62)) {
+        const at = this.scene.rig.glide?.to || this.scene.rig.target, gap = b => Math.hypot(Math.max(b.x0 - at.x, 0, at.x - b.x0 - b.w), Math.max(b.y0 - at.z, 0, at.z - b.y0 - b.d));
+        return this.battle.mission.buildings.filter(b => !b.within && b.floors && gap(b) <= reach).sort((a, b) => gap(a) - gap(b));
+    }
+    chooseFloor(top, { glide = false } = {}) {
         if (!floorCutLevels(this.battle.mission).includes(top)) return;
         this.levelLocked=true;this.levelSource='manual';
         if(this.options.buildingView==='exterior')this.options.buildingView='auto';
         const meta = this.battle.mission.meta;
-        const height = Number.isFinite(top) ? Math.max(1, top - 2) : meta?.lab ? meta.cutLevels.at(-2) + 1 : null;
+        const stop = meta?.build ? floorStops(this.battle.mission).find(q => q.cut === top) : null;
+        const height = stop?.floor != null ? Math.max(1, stop.floor + 0.6) : Number.isFinite(top) ? Math.max(1, top - 2) : meta?.lab ? meta.cutLevels.at(-2) + 1 : null;
         if (height != null) {
             const rig = this.scene.rig;
-            rig.glide = null;
+            if (!glide) rig.glide = null;
             const target = top < this.cutLevel ? Math.min(height, rig.target.y) : height;
             if (rig.glideYTo) rig.glideYTo(target);
             else rig.target.y = target;
@@ -1037,6 +1062,7 @@ export class Game {
     }
     confirmFire() {
         if (this.mode.kind !== 'shoot') return;
+        this.settleStance?.();
         const u = this.selectedUnit(), w = WEAPONS[this.mode.weaponId];
         if (!u || !w) return;
         if (this.mode.suppress) {
@@ -1110,7 +1136,8 @@ export class Game {
                     const prevFocus = this.framedTargetId || this.aimPick?.unitId;
                     if (prevFocus && !alive(this.battle.unit(prevFocus))) {
                         this.aimPick = null; this.framedTargetId = null; this.enterTargeting();
-                    } else if (partial.from) {
+                    } else if (prevFocus && this.strayedAim(prevFocus)) this.aimAtTarget(prevFocus);
+                    else if (partial.from) {
                         this.aimStance = null; this.frameAim(u, this.freeAim, this.aimMuzzle(u, this.freeAim), { preserveDirection: true });
                     }
                     this.hud.renderTargets?.(); this.hud.renderTarget?.();
@@ -1658,7 +1685,16 @@ export class Game {
         const cut = this.renderCut ? this.renderCut(this.cutLevel) : this.cutLevel, top = s.surfaces(x, cy).filter(q => q.z < cut - 1).at(-1)?.z ?? Math.max(0, s.topSolid(x, cy));
         return { x, y: cy, z: top };
     }
+    throughWindow() {
+        const u = this.selectedUnit(), store = this.battle?.store, ray = this.mouse && this.scene?.rayAt?.(this.mouse.x, this.mouse.y)?.ray; if (!u || !store?.castRay || !ray) return null;
+        const o = { x: ray.origin.x, y: ray.origin.z, h: ray.origin.y }, d = [ray.direction.x, ray.direction.z, ray.direction.y], seen = (s, x, y, z) => !this.buildingView?.hiddenAt?.(x, y, z);
+        const r = store.castRay(o, { x: o.x + d[0] * 90, y: o.y + d[1] * 90, h: o.h + d[2] * 90 }, { blocks: seen, skipStart: true }); if (r.part?.kind !== 'window') return null;
+        const b = store.boxOf(r.part), wide = b[2] - b[0] > b[3] - b[1], cx = r.point.x, cy = r.point.y, side = Math.sign(wide ? cy - u.y - 0.5 : cx - u.x - 0.5) || 1, sill = Math.min(...r.part.solids.map(s => s.z0));
+        for (const k of [1.6, 1, 2.4]) { const x = Math.floor(wide ? cx : cx + side * k), y = Math.floor(wide ? cy + side * k : cy), s = store.surfaces(x, y).filter(q => q.headroom >= 2 && q.z + 1 <= sill + 0.4 && q.z + 1 > sill - 1.6).at(-1); if (s) return { x, y, z: s.z }; }
+        return null;
+    }
     throwCell(p, unit) {
+        const pane = unit ? null : this.throughWindow?.(); if (pane) return pane;
         if (p?.cell) return p.cell;
         if (unit) return { x: unit.x, y: unit.y, z: unit.z };
         if (p?.voxel) {
@@ -1780,6 +1816,7 @@ export class Game {
                     const lines = [
                         q.full.length || q.half.length ? [q.full.length && `Full cover ${q.full.join(', ')}`, q.half.length && `Half cover ${q.half.join(', ')}`].filter(Boolean).join(' · ') : 'No cover here',
                         ...(q.hazards || []).map(h => `<b class="${h.kind === 'strike' ? 'flank' : 'down'}">${h.name}</b> ${h.text}`),
+                        pv.fall ? `<b class="flank">Hard landing: about ${pv.fall} damage</b>` : '',
                         flanked ? '<i class="flank">Exposed to an enemy you can see</i>' : pv.ok && q.seenBy ? `${coverText} against ${plural(q.seenBy)} in view` : '',
                         q.above ? `<b class="up">▲ High ground on ${plural(q.above)}: shots ${q.aim}% tighter</b>` : '',
                         q.below ? `<b class="down">▼ ${plural(q.below)} above you: their shots are tighter</b>` : '',
@@ -1861,9 +1898,43 @@ export class Game {
             const m=this.aimMuzzle(u,p);
             this.frameAim(u,p,m);
         }else if(p.x!==st.at.x||p.y!==st.at.y||p.h!==st.at.h){
-            Object.assign(st,{at:{...p},blocked:this.battle?.store?shotBlocked(this.battle.store,st.muzzle,p):false});
-        }
+            Object.assign(st,{at:{...p},still:0,stale:true,blocked:this.battle?.store?shotBlocked(this.battle.store,st.muzzle,p):false});
+        }else if(st.stale&&(st.still+=dt)>(st.blocked?.08:.2))this.settleStance();
         origin=this.aimOrigin(u);this.updateAimPick(u,origin,p);
+    }
+    strayedAim(id){const t=this.battle?.unit?.(id),p=this.freeAim;return !!t&&!!p&&alive(t)&&this.isVisible(t)&&Math.hypot(t.x+.5-p.x,t.y+.5-p.y)>.55;}
+    settleStance(){
+        const u=this.selectedUnit(),st=this.aimStance;if(!u||!st?.stale||st.unitId!==u.id||!this.freeAim)return;
+        st.stale=false;const m=this.aimMuzzle(u,this.freeAim);if(aimStanceKey(m)===st.key)return;
+        this.frameAim(u,this.freeAim,m,{preserveDirection:true});this.cameraDirector?.track?.(new THREE.Vector3(this.freeAim.x,this.freeAim.h,this.freeAim.y),0);
+        this.aimTelemetryCache=null;this.updateAimPick(u,this.aimOrigin(u),this.freeAim);this.hud?.renderTarget?.();
+    }
+    underReticle(point){
+        const cam=this.cameraDirector,store=this.battle?.store,u=this.selectedUnit();if(!store?.castRay||!u||!cam?.active||cam.phase!=='prepare'||!cam.following||!cam.shooter)return point;
+        const o={x:cam.cam.position.x,y:cam.cam.position.z,h:cam.cam.position.y},v=[point.x-o.x,point.y-o.y,point.h-o.h],L=Math.hypot(...v);if(L<1e-3)return point;
+        const d=v.map(c=>c/L),reach=64,skip=Math.max(0.2,(cam.shooter.x-o.x)*d[0]+(cam.shooter.z-o.y)*d[1]+(cam.shooter.y+1.4-o.h)*d[2]+0.7),at=t=>({x:o.x+d[0]*t,y:o.y+d[1]*t,h:o.h+d[2]*t}),from=at(skip);
+        const wall=store.castRay(from,at(reach),{skipStart:true,blocks:(s,x,y,z)=>materialById(s.get(x,y,z)).projectile!=='pass'});let t=wall.hit?wall.t:reach-skip;
+        for(const e of this.battle.units){if(!alive(e)||e.id===u.id||!this.isVisible(e))continue;const h=rayUnit(from,d,e,t,store);if(h&&h.t<t)t=h.t+0.1;}
+        return at(skip+t);
+    }
+    aimBlock(){
+        const t=this.aimTrace,p=this.freeAim;if(!t||!p||t.kind!=='voxel')return null;
+        const o=this.aimOrigin(this.selectedUnit()),short=Math.hypot(p.x-o.x,p.y-o.y,p.h-o.h)-t.t;if(short<0.35)return null;
+        const part=t.voxel?.part!=null?this.battle.store.parts?.[t.voxel.part]:null;
+        return {point:t.point,name:!part?'Cover':part.kind==='wall'?(part.solids?.[0]?.z1-part.solids?.[0]?.z0<1.6?'Low wall':'Wall'):part.kind==='prop'?(PROPS[part.prop]?.label||'Cover'):{window:'Window frame',door:'Door',floor:'Floor edge',roof:'Roof',stair:'Stairs',railing:'Railing',ground:'Ground',post:'Post'}[part.kind]||'Cover'};
+    }
+    updateLaser(){
+        const u=this.selectedUnit(),live=this.mode?.kind==='shoot'&&this.freeAim&&u&&!this.battle?.outcome&&this.cameraDirector?.active&&!this.hud?.equipment?.open;
+        if(!live||this.player?.busy&&!this.firing){this.overlays?.hideLaser?.();return;}
+        if(!this.firing){
+            const o=this.aimOrigin(u),t=this.aimTrace,hidden=t?.unit&&!this.isVisible(t.unit),end=!t||hidden?this.freeAim:t.point;
+            this.laserEnd=new THREE.Vector3(end.x,end.h,end.y);this.laserHome={...o};
+        }
+        const g=this.views?.get?.(u.id)?.getMuzzleWorldPos?.(),to=this.laserEnd,o=this.laserHome;if(!to||!o)return;
+        let from=g?new THREE.Vector3(g.x,g.h,g.y):null;
+        if(from&&this.battle.store.castRay){const r=castRay(this.battle.store,g,{x:to.x,y:to.z,h:to.y});if(r.hit&&r.length-r.t>0.3)from=null;}
+        if(!from)from=new THREE.Vector3(o.x,o.h,o.y);
+        this.overlays.showLaser(from,to,{dim:this.aimBlock()?0.6:1});
     }
 
     aimTelemetry() {
@@ -1886,9 +1957,9 @@ export class Game {
         const validNear = near && alive(near) && near.side !== u.side && this.isVisible(near) ? near : null;
         const focusUnit = validTraj || validNear;
         const dist = Math.hypot(p.x - origin.x, p.y - origin.y, p.h - origin.h);
-        const blocked = this.aimTrace?.kind === 'voxel' && (est.hit ?? 0) < 0.05;
+        const block = this.aimBlock?.() || null, blocked = !!block;
         const outOfRange = !(validTraj && (est.hit ?? 0) > 0) && dist > shotRange(built) + 0.05;
-        const value = { ...est, mods, fireMode: fm, weapon: built, blocked, outOfRange, focusUnit };
+        const value = { ...est, mods, fireMode: fm, weapon: built, blocked, block, outOfRange, focusUnit };
         this.aimTelemetryCache = { key, value };
         return value;
     }
@@ -1912,11 +1983,10 @@ export class Game {
         const delta=[p.x-origin.x,p.y-origin.y,p.h-origin.h];
         const length=Math.hypot(...delta);
         this.aimTrace=this.battle?.store&&weapon&&length>0
-            ? traceCenterTrajectory(this.battle,s,origin,p,weapon,{heat:u.recoilHeat||0,highGround:(p.h-origin.h)<=-2})
+            ? traceCenterTrajectory(this.battle,s,origin,p,weapon,{heat:0,highGround:(p.h-origin.h)<=-2})
             : null;
         const hit=this.aimTrace;
         this.aimPick=hit?.unit&&this.isVisible(hit.unit)?{unitId:hit.unit.id,part:hit.part}:null;
-        if(this.mode.kind==='shoot')this.overlays?.showTrajectory?.(origin,this.aimTrace,{shooterSide:u.side,visible:unit=>this.isVisible(unit)});
     }
 
     shooterOf(u){return this.peek&&this.mode.kind==='shoot'?atCell(u,this.peek):u;}
@@ -1953,7 +2023,7 @@ export class Game {
         if(wasFollowing&&prevKey!==this.aimStance.key&&(preserveDirection||!tps3d))this.cameraDirector?.track?.(new THREE.Vector3(p.x,p.h,p.y),0);
         if(!this.peek){
             if(v?.pos&&typeof v.setWorld==='function'){
-                const to=new THREE.Vector3((m.step?m.step.x:u.x)+.5,(m.step?(m.step.z??u.z):u.z)+1,(m.step?m.step.y:u.y)+.5);
+                const slip=!m.step&&(m.lean==='left'||m.lean==='right')?[m.x-u.x-.5,m.y-u.y-.5]:[0,0],to=new THREE.Vector3((m.step?m.step.x:u.x)+.5+slip[0],(m.step?(m.step.z??u.z):u.z)+1,(m.step?m.step.y:u.y)+.5+slip[1]);
                 if(v.pos.distanceTo(to)>0.05)this.peekGlide={view:v,from:v.pos.clone(),to,t:0,dur:0.22};
             }
         }
@@ -1980,7 +2050,7 @@ export class Game {
             }
         }
         if(step){
-            this.rawAim=step;this.updateAimPick(u,origin,step);
+            step=this.underReticle(step);this.rawAim=step;this.updateAimPick(u,origin,step);
             this.aim.setTarget(step);
             this.freeAimManual=true;
         }
@@ -2053,6 +2123,7 @@ export class Game {
     }
     captureAim(){if(this.mode.kind==='shoot'&&!this.hud.equipment.open)this.aimPointer.request();}
     onClick(e) {
+        if (this.helmet?.on) { this.helmet.skipped = true; this.helmet.leave(); return; }
         if (this._suppressClickUntil && performance.now() < this._suppressClickUntil) { this._suppressClickUntil = 0; return; }
         this._suppressClickUntil = 0;
         if (this.opening) { this.opening.leave(); return; }

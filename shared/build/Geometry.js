@@ -45,9 +45,27 @@ const tidy = mp => mp.map(poly => poly.map(simplify).filter(r => r.length > 2 &&
 
 export const area = ring => (ring.length > 2 ? [[ring]] : []);
 const toPc = a => a.map(poly => poly.map(r => [...r, r[0]]));
-export const union = areas => { const l = areas.filter(a => a.length).map(toPc); return l.length ? tidy(pc.union(...l)) : []; };
-export const subtract = (a, ...b) => { const l = b.filter(x => x.length).map(toPc); return a.length ? (l.length ? tidy(pc.difference(toPc(a), ...l)) : a) : []; };
-export const intersect = (a, b) => (a.length && b.length ? tidy(pc.intersection(toPc(a), toPc(b))) : []);
+const apart = (a, b) => a[0] >= b[2] || b[0] >= a[2] || a[1] >= b[3] || b[1] >= a[3];
+const extents = a => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const poly of a) for (const [x, y] of poly[0]) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; } return [x0, y0, x1, y1]; };
+const isBox = a => { if (a.length !== 1 || a[0].length !== 1 || a[0][0].length !== 4) return false; const [p, q, r, t] = a[0][0]; return p[0] === q[0] && q[1] === r[1] && r[0] === t[0] && t[1] === p[1] || p[1] === q[1] && q[0] === r[0] && r[1] === t[1] && t[0] === p[0]; };
+const boxArea = (x0, y0, x1, y1) => ((x1 - x0) * (y1 - y0) > 0.01 ? [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]] : []);
+export const union = areas => { const l = areas.filter(a => a.length); return !l.length ? [] : l.length === 1 && l[0].length === 1 ? tidy(l[0]) : tidy(pc.union(...l.map(toPc))); };
+export const subtract = (a, ...b) => { if (!a.length) return []; const e = extents(a), l = b.filter(x => x.length && !apart(e, extents(x))).map(toPc); return l.length ? tidy(pc.difference(toPc(a), ...l)) : a; };
+export const intersect = (a, b) => {
+    if (!a.length || !b.length) return []; const e = extents(a), f = extents(b); if (apart(e, f)) return [];
+    if (isBox(a) && isBox(b)) return boxArea(Math.max(e[0], f[0]), Math.max(e[1], f[1]), Math.min(e[2], f[2]), Math.min(e[3], f[3]));
+    return tidy(pc.intersection(toPc(a), toPc(b)));
+};
+const crossesBox = (a, x0, y0, x1, y1) => {
+    for (const poly of a) for (const r of poly) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const [px, py] = r[j], [qx, qy] = r[i]; if (px <= x0 && qx <= x0 || px >= x1 && qx >= x1 || py <= y0 && qy <= y0 || py >= y1 && qy >= y1) continue;
+        let t0 = 0, t1 = 1; const dx = qx - px, dy = qy - py;
+        if (dx) { const u = (x0 - px) / dx, v = (x1 - px) / dx; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+        if (dy) { const u = (y0 - py) / dy, v = (y1 - py) / dy; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+        if (t0 < t1) return true;
+    }
+    return false;
+};
 
 export function pointInRing(ring, x, y) {
     let inside = false;
@@ -93,6 +111,7 @@ export function tiles(a, size) {
     const sx = (x1 - x0) / nx, sy = (y1 - y0) / ny, out = [];
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
         const c = [[x0 + i * sx, y0 + j * sy], [x0 + (i + 1) * sx, y0 + j * sy], [x0 + (i + 1) * sx, y0 + (j + 1) * sy], [x0 + i * sx, y0 + (j + 1) * sy]].map(roundPt);
+        if (!crossesBox(a, c[0][0] + 1e-3, c[0][1] + 1e-3, c[2][0] - 1e-3, c[2][1] - 1e-3)) { if (pointInArea(a, (c[0][0] + c[2][0]) / 2, (c[0][1] + c[2][1]) / 2)) out.push([[c]]); continue; }
         const piece = intersect(a, area(c));
         if (piece.length) out.push(piece);
     }

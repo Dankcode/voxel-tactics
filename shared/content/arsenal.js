@@ -6,7 +6,7 @@ export const ARSENAL = Object.freeze({
         ap: 2, damage: 7, pierce: 1, voxel: 3, energy: 4, velocity: 300, shred: 1, spread: 1.9, range: 10, maxRange: 18, reloadAp: 1, noise: 13, weight: 3.6, minRangeMult: 0.5,
         recoil: { climb: 0.3, drift: 0.2, bloom: 0.25, heat: 0.35 }, cutIn: 'burst', text: 'Each rivet that lands tears off a point of armour. Weak on its own; the next gun does the killing.' },
     coach_gun: { name: 'Coach Gun', family: 'shotgun', from: 'Dry places', kind: 'ballistic', ammoType: 'shotgun', ammo: 2, pellets: 10, projectiles: 10, softRange: true,
-        ap: 1, damage: 2.6, pierce: 0, voxel: 1, energy: 1, velocity: 340, shred: 1, knockback: 2, spread: 5, range: 3, maxRange: 10, reloadAp: 2, noise: 16, weight: 3, minRangeMult: 0.3,
+        ap: 1, damage: 2.6, pierce: 0, voxel: 1, energy: 1, velocity: 340, shred: 1, knockback: 2, spread: 4.4, range: 5, maxRange: 13, reloadAp: 2, noise: 16, weight: 3, minRangeMult: 0.3,
         recoil: { climb: 1.6, drift: 0.5, bloom: 0.6, heat: 0.8 }, cutIn: 'shot', text: 'Two barrels, one action point each. Then two action points to reload.' },
     thorn_rifle: { name: 'Thorn Rifle', family: 'rifle', from: 'Overgrowth', kind: 'ballistic', ammoType: 'ar', ammo: 10, inflicts: 'poisoned',
         ap: 1, damage: 5, pierce: 3, voxel: 1, energy: 2, velocity: 220, shred: 0, spread: 1.2, range: 16, maxRange: 28, reloadAp: 1, noise: 3, weight: 2.4, minRangeMult: 0.7,

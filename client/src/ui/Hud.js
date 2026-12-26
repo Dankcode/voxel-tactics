@@ -3,7 +3,8 @@ import { plain } from './Words.js';
 import { portraitSrc } from './Portraits.js';
 import { EquipmentPanel } from './EquipmentPanel.js';
 import { reserveAmmo } from '../../../shared/inventory/Equipment.js';
-import { fireMode, fireModes } from '../../../shared/battle/FireControl.js';
+import { fireMode, fireModes, shotPush, SHOVE } from '../../../shared/battle/FireControl.js';
+import { WALKERS } from '../../../shared/battle/Walker.js';
 import { navigationFloors } from '../render/FloorCutaway.js';
 import { reportMarkup } from './BattleReportView.js';
 import { reportText } from '../../../shared/session/BattleReport.js';
@@ -297,10 +298,10 @@ export class Hud {
         const g = this.game, o = g.options, el = this.el('.options');
         if (el.classList.contains('hidden')) return;
         const row = (k, label) => `<button data-act="opt" data-arg="${k}" class="${o[k] ? 'on' : ''}">${o[k] ? '☑' : '☐'} ${label}</button>`;
-        const html = `<h3>Settings <button data-act="options">✕</button></h3><h4>Gameplay</h4><label>Turn / animation speed<select data-setting="turnSpeed">${[.5,1,1.5,2,3].map(n=>`<option value="${n}" ${Number(o.turnSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label><label>Camera rotation<select data-setting="rotateSpeed">${[.5,1,1.5,2].map(n=>`<option value="${n}" ${Number(o.rotateSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('confirmMoves','Confirm movement destinations')}${row('showEnemyBars','Show enemy health')}<label>Aim sensitivity<select data-setting="aimSensitivity">${[.25,.5,.75,1].map(n=>`<option value="${n}" ${Number(o.aimSensitivity??.5)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('aimSway','Reticle breathing')}${row('atmosphere','Drifting fog and dust')}<label>Soldier name and AP tags<select data-setting="unitTags" data-type="string">${[['selected','Selected soldier'],['always','Whole squad'],['flash','Only briefly']].map(([v,l])=>`<option value="${v}" ${(o.unitTags||'selected')===v?'selected':''}>${l}</option>`).join('')}</select></label><button data-act="debug">Test / debug tools (F1)</button><button data-act="inventory">Equipment and body status (I)</button><button data-act="menu">Return to menu</button>${row('autoEndTurn', 'Auto end turn when the squad is spent')}${row('autoNext', 'Auto-select the next ready soldier')}${row('followCamera', 'Camera follows actions')}${row('openingShot', 'Show the place before the first round')}
+        const html = `<h3>Settings <button data-act="options">✕</button></h3><h4>Gameplay</h4><label>Turn / animation speed<select data-setting="turnSpeed">${[.5,1,1.5,2,3].map(n=>`<option value="${n}" ${Number(o.turnSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label><label>Camera rotation<select data-setting="rotateSpeed">${[.5,1,1.5,2].map(n=>`<option value="${n}" ${Number(o.rotateSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('confirmMoves','Confirm movement destinations')}${row('showEnemyBars','Show enemy health')}<label>Aim sensitivity<select data-setting="aimSensitivity">${[.25,.5,.75,1].map(n=>`<option value="${n}" ${Number(o.aimSensitivity??.5)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('helmetCam','Helmet camera when a soldier shoots')}${row('aimSway','Reticle breathing')}${row('atmosphere','Drifting fog and dust')}<label>Soldier name and AP tags<select data-setting="unitTags" data-type="string">${[['selected','Selected soldier'],['always','Whole squad'],['flash','Only briefly']].map(([v,l])=>`<option value="${v}" ${(o.unitTags||'selected')===v?'selected':''}>${l}</option>`).join('')}</select></label><button data-act="debug">Test / debug tools (F1)</button><button data-act="inventory">Equipment and body status (I)</button><button data-act="menu">Return to menu</button>${row('autoEndTurn', 'Auto end turn when the squad is spent')}${row('autoNext', 'Auto-select the next ready soldier')}${row('followCamera', 'Camera follows actions')}${row('openingShot', 'Show the place before the first round')}
             <h4>Audio</h4><label>Sound effects volume<input type="range" data-setting="soundVolume" min="0" max="1" step="0.05" value="${o.soundVolume ?? 0.65}" aria-label="Sound effects volume"></label>
             <h4>Camera</h4>${row('edgeScroll', 'Screen-edge scrolling')}<button data-act="proj" class="${g.scene.projection === 'ortho' ? 'on' : ''}">${g.scene.projection === 'ortho' ? '☑' : '☐'} Isometric (orthographic) view (V)</button>
-            <div class="camhint" style="font-size:11px;opacity:.7;line-height:1.5;margin:4px 0 2px">Z / X or Shift+Wheel floor up / down · WASD, arrows, screen edge pan · left or right-drag pan · fixed camera angles · wheel zoom-to-cursor cuts building interiors (max zoom shows 1st floor) · Q/E rotate · H / Home centre on soldier · V isometric · while aiming: A/D or Q/E rotate camera · W/S step cover · click canvas or drag/arrows aim · wheel zoom · Tab next target · click/Space fire · Esc back</div>
+            <div class="camhint" style="font-size:11px;opacity:.7;line-height:1.5;margin:4px 0 2px">Wheel zooms and changes floor · Z / X floor up / down · WASD, arrows, screen edge pan · left or right-drag pan · fixed camera angles · wheel zoom-to-cursor cuts building interiors (max zoom shows 1st floor) · Q/E rotate · H / Home centre on soldier · V isometric · while aiming: A/D or Q/E rotate camera · W/S step cover · click canvas or drag/arrows aim · wheel zoom · Tab next target · click/Space fire · Esc back</div>
             <h4>Buildings</h4><div class="row"><button data-act="buildingCycle" class="${o.buildingView==='exterior'?'on':''}" aria-pressed="${o.buildingView==='exterior'}">Show outside only</button></div><small>Wheel zoom: roof → upper floors → ground floor (disregards manual floor buttons; max zoom always keeps the 1st floor & walls visible). Use Shift+Wheel or the cube arrows for direct floor steps. I opens equipment.</small>
             <h4>Graphics</h4><button data-act="quality" data-arg="mobile" class="${QUALITY.name === 'mobile' ? 'on' : ''}">${QUALITY.name === 'mobile' ? '◉' : '○'} Mobile (light textures, fast)</button><button data-act="quality" data-arg="high" class="${QUALITY.name === 'high' ? 'on' : ''}">${QUALITY.name === 'high' ? '◉' : '○'} High (full textures, AO) — reloads</button>
             <h4>Readability</h4><button data-act="cue" data-arg="uGrid" class="${TERRAIN_CUES.uGrid.value ? 'on' : ''}">${TERRAIN_CUES.uGrid.value ? '☑' : '☐'} Debug tile grid</button><button data-act="cue" data-arg="uRim" class="${TERRAIN_CUES.uRim.value ? 'on' : ''}">${TERRAIN_CUES.uRim.value ? '☑' : '☐'} Ledge rims (orange = 2+ drop)</button><button data-act="ao" class="${g.scene.ao ? 'on' : ''}">${g.scene.ao ? '☑' : '☐'} Ambient occlusion</button>
@@ -673,14 +674,13 @@ export class Hud {
         const cost=g.mode.suppress?skillOf(u,'suppress').ap:g.battle.shotAp(u,w),ammo=u.ammo?.[w.id]||0;
         const res=(() => { try { return reserveAmmo(u,w); } catch { return 0; } })();
         const modes=fireModes(w),fm=g.mode.fireMode||fireMode(u,w);
-        const tel=g.aimTelemetry?.(), rec=tel?.recoil;
+        const tel=g.aimTelemetry?.();
         const peek=g.peekStatus?.();
         const focus=tel?(tel.focusUnit??null):((g.framedTargetId&&g.battle?.unit?.(g.framedTargetId))||null);
         const hitPct=tel?Math.round((tel.hit??0)*100):0;
-        const firstPct=Math.round((tel?.firstRoundHit??tel?.hit??0)*100);
         const anyPct=Math.round((tel?.anyHit??tel?.hit??0)*100);
         const partPct=tel?Math.round((tel.partHit??0)*100):0;
-        const hitCls=hitPct>=65?'high':hitPct>=35?'mid':'low';
+        const sure=(tel?.weapon?.pellets??1)<2&&(tel?.rounds??1)>1?anyPct:hitPct,hitCls=sure>=65?'high':sure>=35?'mid':'low';
         const activePart=g.aimPick?.unitId===focus?.id?g.aimPick?.part:(tel?.targetPart||'torso');
         const bodyList=focus?(focus.drone?['torso']:PARTS):[];
         const partRows=focus?bodyList.map(part=>{
@@ -698,9 +698,10 @@ export class Hud {
         const modTags=(tel?.mods||[]).filter(([,v])=>v!==1).map(([k,v])=>`<span>${esc(k)} ×${v}</span>`).join('');
         const badges=[];
         if(g.mode.suppress)badges.push('<span class="badge-warn">Suppressive fire</span>');
-        if(tel?.outOfRange)badges.push(`<span class="badge-warn">Out of range (${tel.distance.toFixed(1)}/${tel.weapon.maxRange}m)</span>`);
-        if(tel?.weapon?.softRange && tel.distance > tel.weapon.range) badges.push('<span class="badge-warn">Reduced damage & accuracy</span>');
-        if(tel?.blocked)badges.push('<span class="badge-warn">✕ Cover blocked</span>');
+        if(tel?.outOfRange)badges.push(`<span class="badge-warn">Too far: ${tel.distance.toFixed(0)} m, reaches ${tel.weapon.maxRange} m</span>`);
+        if(tel?.weapon?.softRange && tel.distance > tel.weapon.range) badges.push('<span class="badge-warn">Beyond its best range</span>');
+        if(tel?.blocked)badges.push(`<span class="badge-warn">${esc(tel.block?.name||'Cover')} in the way</span>`);
+        const push=focus&&tel?.weapon&&(tel.hit??0)>0?shotPush(tel.weapon,tel.distance):0;if(push&&!WALKERS[focus.type])badges.push(`<span class="badge-crit">${tel.distance<=SHOVE.close?'Knocks down':`Pushes back ${push}`}</span>`);
         if((tel?.friendly??0)>0.05)badges.push(`<span class="badge-warn">Ally in line (${Math.round(tel.friendly*100)}%)</span>`);
         if((tel?.throughCover??0)>0.1&&(tel?.hit??0)>0)badges.push('<span class="badge-crit">Piercing cover</span>');
         if(focus&&tel?.flanked)badges.push('<span class="badge-crit">Flanked · exposed +15%</span>');
@@ -708,38 +709,28 @@ export class Hud {
         if((u.recoilHeat||0)>0.2)badges.push(`<span class="badge-warn">Recoil heat +${(u.recoilHeat||0).toFixed(1)}</span>`);
         if(focus&&tel?.lethalChance>0.5)badges.push('<span class="badge-lethal">Lethal</span>');
         else if(focus&&tel?.disableChance>0.35&&activePart!=='torso')badges.push(`<span class="badge-crit">Disable ${(BODY[activePart]?.label||activePart)}</span>`);
-        const vel=rec?.velocity||w.velocity||0;
         const caliberName=tel?.bullet?.caliberName||(w.caliber?CALIBERS[w.caliber]?.name:null);
-        const hitSub=(tel?.rounds??1)>1
-            ?`Traj · 1ST ${firstPct}% · any ${anyPct}%`
-            :(tel?.weapon?.pellets??1)>1
-                ?`Pellets · any ${anyPct}%`
-                :'Trajectory';
+        const pellets=tel?.weapon?.pellets??1,burst=(tel?.rounds??1)>1,bigPct=pellets<2&&burst?anyPct:hitPct;
+        const hitSub=pellets>1?`${Math.round((tel.hit??0)*pellets)} of ${pellets} pellets`:burst?`${hitPct}% each round`:'to hit';
         const bul=tel?.bullet;
         const dmgHtml=bul
             ?(bul.rounds>1
-                ?`<b>${bul.netPerRound}×${bul.rounds}</b><small>Bullet dmg · ~${tel.expectedDamage} avg</small>`
+                ?`<b>${bul.netPerRound}×${bul.rounds}</b><small>Bullet dmg · about ${tel.expectedDamage}</small>`
                 :bul.pellets>1
-                    ?`<b>${bul.netPerRound}</b><small>${bul.pellets} pellets · ~${tel.expectedDamage} avg</small>`
-                    :`<b>${bul.netPerRound}</b><small>Bullet dmg · ~${tel.expectedDamage} avg</small>`)
+                    ?`<b>${bul.netPerRound}</b><small>damage · about ${tel.expectedDamage}</small>`
+                    :`<b>${bul.netPerRound}</b><small>Bullet dmg · about ${tel.expectedDamage}</small>`)
             :`<b>~${tel?.expectedDamage??0}</b><small>Est dmg${partPct?` · ${partPct}% PART`:''}</small>`;
         const freeDmg=bul?` · ${bul.perRound}${bul.rounds>1?`×${bul.rounds}`:''} dmg`:'';
-        const ballisticsRow=rec?`<div class="aim-ballistics">
-                <div><b>${rec.baseSpread}°${rec.finalSpread>rec.baseSpread?`→${rec.finalSpread}°`:''}</b><small>Spread</small></div>
-                <div><b>+${rec.totalClimbDeg}°</b><small>Climb</small></div>
-                <div><b>${rec.dropMeters>0.02?`-${rec.dropMeters}m`:'Flat'}</b><small>Drop</small></div>
-                <div><b>${vel?`${vel} m/s`:'—'}</b><small>Vel</small></div></div>`:'';
         const html=`<div class="aim-top"><button class="aim-back" data-act="cancel" aria-label="${locked?'Release aim':'Back to tactics'}">${locked?'Release aim':'Back'} <kbd>Esc</kbd></button>
                 ${peek?`<span class="peek-badge ${peek.peeking||peek.autoStep||peek.autoLean?'on':''}">${peek.autoStep?'Step out':peek.autoLean?'Lean':peek.peeking?'Peeking':''}${peek.overwatch?` · ${peek.overwatch} watching`:''}</span>`:''}
                 ${peek?.peeking?'<button class="aim-peek-home" data-act="peekHome">Step back</button>':''}</div>
             <div class="shooter-status"><div class="shooter-meta"><span class="shooter-weapon">${esc(w.name)}</span><small>${caliberName?`${esc(caliberName)} · `:''}${cost} AP${fm&&modes.length>1?` · ${fm}`:''}</small></div>
                 <span class="shooter-ammo" aria-label="${ammo} loaded, ${res} reserve"><b>${ammo}</b><small>/${res}</small></span></div>
             ${modes.length>1&&!g.mode.suppress?`<div class="aim-modes">${modes.map(m=>`<button data-act="aimMode" data-arg="${m}" class="${m===fm?'on':''}">${m}</button>`).join('')}</div>`:''}
-            ${ballisticsRow}
             ${badges.length?`<div class="aim-badges">${badges.join('')}</div>`:''}
             ${focus&&tel?`<div class="thead aim-forecast"><div class="tinfo"><div class="tname">${esc(focus.name)}</div><small>${focus.hp}/${focus.maxHp} HP · ${tel.distance.toFixed(1)} m</small></div>
-                <div class="aim-nums"><div class="bigpct ${hitCls}">${hitPct}%<small>${hitSub}</small></div><div class="est-dmg">${dmgHtml}</div></div></div>
-                <div class="parts aim-parts">${partRows}</div>`:tel?`<div class="aim-free-read"><b>Free aim · ${tel.distance.toFixed(1)} m${freeDmg}</b><span>${tel.blocked?'Cover / wall in trajectory':'Clear ballistic trajectory'}</span></div>`:''}
+                <div class="aim-nums"><div class="bigpct ${hitCls}">${bigPct}%<small>${hitSub}</small></div><div class="est-dmg">${dmgHtml}</div></div></div>
+                <div class="parts aim-parts">${partRows}</div>`:tel?`<div class="aim-free-read"><b>Free aim · ${tel.distance.toFixed(1)} m${freeDmg}</b></div>`:''}
             ${modTags?`<div class="mods aim-mods">${modTags}</div>`:''}
             <div class="tbtns">${!locked&&!g.aimPointer?.unavailable?'<button data-act="captureAim">Aim</button>':''}<span class="aim-hint">A/D or Q/E: Rotate · Arrows: Reticle · Tab: Target · Wheel: Zoom</span><button data-act="fire" class="fire firebtn" ${ammo<1||u.ap<cost||tel?.outOfRange?'disabled':''}>Fire <kbd>Click / Space</kbd></button></div>`;
         setHtml(el, html, { preserveScroll: true });

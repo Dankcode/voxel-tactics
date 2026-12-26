@@ -13,8 +13,42 @@ export function sheet(file, repeat = true) {
     }).catch(() => {}).finally(() => waiting.delete(p));
     waiting.add(p); return box;
 }
-export const sheetsReady = () => Promise.all([...waiting]);
+export const sheetsReady = () => Promise.all([...waiting, surfaces.ready()]);
 export const linear = hex => { const c = new THREE.Color(hex); return new THREE.Vector3(c.r, c.g, c.b); };
+
+const SIZE = 512;
+export class SheetArray {
+    constructor({ room = 24, step = 12, color = THREE.NoColorSpace, blank = [200, 0, 0, 255] } = {}) {
+        Object.assign(this, { step, color, blank, index: new Map(), images: [], queue: [], waiting: new Set(), room }); this.uniform = { value: null };
+    }
+    make(room) {
+        const data = new Uint8Array(typeof document === 'undefined' ? 4 : SIZE * SIZE * 4 * room), size = typeof document === 'undefined' ? 1 : SIZE; new Uint32Array(data.buffer).fill(new Uint32Array(new Uint8Array(this.blank).buffer)[0]);
+        const t = new THREE.DataArrayTexture(data, size, size, size === 1 ? 1 : room);
+        Object.assign(t, { format: THREE.RGBAFormat, colorSpace: this.color, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4 });
+        t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; t.needsUpdate = true; return t;
+    }
+    layer(url) {
+        if (this.index.has(url)) return this.index.get(url);
+        const i = this.images.length; this.index.set(url, i); this.images.push(null); if (typeof document === 'undefined') return i;
+        const p = new THREE.ImageLoader().loadAsync(url).then(image => { this.images[i] = image; this.queue.push(i); }).catch(() => {}).finally(() => this.waiting.delete(p));
+        this.waiting.add(p); return i;
+    }
+    upload(renderer) {
+        if (!this.uniform.value) this.uniform.value = this.make(this.room);
+        if (!this.queue.length || !renderer) return false;
+        if (this.images.length > this.room) { while (this.room < this.images.length) this.room += this.step; this.uniform.value.dispose(); this.uniform.value = this.make(this.room); this.queue = this.images.map((image, i) => (image ? i : -1)).filter(i => i >= 0); }
+        const canvas = this.canvas ||= document.createElement('canvas'); canvas.width = canvas.height = SIZE; const pen = canvas.getContext('2d', { willReadFrequently: true }), to = this.uniform.value, list = this.queue; this.queue = [];
+        pen.setTransform(1, 0, 0, -1, 0, SIZE); renderer.initTexture(to);
+        list.forEach((i, n) => {
+            pen.drawImage(this.images[i], 0, 0, SIZE, SIZE); const from = new THREE.DataTexture(new Uint8Array(pen.getImageData(0, 0, SIZE, SIZE).data.buffer), SIZE, SIZE);
+            to.generateMipmaps = n === list.length - 1; renderer.copyTextureToTexture(from, to, null, new THREE.Vector3(0, 0, i));
+        });
+        to.generateMipmaps = true; return true;
+    }
+    ready() { return Promise.all([...this.waiting]); }
+}
+export const surfaces = new SheetArray();
+export const surfaceLayer = id => surfaces.layer(`${HOME}${id}.jpg`);
 
 const MIX = 'vec3 layered(vec3 s, vec3 a, vec3 b, vec3 c) { float k = s.r * 1.275; return mix(mix(a, b, s.g), c, s.b) * k * k * mix(1.06, 1.0, k); }';
 export function layered(m, look) {
@@ -43,6 +77,32 @@ export function modelMaterial(look, { twoSided = false, glow = false } = {}) {
         if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', glow === true ? 'totalEmissiveRadiance += vA * 1.35;' : `totalEmissiveRadiance += layered(sh, vA, vB, vC) * ${glow.toFixed(2)};`);
     };
     m.customProgramCacheKey = () => `layered-model${glow ? `-glow${glow}` : ''}`; return litByGrid(m);
+}
+export const DECODE = 'vec3 unpackInk(vec4 v) { return v.rgb * v.rgb * 2.0; }';
+export function surfaceMaterial({ twoSided = false, near = false } = {}) {
+    if (!surfaces.uniform.value) surfaces.uniform.value = surfaces.make(surfaces.room);
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: twoSided ? THREE.DoubleSide : THREE.FrontSide });
+    m.onBeforeCompile = shader => {
+        shader.uniforms.uSheets = surfaces.uniform;
+        shader.vertexShader = `attribute vec3 aAt; attribute vec4 aN0, aA, aB, aC; varying vec3 vA, vB, vC, vAt, vN0; flat varying vec4 vKind;\n${DECODE}\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = unpackInk(aA); vB = unpackInk(aB); vC = unpackInk(aC); vAt = aAt; vN0 = aN0.xyz; vKind = vec4(floor(aA.w * 255.0 + 0.5), aN0.w, aB.w, aC.w * 2.0);')}`;
+        shader.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uSheets; varying vec3 vA, vB, vC, vAt, vN0; flat varying vec4 vKind;\n${MIX}\n${shader.fragmentShader
+            .replace('#include <color_fragment>', `#include <color_fragment>
+            vec3 ink = vA, atX = dFdx(vAt), atY = dFdy(vAt); float page = vKind.x; vec3 sh = texture(uSheets, vec3(vAt.xy, page)).rgb;
+            if (vKind.y > 0.75) { ink = layered(sh, vA, vB, vC) * (0.94 + 0.16 * (textureGrad(uSheets, vec3(vAt.xy * 0.137 + 0.31, page), atX.xy * 0.137, atY.xy * 0.137).b + textureGrad(uSheets, vec3(vAt.xy * 0.071, page), atX.xy * 0.071, atY.xy * 0.071).r - 0.72)); }
+            else if (vKind.y > 0.25) {
+                vec3 w = pow(abs(normalize(vN0)), vec3(6.0)); w /= w.x + w.y + w.z; sh *= w.z;
+                if (w.x > 0.01) sh += textureGrad(uSheets, vec3(vAt.zy, page), atX.zy, atY.zy).rgb * w.x;
+                if (w.y > 0.01) sh += textureGrad(uSheets, vec3(vAt.xz, page), atX.xz, atY.xz).rgb * w.y;
+                ink = layered(sh, vA, vB, vC);
+            }
+            diffuseColor.rgb *= ink;`)
+            .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vKind.z;')
+            .replace('#include <emissivemap_fragment>', 'if (vKind.w > 0.0) totalEmissiveRadiance += vKind.w > 1.9 ? vA * 1.35 : ink * vKind.w;')
+            .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+            if (vKind.y > 0.75) { float close = 1.0 - smoothstep(0.004, 0.02, max(length(atX.xy), length(atY.xy)));
+              if (close > 0.0) { float h0 = sh.r, hx = textureGrad(uSheets, vec3(vAt.xy + atX.xy, page), atX.xy, atY.xy).r - h0, hy = textureGrad(uSheets, vec3(vAt.xy + atY.xy, page), atX.xy, atY.xy).r - h0; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec3 g = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - g * 0.035 * close); } }`)}`;
+    };
+    m.customProgramCacheKey = () => 'surface-sheets'; return litByGrid(m, near);
 }
 export function decalMaterial() {
     const map = sheet('decals.webp', false), m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
