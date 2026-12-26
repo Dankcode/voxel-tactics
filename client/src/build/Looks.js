@@ -8,8 +8,8 @@ export const lightUniforms = uniforms;
 export class Looks {
     constructor(library) { this.library = library; this.cache = new Map(); this.waiting = new Set(); }
     key(look, extra = '') { return `${JSON.stringify(look)}|${extra}`; }
-    get(look, { glass = false, instanced = false, wet = 0 } = {}) {
-        const key = this.key(look, `${glass}${instanced}${wet}`);
+    get(look, { glass = false, instanced = false, wet = 0, ghost = null } = {}) {
+        const key = this.key(look, `${glass}${instanced}${wet}${ghost || ''}`);
         let m = this.cache.get(key);
         if (m) return m;
         const opacity = look.opacity ?? 1;
@@ -28,7 +28,7 @@ export class Looks {
             }
             m.normalScale.set(0.55, 0.55);
         }
-        litByGrid(m);
+        litByGrid(m); if (ghost) ghosted(m);
         this.cache.set(key, m);
         return m;
     }
@@ -36,6 +36,14 @@ export class Looks {
     dispose() { for (const m of this.cache.values()) m.dispose(); this.cache.clear(); }
 }
 
+export function ghosted(m) {
+    const before = m.onBeforeCompile, own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : '', ghost = m.userData.ghost = { value: 1 };
+    m.onBeforeCompile = (shader, renderer) => {
+        before?.call(m, shader, renderer); shader.uniforms.uGhost = ghost;
+        shader.fragmentShader = `uniform float uGhost;\n${shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n    gl_FragColor.a *= uGhost;')}`;
+    };
+    m.customProgramCacheKey = () => `ghost${own}`; return m;
+}
 export const PEEL = { uPeel: { value: new THREE.Vector4() }, uPeelY: { value: 1e6 } };
 export function peel(deck) { PEEL.uPeel.value.set(...(deck?.box || [0, 0, 0, 0])); PEEL.uPeelY.value = deck ? deck.h : 1e6; }
 const NEAR = {
@@ -66,6 +74,12 @@ export function nearCut(m, { cap = false } = {}) {
 }
 export const capMaterial = () => nearCut(new THREE.MeshBasicMaterial({ color: '#2b2f33', side: THREE.BackSide }), { cap: true });
 
+const INDOORS = `${THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= skyOpen;')}
+#if defined( RE_IndirectDiffuse )
+    irradiance = mix( vec3( 1.1, 1.0, 0.86 ) * dot( irradiance, vec3( 0.3, 0.5, 0.2 ) ) * 1.55, irradiance, skyOpen );
+#endif
+`;
+
 export function litByGrid(m) {
     const before = m.onBeforeCompile;
     m.onBeforeCompile = (shader, renderer) => {
@@ -79,13 +93,12 @@ export function litByGrid(m) {
             vec3 riseN = normalize(mat3(modelMatrix) * gridN); vRise = vec2((modelMatrix * gridP).y, riseN.y);
             vGridPos = ((modelMatrix * gridP).xyz + normalize(mat3(modelMatrix) * gridN) * 0.35) / uLightSize;`);
         shader.fragmentShader = 'precision highp sampler3D;\nvarying vec3 vGridPos;\nvarying vec2 vRise;\nuniform float uStreet;\nuniform sampler3D uLight;\nuniform float uLightOn;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-            if (uLightOn > 0.5) diffuseColor.rgb *= texture(uLight, vGridPos).rgb * 2.0;
-            // floors and ground grow lighter with height above the street, so a storey reads from straight above
+            float skyOpen = 1.0; if (uLightOn > 0.5) { vec4 gridL = texture(uLight, vGridPos); diffuseColor.rgb *= gridL.rgb * 2.0; skyOpen = gridL.a; }
             float rise = clamp((vRise.x - uStreet) / 3.4, -1.0, 2.0) * smoothstep(0.7, 0.95, vRise.y);
-            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`);
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`).replace('#include <lights_fragment_begin>', INDOORS).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\n    iblIrradiance *= mix( 0.35, 1.0, skyOpen );\n#endif');
     };
     const own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : '';
-    m.customProgramCacheKey = () => `grid-lit-2${own}`;
+    m.customProgramCacheKey = () => `grid-lit-3${own}`;
     return nearCut(m);
 }
 
@@ -96,9 +109,14 @@ export class LightGrid {
         Object.assign(this.texture, { format: THREE.RGBAFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1 });
         this.texture.needsUpdate = true;
     }
+    cover(solid) {
+        const [w, h, d] = this.size, raw = new Uint8Array(w * h * d), open = this.open = new Uint8Array(w * h * d), at = (x, y, z) => (y * h + z) * w + x;
+        for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) { let sky = 1; for (let z = h - 1; z >= 0; z--) { raw[at(x, y, z)] = sky; if (sky && solid(x, y, z)) sky = 0; } }
+        for (let y = 0; y < d; y++) for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) { if (raw[at(x, y, z)]) { open[at(x, y, z)] = 255; continue; } let n = 0; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + i >= 0 && y + j >= 0 && x + i < w && y + j < d && raw[at(x + i, y + j, z)] && !solid(x, y, z)) n++; open[at(x, y, z)] = Math.min(150, n * 75); }
+    }
     fill(at) {
-        const [w, h, d] = this.size, a = this.data; let i = 0;
-        for (let y = 0; y < d; y++) for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) { const c = at(x, y, z); a[i++] = Math.min(255, c[0] * 127.5); a[i++] = Math.min(255, c[1] * 127.5); a[i++] = Math.min(255, c[2] * 127.5); a[i++] = 255; }
+        const [w, h, d] = this.size, a = this.data, open = this.open; let i = 0;
+        for (let y = 0; y < d; y++) for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) { const c = at(x, y, z); a[i++] = Math.min(255, c[0] * 127.5); a[i++] = Math.min(255, c[1] * 127.5); a[i++] = Math.min(255, c[2] * 127.5); a[i] = open ? open[i >> 2] : 255; i++; }
         this.texture.needsUpdate = true;
     }
     use() { uniforms.uLight.value = this.texture; uniforms.uLightSize.value.set(...this.size); uniforms.uLightOn.value = 1; }

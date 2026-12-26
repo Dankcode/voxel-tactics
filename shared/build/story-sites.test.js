@@ -4,10 +4,11 @@ import { makeSite } from './SiteRecipes.js';
 import { makeWorld } from './Worlds.js';
 import { reviewMap } from './Mission.js';
 import { STORY_SITES, STORY_TEXT } from './StorySites.js';
+import { STORY_IDS } from './StoryBase.js';
 import { runAiSide } from '../battle/Ai.js';
 import { createBattle, sanitizeDesc } from '../session/Scenarios.js';
 
-const ids = Object.keys(STORY_SITES), make = (id, seed) => (id === 'mall' ? makeWorld('departed-store', seed) : makeSite(id, seed));
+const ids = Object.keys(STORY_SITES), make = (id, seed) => (id === 'mall' ? makeWorld('departed-store', seed) : makeSite(STORY_IDS[id], seed));
 test('every rebuilt map can be walked end to end on many seeds and tells its story', () => {
     for (const id of [...ids, 'mall']) for (let seed = 1; seed <= 8; seed++) {
         const map = make(id, seed), { notes, stats } = reviewMap(map, { seed });
@@ -24,6 +25,6 @@ test('the thing the story is about is always there', () => {
     }
 });
 test('a battle between two computer sides ends on every rebuilt map', () => {
-    const fight = (id, seed) => { const b = createBattle(sanitizeDesc(id === 'mall' ? { scenario: 'world-departed-store', seed } : { scenario: 'operation', seed, operation: { plot: id } })); while (!b.outcome && b.round <= 30) for (const s of ['player', 'enemy']) if (!b.outcome) runAiSide(b, s, {}); return !!b.outcome; };
+    const fight = (id, seed) => { const b = createBattle(sanitizeDesc(id === 'mall' ? { scenario: 'world-departed-store', seed } : { scenario: 'operation', seed, operation: { plot: STORY_IDS[id] } })); while (!b.outcome && b.round <= 30) for (const s of ['player', 'enemy']) if (!b.outcome) runAiSide(b, s, {}); return !!b.outcome; };
     for (const id of [...ids, 'mall']) assert.ok([2, 3, 4].some(seed => fight(id, seed)), id);
 });

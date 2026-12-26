@@ -50,10 +50,10 @@ export function missionFromMap(map, { seed = 1 } = {}) {
     }
     const buildings = compiled.buildings.filter(b => !b.solid && !b.structure).map(b => {
         const x0 = Math.max(0, Math.floor(b.box[0])), y0 = Math.max(0, Math.floor(b.box[1]));
-        return { id: b.id, name: b.name, program: 'building', role: 'building', x0, y0, w: Math.ceil(b.box[2]) - x0, d: Math.ceil(b.box[3]) - y0, baseZ: b.floors[0] - 1, top: b.floors.at(-1) - 1, storeys: b.levels, floors: b.floors, rooms: store.roomList.filter(r => r.buildingId === b.id).map(r => ({ ...r, storey: r.level })), doors: [], windows: [] };
+        return { id: b.id, name: b.name, ...(b.buried ? { buried: true } : {}), ...(b.within ? { within: b.within } : {}), program: 'building', role: 'building', x0, y0, w: Math.ceil(b.box[2]) - x0, d: Math.ceil(b.box[3]) - y0, baseZ: b.floors[0] - 1, top: b.floors.at(-1) - 1, storeys: b.levels, floors: b.floors, rooms: store.roomList.filter(r => r.buildingId === b.id).map(r => ({ ...r, storey: r.level })), doors: [], windows: [] };
     });
     const rooms = store.roomList.map(r => ({ id: r.id, name: 'room', buildingId: r.buildingId, storey: r.level, kind: 'hall', gameplay: r.cells.some(([x, y]) => store.surfaces(x, y).some(q => Math.abs(q.z - r.floorZ) < 0.3 && search.nodes.has(key({ x, y, z: q.z })))), cells: r.cells, floorZ: r.floorZ, lit: true, doors: [] }));
-    const cuts = [...new Set(compiled.buildings.filter(b => !b.solid && !b.structure).flatMap(b => b.floors.slice(1).map(f => Math.round((f - 0.3) * 100) / 100)))].sort((a, b) => a - b).filter((v, i, a) => !i || v - a[i - 1] > 1.2);
+    const cuts = [...new Set(compiled.buildings.filter(b => !b.solid && !b.structure && !b.within).flatMap(b => b.floors.slice(1).map(f => Math.round((f - 0.3) * 100) / 100)))].sort((a, b) => a - b).filter((v, i, a) => !i || v - a[i - 1] > 1.2);
     const objective = structuredClone(map.objective || { kind: 'eliminate', text: 'Clear the area.' });
     for (const k of ['zone', 'item']) if (objective[k]?.h != null) {
         const o = objective[k], x = k === 'zone' ? (o.x0 + o.x1) / 2 : o.x, y = k === 'zone' ? (o.y0 + o.y1) / 2 : o.y, at = near(x, y, o.h);
@@ -67,7 +67,7 @@ export function missionFromMap(map, { seed = 1 } = {}) {
     return {
         id: map.id, name: map.name, store, rooms, buildings, problems, map,
         spawns: { player, enemy }, objective,
-        meta: { kind: 'build', seed, ...(map.sky ? { sky: map.sky } : {}), ...(map.brief ? { brief: map.brief } : {}), ...(!(map.spawns?.garrisons?.length > 1) && GARRISONS[map.spawns?.garrison]?.tint ? { foeTint: GARRISONS[map.spawns.garrison].tint } : {}), ...(map.weather || map.strikes ? { hazards: { weather: WEATHERS[map.weather] ? map.weather : null, strikes: map.strikes || null, lane: map.lane || null } } : {}), theme: map.theme || 'Built', lighting: map.lighting || 'dusk', timeOfDay: map.lighting || 'dusk', streetDatum: compiled.base - 1, cutLevels: [...cuts, Infinity], defaultCut: map.outside === 'dark' && cuts.find(c => c > start.z + 2.4) || Infinity, build: true, plot: { family: map.plot || 'downtown', seed }, lineOfPlay: { main: [[player[0]?.x || 0, player[0]?.y || 0], [goal.x, goal.y]], flanks: tactics.flanks.map(f => ({ path: f.cells })) }, ...tactics, imageGenerated: false },
+        meta: { kind: 'build', seed, ...(map.sky ? { sky: map.sky } : {}), ...(map.brief ? { brief: map.brief } : {}), ...(!(map.spawns?.garrisons?.length > 1) && GARRISONS[map.spawns?.garrison]?.tint ? { foeTint: GARRISONS[map.spawns.garrison].tint } : {}), ...(map.weather || map.strikes || map.vines ? { hazards: { ...(map.vines ? { vines: map.vines } : {}), weather: WEATHERS[map.weather] ? map.weather : null, strikes: map.strikes || null, lane: map.lane || null } } : {}), theme: map.theme || 'Built', lighting: map.lighting || 'dusk', timeOfDay: map.lighting || 'dusk', streetDatum: compiled.base - 1, cutLevels: [...cuts, Infinity], defaultCut: map.outside === 'dark' && cuts.find(c => c > start.z + 2.4) || Infinity, build: true, plot: { family: map.plot || 'downtown', seed }, lineOfPlay: { main: [[player[0]?.x || 0, player[0]?.y || 0], [goal.x, goal.y]], flanks: tactics.flanks.map(f => ({ path: f.cells })) }, ...tactics, imageGenerated: false },
         visual: { decor: compiled.lamps, hints: {}, roadPaint: null }
     };
 }
@@ -110,7 +110,7 @@ function leadsSomewhere(s, b, { p, h, r }) {
     for (let y = Math.floor(p[1] - r); y <= p[1] + r; y++) for (let x = Math.floor(p[0] - r); x <= p[0] + r; x++) if (x >= 0 && y >= 0 && x < s.width && y < s.depth && Math.hypot(x + 0.5 - p[0], y + 0.5 - p[1]) <= r) for (const c of s.surfaces(x, y)) if (level(c) && c.headroom >= 2) { queue.push([c, 0]); seen.add(key(c)); }
     if (!queue.length) return false; if (h < 0.5 && h > -0.5) return true;
     for (let i = 0; i < queue.length; i++) {
-        const [c, n] = queue[i]; if (s.roomAt(c.x, c.y, c.z + 1) >= 0 || indoors && pointInArea(indoors, c.x + 0.5, c.y + 0.5)) return true; if (b.structure && queue.length > 30) return true; if (n >= STAIR_REACH) continue;
+        const [c, n] = queue[i]; if (s.roomAt(c.x, c.y, c.z + 1) >= 0 || indoors && pointInArea(indoors, c.x + 0.5, c.y + 0.5)) return true; if ((b.structure || l0 >= F.length - 1 && (b.props || []).filter(q => q.h > F.at(-1) - 0.1).length > 2) && queue.length > 30) return true; if (n >= (b.structure ? 24 : STAIR_REACH)) continue;
         for (const l of s.links(c)) if (level(l) && !seen.has(key(l))) { seen.add(key(l)); queue.push([l, n + 1]); }
     }
     return false;

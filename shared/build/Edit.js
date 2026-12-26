@@ -166,7 +166,7 @@ export const COMMANDS = {
         return ref || 'map';
     },
     map(map, { changes }) {
-        const ok = ['name', 'width', 'depth', 'surface', 'lighting', 'spawns', 'objective', 'theme', 'outside', 'voids', 'weather', 'strikes', 'lane', 'sea', 'foliage', 'sky'];
+        const ok = ['name', 'width', 'depth', 'surface', 'lighting', 'spawns', 'objective', 'theme', 'outside', 'voids', 'weather', 'strikes', 'lane', 'sea', 'foliage', 'sky', 'vines'];
         for (const [k, v] of Object.entries(changes)) {
             need(ok.includes(k), `Map settings are: ${ok.join(', ')}.`); need(k !== 'weather' || v == null || WEATHERS[v], `Weather is one of: ${Object.keys(WEATHERS).join(', ')}.`); need(k !== 'strikes' || v == null || STRIKES[v], `Strikes are one of: ${Object.keys(STRIKES).join(', ')}.`); need(k !== 'sea' || v == null || LIQUIDS[v], `The sea is one of: ${Object.keys(LIQUIDS).join(', ')}.`);
             if (v == null) delete map[k]; else map[k] = structuredClone(v);

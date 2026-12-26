@@ -6,7 +6,7 @@ export function createObjective(spec = {}) {
         kind, text: spec.text || '', zone: spec.zone ? { ...spec.zone } : null,
         item: spec.item ? { label: 'Package', ...spec.item, carrier: null, secured: false } : null,
         rounds: spec.rounds ?? 3, held: 0, needed: spec.needed ?? 1, turns: spec.turns ?? null,
-        extracted: [], failed: false
+        extracted: [], failed: false, ...(spec.read ? { read: spec.read } : {})
     };
 }
 
@@ -16,12 +16,12 @@ export function inZone(zone, p) {
     return zone.z == null || Math.abs(p.z - zone.z) <= (zone.dz ?? 1);
 }
 
-export const extractionOpen = o => !!o.zone && (o.kind === 'extract' || o.kind === 'recover');
+export const extractionOpen = o => !!o.zone && !o.read && (o.kind === 'extract' || o.kind === 'recover');
 
 export function objectiveStatus(o, unitName = id => id) {
     switch (o.kind) {
         case 'extract': return `Extracted ${o.extracted.length}${o.needed > 1 ? ` / ${o.needed} needed` : ''}`;
-        case 'recover': return o.item.secured ? `${o.item.label} secured` : o.item.carrier ? `${o.item.label}: carried by ${unitName(o.item.carrier)}${o.zone ? ' — get to extraction' : ''}` : `${o.item.label}: not recovered`;
+        case 'recover': if (o.read && o.item.carrier && !o.item.secured) return `${o.item.label}: with ${unitName(o.item.carrier)} — read ${o.held} / ${o.read} rounds at the heart`; return o.item.secured ? `${o.item.label} secured` : o.item.carrier ? `${o.item.label}: carried by ${unitName(o.item.carrier)}${o.zone ? ' — get to extraction' : ''}` : `${o.item.label}: not recovered`;
         case 'hold': return `Held ${o.held} / ${o.rounds} rounds`;
         default: return 'Eliminate all hostiles';
     }

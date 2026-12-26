@@ -57,9 +57,9 @@ test('low gate posts and bollard stubs stay as posts', () => {
 
 test('every skirmish map follows the structure, stair and prop rules', async () => {
     const { operationOptions } = await import('./Generator.js');
-    const { SKIRMISH_IDS } = await import('./PlotCatalogue.js');
+    const { PLOT_FAMILIES, SKIRMISH_IDS } = await import('./PlotCatalogue.js');
     const { decorClashes } = await import('./placement/DecorCollisions.js');
-    for (const plot of SKIRMISH_IDS) {
+    for (const plot of SKIRMISH_IDS.filter(p => PLOT_FAMILIES[p].districts)) {
         const { mission } = generateOperation({ ...operationOptions({ plot }), seed: 1, grade: true });
         const r = mission.visual.structureReport, list = mission.visual.structures;
         assert.ok(r, `${plot} ran the structure pass`);

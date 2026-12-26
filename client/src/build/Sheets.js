@@ -40,9 +40,9 @@ export function modelMaterial(look, { twoSided = false, glow = false } = {}) {
             vec3 w = pow(abs(normalize(vN0)), vec3(6.0)); w /= w.x + w.y + w.z; vec3 q = vAt * uScale;
             vec3 sh = texture2D(uSheet, q.zy).rgb * w.x + texture2D(uSheet, q.xz).rgb * w.y + texture2D(uSheet, q.xy).rgb * w.z;
             diffuseColor.rgb *= layered(sh, vA, vB, vC);`)}`;
-        if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vA * 1.35;');
+        if (glow) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', glow === true ? 'totalEmissiveRadiance += vA * 1.35;' : `totalEmissiveRadiance += layered(sh, vA, vB, vC) * ${glow.toFixed(2)};`);
     };
-    m.customProgramCacheKey = () => `layered-model${glow ? '-glow' : ''}`; return litByGrid(m);
+    m.customProgramCacheKey = () => `layered-model${glow ? `-glow${glow}` : ''}`; return litByGrid(m);
 }
 export function decalMaterial() {
     const map = sheet('decals.webp', false), m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });

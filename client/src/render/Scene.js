@@ -10,6 +10,7 @@ import { missionBackdrop, backdropAssetFor } from './MissionBackdrop.js';
 
 export const EDGE_DARK = 0x040506;
 import { CameraRig } from './CameraRig.js';
+import { Sky } from './Sky.js';
 
 export const LIGHTING = {
     dawn: { sun: 0xffd4ad, sunI: 1.9, sky: 0x98b7ce, ground: 0x454b4f, hemiI: 0.4, env: 0.3, exposure: 1.05, bgTop: '#455a70', bgBottom: '#b6afb0', bgIntensity: 0.92, fog: 0x7a8c9a, sunDir: [0.85, 0.35, -0.4] },
@@ -51,6 +52,7 @@ export class Scene {
         this.bgGradient = null;
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        this.sky = new Sky(this.scene);
         this.setBounds(60, 46, 16);
         this.setLighting('day');
         this.resize();
@@ -243,7 +245,8 @@ export class Scene {
         this.haze = haze; const c = haze ? new THREE.Color(haze[2]).multiplyScalar(0.62 * light) : tint != null ? new THREE.Color(tint).multiplyScalar(0.2 * light) : new THREE.Color(EDGE_DARK);
         this.edgeColor = c; if (this.scene.background?.isColor) this.scene.background.copy(c);
     }
-    setHorizon(ground) { this.scene.background = ground ? this.edgeColor.clone().multiplyScalar(0.72) : this.bgGradient || this.scene.background; }
+    setBelow(on) { if (!!on === !!this.below) return; this.below = !!on; this.sky.mesh.material.visible = !on; if (on) { this.above = [this.scene.background, this.sun.intensity, this.back.intensity, this.hemi.intensity, this.hemi.color.getHex(), this.hemi.groundColor.getHex(), this.renderer.toneMappingExposure]; this.scene.background = new THREE.Color(0x050608); this.sun.intensity = 0.35; this.back.intensity = 0.15; this.hemi.intensity = 1; this.hemi.color.set(0xbdb6a6); this.hemi.groundColor.set(0x514b41); this.renderer.toneMappingExposure = 1.25; } else { const [sky, sun, back, hemi, over, under, exposure] = this.above; this.scene.background = sky; this.sun.intensity = sun; this.back.intensity = back; this.hemi.intensity = hemi; this.hemi.color.set(over); this.hemi.groundColor.set(under); this.renderer.toneMappingExposure = exposure; } }
+    setHorizon(ground, light = null, more = {}) { this.sky.show(!!light); if (light) this.sky.set({ edge: ground ? this.edgeColor.clone().multiplyScalar(0.72) : new THREE.Color(EDGE_DARK), light, sunDir: this.sunDir, ...more }); this.below = false; this.scene.background = ground ? this.edgeColor.clone().multiplyScalar(0.72) : this.bgGradient || this.scene.background; }
     focus(x, y, z) { this.rig.target.set(x, y, z); this.rig.clamp(); }
 
     glideTo(v, speed = 6) { this.rig.glideTo(v, speed); }
@@ -259,10 +262,11 @@ export class Scene {
         const distance = this.camera.position.distanceTo(this.rig.target);
         const nearBase = this.fogRange?.near ?? 45;
         const farBase = this.fogRange?.far ?? 145;
-        if (this.scene.fog && (this.mission?.meta?.backdrop?.world || this.mission?.meta?.build)) { const h = this.haze; this.scene.fog.color.copy(this.edgeColor); this.scene.fog.near = distance + (h ? h[0] - 30 : 10); this.scene.fog.far = distance + (h ? h[1] - 38 : 42); }
+        if (this.scene.fog && (this.mission?.meta?.backdrop?.world || this.mission?.meta?.build)) { const h = this.below ? null : this.haze; if (this.below) this.scene.fog.color.set(0x050608); else this.scene.fog.color.copy(this.edgeColor); this.scene.fog.near = distance + (h ? h[0] - 30 : 10); this.scene.fog.far = distance + (h ? h[1] - 38 : 42); }
         else if (this.scene.fog) { this.scene.fog.near = Math.max(nearBase, distance + 15); this.scene.fog.far = Math.max(farBase, distance + Math.max(76, farBase - nearBase)); }
     }
     render(dt) {
+        if (this.sky.mesh.visible) this.sky.tick(performance.now() / 1000);
         this.shake = Math.max(0, this.shake - dt * 3);
         this.updateCamera(dt);
         if (this.ao) { if (!this.composer) this.makeComposer(); this.composer.render(dt); }

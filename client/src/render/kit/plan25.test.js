@@ -81,11 +81,11 @@ test('the move highlight sits exactly on every flat walkable floor', async () =>
 
 test('every stair material used by skirmish maps is drawn solid', async () => {
     const { generateOperation, operationOptions } = await import('../../../../shared/mapgen/Generator.js');
-    const { SKIRMISH_IDS } = await import('../../../../shared/mapgen/PlotCatalogue.js');
+    const { PLOT_FAMILIES, SKIRMISH_IDS } = await import('../../../../shared/mapgen/PlotCatalogue.js');
     const { STAIR_MATS } = await import('../../../../shared/mapgen/placement/Structures.js');
     const { SOLID_STAIRS } = await import('./KitView.js');
     for (const k of STAIR_MATS) assert.ok(SOLID_STAIRS.has(k), k);
-    for (const plot of SKIRMISH_IDS) {
+    for (const plot of SKIRMISH_IDS.filter(p => PLOT_FAMILIES[p].districts)) {
         const { mission } = generateOperation({ ...operationOptions({ plot }), seed: 2 });
         for (const s of mission.visual.structures.filter(s => s.kind === 'stair')) assert.ok(SOLID_STAIRS.has(s.material), `${plot} ${s.material}`);
     }

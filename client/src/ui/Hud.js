@@ -244,7 +244,6 @@ export class Hud {
             case 'closePanel': this.hidePanel(); return;
             case 'restart': g.restart(); return;
             case 'nextWorld': g.nextWorld(); return;
-            case 'nextOp': g.deployNextOp(arg); return;
             case 'rtab': this.reportTab(arg); return;
             case 'reportCopy': this.copyReport(); return;
             case 'reportJson': if (this.report) downloadJson(`report-${this.report.scenario.id}-${this.report.scenario.seed}-${(this.report.run.at || '').replace(/[:.]/g, '-')}.json`, this.report); return;
@@ -779,8 +778,8 @@ export class Hud {
         this.tutorial?.applyRestrictions?.();
     }
 
-    showReport(report, { saved = true, canEdit = true, campaign = null, spoils = null } = {}) {
-        this.report = report; this.reportOpts = { saved, canEdit, campaign, spoils, tab: this.reportOpts?.tab || 'squad' };
+    showReport(report, { saved = true, canEdit = true, spoils = null } = {}) {
+        this.report = report; this.reportOpts = { saved, canEdit, spoils, next: canEdit && /^(world-|operation$)/.test(report.scenario?.id || ''), tab: this.reportOpts?.tab || 'squad' };
         this.root.classList?.add('match-over');
         this.root.classList?.remove('shooter-mode');
         this.el?.('.aim-reticle')?.classList?.add('hidden');

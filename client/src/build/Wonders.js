@@ -1,14 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRng, hashString } from '../../../shared/util/Rng.js';
-
-const V = (x, y, z) => new THREE.Vector3(x, y, z), plain = g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; };
-const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz))); g.translate(x, y, z); return g; };
-const box = (w, h, d, ...p) => at(new THREE.BoxGeometry(w, h, d), ...p), ball = (r, ...p) => at(new THREE.SphereGeometry(r, 18, 12), ...p), cone = (r, h, ...p) => at(new THREE.ConeGeometry(r, h, 14), ...p), tube = (r0, r1, h, ...p) => at(new THREE.CylinderGeometry(r1, r0, h, 14), ...p), ring = (r, t, ...p) => at(new THREE.TorusGeometry(r, t, 8, 26), ...p);
-const stretch = (g, x, y, z) => { g.scale(x, y, z); return g; };
-const lumpy = (g, rng, k, f = 2.1) => { const p = g.attributes.position, a = rng.next() * 9, b = rng.next() * 9; for (let i = 0; i < p.count; i++) { const v = V(p.getX(i), p.getY(i), p.getZ(i)), n = Math.sin(v.x * f + a) * Math.cos(v.y * f * 1.1 + b) + Math.sin(v.z * f * 1.3 + a * b) * 0.6; v.multiplyScalar(1 + n * k); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
-const bend = (pts, r0, r1, sides = 8) => { const c = new THREE.CatmullRomCurve3(pts), n = 18, g = new THREE.TubeGeometry(c, n, 1, sides, false), p = g.attributes.position; for (let i = 0; i <= n; i++) { const m = c.getPointAt(i / n), r = r0 + (r1 - r0) * i / n; for (let j = 0; j <= sides; j++) { const q = i * (sides + 1) + j; p.setXYZ(q, m.x + (p.getX(q) - m.x) * r, m.y + (p.getY(q) - m.y) * r, m.z + (p.getZ(q) - m.z) * r); } } g.computeVertexNormals(); return g; };
-const spin = (n, f, off = 0) => Array.from({ length: n }, (_, i) => f(off + i / n * Math.PI * 2, i));
+import { at, ball, bend, box, cone, lumpy, plain, ring, spin, stretch, tube, V } from './Shapes.js';
+import { GEAR } from './Gear.js';
 
 const BUILD = {
     orb: () => [[ball(2.4, 0, 2.3, 0), ring(2.42, 0.05, 0, 2.3, 0, Math.PI / 2)], [ring(2.43, 0.07, 0, 2.3, 0, 1.2, 0.4)], []],
@@ -45,7 +39,8 @@ const BUILD = {
     broken_column: () => [[tube(0.42, 0.39, 0.75, 0, 0.62, 0), at(tube(0.4, 0.4, 1.1), 0.9, 0.4, 0.4, 0, 0.6, 1.571)], [box(1.05, 0.3, 1.05, 0, 0.15, 0)], []],
     crops: r => [[...Array.from({ length: 16 }, (_, i) => { const x = -1.4 + (i % 8) * 0.4 + r.next() * 0.1, z = i < 8 ? -0.22 : 0.22, h = 1 + r.next() * 0.25; return bend([V(x, 0, z), V(x + 0.05, h * 0.6, z), V(x + (r.next() - 0.5) * 0.4, h, z + (r.next() - 0.5) * 0.3)], 0.07, 0.02, 4); })], [...Array.from({ length: 24 }, (_, i) => { const x = -1.45 + (i % 12) * 0.265, z = i < 12 ? -0.25 : 0.25, h = 0.45 + r.next() * 0.4, k = r.next() < 0.5 ? -1 : 1; return bend([V(x, h, z), V(x + 0.18 * k, h + 0.2, z + 0.1), V(x + 0.38 * k, h + 0.05, z + 0.15)], 0.055, 0.015, 4); })], []],
     boat: () => [[stretch(at(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), 2.1, 0.75, 0.85).translate(0, 0.78, 0)], [ring(1, 0.06, 0, 0, 0, Math.PI / 2).scale(2.1, 1, 0.85).translate(0, 0.78, 0), box(0.3, 0.06, 1.5, -0.5, 0.62, 0), box(0.3, 0.06, 1.5, 0.6, 0.62, 0)], []],
-    slide: () => [[bend([V(0, 3.4, 0), V(1.3, 3, 0.6), V(1.4, 2.3, -0.8), V(-0.2, 1.7, -1.3), V(-1.4, 1.2, -0.2), V(-0.5, 0.7, 1.2), V(1, 0.35, 1.6)], 0.42, 0.42, 10)], [...[[-0.2, 0, 3.4], [1.35, 0, 2.6], [-1.2, -0.3, 1.2], [0, -1.2, 1.7]].map(([x, z, h]) => tube(0.09, 0.09, h, x, h / 2, z)), box(1.3, 0.12, 1.3, -0.2, 3.1, 0)], []]
+    slide: () => [[bend([V(0, 3.4, 0), V(1.3, 3, 0.6), V(1.4, 2.3, -0.8), V(-0.2, 1.7, -1.3), V(-1.4, 1.2, -0.2), V(-0.5, 0.7, 1.2), V(1, 0.35, 1.6)], 0.42, 0.42, 10)], [...[[-0.2, 0, 3.4], [1.35, 0, 2.6], [-1.2, -0.3, 1.2], [0, -1.2, 1.7]].map(([x, z, h]) => tube(0.09, 0.09, h, x, h / 2, z)), box(1.3, 0.12, 1.3, -0.2, 3.1, 0)], []],
+    ...GEAR
 };
 export const isWonder = id => id.startsWith('w_') && Object.hasOwn(BUILD, id.slice(2));
 export const WONDER_KINDS = Object.keys(BUILD);

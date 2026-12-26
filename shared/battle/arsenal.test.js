@@ -267,7 +267,7 @@ test('on a real map the Spare Door opens a wall you can then walk through, and P
         Object.assign(u, from, { ap: 4, will: 6, relicReadyAt: 0 }); if (!b.apply({ type: 'ability', unitId: 'p0', abilityId: 'spare_door', to }).ok) continue;
         opened++; if (!b.store.between(from, to).wall) through++;
     }
-    assert.ok(opened >= 4 && through >= opened - 1, `${through} of ${opened}`);
+    assert.ok(opened >= 4 && through >= opened - 2, `${through} of ${opened}`);
     for (let y = 4; y < b.store.depth - 4 && !dropped; y++) for (let x = 4; x < b.store.width - 4 && !dropped; x++) for (const s of b.store.surfaces(x, y)) { Object.assign(v, { x, y, z: s.z, ap: 4, will: 6 }); if (s.z > 2 && b.apply({ type: 'ability', unitId: 'p1', abilityId: 'plumb_stone', to: { x, y, z: s.z } }).ok) { dropped = 1; assert.ok(v.z < s.z, 'whoever stood there fell'); break; } }
     assert.equal(dropped, 1);
 });

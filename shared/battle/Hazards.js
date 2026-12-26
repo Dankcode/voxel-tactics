@@ -10,7 +10,19 @@ export class Hazards {
         this.weatherId = this.on && plan?.weather && WEATHERS[plan.weather] ? plan.weather : null; this.weather = WEATHERS[this.weatherId] || null;
         const own = this.on && plan?.strikes && STRIKES[plan.strikes] ? plan.strikes : null;
         this.kinds = [...new Set([own, this.weather?.strikes].filter(Boolean))]; this.lane = plan?.lane || null;
-        this.pending = []; this.exposed = {};
+        this.pending = []; this.exposed = {}; this.vines = null; if (this.on && plan?.vines?.length) this.sow(plan.vines);
+    }
+    ground(x, y, z) { return this.b.store.surfaces(x, y).filter(s => s.headroom >= 1.4 && Math.abs(s.z - z) < 1.3).sort((p, q) => Math.abs(p.z - z) - Math.abs(q.z - z))[0] || null; }
+    sow(seeds) { this.vines = new Map(); this.sprouts = []; this.angry = false; for (const [x, y, h, r] of seeds) { const z = this.b.store.build.base + h - 1; for (let v = -Math.ceil(r); v <= r; v++) for (let u = -Math.ceil(r); u <= r; u++) { if (Math.hypot(u, v) > r - ((x + u) * 7 + (y + v) * 13) % 5 * 0.24) continue; const s = this.ground(x + u, y + v, z); if (s && !this.liquidAt(x + u, y + v, s.z)) this.vines.set(`${x + u},${y + v}`, { x: x + u, y: y + v, z: s.z }); } } }
+    get reader() { return this.vines ? this.b.objective?.item?.carrier || null : null; }
+    vineAt(x, y, z) { const v = this.vines?.get(`${x},${y}`); return !!v && Math.abs(v.z - z) < 0.6; }
+    creep() {
+        const b = this.b, burnt = []; for (const [k, v] of this.vines) if (b.field.surfaceAt(v.x, v.y, v.z) === 'burning' || b.field.isBurning(v.x, v.y, v.z)) { burnt.push(v); this.vines.delete(k); }
+        if (b.objective?.item?.secured) return; for (const u of b.units) if (alive(u) && !u.drone && u.side === 'player' && u.id !== this.reader && this.vineAt(u.x, u.y, u.z)) { b.dealDamage(u, 'legs', 2, { pierce: 99, source: 'vines' }); if (alive(u)) b.giveStatus(u, 'staggered', 1); }
+        const squad = b.units.filter(u => alive(u) && u.side === 'player' && !u.drone), edge = new Map(), rng = this.rng('vines'), n = this.angry || burnt.length ? 4 : 2; if (!squad.length) return;
+        for (const v of this.vines.values()) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = v.x + i, y = v.y + j, k = `${x},${y}`; if (this.vines.has(k) || edge.has(k)) continue; const s = this.ground(x, y, v.z); if (s && !this.liquidAt(x, y, s.z)) edge.set(k, { x, y, z: s.z, d: Math.min(...squad.map(u => Math.hypot(u.x - x, u.y - y))) + rng.next() * 6 }); }
+        const grown = [...edge.values()].sort((p, q) => p.d - q.d || p.x - q.x || p.y - q.y).slice(0, n).map(({ x, y, z }) => ({ x, y, z })); for (const q of grown) this.vines.set(`${q.x},${q.y}`, q); this.angry = false;
+        b.emit({ t: 'vines', grown, burnt });
     }
     get sight() { const w = this.weather; return !w ? 0 : w.gust && this.b.round % 2 === 0 ? w.gust : w.sight || 0; }
     get noise() { return this.weather?.noise ?? 1; }
@@ -25,12 +37,14 @@ export class Hazards {
         if (!this.on) return 0;
         const q = this.liquidAt(n.x, n.y, n.z), w = this.weather; let r = q ? LIQUIDS[q].risk : 0;
         if (this.pending.length && this.markAt(n.x, n.y, n.z)) r += 45;
+        if (this.vines?.size && this.vineAt(n.x, n.y, n.z)) r += 14;
         if (w && (w.shred || w.stress || w.status) && this.open(n.x, n.y, n.z)) r += 4;
         return r;
     }
     about(x, y, z) {
         const out = [], q = this.liquidAt(x, y, z), m = this.markAt(x, y, z);
         if (m) out.push({ kind: 'strike', name: STRIKES[m.kind].name, text: `${STRIKES[m.kind].warn} at the end of round ${m.lands}.` });
+        if (this.vineAt(x, y, z)) out.push({ kind: 'liquid', name: 'Vines', text: 'Whoever ends the round here is hurt and held. They do not touch the person who carries the book. They burn.' });
         if (q) out.push({ kind: 'liquid', name: LIQUIDS[q].name, text: LIQUIDS[q].text });
         return out;
     }
@@ -49,7 +63,7 @@ export class Hazards {
 
     roundEnd() {
         if (!this.on) return;
-        this.land(); this.exposure(); this.plan();
+        this.land(); this.exposure(); if (this.vines) this.creep(); this.plan();
     }
     exposure() {
         const w = this.weather, b = this.b; if (!w) return;
@@ -77,7 +91,7 @@ export class Hazards {
             else for (let i = 0; i < S.count && units.length; i++) {
                 for (let n = 0; n < 30; n++) {
                     const u = units[Math.floor(rng.next() * units.length)], a = rng.next() * Math.PI * 2, r = 1 + rng.next() * 6, x = Math.round(u.x + Math.cos(a) * r), y = Math.round(u.y + Math.sin(a) * r);
-                    const list = b.store.surfaces(x, y).filter(s => s.headroom >= 2), s = S.sky ? list.at(-1) : list.find(q => { const p = b.store.parts[q.part]; return Math.abs(q.z + 1 - b.store.build.base) < 1.2 && (p.kind === 'ground' || p.kind === 'floor' && !(p.level > 0) && !p.roof && !p.deck); });
+                    const list = b.store.surfaces(x, y).filter(s => s.headroom >= 2), s = S.sky ? list.at(-1) : list.find(q => { const p = b.store.parts[q.part]; return p.kind === 'ground' || Math.abs(q.z + 1 - b.store.build.base) < 1.2 && (p.kind === 'floor' && !(p.level > 0) && !p.roof && !p.deck); });
                     if (!s || S.sky && s.clear < OPEN || S.sky && !S.roofs && b.store.parts[s.part].roof && !units.some(q => Math.abs(q.z - s.z) < 1 && Math.hypot(q.x - x, q.y - y) < 7) || spots.some(q => Math.hypot(q.x - x, q.y - y) < 4)) continue;
                     spots.push({ x, y, z: s.z, cells: this.disc(x, y, s.z, S.radius) }); break;
                 }
@@ -140,11 +154,11 @@ export class Hazards {
         const at = new Set(lit.map(c => `${c.x},${c.y}`)); for (const u of this.b.units.filter(alive)) if (at.has(`${u.x},${u.y}`) && this.liquidAt(u.x, u.y, u.z) === 'oil' && !hasStatus(u, 'burning')) this.b.giveStatus(u, 'burning');
         return true;
     }
-    blast(e) { if (this.on && (e.power > 0 || e.element === 'pyro')) this.sparkOil(this.disc(Math.floor(e.x), Math.floor(e.y), e.h - 1, Math.max(1, e.radius))); }
+    blast(e) { if (this.on && this.vines && e.element === 'pyro') this.angry = true; if (this.on && (e.power > 0 || e.element === 'pyro')) this.sparkOil(this.disc(Math.floor(e.x), Math.floor(e.y), e.h - 1, Math.max(1, e.radius))); }
     leave(p, kind) {
         const w = this.b.store, s = w.surfaces(p.x, p.y).find(q => Math.abs(q.z - p.z) < 0.3 && q.headroom >= 2);
         if (!s || this.b.units.some(u => alive(u) && Math.abs(u.x - p.x) < 2 && Math.abs(u.y - p.y) < 2) || !w.openFloor(p.x, p.y, p.z)) return;
         const changes = w.record(() => w.placeProp(kind, p.x + 0.5, p.y + 0.5, p.z + 1, (p.x * 37 + p.y * 71) % 360, 0.9)); if (changes.length) this.b.emit({ t: 'voxels', changes });
     }
-    snapshot() { return { weather: this.weatherId, pending: this.pending.map(p => [p.kind, p.lands, p.x, p.y, p.z, p.cells.length]), exposed: this.exposed }; }
+    snapshot() { return { weather: this.weatherId, pending: this.pending.map(p => [p.kind, p.lands, p.x, p.y, p.z, p.cells.length]), exposed: this.exposed, ...(this.vines ? { vines: [...this.vines.keys()], angry: this.angry } : {}) }; }
 }

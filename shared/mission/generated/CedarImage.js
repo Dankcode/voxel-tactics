@@ -1,7 +1,7 @@
 export const CEDAR_IMAGE_SITE = {
     version: 2, id: 'cedar-image', name: 'Cedar Close · Image Study', theme: 'Suburbs', timeOfDay: 'dusk',
     frame:{width:48,height:40},
-    source: 'docs/design/cedar-close-concept.png',
+    source: 'picture',
     imageSha256: 'a2b8126b2f2f4d677739fc305d69b47accc94a2f43662ac97b95149e6eeea012',
     buildings: [
         { id:'home-left', bounds:[0.06,0.22,0.39,0.55], program:'house',front:'s',storeys:2 },

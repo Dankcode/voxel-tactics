@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createRng, hashString } from '../../../shared/util/Rng.js';
 import { DECALS, SURFACES_ART } from '../../../shared/build/Surfaces.js';
 import { dist, lerp, pointInArea, areaBounds } from '../../../shared/build/Geometry.js';
+import { WEATHERS } from '../../../shared/content/hazards.js';
 import { decalMaterial, linear } from './Sheets.js';
 import { nearOf } from './PartMesh.js';
 
@@ -41,6 +42,8 @@ export class Clutter {
             else if (/paving|cobble|tile|slab|concrete|boards/.test(g)) lay(pick(['crack_a', 'crack_b', 'crack_c', 'stain_a', 'stain_b', 'moss_a', 'moss_b', 'litter_a', 'litter_b', 'leaves_b', 'leaves_c', 'pebbles_a', 'pebbles_c', 'weeds_b', 'puddle_b', 'dust_a', 'footprints']), x, y, span(1, 2.2), { strength: span(0.65, 1) });
             else if (/road/.test(g)) lay(pick(['crack_b', 'stain_b', 'oil_b', 'pebbles_c', 'crack_long']), x, y, span(1.1, 2.4));
         }
+        const sky = WEATHERS[map?.weather], pool = sky?.pool ? { ink: [sky.pool, sky.pool] } : {};
+        if (sky?.particles.some(p => p[0] === 'splash')) for (let n = 0, want = W * D / 40; n < want; n++) { const x = span(1, W - 1), y = span(1, D - 1); if (/road|paving|cobble|tile|slab|concrete/.test(what(x, y) || '')) lay(pick(['puddle_a', 'puddle_b']), x, y, span(1.3, 2.8), pool); }
         for (const s of compiled.scars || []) for (let n = 0; n < 9; n++) { const a = r() * 6.28, q = s.r * span(0.3, 1.5); lay(pick(['pebbles_a', 'pebbles_b', 'dust_a', 'dust_b', 'glass', 'crack_b']), s.x + Math.cos(a) * q, s.y + Math.sin(a) * q, span(1.1, 2.4)); }
         for (const p of store.parts) if (p.kind === 'prop' && p.model) {
             const [x, y] = p.model.at, id = p.model.pieces[0]?.[0] || '', near = (list, n, reach, w0, w1, o = {}) => { for (let i = 0; i < n; i++) { const a = r() * 6.28, q = span(reach * 0.35, reach); lay(pick(list), x + Math.cos(a) * q, y + Math.sin(a) * q, span(w0, w1), o); } };
@@ -83,7 +86,7 @@ export class Clutter {
     }
     apply(view) {
         if (!this.mesh) return; let i = 0;
-        for (const d of this.list) { if (d.part?.broken || d.group && !view.shows({ building: d.group.building, level: d.group.level, bottom: d.p[2] - 0.05 }) || !d.group && d.p[2] > view.cutZ) continue; this.mesh.setMatrixAt(i, d.m); this.at.aA.setXYZ(i, d.ink[0].x, d.ink[0].y, d.ink[0].z); this.at.aB.setXYZ(i, d.ink[1].x, d.ink[1].y, d.ink[1].z); this.at.aCell.setXY(i, d.cell, d.strength); this.at.aNear.setXYZW(i, ...(d.part && view.isOpen({ building: d.part.building, level: d.part.level }) && nearOf(d.part) || FLAT)); i++; }
+        for (const d of this.list) { if (d.part?.broken || d.group && !view.shows({ building: d.group.building, level: d.group.level, bottom: d.p[2] - 0.05 }) || !d.group && (d.p[2] > view.cutZ || view.buildingView?.under)) continue; this.mesh.setMatrixAt(i, d.m); this.at.aA.setXYZ(i, d.ink[0].x, d.ink[0].y, d.ink[0].z); this.at.aB.setXYZ(i, d.ink[1].x, d.ink[1].y, d.ink[1].z); this.at.aCell.setXY(i, d.cell, d.strength); this.at.aNear.setXYZW(i, ...(d.part && view.isOpen({ building: d.part.building, level: d.part.level }) && nearOf(d.part) || FLAT)); i++; }
         this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; for (const a of Object.values(this.at)) a.needsUpdate = true;
     }
     clear() { if (this.mesh) { this.parent.remove(this.mesh); this.geo.dispose(); this.mesh.dispose(); this.mesh = null; } }

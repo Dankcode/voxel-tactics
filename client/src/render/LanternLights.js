@@ -14,6 +14,8 @@ export const DECOR_LIGHT_SPEC = {
     lab_core: { h: 1, arm: 0, range: 11, color: 0x49e3ff, outdoor: false },
     lab_screen: { h: .45, arm: .75, range: 7, color: 0x91dfff, outdoor: false },
     wall_sconce: { h: 0.45, arm: 0.25, range: 8.5, color: 0xffcf88, outdoor: false },
+    glow: { h: 0, arm: 0, range: 8, color: 0xffd9a0, outdoor: false },
+    hall_lamp: { h: -.1, arm: 0, range: 14, color: 0xffe2ae, outdoor: false },
     pendant_lamp: { h: 0.5, arm: 0, range: 9, color: 0xffe6bd, outdoor: false },
     floodlight: { h: 4.1, arm: 0, range: 17, color: 0xeaf4ff, outdoor: true },
     floor_lamp: { h: 1.4, arm: 0, range: 8, color: 0xffc680, outdoor: false },
@@ -130,9 +132,9 @@ export class LanternLights {
                 d.z + spec.h,
                 d.y + 0.5 + Math.cos(d.yaw || 0) * spec.arm
             );
-            p.range = spec.range;
+            p.range = d.range ?? spec.range;
             p.outdoor = spec.outdoor;
-            p.color = spec.color;
+            p.color = d.color ?? spec.color;
             this.spots.push(p);
         }
 
@@ -144,9 +146,18 @@ export class LanternLights {
             const p = new THREE.Vector3(x + .5 + Math.sin(yaw) * spec.arm, z + spec.h, y + .5 + Math.cos(yaw) * spec.arm);
             this.spots.push(Object.assign(p, spec));
         }
-        const cx = (store?.width || 48) / 2;
-        const cz = (store?.depth || 40) / 2;
-        this.assigned = pickStaticSpots(this.spots, this.pool.length, cx, cz);
+        this.centre = [(store?.width || 48) / 2, (store?.depth || 40) / 2];
+        this.assign();
+    }
+
+    setLayer(low = -Infinity, high = Infinity) {
+        if (low === this.low && high === this.high) return;
+        this.low = low; this.high = high; if (this.centre) this.assign();
+    }
+
+    assign() {
+        const low = this.low ?? -Infinity, high = this.high ?? Infinity;
+        this.assigned = pickStaticSpots(this.spots.filter(s => s.y > low && s.y < high), this.pool.length, ...this.centre);
         this.pool.forEach((l, i) => {
             const s = this.assigned[i];
             if (!s) {

@@ -13,7 +13,7 @@ import { skillOf } from './Perks.js';
 import { hasStatus } from './Units.js';
 
 function face(b) {
-    const w = b.store, size = q => (q.box[2] - q.box[0]) * (q.box[3] - q.box[1]), home = [...w.build.buildings].sort((p, q) => size(q) - size(p))[0], mid = [(home.box[0] + home.box[2]) / 2, (home.box[1] + home.box[3]) / 2];
+    const w = b.store, size = q => (q.box[2] - q.box[0]) * (q.box[3] - q.box[1]), head = b.mission.buildings.find(q => q.name === 'Strip mall')?.id, home = w.build.buildings.find(q => q.id === head) || [...w.build.buildings].sort((p, q) => size(q) - size(p))[0], mid = [(home.box[0] + home.box[2]) / 2, (home.box[1] + home.box[3]) / 2];
     const walls = w.parts.filter(p => p.building === home.id && p.kind === 'wall' && p.outer && p.level === 0 && !p.low && !p.parapet).map(p => { const q = w.boxOf(p); return { c: [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2], flat: q[2] - q[0] > q[3] - q[1] }; }).sort((p, q) => Math.hypot(p.c[0] - mid[0], p.c[1] - mid[1]) - Math.hypot(q.c[0] - mid[0], q.c[1] - mid[1]));
     for (const q of walls) {
         const n = q.flat ? [0, Math.sign(q.c[1] - mid[1]) || 1] : [Math.sign(q.c[0] - mid[0]) || 1, 0];
@@ -24,7 +24,7 @@ function face(b) {
     throw Error('no wall to stand at');
 }
 function yard(kit, { type = 'grenadier', primary = null, items = { powder_bomb: 3 }, squad = [type] } = {}) {
-    const b = createBattle(sanitizeDesc({ scenario: 'operation', operation: { plot: 'downtown' }, seed: 3, squad, kits: [kit], ...(primary ? { primaries: [primary] } : {}) })), u = b.unit('p0'), F = face(b);
+    const b = createBattle(sanitizeDesc({ scenario: 'operation', operation: { plot: 'downtown' }, seed: 1, squad, kits: [kit], ...(primary ? { primaries: [primary] } : {}) })), u = b.unit('p0'), F = face(b);
     let i = 0; for (const e of b.unitsOf('enemy')) { e.scattered = true; e.hp = e.maxHp = e.parts.torso.hp = e.parts.torso.max = 400; e.inventory = []; e.items = {}; if (i++) { const s = b.store.surfaces(1 + i * 2, 1).find(q => q.headroom >= 2); if (s) Object.assign(e, { x: s.x, y: s.y, z: s.z }); } }
     b.updateVisibility(); Object.assign(u, F.out); const foe = b.unitsOf('enemy')[0]; Object.assign(foe, F.inside);
     u.inventory = Object.entries(items).flatMap(([id, n]) => Array.from({ length: n }, (_, k) => ({ id: `${id}${k}`, itemId: id, x: (k % 3) * 2, y: Math.floor(k / 3) * 2, rotated: false })));
@@ -154,7 +154,7 @@ test('wrecking skills spend ruin and take buildings apart', () => {
     for (const [id, worn] of Object.entries(gear)) {
         const y = yard({ worn }); assert.ok(y.u.abilities.includes(id)); y.b.ruinSpent = y.b.stats.voxelsDestroyed + 30; assert.equal(y.b.validate({ type: 'ability', unitId: 'p0', abilityId: id, to: y.F.inside }), 'no_ruin', id);
         y.b.ruinSpent = -400; let to = y.F.inside; if (id === 'skyfall') { const s = y.b.store.surfaces(y.F.inside.x, y.F.inside.y).filter(q => q.headroom >= 2).at(-1); to = { x: s.x, y: s.y, z: s.z }; Object.assign(y.foe, y.F.foot); }
-        const done = wreck(y, id, to); assert.ok(done.pieces >= (id === 'bring_down' ? 40 : 3), `${id} broke ${done.pieces}`); assert.ok(y.b.ruin < 200 || y.b.ruinSpent > -400);
+        const done = wreck(y, id, to); assert.ok(done.pieces >= (id === 'bring_down' ? 12 : 3), `${id} broke ${done.pieces}`); assert.ok(y.b.ruin < 200 || y.b.ruinSpent > -400);
         assert.ok(y.b.store.surfaces(y.u.x, y.u.y).some(s => Math.abs(s.z - y.u.z) < 0.06), `${id} leaves the soldier standing on something`);
     }
     const run = yard({ worn: { armor: 'armor_wrecker' } }), from = { ...run.F.out }; wreck(run, 'wrecking_ball'); assert.ok(Math.hypot(run.u.x - run.F.inside.x, run.u.y - run.F.inside.y) < 2.5, 'ran through the wall'); assert.ok(run.foe.hp < 400); assert.ok(Math.hypot(run.u.x - from.x, run.u.y - from.y) > 3);

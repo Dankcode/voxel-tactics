@@ -11,7 +11,6 @@ import { WEAPONS } from '../content/weapons.js';
 import { ENEMIES, UNIT_HP } from '../content/units.js';
 import { PLOT_IDS } from './PlotCatalogue.js';
 import { generateOperation } from './Generator.js';
-import { theaterCatalog, buildLaunchDescriptor } from '../campaign/OperationsTheater.js';
 
 function testArena({ squad = ['grenadier', 'marksman'], players = [{ x: 10, y: 18, z: 1 }, { x: 12, y: 18, z: 1 }], enemies = [], build = null, seed = 7 } = {}) {
     const store = new VoxelStore(28, 28, 12);
@@ -24,20 +23,6 @@ function testArena({ squad = ['grenadier', 'marksman'], players = [{ x: 10, y: 1
     });
     return new Battle({ mission, squad: squad.map(type => ({ type })), seed });
 }
-
-test('campaign theater unlocks all 15 operations in test env including San Francisco Hills and Citadel', () => {
-    const unlocked = theaterCatalog({ completedIds: [], intel: 0, roster: [] });
-    assert.equal(unlocked.length, 15);
-    assert.ok(unlocked.every(op => op.unlocked));
-    assert.ok(unlocked.some(op => op.plot === 'hillside_avenue'));
-    const citadel = unlocked.find(op => op.id === 'op-citadel-push');
-    assert.ok(citadel && citadel.forceLevel === 4);
-    const desc = buildLaunchDescriptor(citadel, { seed: 4242 });
-    assert.equal(desc.seed, 4242);
-    assert.equal(desc.operation.forceLevel, 4);
-    const locked = theaterCatalog({ completedIds: [], intel: 0, roster: [] }, { unlockAll: false });
-    assert.ok(locked.some(op => !op.unlocked));
-});
 
 test('all 12 biomes pass multi-seed generation gates with road-connected parking lots and clean park cover', () => {
     const cleanLots = new Set(['pocket_park', 'plaza', 'civic_green', 'courtyard_park', 'backyard']);

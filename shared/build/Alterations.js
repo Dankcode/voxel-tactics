@@ -1,9 +1,10 @@
 import { surfaceLook } from './Surfaces.js';
 import { shell } from './Wreckage.js';
+import { sized } from './LayoutKit.js';
 
-const outdoors = w => !['atrium', 'stacks', 'mall'].includes(w.layout), free = (s, n, fn) => { for (let i = 0; i < n; i++) fn(s.span(2.5, s.W - 2.5), s.span(2.5, s.D - 2.5), i); };
+const outdoors = w => !['hall', 'arcade'].includes(w.layout), free = (s, n, fn) => { for (let i = 0; i < n; i++) fn(s.span(2.5, s.W - 2.5), s.span(2.5, s.D - 2.5), i); };
 const relook = (s, slots) => { const all = [s.map, ...s.map.buildings.filter(b => b.skin)]; for (const o of all) { const skin = typeof o.skin === 'object' ? o.skin : { extends: o.skin }; o.skin = { ...skin, looks: { ...skin.looks, ...Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, typeof v === 'string' ? surfaceLook(v) : v])) } }; } };
-const SPOTS = [[18.6, 9.8], [25.4, 24.4], [12.2, 16.4], [31.8, 17.6], [18, 29], [26.4, 5.4], [10.4, 5], [33.4, 29.4]], indoors = w => ['atrium', 'stacks', 'mall'].includes(w.layout), within = (s, n, fn) => { const b = halls(s)[0]; if (b) s.shuffle(SPOTS).slice(0, n).forEach(([x, y], i) => b.props.push({ id: `alt${b.props.length + 1}`, x, y, yaw: 0, level: 0, ...fn(i) })); };
+const SPOTS = [[18.6, 9.8], [25.4, 24.4], [12.2, 16.4], [31.8, 17.6], [18, 29], [26.4, 5.4], [10.4, 5], [33.4, 29.4]], indoors = w => ['hall', 'arcade'].includes(w.layout), within = (s, n, fn) => { const b = halls(s)[0]; if (b) s.shuffle(SPOTS).slice(0, n).forEach(([x, y], i) => b.props.push({ id: `alt${b.props.length + 1}`, x, y, yaw: 0, level: 0, ...fn(i) })); };
 const halls = s => s.map.buildings.filter(b => !b.structure && !b.solid && b.blocks.length);
 export const ALTERATIONS = Object.freeze({
     overgrown: { name: 'Overgrown', kind: 'ground', text: 'Trees and hedges have moved in.', fits: w => outdoors(w) && !['snow', 'sand', 'ash'].includes(w.surface), apply(s) { s.map.foliage = s.pick(['summer', 'dark', '#5a7a30/#86a048/#3f5a24']); free(s, 16, (x, y, i) => s.prop(i % 3 ? s.pick(['tree_oak', 'tree', 'shrub', 'shrub']) : 'hedge', x, y, i % 2 ? 90 : 0)); } },
@@ -22,7 +23,7 @@ export const ALTERATIONS = Object.freeze({
     crystals: { name: 'Rift bloom', text: 'Crystals have come up through the ground overnight.', fits: () => true, apply(s) { free(s, 9, (x, y, i) => s.prop('crystal', x, y, i * 40, { scale: 0.7 + (i % 3) * 0.3 })); for (const b of halls(s)) if (b.blocks[0].shape === 'box' && b.size) b.props.push({ id: 'rift', kind: 'crystal', x: b.size[0] / 2, y: b.size[1] / 2, level: 0 }); } },
     market: { name: 'Market day', text: 'Traders from three other worlds have set up in the open.', fits: outdoors, apply(s) { free(s, 10, (x, y, i) => s.prop(['stall', 'stall', 'w_tent', 'crates', 'stall'][i % 5], x, y, i * 90)); } },
     quarantine: { name: 'Quarantined', text: 'Tape, crates and floodlights. The tape faces inwards.', fits: outdoors, apply(s) { free(s, 12, (x, y, i) => s.prop(['cordon', 'crates', 'cordon', 'work_light', 'barrier', 'barrel'][i % 6], x, y, i * 90)); } },
-    witness: { name: 'A second one', text: 'There is one more of them than last time.', fits: w => !!w.mark && outdoors(w), apply(s, w) { free(s, 3, (x, y) => s.prop(`w_${w.mark.kind}`, x, y, s.pick([0, 90, 180]), { scale: (w.mark.scale || 1) * 0.55, art: w.mark.art })); } },
+    witness: { name: 'A second one', text: 'There is one more of them than last time.', fits: w => !!w.mark && !w.boss && outdoors(w), apply(s, w) { free(s, 1, (x, y) => s.prop(`w_${w.mark.kind}`, x, y, s.pick([0, 90, 180]), sized(w.mark))); } },
     hollowed: { name: 'Hollow touched', kind: 'ground', text: 'The Hollow has been here. It left the lights on.', fits: outdoors, apply(s) { s.map.foliage = 'hollow'; s.map.touched = true; free(s, 5, (x, y, i) => s.prop(i % 2 ? 'w_tentacle' : 'w_eyestalk', x, y, i * 70, { scale: 0.75, art: i % 2 ? ['flesh:raw', 'flesh:raw', '!laminate:#ff8a5a'] : ['flesh:raw', 'plaster:#d8c8b0', '!laminate:#d8402f'] })); } }
 });
 const outdoorsMap = s => s.map.outside !== 'dark';

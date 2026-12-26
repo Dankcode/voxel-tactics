@@ -50,21 +50,21 @@ test('the same seed is the same visit; other seeds change the weather, the dange
     for (const w of WORLDS) { const seen = new Set(); for (let s = 1; s <= 30; s++) { const c = climateFor(w, s); seen.add([c.weather, c.strikes, c.liquid && c.pools ? c.liquid : '', c.garrison, ...changesFor(w, s)].join('|')); } assert.ok(seen.size >= 15, `${w.id}: only ${seen.size} kinds of visit in 30`); }
     for (const a of Object.values(ALTERATIONS)) assert.ok(WORLDS.some(w => a.fits(w)), a.name);
 });
-test('no alleys in the worlds: buildings stand at least 6 m apart', () => {
+test('no alleys in the worlds: buildings stand at least 4 m apart', () => {
     const bounds = b => Object.values(boundsOf(b.blocks.filter(k => !(k.from > 0)).flatMap(k => place(place(shapeRing(k), { x: k.x, y: k.y, rot: k.rot || 0 }), b))));
     for (const w of WORLDS) for (const seed of [1, 2]) {
         const list = makeWorld(w.id, seed).buildings.filter(b => !b.structure && !b.solid && b.blocks.length).map(b => [b.name, bounds(b)]);
-        list.forEach(([a, p], i) => list.slice(i + 1).forEach(([b, q]) => { const gx = Math.max(q[0] - p[2], p[0] - q[2]), gy = Math.max(q[1] - p[3], p[1] - q[3]), side = Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > 1.5, line = Math.min(p[2], q[2]) - Math.max(p[0], q[0]) > 1.5; if (side && gx > 0) assert.ok(gx >= 5.9, `${w.id} ${seed}: ${a} and ${b} ${gx.toFixed(1)} m`); if (line && gy > 0) assert.ok(gy >= 5.9, `${w.id} ${seed}: ${a} and ${b} ${gy.toFixed(1)} m`); }));
+        list.forEach(([a, p], i) => list.slice(i + 1).forEach(([b, q]) => { const gx = Math.max(q[0] - p[2], p[0] - q[2]), gy = Math.max(q[1] - p[3], p[1] - q[3]), side = Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > 1.5, line = Math.min(p[2], q[2]) - Math.max(p[0], q[0]) > 1.5; if (side && gx > 0) assert.ok(gx >= 3.9, `${w.id} ${seed}: ${a} and ${b} ${gx.toFixed(1)} m`); if (line && gy > 0) assert.ok(gy >= 3.9, `${w.id} ${seed}: ${a} and ${b} ${gy.toFixed(1)} m`); }));
     }
 });
 
 test('every door has floor on both sides, every stair and ladder can be walked from end to end', () => {
     const maps = [...WORLDS.map((w, i) => [w.id, makeWorld(w.id, 1 + i % 3)]), ...SKIRMISH_IDS.map(p => [p, makeSite(p, 2)])];
     for (const [id, map] of maps) {
-        const m = missionFromMap(map), w = m.store, seen = reachable(w, m.spawns.player[0], Infinity).nodes, walk = (x, y, z) => w.surfaces(Math.floor(x), Math.floor(y)).some(s => Math.abs(s.z - z) < 0.7 && seen.has(`${Math.floor(x)},${Math.floor(y)},${s.z}`));
+        const m = missionFromMap(map), w = m.store, seen = reachable(w, m.spawns.player[0], Infinity).nodes, walk = (x, y, z, reach = 0.7) => w.surfaces(Math.floor(x), Math.floor(y)).some(s => Math.abs(s.z - z) < reach && seen.has(`${Math.floor(x)},${Math.floor(y)},${s.z}`));
         for (const p of w.parts) if (p.kind === 'door' && !p.broken) {
             const a = p.line[0][0], b = p.line.at(-1)[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];
-            for (const side of [1, -1]) assert.ok([0.3, 0.5, 0.7].some(t => [0.6, 1].some(d => walk(a[0] + (b[0] - a[0]) * t + n[0] * d * side, a[1] + (b[1] - a[1]) * t + n[1] * d * side, p.h0 - 1))), `${id}: ${p.ref} leads nowhere`);
+            for (const side of [1, -1]) assert.ok([0.3, 0.5, 0.7].some(t => [0.6, 1].some(d => walk(a[0] + (b[0] - a[0]) * t + n[0] * d * side, a[1] + (b[1] - a[1]) * t + n[1] * d * side, p.h0 - 1, m.buildings.find(q => q.id === p.building)?.within ? 1.2 : 0.7))), `${id}: ${p.ref} leads nowhere`);
         } else if (p.flight && !p.broken) {
             const f = p.flight, c = Math.cos(f.yaw * Math.PI / 180), q = Math.sin(f.yaw * Math.PI / 180), end = (k, h) => [0, -0.6, 0.6].some(v => walk(f.at[0] + c * k - q * v, f.at[1] + q * k + c * v, h - 1));
             assert.ok([-0.6, -1.2, 0.3].some(k => end(k, f.h0)) && [f.run + 0.6, f.run + 1.2, f.run - 0.3].some(k => end(k, f.h1)), `${id}: ${p.ref}`);

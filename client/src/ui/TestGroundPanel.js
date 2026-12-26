@@ -9,7 +9,7 @@ import { BANDS, bandOf, FACTION_MAPS } from '../../../shared/content/factions.js
 import { GARRISONS } from '../../../shared/content/garrisons.js';
 import { WEATHERS } from '../../../shared/content/hazards.js';
 import { WORLDS } from '../../../shared/build/Worlds.js';
-import { PLOT_FAMILIES, PLOT_IDS } from '../../../shared/mapgen/PlotCatalogue.js';
+import { PLOT_FAMILIES, SKIRMISH_IDS } from '../../../shared/mapgen/PlotCatalogue.js';
 import { OPERATION_OBJECTIVES } from '../../../shared/mapgen/Generator.js';
 import { TEST_PRESETS, TEST_LIMITS, TEST_TIMES, ENEMY_TYPES } from '../../../shared/session/TestGround.js';
 import { reportText } from '../../../shared/session/BattleReport.js';
@@ -79,6 +79,7 @@ export class TestGroundPanel {
         this.render();
     }
     dispose() { this.prep.dispose(); }
+    useMap({ scenario, operation, seed }) { Object.assign(this.c, { scenario, seed: Number(seed) || 1, ...(operation?.plot ? { plot: operation.plot } : {}) }); this.clearPreview(); this.fill('[data-tb="place"]', this.placeMarkup()); this.renderBar(); }
     play() { const d = this.validDesc(); if (d) { saveLastSetup({ setup: this.c }); this.hooks.launch(d, { autopilot: this.c.autopilot }, structuredClone(this.c)); } }
     fillSquad() {
         const c = this.c, p = this.prep; p.onChange = null; p.reset(c.squad.slice());
@@ -115,11 +116,10 @@ export class TestGroundPanel {
         const c = this.c, op = c.scenario === OPERATION_ID, district = DISTRICT_MAP_IDS.includes(c.scenario), r = remixParameters(c.remix), world = c.scenario.startsWith('world-') ? c.scenario.slice(6) : null, sides = FACTION_MAPS[world], built = op || world;
         const choice=(label,field,items)=>`<label>${label}<select data-remix="${field}">${items.map(([value,text])=>`<option value="${value}" ${String(r[field])===String(value)?'selected':''}>${text}</option>`).join('')}</select></label>`;
         const pick = (field, label, list) => `<label>${label}<select data-tg-field="${field}">${list.map(([v, text]) => `<option value="${v}" ${String(c[field] ?? '') === String(v) ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`, tick = (field, text) => `<label class="check"><input type="checkbox" data-tg-field="${field}" ${c[field] ? 'checked' : ''}> ${text}</label>`;
-        return `<div class="tb-line"><label>Place<select data-tg-field="scenario"><option value="${OPERATION_ID}" ${op ? 'selected' : ''}>Mission map</option>
+        return `<div class="tb-line"><label>Place<select data-tg-field="scenario"><option value="${OPERATION_ID}" ${op ? 'selected' : ''}>Real place</option>
               <optgroup label="Worlds with rival factions">${WORLDS.filter(w => FACTION_MAPS[w.id]).map(w => `<option value="world-${w.id}" ${w.id === world ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</optgroup>
-              <optgroup label="Worlds">${WORLDS.filter(w => !FACTION_MAPS[w.id]).map(w => `<option value="world-${w.id}" ${w.id === world ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</optgroup>
-              <optgroup label="Old test maps">${FIXTURES.map(m => `<option value="${m.id}" ${m.id === c.scenario ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup></select></label>
-            ${op ? pick('plot', 'Theme', PLOT_IDS.map(id => [id, PLOT_FAMILIES[id].name])) : ''}
+              <optgroup label="Worlds">${WORLDS.filter(w => !FACTION_MAPS[w.id]).map(w => `<option value="world-${w.id}" ${w.id === world ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</optgroup></select></label>
+            ${op ? pick('plot', 'Which one', SKIRMISH_IDS.map(id => [id, PLOT_FAMILIES[id].name])) : ''}
             <label class="tb-seed">Seed<input data-tg-field="seed" type="number" min="0" max="4294967295" value="${esc(c.seed)}"></label><button data-tg="dice">New seed</button></div>
             ${sides ? `<p class="tb-note">At war here: ${sides.map(g => esc(GARRISONS[g].name)).join(', ')}.</p>` : ''}
             <div class="tb-line">${pick('timeOfDay', 'Time', [['', 'As the place has it'], ...TEST_TIMES.map(t => [t, cap(t)])])}${built ? pick('weather', 'Weather', [['', 'As the place has it'], ...Object.entries(WEATHERS).map(([id, w]) => [id, w.name])]) : ''}${pick('objective', 'Win by', [['map', 'The place’s own goal'], ['eliminate', 'Defeating everyone']])}<label>Round limit<input data-tg-field="rounds" type="number" min="${TEST_LIMITS.rounds[0]}" max="${TEST_LIMITS.rounds[1]}" placeholder="None" value="${esc(c.rounds)}"></label><label>Rubble at the start<input data-tg-field="rubble" type="number" min="0" max="200" step="10" value="${esc(c.rubble || 0)}"></label></div>

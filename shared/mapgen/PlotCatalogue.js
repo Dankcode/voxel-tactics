@@ -5,7 +5,28 @@ const SIDES = ['n', 'e', 's', 'w'];
 export const SIDE_VEC = Object.freeze({ n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] });
 export const OPPOSITE = Object.freeze({ n: 's', s: 'n', e: 'w', w: 'e' });
 
-export const PLOT_FAMILIES = Object.freeze({
+const NIGHTS = ['night', 'dusk', 'noir', 'overcast'];
+export const SITE_FAMILIES = Object.freeze({
+    corner_store: { name: 'Corner Store', theme: 'Corner store', times: NIGHTS, text: 'A brick shop and its car park on a crossroads, homes on the other three corners.' },
+    dead_mall: { name: 'Dead Mall', theme: 'Dead mall', times: NIGHTS, text: 'Two galleries over a checkered hall. Half of the shutters are down for good.' },
+    hillside: { name: 'Hillside Terraces', theme: 'Hillside terraces', times: ['dusk', 'overcast', 'night', 'dawn'], text: 'One street half way up a hill. Stairs climb past the houses to two terraces, footbridges cross the cut below.' },
+    mountain: { name: 'Mountain Village', theme: 'Mountain village', times: ['dusk', 'overcast', 'night', 'dawn'], text: 'Two slopes, a stream between them. Cross high on the bridges or go down through the gorge.' },
+    open_mine: { name: 'Open Mine', theme: 'Open mine', times: ['dusk', 'overcast', 'night', 'noir'], text: 'Start on the rim and work down, bench by bench, to the pit floor.' },
+    hill_fort: { name: 'Hill Fort', theme: 'Hill fort', times: ['dusk', 'overcast', 'night', 'dawn'], text: 'Two walled courts stacked on a hilltop. Five stairways lead in, none of them is quiet.' },
+    pharmacy_corner: { name: 'Pharmacy Corner', theme: 'Pharmacy corner', times: ['dusk', 'night', 'noir', 'overcast'], text: 'The tables are still laid, and something has opened in the pharmacy car park.' },
+    registry_office: { name: 'Registry Office', theme: 'Registry office', times: ['dusk', 'overcast', 'night', 'noir'], text: 'Three full floors of desks and files. One bus is still outside.' },
+    freight_yard: { name: 'Freight Yard', theme: 'Freight yard', times: ['dawn', 'overcast', 'dusk', 'night'], text: 'One open freight hall under a gallery, container rows, and a yard where crystal is loaded.' },
+    rift_laboratory: { name: 'Rift Laboratory', theme: 'Rift laboratory', times: ['night', 'noir', 'overcast', 'dusk'], text: 'Down a shaft to a containment core that has been running backwards.' },
+    shelter_station: { name: 'Shelter Station', theme: 'Shelter station', times: ['night', 'noir'], text: 'Four hundred people sheltered on these platforms. The cots are made and the lights are on.' },
+    power_station: { name: 'Power Station', theme: 'Power station', times: ['dusk', 'overcast', 'night', 'noir'], text: 'A turbine hall, a boiler house and a control room behind glass. Come in through the gates, the galleries or the roof.' },
+    school_campus: { name: 'School Campus', theme: 'School campus', times: ['dusk', 'overcast', 'night', 'dawn'], text: 'A gym, a canteen and classrooms around an open court, with a raised garden on one side.' },
+    data_centre: { name: 'Data Centre', theme: 'Data centre', times: ['night', 'noir', 'overcast', 'dusk'], text: 'Aisles of servers under steel galleries, cooling plant next door, offices along the front.' },
+    abbey: { name: 'Hill Abbey', theme: 'Abbey', times: ['dusk', 'overcast', 'dawn', 'night'], text: 'A long nave with side galleries, a bell tower and a round choir, between walled terraces.' },
+    stadium: { name: 'Sports Hall', theme: 'Sports hall', times: ['dusk', 'night', 'overcast', 'noir'], text: 'One great floor with stands on both sides and a gallery all the way round.' },
+    bus_depot: { name: 'Bus Depot', theme: 'Bus depot', times: ['night', 'noir', 'overcast', 'dusk'], text: 'Buses in their bays, a workshop, offices above. Every bay door is a way in.' },
+    research_campus: { name: 'Research Campus', theme: 'Research campus', times: ['night', 'noir', 'overcast', 'dusk'], text: 'A containment core in an open hall, laboratories on both wings and a terrace over the entrance.' }
+});
+export const PLOT_FAMILIES = Object.freeze(Object.assign(Object.create(SITE_FAMILIES), {
     downtown: {
         name: 'Downtown grid', theme: 'Downtown', size: [56, 48], openEdges: true, times: ['noir', 'dusk', 'night-ops', 'overcast', 'night'],
         districts: { commercial: 4, residential: 1.4, plaza: 1.1 },
@@ -58,7 +79,7 @@ export const PLOT_FAMILIES = Object.freeze({
     harbor: {
         name: 'Harbor quay', theme: 'Waterfront', size: [56, 48], openEdges: true, times: ['noir', 'dusk', 'overcast', 'night', 'dawn'],
         districts: { dock: 3.5, industrial: 1.8, commercial: 1.2 },
-        text: 'A warehouse and the harbour office face container lanes, a quay and a moored barge.',
+        text: 'Dock works with two production lines, a loading dock and galleries above, a railway behind and a barge at the quay.',
         roads(rng, LW, LD) {
             const row = rng.pick([LD - 2, 1]), col = rng.pick([1, 2, LW - 3, LW - 2]), cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row]);
@@ -115,7 +136,7 @@ export const PLOT_FAMILIES = Object.freeze({
     airfield: {
         name: 'Airfield', theme: 'Airfield', size: [56, 48], openEdges: true, times: ['night-ops', 'noir', 'dawn', 'overcast', 'dusk'],
         districts: { industrial: 2.2, yard: 2.0, dock: 0.6 },
-        text: 'Two hangars, a round terminal and the control tower beside the runway.',
+        text: 'A long terminal with check-in below and a gallery above, a baggage hall next door and the runway across the road.',
         roads(rng, LW, LD) {
             const row = rng.pick([1, LD - 2]), r2 = row === 1 ? LD - 3 : 2, cells = [];
             for (let lx = 0; lx < LW; lx++) cells.push([lx, row], [lx, r2]);
@@ -127,7 +148,7 @@ export const PLOT_FAMILIES = Object.freeze({
     medical_district: {
         name: 'Medical District', theme: 'Medical', size: [56, 48], openEdges: true, times: ['night', 'noir', 'dusk', 'overcast', 'night-ops'],
         objectiveSpan: 3, districts: { commercial: 2, park: 2.5 },
-        text: 'The clinic, a garden court and a laboratory or recovery wing on one ambulance drive.',
+        text: 'A hospital on three sides of an ambulance court. Two floors, two lobbies, and a covered bridge between the wings.',
         roads(rng, LW, LD) {
             const row = rng.pick([1, LD - 2]);
             return { cells: Array.from({length: LW}, (_, x) => [x,row]), exits: [['w',row],['e',row]], main: row };
@@ -240,11 +261,13 @@ export const PLOT_FAMILIES = Object.freeze({
         districts: { commercial: 3.4, plaza: 1.6 },
         text: 'Two roofs joined by a bridge, a rounded penthouse, a helipad and a lower service terrace.'
     }
-});
+}));
 export const PLOT_IDS = Object.freeze(Object.keys(PLOT_FAMILIES));
 export const SKIRMISH_IDS = Object.freeze([
     'undercity', 'sewer_works', 'lab_descent', 'metro_line', 'prison_complex', 'highway_overpass', 'canal_district', 'skyscraper_rooftop',
-    'downtown', 'medical_district', 'old_quarter', 'suburb', 'cartel_compound', 'industrial', 'harbor', 'airfield'
+    'hillside', 'mountain', 'open_mine', 'hill_fort', 'downtown', 'corner_store', 'dead_mall', 'old_quarter', 'suburb', 'cartel_compound', 'industrial',
+    'pharmacy_corner', 'registry_office', 'freight_yard', 'rift_laboratory', 'shelter_station',
+    'power_station', 'harbor', 'airfield', 'medical_district', 'school_campus', 'data_centre', 'abbey', 'stadium', 'bus_depot', 'research_campus'
 ]);
 
 export const BAND_FAMILIES = new Set(['downtown', 'undercity', 'industrial', 'suburb', 'old_quarter', 'hillside_avenue', 'harbor', 'medical_district', 'military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield']);

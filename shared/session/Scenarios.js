@@ -54,7 +54,6 @@ export function sanitizeDesc(d = {}) {
     if (scenario === OPERATION_ID && DIMENSIONS.includes(d.dimension)) out.dimension = d.dimension;
     if (d.legacy === true) out.legacy = true;
     if (scenario === BUILDER_ID) { if (d.map?.format !== FORMAT) throw Error('A builder battle needs a map'); out.map = d.map; }
-    if (typeof d.campaignOpId === 'string' && /^[a-z0-9-]+$/.test(d.campaignOpId) && d.campaignOpId.length <= 40) out.campaignOpId = d.campaignOpId;
     if (d.kits !== undefined) {
         const list = Array.isArray(out.squad) ? out.squad : (SQUADS[out.squad] || SQUADS.standard);
         if (!Array.isArray(d.kits) || d.kits.length > list.length) throw Error('Invalid kits: expected one per soldier');

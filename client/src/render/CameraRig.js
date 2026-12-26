@@ -5,7 +5,7 @@ export const FOV = 38;
 const TACTICAL_PITCH = 45 * DEG;
 const ORTHO_PITCH = TACTICAL_PITCH;
 export const MIN_DIST = 8, MAX_DIST = 32, DEFAULT_DIST = 27;
-const PITCH_MIN = 30 * DEG, PITCH_MAX = 85 * DEG;
+const PITCH_MIN = 14 * DEG, PITCH_MAX = 85 * DEG;
 const VH_PER_DIST = 22 / 36;
 const STEP = Math.PI / 2, BASE = Math.PI / 4;
 const MARGIN = 0;
@@ -44,7 +44,7 @@ export class CameraRig {
     set viewHeight(h) { this.distance = this.distanceTarget = clampN(h / VH_PER_DIST, MIN_DIST, MAX_DIST); }
 
     pitch() {
-        return clampN((this.isOrtho ? ORTHO_PITCH : TACTICAL_PITCH) + this.pitchOffset, PITCH_MIN, PITCH_MAX);
+        return clampN((this.isOrtho ? ORTHO_PITCH : TACTICAL_PITCH) + this.pitchOffset, this.loose ? -0.6 : PITCH_MIN, PITCH_MAX);
     }
     setPreset(name) {
         this.pitchOffsetTarget=this.pitchOffset=(name==='plan'?85:45)*DEG-TACTICAL_PITCH;

@@ -14,12 +14,13 @@ import { WEATHERS } from '../../../shared/content/hazards.js';
 import { crownMaterial, crownShadow, isTree, treeParts, VARIANTS } from './Trees.js';
 import { BlankMesh } from './BlankMesh.js';
 import { buildSurround } from './Surround.js';
+import { buildColossi } from './Colossi.js';
 import { loadSolid, repaint, solidFor, solidParts } from './Solids.js';
 
 const BLANK = Object.freeze({ wall: 'blank_wall' });
 const resolveSkin = v => (typeof v === 'string' ? v : v?.extends);
 const EVERGREEN = /conifer|cypress/;
-const OUTDOOR = new Set(['road', 'paving', 'cobble', 'gravel', 'roof', 'pitched', 'kerb', 'coping', 'boards', 'soil', 'lawn', 'moss', 'sand', 'ash', 'plate']);
+const OUTDOOR = new Set(['road', 'paving', 'cobble', 'gravel', 'roof', 'pitched', 'kerb', 'coping', 'boards', 'fence', 'soil', 'lawn', 'moss', 'sand', 'ash', 'plate']);
 const CAP = { color: '#4a5157', rough: 1 };
 const at2 = p => `${Math.round(p[0] * 50)},${Math.round(p[1] * 50)}`;
 const keyOf = p => `${p.building || ''}|${p.level || 0}|${p.kind === 'floor' && p.roof ? 'roof' : p.kind === 'roof' ? 'roof' : ''}`;
@@ -56,6 +57,7 @@ export class BuildView {
     dress() {
         this.paintRoads(); this.placeDecor(); if (!this.blank) this.clutter.plan(this);
         if (this.surround) { this.group.remove(this.surround); this.surround.traverse(o => o.geometry?.dispose()); }
+        if (this.colossi) { this.group.remove(this.colossi); for (const m of this.colossi.children) m.geometry.dispose(); this.colossi = null; } if (this.map?.colossi?.length && !this.preview) { this.colossi = buildColossi(this.map, this.compiled, this.looks, this.looksOf({})); this.group.add(this.colossi); }
         this.surround = this.map ? buildSurround(this.map, this.compiled, this.looksOf({}), this.looks, this.painter) : null;
         if (this.surround) { for (const m of this.instances([...(this.surround.userData.trees || []), ...(this.map.horizon || []).map(q => ({ pieces: [[q.kind, 0, 0, 0]], at: [q.x, q.y, this.compiled.base + (q.h || 0)], rot: q.yaw || 0, scale: q.scale || 1, art: q.art, shade: q.shade ?? 0.55 }))].map(model => ({ model, hurt: model.shade ?? 1 })))) this.surround.add(m);
         if (this.weather) { this.group.remove(this.weather); this.weather.userData.dispose(); this.weather = null; } if (this.map?.weather && !this.preview) { this.roofs = shelter(this.store, this.compiled.base); this.weather = buildWeather(this.map.weather, ...this.size, this.compiled.base, this.map.weatherColor, this.roofs); if (this.weather) this.group.add(this.weather); }
@@ -132,7 +134,7 @@ export class BuildView {
         this.applyVisibility();
         return n;
     }
-    tick(maxMs = 6) { this.stepFalling(); liquidTime.value = performance.now() / 1000; if (this.dirty.size) this.flush({ maxMs }); }
+    tick(maxMs = 6) { const whole = !!this.showing?.(); if (whole !== !!this.whole) { this.whole = whole; this.applyVisibility(); } if (this.camera && this.colossi?.visible) this.colossi.userData.update(this.camera(), !!this.showing?.()); this.stepFalling(); liquidTime.value = performance.now() / 1000; if (this.dirty.size) this.flush({ maxMs }); }
     rebuild(key) {
         const g = this.groups.get(key); if (!g) return;
         this.openUp(g, false);
@@ -154,7 +156,7 @@ export class BuildView {
         if (this.isOpen(g)) this.openUp(g, true);
         this.stats.meshes = this.group.children.length;
     }
-    isOpen(g) { return !!g.building && !g.roof && this.buildingView?.levels?.get(g.building) === (g.level || 0); }
+    isOpen(g) { if (this.whole) return false; const open = g.building && !g.roof ? this.buildingView?.levels?.get(g.building) : undefined; return open !== undefined && (open === (g.level || 0) || (g.level || 0) < open && this.buildingView.under?.id === g.building); }
     openUp(g, open) {
         g.open = open;
         for (const m of g.meshes) { const near = m.geometry.userData.near; if (near) { if (open) m.geometry.setAttribute('aNear', near); else m.geometry.deleteAttribute('aNear'); } }
@@ -201,13 +203,13 @@ export class BuildView {
         for (const { model, skin, hurt = 1, self = 'metal', building = null, level = 0, near = null } of list) {
             const wash = new THREE.Color(this.looksOf({ skin }).props.color), tint = wash.clone().multiply(new THREE.Color(model.tint || '#ffffff')).multiplyScalar(0.7 + 0.3 * hurt), set = building ? this.themeAt(building, level, model.at[0], model.at[1])?.set : null;
             const solid = solidFor(model, this.scopeOf(model, building, level)), made = solid && solidParts(solid);
-            for (const [id, dx, dy, dh, size = 1] of made ? [[solid.key, 0, 0, 0, solid.scale]] : model.pieces) {
+            for (const [id, dx, dy, dh, size = 1, dress = null] of made ? [[solid.key, 0, 0, 0, solid.scale]] : model.pieces) {
                 const seed = Math.abs(Math.round(model.at[0] * 7 + model.at[1] * 13)), tree = !made && isTree(id), parts = made || (tree ? treeParts(id, seed % VARIANTS, !EVERGREEN.test(id) && (this.foliage === 'bare' || this.foliage === 'hollow')) : isWonder(id) ? wonderParts(id, seed % VARIANTS) : this.kit?.piece(id)); if (!parts) continue;
                 const a = model.rot * DEG, k = model.scale || 1, ox = (dx * Math.cos(a) - dy * Math.sin(a)) * k, oy = (dx * Math.sin(a) + dy * Math.cos(a)) * k;
                 q.setFromAxisAngle(up, -a); s.setScalar(k * size * (tree ? 0.9 + (seed % 7) * 0.035 : 1)); v.set(model.at[0] + ox, model.at[2] + dh * k, model.at[1] + oy); m4.compose(v, q, s);
                 parts.forEach((part, i) => {
                     const again = part.mean ? repaintLook(part.slot, self, set || {}, { tint: model.tint, art: model.art, palette: this.map?.palette }) : null, coat = again && !again.glow ? repaint(part.mean, again.colors[0]) : null;
-                    const own = SELF[id] || self, look = made ? null : modelLook(part.slot, own, set || {}, { foliage: EVERGREEN.test(id) && this.foliage !== 'hollow' && this.foliage !== 'dark' ? this.map?.surface === 'snow' ? '#3a5546/#aebcc2/#2a3f33' : '#3f5f3c/#557548/#2f4a30' : this.foliage, tint: model.tint, palette: this.map?.palette, art: model.art }), key = `${id}|${i}|${look?.sheet || ''}${look?.glow ? '!' : ''}|${tree || isWonder(id) ? seed % VARIANTS : ''}${again?.glow ? 'lit' : ''}`; let e = inst.get(key); if (!e) inst.set(key, e = { part, lit: !!again?.glow, id, self: own, look, mats: [], cols: [], layers: [[], [], []], hurt: [], near: [] });
+                    const own = SELF[id] || self, look = made ? null : modelLook(part.slot, own, set || {}, { foliage: EVERGREEN.test(id) && this.foliage !== 'hollow' && this.foliage !== 'dark' ? this.map?.surface === 'snow' ? '#3a5546/#aebcc2/#2a3f33' : '#3f5f3c/#557548/#2f4a30' : this.foliage, tint: model.tint, palette: this.map?.palette, art: dress || model.art }), key = `${id}|${i}|${look?.sheet || ''}${look?.glow || ''}|${tree || isWonder(id) ? seed % VARIANTS : ''}${again?.glow ? 'lit' : ''}`; let e = inst.get(key); if (!e) inst.set(key, e = { part, lit: !!again?.glow, id, self: own, look, mats: [], cols: [], layers: [[], [], []], hurt: [], near: [] });
                     e.mats.push(m4.clone()); e.near.push(...(near || [0, 0, 0, 0])); const burnt = id === 'abandoned_car' || made && this.hollow ? 0.42 : 1; const base = made ? wash.clone().multiplyScalar(0.7 + 0.3 * hurt) : tint; e.cols.push(base.r * burnt * (coat?.[0] ?? 1), base.g * burnt * (coat?.[1] ?? 1) * (burnt < 1 || !made ? 0.92 : 1), base.b * burnt * (coat?.[2] ?? 1) * (burnt < 1 || !made ? 0.86 : 1)); if (look) { look.colors.forEach((c, j) => { const l = linear(c); e.layers[j].push(l.x * wash.r, l.y * wash.g, l.z * wash.b); }); e.hurt.push(0.6 + 0.4 * hurt); }
                 });
             }
@@ -222,14 +224,14 @@ export class BuildView {
             return mesh;
         });
     }
-    sheetMaterial(look, twoSided) { const k = `sheet|${look.sheet}|${twoSided}|${!!look.glow}`; let m = this.kitMats.get(k); if (!m) this.kitMats.set(k, m = modelMaterial(look, { twoSided, glow: look.glow })); return m; }
+    sheetMaterial(look, twoSided) { const k = `sheet|${look.sheet}|${twoSided}|${look.glow || 0}`; let m = this.kitMats.get(k); if (!m) this.kitMats.set(k, m = modelMaterial(look, { twoSided, glow: look.glow })); return m; }
     kitMaterial(slot, self) {
         const k = `${slot}|${self}`; let m = this.kitMats.get(k);
         if (!m) { const src = this.kit.material(slot, self, null); m = src.clone(); m.onBeforeCompile = src.onBeforeCompile; if (!m.emissiveIntensity || !src.emissive?.getHex()) litByGrid(m); else nearCut(m); const base = src.customProgramCacheKey?.() || ''; const glows = !!m.emissiveIntensity && !!src.emissive?.getHex(); m.customProgramCacheKey = () => `${base}-grid-near${glows ? '-glow' : ''}`; this.kitMats.set(k, m); }
         return m;
     }
     hungOn(d) {
-        const [x, y, h] = d.model.at, piece = d.model.pieces[0]; if ((piece?.[3] || 0) < 0.9 && !/sconce|wall_/.test(piece?.[0] || '')) return null;
+        const [x, y, h] = d.model.at, piece = d.model.pieces[0]; if (!d.hang && (piece?.[3] || 0) < 0.9 && !/sconce|wall_/.test(piece?.[0] || '')) return null;
         for (const [dx, dy] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) for (const { p, s } of this.store.bucket(x + dx, y + dy)) if (p.kind === 'wall' && p.outer && p.building === d.building && h > p.h0 - 0.3 && h < p.h1 && planGap(s, x, y) < 0.45) return nearOf(p);
         return null;
     }
@@ -243,37 +245,48 @@ export class BuildView {
         for (const [k, list] of by) for (const m of [...this.instances(list.filter(d => !quiet(d))), ...this.plain.meshes(list.filter(quiet))]) { const [b, l] = k.split('|'); m.userData.group = { building: b || null, level: +l, bottom: Math.min(...list.map(d => d.model.at[2])) }; this.group.add(m); this.decorMeshes.push(m); }
     }
     paintRoads() {
-        if (this.roadMesh) { this.group.remove(this.roadMesh); this.roadMesh.geometry.dispose(); }
+        if (this.roadMesh) { this.group.remove(this.roadMesh); this.roadMesh.traverse(o => o.geometry?.dispose()); }
         const bufs = new Buffers(), L = this.looksOf({}), h = this.compiled.base + 0.012, P = this.painter;
         const inRoad = (x, y) => this.groundTop(x, y) != null && Math.abs(this.groundTop(x, y) - this.compiled.base) < 0.02;
         for (const r of this.compiled.paint) {
-            const strip = (off, w, on, gap) => {
+            const strip = (off, w, on, gap, slot = 'paint') => {
                 const a = offsetLine(r.path, off + w / 2, false), b = offsetLine(r.path, off - w / 2, false); let s = 0;
                 for (let i = 0; i < r.path.length - 1; i++) {
                     const len = dist(r.path[i], r.path[i + 1]);
                     for (let u = 0; u < len;) {
                         const phase = (s + u) % (on + gap), draw = phase < on, next = Math.min(len, u + Math.min(1.2, draw ? on - phase : on + gap - phase) + 1e-4);
-                        if (draw && next - u > 0.05) { const q = [lerp(a[i], a[i + 1], u / len), lerp(a[i], a[i + 1], next / len), lerp(b[i], b[i + 1], next / len), lerp(b[i], b[i + 1], u / len)], m = lerp(q[0], q[2], 0.5); if (inRoad(...m) && !this.compiled.paint.some(o => o !== r && pointInArea(o.area, ...m))) P.out(bufs, 'paint', L, [0, 0, 1], q.map(p => [...p, h])); }
+                        if (draw && next - u > 0.05) { const q = [lerp(a[i], a[i + 1], u / len), lerp(a[i], a[i + 1], next / len), lerp(b[i], b[i + 1], next / len), lerp(b[i], b[i + 1], u / len)], m = lerp(q[0], q[2], 0.5); if (inRoad(...m) && !this.compiled.paint.some(o => o !== r && pointInArea(o.area, ...m))) P.out(bufs, slot, L, [0, 0, 1], q.map(p => [...p, h])); }
                         u = next;
                     }
                     s += len;
                 }
             };
-            strip(0, 0.13, 2.2, 2.6); strip(r.width / 2 - 0.35, 0.1, 1e6, 0); strip(-r.width / 2 + 0.35, 0.1, 1e6, 0);
+            strip(0, 0.13, 2.2, 2.6, 'paint_yellow'); strip(r.width / 2 - 0.35, 0.1, 1e6, 0); strip(-r.width / 2 + 0.35, 0.1, 1e6, 0);
         }
-        const b = bufs.map.get('paint'); if (!b) return;
-        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); geo.setIndex(b.idx);
-        this.roadMesh = new THREE.Mesh(geo, this.looks.get(L.paint)); this.roadMesh.receiveShadow = true; this.group.add(this.roadMesh);
+        for (const m of this.compiled.marks || []) {
+            const on = m.dash?.[0] || 1e6, gap = m.dash?.[1] || 0; let s = 0;
+            for (let i = 0; i + 1 < m.path.length; i++) {
+                const p = m.path[i], q = m.path[i + 1], len = dist(p, q); if (len < 0.01) continue; const n = [-(q[1] - p[1]) / len * m.width / 2, (q[0] - p[0]) / len * m.width / 2];
+                for (let u = 0; u < len;) { const phase = (s + u) % (on + gap), draw = phase < on, next = Math.min(len, u + Math.min(1.5, draw ? on - phase : on + gap - phase) + 1e-4); if (draw && next - u > 0.03) { const e = lerp(p, q, u / len), f = lerp(p, q, next / len); P.out(bufs, m.color, L, [0, 0, 1], [[e[0] - n[0], e[1] - n[1]], [f[0] - n[0], f[1] - n[1]], [f[0] + n[0], f[1] + n[1]], [e[0] + n[0], e[1] + n[1]]].map(v => [...v, m.h + 0.012])); } u = next; }
+                s += len;
+            }
+        }
+        this.roadMesh = new THREE.Group();
+        for (const [slot, b] of bufs.map) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); geo.setIndex(b.idx); const mesh = new THREE.Mesh(geo, this.looks.get(L[slot])); mesh.receiveShadow = true; this.roadMesh.add(mesh); }
+        this.group.add(this.roadMesh);
     }
 
     shows(g) {
-        if (g.bottom >= this.cutZ - 0.05) return false;
+        if (this.buildingView?.shut?.(g)) return false; if (this.whole) return true;
+        const open = g.roof && g.building ? this.buildingView?.levels?.get(g.building) : undefined;
+        if (open !== undefined && g.level > open || g.bottom >= this.cutZ - 0.05) return false;
         const top = g.building && this.buildingView?.ceilingOf?.(g.building);
         return !(Number.isFinite(top) && g.bottom >= top - 0.05);
     }
     applyVisibility() {
         for (const g of this.groups.values()) { const on = this.shows(g), open = on && this.isOpen(g); for (const m of g.meshes) m.visible = on; if (open !== !!g.open) this.openUp(g, open); }
         for (const m of this.decorMeshes || []) { m.visible = this.shows(m.userData.group); const near = m.geometry.userData.near; if (near) { if (this.isOpen(m.userData.group)) m.geometry.setAttribute('aNear', near); else m.geometry.deleteAttribute('aNear'); } }
+        const up = !this.buildingView?.under; for (const m of [this.roadMesh, this.surround, this.weather, this.colossi]) if (m) m.visible = up;
         this.marks.apply(this); this.clutter.apply(this);
     }
     setCut(top) { this.cutZ = Number.isFinite(top) ? top : Infinity; this.applyVisibility(); this.refreshLight(true); }
@@ -285,6 +298,7 @@ export class BuildView {
         this.lightStamp = stamp;
         this.grid ||= new LightGrid(this.store.width, this.store.height, this.store.depth);
         const dim = this.interiorVisibility, hall = this.map?.outside === 'dark';
+        if (this.coverStamp !== this.store.version) { this.coverStamp = this.store.version; this.grid.cover((x, y, z) => this.store.isOpaque(x, y, z)); }
         this.grid.fill((x, y, z) => { const c = this.lightAt(x, y, z); return dim?.hiddenAt(x, y, z) ? hall ? [c[0] * 0.62, c[1] * 0.64, c[2] * 0.7] : [c[0] * 0.3, c[1] * 0.33, c[2] * 0.42] : c; });
         this.grid.use();
     }
@@ -317,7 +331,7 @@ class Marks {
     apply(view) {
         this.view = view || this.view; const at = { hole: 0, scorch: 0 }, m = new THREE.Matrix4(), z = new THREE.Vector3(0, 0, 1), q = new THREE.Quaternion(), s = new THREE.Vector3(), spin = new THREE.Quaternion();
         for (const k of this.list) {
-            if (k.part?.broken || (this.view && k.p[2] > this.view.cutZ)) continue;
+            if (k.part?.broken || (this.view && (k.p[2] > this.view.cutZ || this.view.buildingView?.shut?.({ building: k.part?.building, level: k.part?.level || 0 })))) continue;
             q.setFromUnitVectors(z, new THREE.Vector3(k.n[0], k.n[2], k.n[1]).normalize()).multiply(spin.setFromAxisAngle(z, k.spin));
             m.compose(new THREE.Vector3(k.p[0] + k.n[0] * 0.012, k.p[2] + k.n[2] * 0.012, k.p[1] + k.n[1] * 0.012), q, s.setScalar(k.r));
             const near = k.part && this.view?.isOpen?.({ building: k.part.building, level: k.part.level }) && nearOf(k.part); this.meshes[k.kind].geometry.attributes.aNear.setXYZW(at[k.kind], ...(near || [0, 0, 0, 0]));

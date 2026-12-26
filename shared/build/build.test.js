@@ -17,6 +17,9 @@ import { B } from '../content/balance.js';
 import { BUILD_MAPS } from '../../maps/index.js';
 import { SKIRMISH_IDS } from '../mapgen/PlotCatalogue.js';
 import { buildMission, operationMap } from '../session/Scenarios.js';
+import { stranded } from './Roads.js';
+import { FACILITIES } from './Facilities.js';
+import { plain } from './BuildingKit.js';
 import { squareInfo, squareName } from '../battle/SquareInfo.js';
 
 const house = (o = {}) => ({ x: 10, y: 10, levels: [{ height: 3 }], blocks: [{ id: 'a', shape: 'box', x: 0, y: 0, w: 10, d: 8 }], openings: [{ id: 'o1', kind: 'door', block: 'a', side: 's', at: 0.5 }], ...o });
@@ -93,8 +96,8 @@ test('every Skirmish site is built from shapes, all of it in reach, small enough
     for (const plot of SKIRMISH_IDS) for (const seed of [2, 7]) {
         const d = skirmish(plot, { seed }), map = operationMap(d), m = buildMission(d);
         assert.deepEqual(errors(map), [], `${plot} ${seed}`);
-        assert.ok(m.store.build, `${plot} runs on shapes`); assert.ok(map.width * map.depth <= 52 * 42, plot);
-        assert.ok(m.spawns.enemy.length >= 6 && m.spawns.enemy.length <= 12, `${plot}: ${m.spawns.enemy.length}`); assert.equal(m.spawns.player.length, 6, plot);
+        assert.ok(m.store.build, `${plot} runs on shapes`); assert.ok(map.width * map.depth <= 88 * 84, `${plot}: ${map.width} x ${map.depth}`);
+        assert.ok(m.spawns.enemy.length >= 6 && m.spawns.enemy.length <= 16, `${plot}: ${m.spawns.enemy.length}`); assert.equal(m.spawns.player.length, 6, plot);
         for (const r of map.roads) assert.ok(r.width <= (r.surface === 'cobble' ? 9 : 5.6), plot);
         const o = m.objective, at = o.item || (o.zone && { x: Math.round((o.zone.x0 + o.zone.x1) / 2), y: Math.round((o.zone.y0 + o.zone.y1) / 2), z: o.zone.z });
         if (at) { const seen = [...reachable(m.store, m.spawns.player[0], Infinity).nodes.values()]; assert.ok(seen.some(n => Math.hypot(n.x - at.x, n.y - at.y) < 3 && Math.abs(n.z - at.z) < 1), `${plot}: objective in reach`); }
@@ -121,10 +124,11 @@ test('peeking, throwing and calling strikes accept squares at any height', () =>
     const b = createBattle(skirmish('downtown')), r = b.mission.rooms.find(q => q.storey === 1), at = b.store.surfaces(...r.cells[0]).find(q => Math.abs(q.z - r.floorZ) < 0.3);
     assert.ok(!Number.isInteger(at.z)); assert.ok(isSquare(b.store, at)); assert.ok(!isSquare(b.store, { x: 1.5, y: 1, z: 1 })); assert.ok(!isSquare({}, { x: 1, y: 1, z: 1.5 }));
 });
-test('streets are flat and raised ground is flat, straight-edged and on whole squares', () => {
+test('streets are flat or gentle ramps, raised ground is straight-edged and on whole squares, and every vehicle has a road out', () => {
     for (const plot of SKIRMISH_IDS) {
         const map = operationMap(skirmish(plot));
-        for (const g of map.ground) { assert.ok(!g.ramp && g.shape !== 'round'); if (g.surface === 'asphalt') assert.ok(g.h <= 0.05); if (g.rail) assert.ok([g.x, g.y, g.w, g.d].every(Number.isInteger)); }
+        for (const g of map.ground) { assert.ok(g.shape !== 'round' || g.h === undefined || g.h <= 0.12); if (g.ramp) assert.ok(g.lane && Math.abs(g.ramp.to - g.h) / (g.ramp.dir % 180 ? g.d : g.w) <= 0.25, `${plot}: ${g.id} is too steep to drive`); if (g.rail && !/^wing/.test(g.id)) assert.ok([g.x, g.y].every(Number.isInteger) || Math.min(g.w, g.d) <= 4.2, `${plot}: ${g.id}`); }
+        assert.deepEqual(stranded(map), [], plot);
     }
 });
 test('another dimension keeps the site and changes its skin', () => {
@@ -160,21 +164,22 @@ test('rooms tell a story: no item more than three times in a room, no corridor b
     for (const [id, set] of Object.entries(ROOM_SETS)) for (const [name, items] of Object.entries(set.scenes)) { const n = {}; for (const q of items) if (PROPS[q.kind].mat) n[q.kind] = (n[q.kind] || 0) + 1; assert.ok(items.length >= 7, `${id}/${name} is bare`); assert.ok(Math.max(...Object.values(n)) <= 3, `${id}/${name} repeats an item`); assert.equal(new Set(items.map(q => q.id)).size, items.length, `${id}/${name} ids`); }
     assert.equal(ROOM_SETS.corridor, undefined);
 });
-test('no alleys: buildings on a site stand at least 6 m apart', () => {
+test('no alleys: buildings on a site stand at least 4 m apart', () => {
     const bounds = b => boundsOf(b.blocks.filter(k => !(k.from > 0)).flatMap(k => place(place(shapeRing(k), { x: k.x, y: k.y, rot: k.rot || 0 }), b)));
-    for (const plot of SKIRMISH_IDS) for (const seed of [1, 2, 3]) { const list = makeSite(plot, seed).buildings.filter(b => !b.structure && !b.solid && b.blocks.length && b.h > -1).map(b => [b.name, Object.values(bounds(b))]); list.forEach(([a, p], i) => list.slice(i + 1).forEach(([b, q]) => { const gx = Math.max(q[0] - p[2], p[0] - q[2]), gy = Math.max(q[1] - p[3], p[1] - q[3]), ox = Math.min(p[2], q[2]) - Math.max(p[0], q[0]), oy = Math.min(p[3], q[3]) - Math.max(p[1], q[1]); assert.ok(!(oy > 3 && gx >= 0 && gx < 6) && !(ox > 3 && gy >= 0 && gy < 6), `${plot} ${seed}: ${a} and ${b}`); })); }
+    for (const plot of SKIRMISH_IDS) for (const seed of [1, 2, 3]) { const list = makeSite(plot, seed).buildings.filter(b => !b.structure && !b.solid && b.blocks.length && b.h > -1).map(b => [b.name, Object.values(bounds(b))]); list.forEach(([a, p], i) => list.slice(i + 1).forEach(([b, q]) => { const gx = Math.max(q[0] - p[2], p[0] - q[2]), gy = Math.max(q[1] - p[3], p[1] - q[3]), ox = Math.min(p[2], q[2]) - Math.max(p[0], q[0]), oy = Math.min(p[3], q[3]) - Math.max(p[1], q[1]); assert.ok(!(oy > 3 && gx >= 0 && gx < 3.9) && !(ox > 3 && gy >= 0 && gy < 3.9), `${plot} ${seed}: ${a} and ${b}`); })); }
 });
 test('every surface has a picture, three colours per scheme and a version for the Hollow; every slot in use exists', () => {
     const ok = slot => { const [id, k] = slot.split(':'); assert.ok(SURFACES_ART[id]?.schemes[k], slot); };
     for (const [id, a] of Object.entries(SURFACES_ART)) { assert.ok(existsSync(new URL(`../../client/public/assets/surfaces/${id}.jpg`, import.meta.url)), id); assert.ok(a.schemes.hollow, id); assert.equal(a.layers.length, 3); for (const c of Object.values(a.schemes)) assert.ok(c.length === 3 && c.every(v => /^#[0-9a-f]{6}$/.test(v)), id); }
     for (const themes of Object.values(ROOM_THEMES)) for (const t of Object.values(themes)) { for (const k of [t.floor, t.wall, t.dado]) if (k) ok(k); for (const v of Object.values(t.set)) if (v.includes(':')) ok(v); }
     for (const m of Object.values(MODEL_SLOTS)) ok(m.surface); for (const l of Object.values(EXTERIORS)) l.flat().forEach(ok); assert.equal(DECALS.length, 64);
-    for (const id of ['floor', 'floor_upper', 'paving', 'cobble', 'tile', 'slab']) assert.ok(/^(concrete|planks|carpet|vinyl):/.test(resolveLooks('downtown')[id].slot), `${id} must be a plain floor`); for (const themes of Object.values(ROOM_THEMES)) for (const t of Object.values(themes)) assert.ok(/^(concrete|planks|carpet|vinyl):/.test(t.floor), t.floor);
+    for (const id of ['floor', 'floor_upper', 'paving', 'cobble', 'tile', 'slab']) assert.ok(/^(concrete|planks|carpet|vinyl):/.test(resolveLooks('downtown')[id].slot), `${id} must be a plain floor`); for (const themes of Object.values(ROOM_THEMES)) for (const t of Object.values(themes)) assert.ok(/^(concrete|planks|carpet|carpet_tile|vinyl):/.test(t.floor), t.floor);
     assert.notEqual(modelLook('leaves', 'trunk', {}, { foliage: 'red' }).colors[0], modelLook('leaves', 'trunk', {}, { foliage: 'summer' }).colors[0]);
 });
-test('few rooms: no more than two walled rooms on a floor of an ordinary building, three in a school or ward', () => {
+const LARGE = new Set(['Prison workshops', 'Pumping station', 'Exchange hall', 'Bus terminal', 'Tram depot', 'Lorry depot', 'Institute', 'Cathedral', 'Dock works', 'Airport terminal', ...Object.values(FACILITIES).map(f => f({ pick: l => l[0], chance: () => false, span: a => a, rng: { next: () => 0 } }).name)]);
+test('few rooms: no more than two walled rooms on a floor of an ordinary building, three in a school or ward, five in a large facility', () => {
     for (const plot of SKIRMISH_IDS) for (const seed of [1, 2]) { const m = buildMission(skirmish(plot, { seed })), names = new Map(m.buildings.map(b => [b.id, b.name])); for (const b of m.buildings) for (let l = 0; l < b.storeys; l++) {
-        if (/laboratory|Sewer|Central|towers|Pharmacy|Storm|Train/.test(names.get(b.id))) continue; const n = m.rooms.filter(r => r.buildingId === b.id && r.storey === l && r.cells.length >= 9).length; assert.ok(n <= (/school|ward|offices/i.test(b.name) ? 3 : 2), `${plot} ${b.name} floor ${l}: ${n} rooms`);
+        if (/laboratory|Sewer|Central|towers|Pharmacy|Storm|Train/.test(names.get(b.id))) continue; const n = m.rooms.filter(r => r.buildingId === b.id && r.storey === l && r.cells.length >= 9).length; assert.ok(n <= (LARGE.has(b.name) ? 5 : /school|ward|offices|mall/i.test(b.name) ? 3 : 2), `${plot} ${b.name} floor ${l}: ${n} rooms`);
     } }
 });
 test('a stair must lead to a room, a door or the street; one that ends on an empty roof is an error', () => {
@@ -182,7 +187,7 @@ test('a stair must lead to a room, a door or the street; one that ends on an emp
     for (const plot of SKIRMISH_IDS) for (const seed of [1, 5, 9]) assert.deepEqual(errors(operationMap(skirmish(plot, { seed }))).filter(t => /stair/.test(t)), [], plot);
 });
 test('round shapes stay with their themes: laboratories, metro, sewers, tanks, towers and one historic block', () => {
-    const themed = /^(Syndicate headquarters|Field laboratory|Descent laboratory|Central station|Train|Sewer works|Storm drain|Exchange towers|Storage tank|Control tower|West watch tower|East watch tower|Watch tower|Crescent|Pharmacy|Office|Clinic)$/, homes = /^(House|Guest house|Residence|Motel)$/;
+    const themed = /^(Syndicate headquarters|Field laboratory|Descent laboratory|Central station|Train|Sewer works|Storm drain|Exchange towers|Storage tank|Control tower|West watch tower|East watch tower|Watch tower|Crescent|Pharmacy|Office|Clinic|Entrance pavilion|Isolation pods|Institute|Research institute|Abbey|Cathedral)$/, homes = /^(House|Guest house|Residence|Motel)$/;
     let turrets = 0, crescents = 0;
     for (const plot of SKIRMISH_IDS) for (const seed of [1, 2, 3]) for (const b of operationMap(skirmish(plot, { seed })).buildings) {
         const round = (b.blocks || []).some(k => k.corner || k.shape === 'round' || k.points?.length > 4); if (!round) continue;
@@ -191,4 +196,11 @@ test('round shapes stay with their themes: laboratories, metro, sewers, tanks, t
     }
     assert.ok(turrets <= 3 && crescents <= 3);
     for (const theme of ['downtown', 'suburb', 'industrial']) for (const seed of [1, 2, 3]) for (const b of makeMap({ theme, seed }).buildings) assert.ok(b.blocks.every(k => !k.corner && k.shape !== 'round'), `${theme} ${b.name}`);
+});
+test('large facilities: big halls, several ways in, stairs, roof access and nothing out of reach', () => {
+    const c = seed => { let n = seed; const next = () => (n = (n * 16807 + 11) % 2147483647) / 2147483647; return { rng: { next }, pick: l => l[Math.floor(next() * l.length)], chance: p => next() < p, span: (a, b) => a + (b - a) * next() }; };
+    for (const [id, make] of Object.entries(FACILITIES)) for (const seed of [7, 91]) {
+        const b = make(c(seed)), [w, d] = b.size, doc = Object.assign(plain(b), { id: 'f', x: 6, y: 8, rot: 0 }), map = emptyMap({ id: 'f', name: id, width: 64, depth: 48, surface: 'concrete', buildings: [doc] }); map.spawns = { player: [[3, 45]], enemy: [], squads: 0 };
+        assert.ok(w >= 40 && w * d >= 800, `${id} ${w} x ${d}`); assert.deepEqual(errors(map), [], id); const doors = b.openings.filter(o => !(o.level > 0) && /door|roller/.test(o.kind)).length; assert.ok(doors >= 5, `${id} has ${doors} doors`); assert.ok(b.stairs.length >= 3, id); assert.ok(b.ladders.length >= 1, id);
+    }
 });

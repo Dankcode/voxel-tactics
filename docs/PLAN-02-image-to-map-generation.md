@@ -7,7 +7,7 @@ character with caliber-based damage (§8.6).
 
 ## 1. Goal
 
-Give the tool **one picture** (a street photo, a concept painting like `docs/design/cedar-close-concept.png`, a
+Give the tool **one picture** (a street photo, a concept painting, a
 screenshot) and get back a **playable, story-driven Fireteam map**: buildings of **2 to 4 storeys** with furnished,
 purposeful interiors, a mission story, enemy placement that follows from it, and every system working (cover,
 ballistics, destruction, elements, breaching, co-op determinism). The steps:
@@ -98,7 +98,7 @@ A language model, with a design brief written from `docs/mechanics/` and `docs/L
 ### C. Interior concept art (`design.json` → `floors/<building>-<floor>.png`)
 
 For each building floor, an image model renders a **top-down cutaway concept** in the reference picture's style
-(like `cedar-close-concept.png`): labelled rooms, furniture, doors and windows. The prompt is built from the
+: labelled rooms, furniture, doors and windows. The prompt is built from the
 programme, the facade facts from A and a style descriptor taken from the picture. These images:
 
 1. are the **art direction** a human can review and redo before anything is built (`--redo building-2/floor-3`);

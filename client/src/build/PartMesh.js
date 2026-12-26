@@ -64,13 +64,13 @@ export class PartPainter {
             const [W, D] = this.index.size;
             if (m[0] < 0.01 || m[1] < 0.01 || m[0] > W - 0.01 || m[1] > D - 0.01) return;
             const top = q => p.top ?? p.solids.find(s => s.ring.some(r => dist(r, q) < 1e-3))?.topAt(...q) ?? 0;
-            const other = this.index.groundTop(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05) ?? (this.index.map?.outside === 'hills' ? this.index.compiled.base : null), ta = top(a), tb = top(b);
+            const low = this.index.groundTop(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05) ?? (this.index.map?.outside === 'hills' ? this.index.compiled.base : null), other = low != null && p.lid ? Math.max(low, p.solids[0].z0) : low, ta = top(a), tb = top(b);
             if (other == null && this.index.map?.outside === 'void') { const w = -0.9, lo = Math.min(ta, tb) - 2.6; this.out(bufs, 'bank', L, [...n, 0], [[a[0] + n[0] * w, a[1] + n[1] * w, lo], [b[0] + n[0] * w, b[1] + n[1] * w, lo], [...b, tb], [...a, ta]], null, q => 0.25 + 0.75 * Math.max(0, (q[2] - lo) / 2.6)); return; }
             if (other == null && this.index.map?.outside === 'roofs') { this.out(bufs, 'wall', L, [...n, 0], [[...a, -3], [...b, -3], [...b, tb], [...a, ta]]); return; }
             if (other == null || other >= Math.max(ta, tb) - 0.01) return;
             const kerb = Math.max(ta, tb) - other < 0.4;
             this.out(bufs, kerb ? 'kerb' : 'bank', L, [...n, 0], [[...a, other - 0.02], [...b, other - 0.02], [...b, tb], [...a, ta]], null, q => (kerb ? 1 : 0.62 + 0.38 * Math.min(1, (q[2] - other) / 1.6)));
-            if (!kerb) {
+            if (!kerb && !p.lid) {
                 const e = 0.07, w = -0.3, at = (q, k, h) => [q[0] + n[0] * k, q[1] + n[1] * k, h];
                 this.out(bufs, 'coping', L, [...n, 0], [at(a, e, ta - 0.2), at(b, e, tb - 0.2), at(b, e, tb + 0.03), at(a, e, ta + 0.03)]);
                 this.out(bufs, 'coping', L, [0, 0, 1], [at(a, e, ta + 0.03), at(b, e, tb + 0.03), at(b, w, tb + 0.03), at(a, w, ta + 0.03)]);
@@ -101,6 +101,8 @@ export class PartPainter {
 
     draw_wall(bufs, p, L) {
         const hurt = 1 - 0.3 * (1 - p.hp / p.maxHp);
+        if (p.mat === 'privacy_fence') return this.fence(bufs, p, L, hurt);
+        if (p.shut) return this.slats(bufs, p, L, hurt);
         if (p.plain) { for (const s of p.solids) for (const f of s.faces) this.out(bufs, 'wall', L, f.n, f.pts, null, () => hurt); return; }
         const inner = p.outer && !p.parapet ? 'wall_inner' : p.look, foot = p.h0;
         const shade = q => hurt * (0.84 + 0.16 * Math.min(1, (q[2] - foot) / 0.7));
@@ -112,8 +114,8 @@ export class PartPainter {
             for (const [z0, z1] of slabs) {
                 for (const [e, own] of [[0, p.look], [2, inner]]) {
                     const a = q[e], b = q[e + 1], len = dist(a, b), nn = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len, 0], a0 = e ? u + len : u, dir = e ? -1 : 1;
-                    const style = flat && own === 'wall_inner' ? this.index.roomStyle?.(p, (a[0] + b[0]) / 2 + nn[0] * 0.3, (a[1] + b[1]) / 2 + nn[1] * 0.3) : null, rail = p.h0 + 1.05, split = style?.dado && z0 < rail && z1 > rail;
-                    for (const [y0, y1, slot] of style ? (split ? [[z0, rail, style.dado], [rail, z1, style.wall]] : [[z0, z1, style.dado && z1 <= rail ? style.dado : style.wall]]) : [[z0, z1, own]]) this.out(bufs, slot, L, nn, [[...a, y0], [...b, y0], [...b, y1], [...a, y1]], (pt, k) => [k === 0 || k === 3 ? a0 : a0 + dir * len, pt[2]], shade, bend(q, e, nn));
+                    const style = flat && own === 'wall_inner' ? this.index.roomStyle?.(p, (a[0] + b[0]) / 2 + nn[0] * 0.3, (a[1] + b[1]) / 2 + nn[1] * 0.3) : null, rail = p.h0 + 1.05, split = style?.dado && z0 < rail && z1 > rail, bands = style?.bands || (style?.band ? [[1.5, 1.9, style.band]] : null), cuts = bands ? [z0, ...[...(style.dado ? [rail] : []), ...bands.flatMap(c => [p.h0 + c[0], p.h0 + c[1]])].filter(v => v > z0 + 0.01 && v < z1 - 0.01).sort((c, d) => c - d), z1] : null, on = v => bands.find(c => v > p.h0 + c[0] && v < p.h0 + c[1])?.[2] || (style.dado && v < rail ? style.dado : style.wall);
+                    for (const [y0, y1, slot] of cuts ? cuts.slice(1).map((v, k) => [cuts[k], v, on((cuts[k] + v) / 2)]) : style ? (split ? [[z0, rail, style.dado], [rail, z1, style.wall]] : [[z0, z1, style.dado && z1 <= rail ? style.dado : style.wall]]) : [[z0, z1, own]]) this.out(bufs, slot, L, nn, [[...a, y0], [...b, y0], [...b, y1], [...a, y1]], (pt, k) => [k === 0 || k === 3 ? a0 : a0 + dir * len, pt[2]], shade, bend(q, e, nn));
                 }
                 if (z1 === p.h1 && !p.parapet) this.out(bufs, p.low ? 'trim' : 'cap', L, [0, 0, 1], q.map(r => [...r, z1]));
                 else if (o && z1 === o.h0) this.out(bufs, 'trim', L, [0, 0, 1], q.map(r => [...r, z1]));
@@ -135,13 +137,30 @@ export class PartPainter {
         if (p.parapet) { this.band(bufs, 'trim', L, p.line, 0.05, -0.29, p.h1 - 0.02, p.h1 + 0.07); return; }
         if (p.outer) {
             const doorway = o && o.sill < 0.1;
-            if (p.level === 0 && !doorway) this.band(bufs, 'trim', L, p.line, 0.035, -0.02, p.h0 - 0.1, p.h0 + Math.min(0.38, o ? Math.max(0.05, o.sill) : 0.38), { bottom: false });
+            if (p.level === 0 && !doorway) this.band(bufs, L.plinth ? 'plinth' : 'trim', L, p.line, 0.035, -0.02, p.h0 - 0.1, p.h0 + Math.min(0.38, o ? Math.max(0.05, o.sill) : 0.38), { bottom: false });
             this.band(bufs, 'trim', L, p.line, 0.045, -0.02, p.h1 - 0.26, p.h1 - 0.02);
+            if (L.quoin && p.bends) for (const [on, q, at] of [[p.bends[0], p.line[0], 0], [p.bends[1], p.line[n - 1], 1]]) if (on) { const w = 0.13 / dist(q[0], q[1]); if (w < 0.5) this.prism(bufs, 'quoin', L, shift(slice(q, at ? 1 - w : 0, at ? 1 : w), 0.025, -0.02), p.h0, p.h1 - 0.25); }
         }
         if (p.outer || p.look === 'wall_inner') {
             if (!(o && o.sill < 0.12)) for (const q of p.line) this.prism(bufs, 'trim', L, shiftIn(q, 0.018), p.h0, p.h0 + 0.1);
         }
         if (o) this.frame(bufs, p, o, L);
+    }
+    slats(bufs, p, L, hurt) {
+        const n = Math.max(3, Math.round((p.h1 - p.h0) / 0.13)), high = (p.h1 - p.h0) / n;
+        for (const q of p.line) {
+            for (let i = 0; i < n; i++) this.prism(bufs, 'slats', L, shift(q, i % 2 ? 0.012 : 0, null, i % 2 ? 0.012 : 0), p.h0 + i * high, p.h0 + (i + 1) * high, { top: false, shade: () => hurt * (i % 2 ? 1 : 0.8) });
+            this.prism(bufs, 'slats', L, shift(q, 0.05, null, 0.05), p.h0, p.h0 + 0.07, { shade: () => hurt * 0.7 }); this.prism(bufs, 'slats', L, shift(q, 0.12, null, 0.02), p.h1 - 0.26, p.h1, { bottom: true, shade: () => hurt * 0.9 });
+        }
+    }
+    fence(bufs, p, L, hurt) {
+        if (p.opening) return;
+        p.line.forEach((q, i) => {
+            const len = dist(q[0], q[1]), n = Math.max(1, Math.round(len / 0.17)), mid = [0, 1, 2, 3].map(k => lerp(q[k], q[3 - k], 0.5)), board = (t0, t1, out, inn, z0, z1, o) => this.prism(bufs, 'fence', L, shift(slice([mid[0], mid[1], mid[1], mid[0]], t0, t1), out, inn), z0, z1, o);
+            for (let k = 0; k < n; k++) { const r = hash(q[0][0] + k * 0.7, q[0][1] + k * 0.3, p.h0), top = p.h1 - 0.02 - (r > 0.93 ? 0.22 : r * 0.05), tone = hurt * (0.78 + 0.3 * hash(k, q[0][0], q[0][1])); board((k + 0.05) / n, (k + 0.95) / n, 0.035, 0.005, p.h0 + 0.04, top, { shade: () => tone }); }
+            for (const h of [0.32, 0.72]) board(0, 1, 0.005, -0.045, p.h0 + (p.h1 - p.h0) * h, p.h0 + (p.h1 - p.h0) * h + 0.09, { bottom: true, shade: () => hurt * 0.8 });
+            for (const t of i === p.line.length - 1 ? [0, 1] : [0]) { const w = 0.05 / len, at = Math.max(w, Math.min(1 - w, t)); board(at - w, at + w, 0.05, -0.06, p.h0 - 0.1, p.h1 + 0.06, { shade: () => hurt * 0.86 }); }
+        });
     }
     frame(bufs, p, o, L) {
         if (o.torn) return;
@@ -170,6 +189,20 @@ export class PartPainter {
             const turn = (i ? 180 : 0) + base + (p.open ? (i ? -1 : 1) * inward * 82 : 0);
             const quad = (u0, u1, v0, v1) => { const q = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(c => { const r = rotatePt(c, turn * DEG); return [r[0] + hinge[0], r[1] + hinge[1]]; }); return q; };
             const slot = p.material_locked ? 'metal' : 'door', z0 = p.h0 + 0.02, z1 = p.h1 - 0.08;
+            if (p.opening.slide) {
+                const half = total / 2, shift = p.open ? (i ? 1 : -1) * (half - 0.1) : 0, off = p.open ? -0.17 * inward : 0, slab = (u0, u1, t, h0, h1, look, o) => this.prism(bufs, look, L, [[u0, -t], [u1, -t], [u1, t], [u0, t]].map(([u, v]) => [a[0] + dir[0] * (u + shift) - dir[1] * (v + off), a[1] + dir[1] * (u + shift) + dir[0] * (v + off)]), h0, h1, o), u0 = i * half + 0.012, u1 = u0 + half - 0.024;
+                slab(u0, u1, 0.03, z0, z0 + 0.98, 'wall'); slab(u0, u1, 0.03, z1 - 0.16, z1, 'wall', { bottom: true }); for (const [v0, v1] of [[u0, u0 + 0.13], [u1 - 0.13, u1]]) slab(v0, v1, 0.03, z0 + 0.98, z1 - 0.16, 'wall'); slab(u0 + 0.13, u1 - 0.13, 0.01, z0 + 0.98, z1 - 0.16, 'glass', { top: false }); slab(u0 + 0.1, u1 - 0.1, 0.036, z0 + 0.94, z0 + 0.99, 'frame', { bottom: true }); slab(i ? u0 - 0.012 : u1 - 0.03, i ? u0 + 0.03 : u1 + 0.012, 0.036, z0, z1, 'frame'); continue;
+            }
+            if (p.opening.sectional) {
+                const slat = (u0, u1, t, h0, h1, look, o) => this.prism(bufs, look, L, [[u0, -t], [u1, -t], [u1, t], [u0, t]].map(([u, v]) => [a[0] + dir[0] * u - dir[1] * v, a[1] + dir[1] * u + dir[0] * v]), h0, h1, o);
+                if (p.open) { slat(0.04, total - 0.04, 0.05, z1 - 0.3, z1, 'shutter', { bottom: true }); break; }
+                const rows = 4, high = (z1 - z0) / rows, cols = Math.max(2, Math.round(total / 0.98));
+                for (let r = 0; r < rows; r++) {
+                    slat(0.03, total - 0.03, 0.025, z0 + r * high, z0 + (r + 1) * high - 0.025, 'shutter');
+                    for (let k = 0; k < cols; k++) slat(0.1 + k * (total - 0.1) / cols, (k + 1) * (total - 0.1) / cols, r === rows - 1 ? 0.032 : 0.036, z0 + (r + 0.2) * high, z0 + (r + 0.78) * high, r === rows - 1 ? 'pane' : 'shutter', r === rows - 1 ? { bottom: true } : { bottom: true, shade: () => 0.9 });
+                }
+                slat(total / 2 - 0.12, total / 2 + 0.12, 0.05, z0 + 0.62, z0 + 0.67, 'metal', { bottom: true }); break;
+            }
             if (p.opening.glazed) {
                 for (const [u0, u1] of [[0, 0.09], [w - 0.09, w]]) this.prism(bufs, 'frame', L, quad(u0, u1, -0.025, 0.025), z0, z1);
                 for (const [h0, h1] of [[z0, z0 + 0.2], [z1 - 0.1, z1]]) this.prism(bufs, 'frame', L, quad(0.09, w - 0.09, -0.025, 0.025), h0, h1, { bottom: true });
@@ -181,30 +214,64 @@ export class PartPainter {
             this.prism(bufs, 'metal', L, quad(w - 0.12, w - 0.05, -0.07, 0.07), z0 + 0.98, z0 + 1.04, { bottom: true });
         }
     }
-    draw_stair(bufs, p, L) {
-        if (p.step) { for (const s of p.solids) for (const f of s.faces) this.out(bufs, p.look, L, f.n, f.pts, null, f.kind === 'side' ? () => 0.82 : one); return; }
-        const { at, yaw, run, width, h0, h1, solid } = p.flight, steps = Math.max(2, Math.round((h1 - h0) / 0.18)), go = run / steps, rise = (h1 - h0) / steps;
-        const quad = (u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(c => { const r = rotatePt(c, yaw * DEG); return [r[0] + at[0], r[1] + at[1]]; });
-        for (let i = 0; i < steps; i++) {
-            const top = h0 + rise * (i + 1), low = solid ? h0 : Math.max(h0, top - 0.42);
-            this.prism(bufs, p.look, L, quad(i * go, (i + 1) * go, -width / 2, width / 2), low, top, { skip: i < steps - 1 && solid ? [] : [], bottom: !solid, shade: q => (q[2] > top - 0.01 ? 1 : 0.8) });
-            this.prism(bufs, 'trim', L, quad(i * go - 0.02, i * go + 0.04, -width / 2, width / 2), top - 0.03, top + 0.006);
+    bar(bufs, slot, L, a, b, w, h, shade = one) {
+        const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], flat = Math.hypot(dx, dy); if (flat < 1e-4) return;
+        const u = [dx / flat, dy / flat], len = Math.hypot(flat, dz), up = [-u[0] * dz / len, -u[1] * dz / len, flat / len], on = [u[0] * flat / len, u[1] * flat / len, dz / len], back = n => n.map(v => -v);
+        const at = (p, s, k) => [p[0] + u[1] * w / 2 * s, p[1] - u[0] * w / 2 * s, p[2] + h / 2 * k], side = (n, ...pts) => this.out(bufs, slot, L, n, pts, null, shade);
+        side([u[1], -u[0], 0], at(a, 1, -1), at(b, 1, -1), at(b, 1, 1), at(a, 1, 1)); side([-u[1], u[0], 0], at(b, -1, -1), at(a, -1, -1), at(a, -1, 1), at(b, -1, 1));
+        side(up, at(a, 1, 1), at(b, 1, 1), at(b, -1, 1), at(a, -1, 1)); side(back(up), at(a, -1, -1), at(b, -1, -1), at(b, 1, -1), at(a, 1, -1));
+        side(back(on), at(a, -1, -1), at(a, 1, -1), at(a, 1, 1), at(a, -1, 1)); side(on, at(b, 1, -1), at(b, -1, -1), at(b, -1, 1), at(b, 1, 1));
+    }
+    wedge(bufs, slot, cap, L, q, low, tops, over = 0) {
+        q.forEach((a, i) => { const k = (i + 1) % q.length, b = q[k], len = dist(a, b); if (len > 1e-4) this.out(bufs, slot, L, [(b[1] - a[1]) / len, -(b[0] - a[0]) / len, 0], [[...a, low], [...b, low], [...b, tops[k]], [...a, tops[i]]], null, p => 0.72 + 0.28 * Math.min(1, (p[2] - low) / 1.4)); });
+        const mid = q.reduce((n, p) => [n[0] + p[0] / q.length, n[1] + p[1] / q.length], [0, 0]), wide = q.map(p => { const v = [p[0] - mid[0], p[1] - mid[1]], l = Math.hypot(...v) || 1; return [p[0] + v[0] / l * over, p[1] + v[1] / l * over]; });
+        const e0 = [q[1][0] - q[0][0], q[1][1] - q[0][1], tops[1] - tops[0]], e1 = [q[3][0] - q[0][0], q[3][1] - q[0][1], tops[3] - tops[0]], n = [e0[1] * e1[2] - e0[2] * e1[1], e0[2] * e1[0] - e0[0] * e1[2], e0[0] * e1[1] - e0[1] * e1[0]], l = Math.hypot(...n) || 1;
+        if (over) wide.forEach((a, i) => { const k = (i + 1) % q.length, b = wide[k], len = dist(a, b); if (len > 1e-4) this.out(bufs, cap, L, [(b[1] - a[1]) / len, -(b[0] - a[0]) / len, 0], [[...a, tops[i] - 0.02], [...b, tops[k] - 0.02], [...b, tops[k] + 0.06], [...a, tops[i] + 0.06]]); });
+        this.out(bufs, cap, L, n.map(v => v / l), wide.map((p, i) => [...p, tops[i] + (over ? 0.06 : 0)]));
+    }
+    balustrade(bufs, L, a, b, { ends = [true, true], drop = 0, high = 0.96, mids = true } = {}) {
+        const len = dist(a, b); if (len < 0.05) return;
+        const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], at = (t, h) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t + h], wood = /^wood/.test(L.rail?.sheet || '');
+        const post = (slot, t, s, z0, z1) => { const p = at(t, 0), v = [-u[1], u[0]]; this.prism(bufs, slot, L, [[-s, -s], [s, -s], [s, s], [-s, s]].map(([x, y]) => [p[0] + u[0] * x + v[0] * y, p[1] + u[1] * x + v[1] * y]), p[2] + z0, p[2] + z1); };
+        if (L.rail_glass && mids) {
+            const n = Math.max(1, Math.round(len / 1.1)), v = [-u[1], u[0]]; this.bar(bufs, 'rail', L, at(0, high - 0.02), at(1, high - 0.02), 0.07, 0.05); this.bar(bufs, 'rail', L, at(0, 0.06), at(1, 0.06), 0.05, 0.05);
+            const quad = [-1, 1].map(k => [at(0, 0.1), at(1, 0.1), at(1, high - 0.08), at(0, high - 0.08)].map(p => [p[0] + v[0] * 0.006 * k, p[1] + v[1] * 0.006 * k, p[2]])); this.out(bufs, 'rail_glass', L, [-v[0], -v[1], 0], quad[0]); this.out(bufs, 'rail_glass', L, [v[0], v[1], 0], quad[1].reverse());
+            for (let i = 0; i <= n; i++) if (i && i < n || ends[i ? 1 : 0]) post('rail', i / n, 0.028, -drop, high - 0.03); return;
         }
-        for (const v of [-width / 2 + 0.03, width / 2 - 0.07]) for (let i = 0; i < steps; i++) {
-            const z = h0 + rise * (i + 1);
-            this.prism(bufs, 'metal', L, quad(i * go, (i + 1) * go + 0.01, v, v + 0.04), z + 0.86, z + 0.92, { bottom: true });
-            if (i % 4 === 0) this.prism(bufs, 'metal', L, quad(i * go + go / 2 - 0.02, i * go + go / 2 + 0.02, v, v + 0.04), z, z + 0.88);
+        if (wood && mids) {
+            const n = Math.max(1, Math.round(len / 0.2)); this.bar(bufs, 'rail', L, at(0, high - 0.03), at(1, high - 0.03), 0.075, 0.055); this.bar(bufs, 'baluster', L, at(0, 0.13), at(1, 0.13), 0.045, 0.04);
+            for (let i = 1; i < n; i++) post('baluster', i / n, 0.013, 0.13 - drop * 0, high - 0.05);
+            ends.forEach((on, i) => { if (on) { post('baluster', i, 0.042, -drop, high + 0.05); post('rail', i, 0.058, high + 0.05, high + 0.09); } }); return;
+        }
+        const n = Math.max(1, Math.round(len / 1.3)); this.bar(bufs, 'rail', L, at(0, high - 0.025), at(1, high - 0.025), 0.052, 0.05); if (mids) for (const h of [0.34, 0.63]) this.bar(bufs, 'rail', L, at(0, h * high), at(1, h * high), 0.022, 0.022);
+        for (let i = 0; i <= n; i++) if (i && i < n || ends[i ? 1 : 0]) post('rail', i / n, i && i < n ? 0.02 : 0.03, -drop, high - (i && i < n ? 0.04 : -0.01));
+    }
+    draw_stair(bufs, p, L) {
+        if (p.step) { for (const s of p.solids) for (const f of s.faces) this.out(bufs, p.look, L, f.n, f.pts, null, f.kind === 'side' ? () => 0.82 : one); if (p.edge) { const [a, b] = p.edge; this.bar(bufs, 'rail', L, [a[0], a[1], a[2] + 0.93], [b[0], b[1], b[2] + 0.93], 0.05, 0.05); this.bar(bufs, 'rail', L, [a[0], a[1], a[2] + 0.5], [b[0], b[1], b[2] + 0.5], 0.022, 0.022); this.prism(bufs, 'rail', L, [[-0.016, -0.016], [0.016, -0.016], [0.016, 0.016], [-0.016, 0.016]].map(q => [b[0] + q[0], b[1] + q[1]]), b[2] - 0.05, b[2] + 0.92); } return; }
+        const { at, yaw, run, width, h0, h1, solid, sides = ['open', 'open'], cheeks } = p.flight, steps = Math.max(2, Math.round((h1 - h0) / 0.18)), go = run / steps, rise = (h1 - h0) / steps, half = width / 2;
+        const spot = (u, v) => { const r = rotatePt([u, v], yaw * DEG); return [r[0] + at[0], r[1] + at[1]]; }, quad = (u0, u1, v0, v1) => [spot(u0, v0), spot(u1, v0), spot(u1, v1), spot(u0, v1)], line = u => h0 + rise + (h1 - h0) * u / run;
+        for (let i = 0; i < steps; i++) {
+            const top = h0 + rise * (i + 1);
+            this.prism(bufs, p.look, L, quad(i * go - (solid ? 0 : 0.03), (i + 1) * go, -half, half), solid ? h0 : top - 0.06, top, { bottom: !solid, shade: q => (q[2] > top - 0.01 ? 1 : 0.78) });
+            this.prism(bufs, 'trim', L, quad(i * go - 0.02, i * go + 0.035, -half, half), top - 0.03, top + 0.005);
+        }
+        if (!solid) for (const v of [-half + 0.03, half - 0.03]) this.bar(bufs, 'rail', L, [...spot(0, v), line(0) - 0.2], [...spot(run, v), line(run) - 0.2], 0.05, 0.26);
+        for (const [i, side] of [-1, 1].entries()) {
+            const kind = sides[i];
+            if (cheeks) {
+                const v0 = side > 0 ? half : -half - 0.26, v1 = v0 + 0.26, low = Math.min(h0, p.flight.foot ?? h0) - 0.05, lift = 0.2, block = (u, z) => this.wedge(bufs, 'bank', 'coping', L, quad(u - 0.2, u + 0.2, v0 - 0.05, v1 + 0.05), low, [z, z, z, z], 0.05);
+                this.wedge(bufs, 'bank', 'coping', L, quad(0, run, v0, v1), low, [line(0) + lift, line(run) + lift, line(run) + lift, line(0) + lift], 0.02); block(0, line(0) + 0.42); block(run + 0.05, line(run) + 0.42);
+                if (h1 - h0 > 1.3) { const v = (v0 + v1) / 2; this.balustrade(bufs, L, [...spot(0.2, v), line(0.2) + lift], [...spot(run - 0.15, v), line(run - 0.15) + lift], { drop: 0.05, high: 0.76, mids: false }); }
+            } else if (kind === 'wall') {
+                const v = side * (half - 0.07), a = [...spot(0.1, v), line(0.1) + 0.9], b = [...spot(run - 0.1, v), line(run - 0.1) + 0.9]; this.bar(bufs, 'rail', L, a, b, 0.05, 0.05);
+                for (const t of [0.12, 0.5, 0.88]) { const c = lerp(a, b, t), q = spot(run * t, side * (half + 0.12)), z = a[2] + (b[2] - a[2]) * t - 0.05; this.bar(bufs, 'rail', L, [c[0], c[1], z], [q[0], q[1], z], 0.03, 0.03); }
+            } else { const v = side * (half - 0.05); this.balustrade(bufs, L, [...spot(0.07, v), line(0.07)], [...spot(run - 0.07, v), line(run - 0.07)], { drop: rise + 0.03 }); }
         }
     }
     draw_railing(bufs, p, L) {
         if (p.mesh) return this.mesh(bufs, p, L);
-        for (const q of p.line) {
-            const len = dist(q[0], q[1]), n = Math.max(1, Math.round(len / 0.14));
-            this.prism(bufs, 'metal', L, shift(q, 0.012, null, 0.012), p.h1 - 0.06, p.h1, { bottom: true });
-            this.prism(bufs, 'metal', L, q, p.h0 + 0.1, p.h0 + 0.14, { bottom: true });
-            for (let i = 1; i < n; i++) this.prism(bufs, 'metal', L, shift(slice(q, i / n - 0.009 / len, i / n + 0.009 / len), -0.02, null, -0.02), p.h0 + 0.12, p.h1 - 0.05, { top: false });
-        }
-        for (const q of [slice(p.line[0], 0, 0.05 / dist(p.line[0][0], p.line[0][1])), slice(p.line.at(-1), 1 - 0.05 / dist(p.line.at(-1)[0], p.line.at(-1)[1]), 1)]) this.prism(bufs, 'metal', L, q, p.h0, p.h1);
+        const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, p.h0], last = p.line.length - 1;
+        p.line.forEach((q, i) => this.balustrade(bufs, L, mid(q[0], q[3]), mid(q[1], q[2]), { high: p.h1 - p.h0, ends: [i === 0, i === last] }));
     }
     mesh(bufs, p, L) {
         for (const q of p.line) {
@@ -226,7 +293,7 @@ export class PartPainter {
             this.prism(bufs, 'blank', L, s.ring.map((q, i, r) => { const c = r.reduce((n, v) => [n[0] + v[0] / r.length, n[1] + v[1] / r.length], [0, 0]); return [q[0] + (c[0] - q[0]) * 0.1, q[1] + (c[1] - q[1]) * 0.1]; }), s.z1, s.z1 + 0.012, { shade: () => 0.86 });
         }
     }
-    draw_post(bufs, p, L) { for (const s of p.solids) this.prism(bufs, p.look, L, s.ring, s.z0, s.z1); }
+    draw_post(bufs, p, L) { if (p.colossal) return; for (const s of p.solids) this.prism(bufs, p.look, L, s.ring, s.z0, s.z1); }
 
     shards(bufs, L, a, b, n, z0, z1, flat) {
         const len = dist(a, b), step = 0.32, count = Math.max(2, Math.round((flat ? len : z1 - z0) / step));

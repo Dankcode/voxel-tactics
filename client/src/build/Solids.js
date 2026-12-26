@@ -8,7 +8,8 @@ import { PAINTED } from './Painted.js';
 const object = (file, scale, o = {}) => ({ file: `/assets/objects/${file}`, scale, lite: true, ...o });
 export const OBJECTS = Object.freeze({
     dumpster: object('dumpster', 0.92), console: object('console', 0.98, { glow: 0.7 }), machine: object('vending', 0.86), generator: object('generator', 0.92),
-    crystal: object('crystal', 0.68, { glow: 0.5 }), forklift: object('forklift', 0.97), gurney: object('gurney', 0.97), rift_core: object('rift_core', 1, { glow: 0.9 })
+    crystal: object('crystal', 0.68, { glow: 0.5 }), forklift: object('forklift', 0.97), gurney: object('gurney', 0.97), rift_core: object('rift_core', 1, { glow: 0.9 }),
+    vending: object('vending', 0.98), command: object('console', 1, { glow: 0.7 }), genset: object('generator', 1), skip: object('dumpster', 0.98)
 });
 const SHAPES = new Map(Object.entries(PROPS).filter(([, p]) => p.pieces.length && !p.boxes).map(([kind, p]) => [JSON.stringify(p.pieces), kind]));
 for (const [kind, p] of Object.entries(PROPS)) if (p.boxes) SHAPES.set(JSON.stringify(p.pieces), kind);

@@ -5,7 +5,7 @@ import * as G from './Geometry.js';
 
 const C = (weather, strikes = '', liquids = '') => ({ weather: weather.split(' '), strikes: strikes.split(' ').filter(Boolean), liquids: liquids.split(' ').filter(Boolean) });
 export const CLIMATES = Object.freeze({
-    'vine-republic': C('rain fog spores', 'tendril tremor', 'toxic_water'), 'last-harvest': C('dust storm stars', 'meteor', 'oil'), 'long-winter': C('snow blizzard fog', 'shard', 'ice_water'), tidewater: C('rain fog storm', 'wave', 'water red_water'),
+    'vine-republic': C('spores fog fireflies', 'tendril'), 'last-harvest': C('dust storm stars', 'meteor', 'oil'), 'long-winter': C('snow blizzard fog', 'shard', 'ice_water'), tidewater: C('rain fog storm', 'wave', 'water red_water'),
     'quiet-spring': C('petals redrain ash', 'tremor', 'toxic_water'), 'ember-coast': C('ash embers blackrain', 'vent', 'oil molten'), 'neon-monsoon': C('rain storm redrain', 'tremor', 'water red_water'), 'cathedral-orchard': C('petals spores rain', 'tremor', 'spring'),
     'motor-lodge': C('dust sandstorm stars', 'meteor', 'water acid red_water'), 'parade-day': C('petals stars acidrain', 'shell', 'water spring'),
     'the-landing': C('stars snow storm', 'meteor', 'spring'), 'pillar-pasture': C('rain stars fog', 'tremor', 'water spring'), 'giants-rest': C('dust stars acidrain', 'tendril', 'oil'), whalefall: C('fog rain bubbles', 'tendril', 'ice_water'),
@@ -21,11 +21,11 @@ export const CLIMATES = Object.freeze({
     'dust-road': C('dust sandstorm', 'shell', 'oil'), 'hanging-monastery': C('snow fog petals', 'wave', 'ice_water spring'), 'plague-carnival': C('acidrain fog ash', 'tendril', 'toxic_water'), 'dragon-roost': C('embers ash', 'meteor', 'molten'),
     'red-colony': C('sandstorm dust', 'meteor', 'oil'), 'hydroponic-ring': C('stars', 'vent'), 'chrome-suburb': C('stars acidrain storm', 'meteor', 'acid'), 'relay-moon': C('stars', 'meteor')
 });
-const LANES = { quay: s => ({ x0: 0, y0: 22, x1: s.W, y1: 27, push: [0, -1] }), station: s => ({ x0: 0, y0: 17, x1: s.W, y1: 21.4 }), canyon: s => ({ x0: 0, y0: 18, x1: s.W, y1: 24, push: [1, 0] }) };
+const LANES = { quay: s => ({ x0: 0, y0: 24, x1: s.W, y1: 30, push: [0, -1] }), station: s => ({ x0: 0, y0: 17, x1: s.W, y1: 21.4 }) };
 const FOES = {
     'Lost Earths': 'patrol raiders garrison marksmen', 'Colossal things': 'patrol machines swarm marksmen', 'Rooms without end': 'patrol pale swarm raiders', 'Deep and cold': 'swarm garrison pale marksmen', 'Rift country': 'pale raiders machines', 'Old worlds': 'raiders garrison marksmen pale', 'Off-world': 'swarm machines patrol'
 };
-const DRY = new Set(['atrium', 'stacks', 'mall', 'islands', 'glasshouse']);
+const DRY = new Set(['hall', 'mall', 'arcade', 'isles', 'glasshouse']);
 
 export function climateFor(w, seed) {
     const c = CLIMATES[w.id] || C('stars'), rng = createRng(hashString(`climate:${w.id}:${seed}`)), pick = l => l[Math.floor(rng.next() * l.length)] || null;

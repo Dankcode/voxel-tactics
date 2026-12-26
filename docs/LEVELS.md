@@ -13,7 +13,7 @@ modern tile-set pieces (see `docs/TILESET.md` and `docs/RENDERING.md`).
 
 | Theme | Map (id) | Size | Setting | Time of day |
 |---|---|---|---|---|
-| Suburbs | **Cedar Close** (`cedar-close`) | 48 × 40 | Two modern homes after `docs/design/cedar-close-concept.png`: glass-walled living rooms, furnished interiors, front gardens with paths and planters, a shared driveway, fenced back gardens with a gate, a tree-lined street with parked cars | day |
+| Suburbs | **Cedar Close** (`cedar-close`) | 48 × 40 | Two modern homes: glass-walled living rooms, furnished interiors, front gardens with paths and planters, a shared driveway, fenced back gardens with a gate, a tree-lined street with parked cars | day |
 | Downtown | **Main Street** (`main-street`) | 52 × 42 | A grocer, a diner and a two-storey office block on a main road; roadworks barriers, benches, planters, a pocket park with a fountain, a news kiosk, a parking lot | dusk |
 | Industrial | **Harbor Yard** (`harbor-yard`) | 54 × 44 | A container yard on the quay: containers (some stacked) forming lanes, a corrugated warehouse with roller doors and an office, a site office, pallets and fuel drums, a chain-link fence along the road | night |
 | Roadside | **Route 9 Stop** (`route-9`) | 52 × 42 | A gas station (forecourt canopy on steel columns, fuel pumps that **explode**), its shop, a one-storey motel with a door per room, the motel lot, the highway | dusk |

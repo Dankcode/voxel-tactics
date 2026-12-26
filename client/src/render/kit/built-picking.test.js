@@ -40,9 +40,9 @@ test('a click on a square, a stair or an upper floor picks that very square', ()
 });
 
 test('with the ground floor open, the storey above is out of sight for squares and soldiers', () => {
-    const m = missionFromMap(makeWorld('vine-republic', 3)), view = new BuildBuildingView(m), b = view.buildings.find(q => q.storeys > 1), at = l => b.floors[l] - 1, spot = m.store.surfaces(b.x0 + 8, b.y0 + 7).map(s => s.z);
+    const m = missionFromMap(makeWorld('vine-republic', 3)), view = new BuildBuildingView(m), b = view.buildings.find(q => q.storeys > 1), at = l => b.floors[l] - 1, [X, Y] = Array.from({ length: 200 }, (_, i) => [b.x0 + 2 + i % 14, b.y0 + 2 + Math.floor(i / 14)]).find(([x, y]) => [0, 1].every(l => m.store.surfaces(x, y).some(s => Math.abs(s.z - at(l)) < 0.1))), spot = m.store.surfaces(X, Y).map(s => s.z);
     assert.ok(spot.length > 1 && view.exact); view.store = m.store;
-    const show = l => view.update({ unit: { x: b.x0 + 8, y: b.y0 + 7, z: at(l) }, units: [], cutZ: unitCutLevel(m, { x: b.x0 + 8, y: b.y0 + 7, z: at(l) }), zoomFloor: 1 });
-    show(0); assert.equal(view.hiddenAt(b.x0 + 8, b.y0 + 7, at(0)), false); assert.equal(view.hiddenAt(b.x0 + 8, b.y0 + 7, at(1)), true);
-    show(1); assert.equal(view.hiddenAt(b.x0 + 8, b.y0 + 7, at(0)), false); assert.equal(view.hiddenAt(b.x0 + 8, b.y0 + 7, at(1)), false);
+    const show = l => view.update({ unit: { x: X, y: Y, z: at(l) }, units: [], cutZ: unitCutLevel(m, { x: X, y: Y, z: at(l) }), zoomFloor: 1 });
+    show(0); assert.equal(view.hiddenAt(X, Y, at(0)), false); assert.equal(view.hiddenAt(X, Y, at(1)), true);
+    show(1); assert.equal(view.hiddenAt(X, Y, at(0)), false); assert.equal(view.hiddenAt(X, Y, at(1)), false);
 });

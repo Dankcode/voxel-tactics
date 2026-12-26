@@ -65,6 +65,7 @@ export class LightField {
   const sources=[...this.sources].map(([k,n])=>[...k.split(',').map(Number),Math.min(15,7+n*2),s.material(...k.split(',').map(Number)).color]);
   for(const k of this.fires?.keys()||[])sources.push([...k.split(',').map(Number),15,0xff833e]);
   for(const d of this.decor)if(Object.hasOwn(DECOR_HEIGHT,d.kind)&&s.isSolid(Math.round(d.x),Math.round(d.y),d.z-1))sources.push([Math.round(d.x),Math.round(d.y),Math.min(H-1,d.z+DECOR_HEIGHT[d.kind]),13,DECOR_COLOR[d.kind]??0xffd49b]);
+  else if(d.hang)sources.push([Math.max(0,Math.min(W-1,Math.round(d.x))),Math.max(0,Math.min(D-1,Math.round(d.y))),Math.max(0,Math.min(H-1,Math.floor(d.z-(d.drop||0)))),d.level??13,d.color??DECOR_COLOR[d.kind]??0xf4efdc]);
   this._emitters=sources.map(([sx,sy,sz,level,color])=>({x:sx+0.5,y:sy+0.5,z:sz+0.35,level,color,radius:Math.max(6.5,level*0.65)}));
   const bx0=minCx*CHUNK,bx1=(maxCx+1)*CHUNK-1,by0=minCy*CHUNK,by1=(maxCy+1)*CHUNK-1,bz0=minCz*CHUNK,bz1=(maxCz+1)*CHUNK-1;
   const stamp=this._stamp,qx=this._qx,qy=this._qy,qz=this._qz,qn=this._qn,qr=this._qr;

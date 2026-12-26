@@ -25,7 +25,7 @@ test('a click cuts the wait short, a key ends the shot at once', () => {
 
 test('every world has a landmark to show', () => {
     for (const w of WORLDS.filter((_, i) => i % 7 === 0)) {
-        const m = missionFromMap(makeWorld(w.id, 1)), at = sightToShow(m), kind = `w_${w.mark.kind}`;
+        const m = missionFromMap(makeWorld(w.id, 1)), at = sightToShow(m), kind = `w_${w.mark.kind}`; if (at.boss) { assert.ok(w.boss, w.id); continue; }
         assert.ok(m.store.parts.some(p => p.prop === kind && Math.hypot(p.model.at[0] - at.x, p.model.at[1] - at.z) < 0.01), w.id);
     }
 });

@@ -687,6 +687,7 @@ export class EventPlayer {
                     await Promise.race([down, this.d(this.queue.some(q => q.t === 'explosion') ? 0.45 : 1.7)]);
                 } else await this.d(0.25);
                 break;
+            case 'vines': g.refreshHazards?.(); if (e.grown.length) g.hud.log(`The vines gain ${e.grown.length} squares.`, '', { tactical: true, kind: 'alert' }); if (e.burnt.length) g.hud.log(`Fire takes ${e.burnt.length} squares of vine. They will grow back faster.`, '', { tactical: true, kind: 'alert' }); break;
             case 'hazard': await this.hazard(e, g, fx); break;
             case 'corrode': { const v = this.view(e.unitId); if (v && !hiddenEnemy(v)) { fx.float(v.worldPosition(), `-${e.amount} ARMOUR`, '#d6e26a', 14); v.drawBar(); } break; }
             case 'elements': g.voxelView.flush(); fx.syncField(g.battle.field); if(e.element)g.audio.play(explosionSound({...e,x:e.changes?.[0]?.x||0,y:e.changes?.[0]?.y||0},g.scene.target),{volume:.35}); break;

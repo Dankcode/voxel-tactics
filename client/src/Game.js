@@ -1,6 +1,7 @@
 import { squareInfo } from '../../shared/battle/SquareInfo.js';
 import { stairDirection } from './render/kit/KitView.js';
 import { FORMATIONS } from '../../shared/content/formations.js';
+import { VineView } from './build/Vines.js';
 import { Atmosphere } from './render/Atmosphere.js';
 import { marksOf } from '../../shared/battle/Strange.js';
 import { WEATHERS, STRIKES as PERILS } from '../../shared/content/hazards.js';
@@ -22,7 +23,6 @@ import { battleReport } from '../../shared/session/BattleReport.js';
 import { recordSpoils } from './ui/WorkshopStore.js';
 import { saveReport } from './ui/TestGroundStore.js';
 import { recordLocalMatch } from './net/AiCache.js';
-import { recordTheaterOutcome } from './net/CampaignStore.js';
 import { watchWeapon, watchSector } from '../../shared/battle/WatchSector.js';
 import { weaponBuild, armOf, fireMode, shotRange, traceDistance } from '../../shared/battle/FireControl.js';
 import { skillOf } from '../../shared/battle/Perks.js';
@@ -92,7 +92,7 @@ function canSelectFromMap(game, unit, current) {
 }
 
 export class Game {
-    constructor({ canvas, hudRoot, cutinRoot, floatRoot, onExit, onNextOp, onNextWorld, options = {} }) {
+    constructor({ canvas, hudRoot, cutinRoot, floatRoot, onExit, onNextWorld, options = {} }) {
         let savedOptions={};try{savedOptions=JSON.parse(localStorage.getItem('tactics-settings')||'{}');}catch{}
         savedOptions=migrateSettings(savedOptions);
         this.options = { atmosphere:true,soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, openingShot: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
@@ -103,7 +103,7 @@ export class Game {
         this.kit = new KitLibrary(this.library);
         this.scene.materialLibrary = this.library;
         this.libraryReady = Promise.all([this.library.load(), this.kit.load(), loadSoldierKit()]);
-        this.overlays = new Overlays(this.scene);
+        this.overlays = new Overlays(this.scene); this.vineView = new VineView(this.scene);
         this.tacticalMarks=new TacticalMarks(this.scene);
         this.sightings=new SightingMarks(this.scene);
         this.roadMarks=new RoadMarkings(this.scene);
@@ -120,7 +120,7 @@ export class Game {
         this.player = new EventPlayer(this);this.player.speed=this.options.turnSpeed;
         this.hud = new Hud(hudRoot, this);
         this.debug = new DebugTools(this, hudRoot);
-        this.onExit = onExit; this.onNextOp = onNextOp; this.onNextWorld = onNextWorld;
+        this.onExit = onExit; this.onNextWorld = onNextWorld;
         this.views = new Map(); this.opening = null;
         this.mode = { kind: 'move' };
         this.fog = true; this.autoPlayer = false; this.cutLevel = Infinity; this.levelLocked = false; this.levelSource = null; this.preAimFloor = null;
@@ -191,7 +191,7 @@ export class Game {
         this.scene.setMission(this.battle.mission);
         const built = !!store.build;
         this.voxelView = built ? new BuildView(this.scene.scene, store, this.library, this.kit, { map: this.battle.mission.map, interiors: interiorStyle() }) : new VoxelView(this.scene, store, this.library, this.options.kit === false ? null : this.kit);
-        this.voxelView.onBeforeFlush = () => this.battle?.light?.flush();
+        this.voxelView.onBeforeFlush = () => this.battle?.light?.flush(); this.voxelView.camera = () => this.scene.camera; this.voxelView.showing = () => !!this.opening;
         this.visualRevealedRooms = new Set(this.battle.revealedRooms);
         this.discoveryVisible = new Set();
         this.visualInterior=new Set(this.battle.visibleInterior);
@@ -232,7 +232,7 @@ export class Game {
         const timeOfDay = meta.timeOfDay || meta.lighting || 'day', lightTweaks = { ...themeLighting(profile, timeOfDay), ...(meta.sky || {}) }, gloom = WEATHERS[meta.hazards?.weather]?.dark;
         if (gloom && lightTweaks.sunI) lightTweaks.sunI *= gloom ** 3;
         if (!this.options.lighting) this.scene.setLighting(timeOfDay, Object.keys(lightTweaks).length ? lightTweaks : null);
-        if (meta.build || meta.kind === 'build') { const bright = Math.min(1.1, 0.35 + (lightTweaks.sunI ?? 1.2) * 0.32); this.scene.setHaze?.(WEATHERS[meta.hazards?.weather]?.haze || null, meta.brief ? meta.sky?.fog ?? null : null, bright); this.scene.setHorizon?.(!['void', 'dark', 'roofs'].includes(this.battle.mission.map?.outside)); }
+        if (meta.build || meta.kind === 'build') { const bright = Math.min(1.1, 0.35 + (lightTweaks.sunI ?? 1.2) * 0.32); this.scene.setHaze?.(WEATHERS[meta.hazards?.weather]?.haze || null, meta.brief ? meta.sky?.fog ?? null : null, bright); const out = this.battle.mission.map?.outside; this.scene.setHorizon?.(!['void', 'dark', 'roofs'].includes(out), out === 'dark' ? null : lightTweaks, { seed: meta.seed || 0, weather: meta.hazards?.weather || null }); }
         this.atmosphere.setPlace(meta.hazards?.weather || null, WEATHERS[meta.hazards?.weather]?.haze || null, (meta.streetDatum ?? store.datum ?? 0) + 1);
         this.lanterns.setMode(meta.lightMode || profile.lightMode);
         this.voxelView.rebuildAll();
@@ -348,7 +348,6 @@ export class Game {
         }
     }
     restart() { this.session.restart?.().then(s => this.start(s)).then(() => { if (this.autoPlayer) this.maybeRunAi(); }); }
-    deployNextOp(opId) { this.pause(); this.ambience.stop(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onNextOp?.(opId); }
     nextWorld() { const from = this.session.desc; this.pause(); this.ambience.stop(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onNextWorld?.(from); }
     exitToMenu(opts) { this.pause(); this.ambience.stop(); this.aimPointer.setEnabled(false); this.audio.active = false; this.audio.stopAll(); this.onExit?.(opts); }
 
@@ -464,11 +463,13 @@ export class Game {
         );
     }
     refreshHazards() {
-        const h = this.battle?.hazards; if (!h?.on) { this.overlays.showHazards?.([]); this.hud.conditions?.([]); return; }
+        const h = this.battle?.hazards; if (!h?.on) { this.overlays.showHazards?.([]); this.vineView?.sync(null); this.hud.conditions?.([]); return; }
+        this.vineView?.sync(h.vines, (x, y, z) => !!this.buildingView?.hiddenAt(x, y, z));
         const lit = (this.battle.fuses || []).map(q => ({ kind: 'fuse', lands: this.battle.round, x: Math.floor(q.x), y: Math.floor(q.y), z: q.h - 1.15, cells: h.disc(Math.floor(q.x), Math.floor(q.y), q.h - 1.15, (THROWABLES[q.item].radius || 2) * 1.7) }));
         const wound = marksOf(this.battle); this.overlays.showHazards?.([...h.pending, ...lit, ...wound], this.battle.round); const list = [];
         for (const m of wound) list.push({ name: m.name, text: 'Lands on their next turn. Leave the marked squares, or hurt it badly first.', color: '#ff8a5a', near: true });
         if (lit.length) list.push({ name: 'Slow fuse', text: 'Goes off once the enemy has moved.', color: '#ffb347', near: true });
+        if (h.vines?.size) list.push({ name: h.angry ? 'Vines: fast this round' : 'Living vines', text: 'They gain two squares a round, and four after anyone uses fire. Whoever ends the round on them is hurt and held. They leave the person with the book alone.', color: '#8fb65a' });
         if (h.weather) list.push({ name: h.weather.name, text: h.weather.text, color: h.weather.particles?.[0]?.[1] || '#c9d3d6' });
         for (const kind of h.kinds) { const due = h.pending.filter(p => p.kind === kind), S = PERILS[kind]; list.push(due.length ? { name: `${S.name}: end of round ${due[0].lands}`, text: `${S.warn} at the end of round ${due[0].lands}.`, color: S.color, near: true } : { name: S.name, text: `${S.name}: the ground is marked one round before it hits.`, color: S.color }); }
         this.hud.conditions?.(list);
@@ -878,6 +879,7 @@ export class Game {
         const u=this.selectedUnit(),units=this.battle.unitsOf('player'),key=`${u?.id}:${units.map(p=>`${p.id}:${p.x},${p.y},${p.z}`).join(';')}:${u?.x},${u?.y},${u?.z}:${this.cutLevel}:${this.options.buildingView}`;
         if(key===this.buildingViewKey)return;this.buildingViewKey=key;const under=u&&this.battle.store.deckOver&&this.options.buildingView!=='exterior'?this.battle.store.deckOver(u.x,u.y,u.z):null,peeled=!!under!==!!this.buildingView.peel||under&&under.h!==this.buildingView.peel.h;this.buildingView.peel=under;peel(under);
         const changed=this.buildingView.update({unit:u,units,cutZ:this.cutLevel,mode:this.options.buildingView,zoomFloor:Number.isFinite(this.cutLevel)?Math.max(1,Math.round((this.cutLevel-(this.battle.mission.meta.streetDatum??1))/3)):0});
+        const below=this.buildingView.under,buried=this.buildingView.buildings.find(b=>b.buried);this.scene.setBelow?.(!!below);if(below)this.lanterns?.setLayer(-Infinity,below.ceiling+0.4);else if(buried)this.lanterns?.setLayer(buried.floors.at(-1)-0.6);else this.lanterns?.setLayer();
         const ovHidden=!!this.buildingView.isOverpassHidden?.();
         const mtHidden=!!this.buildingView.isMetroHidden?.();
         this.roadMarks?.setOverpassVisible?.(!ovHidden);
@@ -1416,10 +1418,8 @@ export class Game {
             mode: this.session?.local ? 'local' : 'online', autopilot: !!this.autoPlayer
         });
         this.lastReport = report;
-        const campaignOpId = this.session?.desc?.campaignOpId;
-        const campaign = campaignOpId ? recordTheaterOutcome(campaignOpId, report) : null;
         const spoils = this.autoPlayer || this.session?.desc?.test || this.session?.desc?.debugMap ? null : recordSpoils(this.battle, this.session?.desc || {});
-        this.hud.showReport(report, { saved: saveReport(report), canEdit: !!this.session?.local, campaign, spoils });
+        this.hud.showReport(report, { saved: saveReport(report), canEdit: !!this.session?.local, spoils });
 
         if (this.session?.local && !this.autoPlayer && report.playstyle && !this.session.desc?.debugMap) {
             const pLeft = this.battle.unitsOf('player').filter(u => !u.drone).length;

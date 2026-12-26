@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateOperation } from './Generator.js';
 import { PLOT_FAMILIES, BAND_FAMILIES } from './PlotCatalogue.js';
-import { THEATER_OPERATIONS } from '../campaign/OperationsTheater.js';
 import { CLASSES } from '../content/units.js';
 import { WEAPONS } from '../content/weapons.js';
 import { sanitizeDesc, createBattle } from '../session/Scenarios.js';
@@ -22,11 +21,6 @@ test('five new map families generate, pass every gate and follow the storey rule
             assert.ok(mission.meta.backdrop.world, `${plot}:${seed} world ring`);
         }
     }
-});
-
-test('every new map has a campaign operation', () => {
-    for (const plot of [...NEW, 'lab_descent']) assert.ok(THEATER_OPERATIONS.some(o => o.plot === plot), plot);
-    assert.equal(new Set(THEATER_OPERATIONS.map(o => o.code)).size, THEATER_OPERATIONS.length);
 });
 
 test('each class picks a primary weapon from its options; the choice reaches the battle with matching ammo', () => {
@@ -62,13 +56,12 @@ test('glass-front shops get an all-storefront ground floor; civic halls get a co
 
 const SHOOTER = ['military_outpost', 'cartel_compound', 'border_crossing', 'mountain_village', 'airfield'];
 
-test('six open-world shooter style families generate, pass every gate and have campaign operations', () => {
+test('six open-world shooter style families generate, and pass every gate', () => {
     for (const plot of SHOOTER) {
         assert.ok(PLOT_FAMILIES[plot] && BAND_FAMILIES.has(plot), plot);
         const { mission, layout } = generateOperation({ plot, seed: 2 });
         assert.equal(mission.metrics.pass, true, plot);
         assert.ok(layout.buildings.every(b => b.storeys <= 2), `${plot} keeps every building at two floors or fewer`);
-        assert.ok(THEATER_OPERATIONS.some(op => op.plot === plot), `${plot} has an operation`);
     }
 });
 

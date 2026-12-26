@@ -760,6 +760,10 @@ export class Battle {
             if (squad && !hostile) o.held++;
             this.emit({ t: 'objective', kind: 'hold', held: o.held, rounds: o.rounds, contested: squad && hostile });
         }
+        if (o.read && o.item?.carrier && !o.item.secured) {
+            const u = this.unit(o.item.carrier), here = u && alive(u) && inZone(o.zone, u), hostile = this.unitsOf('enemy').some(e => inZone(o.zone, e));
+            if (here && !hostile) o.held++; if (o.held >= o.read) o.item.secured = true; this.emit({ t: 'objective', kind: 'hold', held: o.held, rounds: o.read, contested: here && hostile });
+        }
         if (o.turns && this.round >= o.turns && !this.outcome) o.failed = true;
         this.checkOutcome();
     }
@@ -1138,6 +1142,7 @@ export class Battle {
         if (amount > 0) {
             const perk = perksOf(t);
             if (source === 'fall') amount *= perk.fall;
+            if (element === 'pyro' && t.id === this.hazards.reader) amount *= 2;
             if (perk.weak[element]) amount = Math.max(1, amount + perk.weak[element]);
         }
         const markBonus = hasStatus(t, 'marked') && amount > 0 ? STATUS_DEFS.marked.damageBonus : 0;
@@ -2098,7 +2103,7 @@ export class Battle {
     hash() {
         const health = this.store.healthHash();
         const state = { squadConcealed:this.squadConcealed, supportUsed:this.supportUsed,strikeReadyAt:this.strikeReadyAt,scanReadyAt:this.scanReadyAt,marks:this.store.marksSnapshot?.(),markers:this.markers,squareCorners:[...this.store.squareCorners].sort(),curveCells:[...this.store.curveCells].sort(([a],[b])=>a<b?-1:a>b?1:0),windowOpenings:[...this.store.windowOpenings].sort(([a],[b])=>a<b?-1:a>b?1:0), intelMode:this.intelMode, asyncCoop:this.asyncCoop, personalTurns:this.personalTurns,supportReady:this.supportReady,supportChoices:this.supportChoices,contacts:this.contacts,drones:this.drones,detected:this.detected,refreshOwner:this.refreshOwner, units: this.units, round: this.round, activeSide: this.activeSide, outcome: this.outcome,
-            revealedRooms: [...this.revealedRooms].sort((a, b) => a - b), field: this.field.snapshot(), ...(this.hazards.on && (this.hazards.weatherId || this.hazards.kinds.length) ? { hazards: this.hazards.snapshot() } : {}),
+            revealedRooms: [...this.revealedRooms].sort((a, b) => a - b), field: this.field.snapshot(), ...(this.hazards.on && (this.hazards.weatherId || this.hazards.kinds.length || this.hazards.vines) ? { hazards: this.hazards.snapshot() } : {}),
             formations: this.formations.snapshot(), nextFormationId: this.formations.nextId,
             ...(this.fuses.length ? { fuses: this.fuses } : {}), ...(this.ruinSpent ? { ruinSpent: this.ruinSpent } : {}), objective: this.objective, enemyIntel: this.enemyIntel, aiTuning: this.aiTuning, rng: this.rng.state, debugEnabled: this.debugEnabled, controllers: this.controllers, seq: this.seq };
         return `${this.store.hash()}:${(health >>> 0).toString(16)}:${hashString(JSON.stringify(state)).toString(16)}`;

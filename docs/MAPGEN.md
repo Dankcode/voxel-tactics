@@ -5,7 +5,7 @@ The current priority is **mechanics**, per Leon's 2026-10-09 direction. Final vi
 ## Build and play the offline mechanical fixtures
 
 ```sh
-npm run mapgen -- --image docs/design/cedar-close-concept.png --site cedar --offline --out /tmp/mapgen --install
+npm run mapgen -- --image path/to/picture.png --site cedar --offline --out /tmp/mapgen --install
 npm run mapgen -- --image docs/design/mapgen/signal-house-reference.png --site docs/design/mapgen/signal-house-site.json --offline --install
 ```
 
