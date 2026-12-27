@@ -51,6 +51,7 @@ function haloTexture() {
     g.fillStyle = f; g.fillRect(0, 0, 64, 64); return halo = new THREE.CanvasTexture(c);
 }
 const paint = geometry => { if (!geometry.attributes.color) geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 3).fill(1), 3)); return geometry; };
+const _tip = new THREE.Vector3(), _ahead = new THREE.Vector3(), _turn = new THREE.Quaternion();
 export class HumanoidModel {
     constructor(unit, clipping = null) {
         this.unit = unit;
@@ -483,6 +484,19 @@ export class HumanoidModel {
         }
     }
 
+    pointGun(at) {
+        if (!this.aimingActive || !at || this.unit.dead || this.floored || this.fallAmt > 0 || this.kit && this.aimAmt < 0.8) return;
+        for (let i = 0; i < 3; i++) {
+            this.root.updateMatrixWorld(true); this.muzzleNode.getWorldPosition(_tip); this.weaponGroup.getWorldQuaternion(_turn); _ahead.set(0, 0, 1).applyQuaternion(_turn);
+            const dx = at.x - _tip.x, dy = (at.h ?? at.y) - _tip.y, dz = (at.h != null ? at.y : at.z) - _tip.z, flat = Math.hypot(dx, dz);
+            if (dx * _ahead.x + dz * _ahead.z < 0.15) return;
+            const yaw = wrap(Math.atan2(dx, dz) - Math.atan2(_ahead.x, _ahead.z)), pitch = Math.atan2(dy, flat) - Math.asin(THREE.MathUtils.clamp(_ahead.y, -1, 1));
+            this.root.rotation.y += yaw * (1 - THREE.MathUtils.smoothstep(Math.abs(yaw), 0.35, 0.8));
+            if (this.recoilKick < 0.02 || Math.abs(pitch) > 0.12) this.upperRig.rotation.x -= THREE.MathUtils.clamp(pitch, -0.4, 0.4);
+        }
+        this.root.updateMatrixWorld(true);
+    }
+
     getMuzzleWorldPos() {
         const v = new THREE.Vector3();
         this.root.updateMatrixWorld(true);
@@ -512,7 +526,7 @@ export class HumanoidModel {
                 this.yawInitialized = true;
             } else {
                 const dyaw = wrap(targetYaw - this.yaw);
-                const yawRate = this.aimingActive ? 8 : 16;
+                const yawRate = this.aimingActive ? 20 : 16;
                 this.yaw = wrap(this.yaw + dyaw * (1 - Math.exp(-yawRate * dt)));
             }
         }

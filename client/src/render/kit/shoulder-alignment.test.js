@@ -57,7 +57,7 @@ test('live reticle shows only distance and never requests hit odds or pellet est
 test('aim HUD renders Phoenix Point telemetry, fire-mode switcher, and restores tactical view on exit',()=>{
  const el={classList:classList()},root={classList:classList()},unit={ap:4,ammo:{repeater:30},items:{},inventory:[]};
  const focus={id:'e0',name:'Gunman',hp:30,maxHp:30,statuses:[],parts:{head:{hp:12,max:12,armor:0},torso:{hp:30,max:30,armor:1},armL:{hp:12,max:12,armor:0},armR:{hp:12,max:12,armor:0},legs:{hp:17,max:17,armor:0}}};
- const g={mode:{kind:'shoot',weaponId:'repeater',fireMode:'burst'},selectedUnit:()=>unit,battle:{shotAp:()=>2,unit:id=>id==='e0'?focus:null},partChance:()=>({part:42,any:76}),aimTelemetry:()=>({hit:0.76,innerHit:0.52,partHit:0.42,expectedDamage:18,distance:10,flanked:true,dropMeters:0.04,recoil:{climb:0.45,drift:0.15,bloom:0.35,heat:0,velocity:820,dropMeters:0.04},targetPart:'torso',focusUnit:focus,mods:[],weapon:{maxRange:32}})};
+ const g={mode:{kind:'shoot',weaponId:'repeater',fireMode:'burst'},selectedUnit:()=>unit,battle:{shotAp:()=>2,unit:id=>id==='e0'?focus:null},partChance:()=>({part:42,any:76}),aimTelemetry:()=>({hit:0.76,innerHit:0.52,partHit:0.42,expectedDamage:18,distance:10,flanked:true,recoil:{climb:0.45,drift:0.15,bloom:0.35,heat:0,velocity:820},targetPart:'torso',focusUnit:focus,mods:[],weapon:{maxRange:32}})};
  const hud={game:g,root,el:()=>el};Hud.prototype.renderTarget.call(hud);
  assert.ok(root.classList.contains('shooter-mode'));assert.match(el.innerHTML,/shooter-ammo/);
  assert.match(el.innerHTML,/aim-modes/);assert.match(el.innerHTML,/76%/);assert.match(el.innerHTML,/aim-parts/);assert.doesNotMatch(el.innerHTML,/CRIT/);
@@ -94,10 +94,10 @@ test('aim HUD displays trajectory per-part odds, caliber label, and weapon-balan
   battle:{shotAp:()=>3,unit:id=>id==='e0'?focus:null},
   partChance:()=>{throw Error('live aim HUD must use trajectory parts instead of re-aimed partChance');},
   aimTelemetry:()=>({
-   hit:0.84,firstRoundHit:0.84,anyHit:0.84,partHit:0.61,expectedDamage:13,distance:14,flanked:false,dropMeters:0,
+   hit:0.84,firstRoundHit:0.84,anyHit:0.84,partHit:0.61,expectedDamage:13,distance:14,flanked:false,
    parts:{head:0.21,torso:0.61,armL:0.01,armR:0.01,legs:0},
    bullet:{caliberId:'7.62',caliberName:'7.62×51 mm NATO',perRound:16,netPerRound:16,rounds:1,pellets:1},
-   recoil:{baseSpread:0.95,finalSpread:0.95,totalClimbDeg:0,maxDriftDeg:0,velocity:800,dropMeters:0},
+   recoil:{baseSpread:0.95,finalSpread:0.95,totalClimbDeg:0,maxDriftDeg:0,velocity:800},
    targetPart:'torso',focusUnit:focus,mods:[],rounds:1,weapon:{maxRange:38}
   })
  };

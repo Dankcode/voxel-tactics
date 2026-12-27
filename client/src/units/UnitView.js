@@ -130,7 +130,11 @@ export class UnitView {
             (m.isSkinnedMesh ? m.parent : m).add(t); this.traces.push(t);
         }
     }
-    snap() { this.setCell(this.unit.x, this.unit.y, this.unit.z); this.facingVec = [...(FACING_VEC[this.unit.facing] || [0, 1])]; }
+    snap() {
+        this.setCell(this.unit.x, this.unit.y, this.unit.z);
+        const f = FACING_VEC[this.unit.facing] || [0, 1], v = this.facingVec || f;
+        if ((f[0] * v[0] + f[1] * v[1]) / (Math.hypot(...f) * Math.hypot(...v) || 1) < 0.9) this.facingVec = [...f];
+    }
     setCell(x, y, z) {
         const distance = Math.hypot(x + .5 - this.pos.x, y + .5 - this.pos.z);
         if (distance > 1e-4) this.stridePhase = (this.stridePhase || 0) + distance * Math.PI * 1.35;
@@ -200,7 +204,7 @@ export class UnitView {
         this.breathTime=(this.breathTime||0)+dt;
 
         if (this.model) {
-            this.restDt = (this.restDt || 0) + dt; if (this.group.visible || (this.restCount = (this.restCount || 0) + 1) % 12 === 0) { this.model.update(this.pos, this.group.visible ? dt : this.restDt, this.facingVec); if (this.animator) this.swayBody(dt); this.restDt = 0; }
+            this.restDt = (this.restDt || 0) + dt; if (this.group.visible || (this.restCount = (this.restCount || 0) + 1) % 12 === 0) { this.model.update(this.pos, this.group.visible ? dt : this.restDt, this.facingVec); if (this.aimHold && !this.aimed) this.pointGun(this.aimHold); if (this.animator) this.swayBody(dt); this.restDt = 0; }
             for (const m of [this.model.fused, ...this.traces]) if (m?.isSkinnedMesh) m.boundingSphere.center.set(this.pos.x, this.pos.y + 1, this.pos.z);
             this.bar.position.set(0, this.spriteHeight + 0.47, 0);
         } else if (camera) {
@@ -278,6 +282,7 @@ export class UnitView {
     setAimTarget(pt) { this.model?.setAimTarget?.(pt); }
     setCoverStance(level, leanSide, aiming) { this.model?.setCoverStance?.(level, leanSide, aiming); }
     setOpacity(alpha) { this.model?.setOpacity?.(alpha); }
+    pointGun(at) { this.model?.pointGun?.(at); }
     getMuzzleWorldPos() { return this.model?.getMuzzleWorldPos?.() || null; }
     setSelected(on) { this.selected = !!on; this.beacon.visible = !!on && !this.unit.dead; this.xray.material.userData.fill.value = on ? 0.5 : 0.34; this.xray.visible = !this.unit.dead && !this.unit.down; this.drawBar(); }
 

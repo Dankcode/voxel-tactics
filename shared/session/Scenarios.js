@@ -2,6 +2,7 @@ import {districtParameters,DISTRICT_MAP_IDS} from '../mission/LargeDistricts.js'
 import { FORMAT } from '../build/Edit.js';
 import { missionFromMap } from '../build/Mission.js';
 import { checked, makeSite, SITE_IDS } from '../build/SiteRecipes.js';
+import { takeToll } from '../build/Toll.js';
 import { siteClimate } from '../build/Climate.js';
 import { spreadInsertion } from './Insertion.js';
 import { normalizeInventory } from '../inventory/Inventory.js';
@@ -146,7 +147,7 @@ function underSky(map, desc, dimension) {
     const sky = siteClimate(operationOptions(desc.operation).plot, desc.seed ?? 1, dimension, map.outside === 'dark'), ready = checked.get(map), out = { ...map };
     if (dimension) { out.skin = dimension; delete out.weather; delete out.strikes; }
     for (const k of ['weather', 'strikes']) if (sky[k]) out[k] = sky[k];
-    if (ready) { const { hazards, ...meta } = ready.meta; checked.set(out, { ...ready, map: out, meta: out.weather || out.strikes ? { ...meta, hazards: { weather: out.weather || null, strikes: out.strikes || null, lane: out.lane || null } } : meta }); }
+    if (ready) { const { hazards, ...meta } = ready.meta; checked.set(out, { ...ready, map: out, meta: out.weather || out.strikes ? { ...meta, hazards: { weather: out.weather || null, strikes: out.strikes || null, lane: out.lane || null, ...(out.toll != null ? { toll: out.toll } : {}) } } : meta }); }
     return out;
 }
 export function operationMap(desc) {
@@ -194,6 +195,7 @@ export function createBattle(desc, mission = null) {
     mission.spawns.player=spreadInsertion(mission.store,mission.spawns.player);
 
     const enemies = desc.test ? applyTestGround(mission, sanitizeTest(desc.test), desc.seed ?? 1) : null;
+    takeToll(mission, desc.seed ?? 1);
     const b = new Battle({ mission, squad, seed: desc.seed ?? 1, debug: !!desc.debug, enemies, intel: !!desc.intel, tutorial: !!desc.tutorial, asyncCoop: !!desc.asyncCoop, support: desc.support, testArsenal:!!desc.test&&desc.test.arsenal!==false, aiProfile: desc.aiProfile || null, biomeMemory: desc.aiProfile?.biomeMemory || null }), rules = sanitizeTest(desc.test);
     if (rules?.god) for (const u of b.units) if (u.side === 'player') u.god = true;
     if (rules?.rubble) b.ruinSpent = -rules.rubble;

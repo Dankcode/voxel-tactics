@@ -3,7 +3,7 @@ import '../render/LightCull.js';
 import { layered, sheetsReady, surfaces } from './Sheets.js';
 import { liquid } from './Liquids.js';
 
-const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 } };
+const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 }, uFilm: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoofs: { value: null } };
 export const lightUniforms = uniforms;
 
 const TONES = [[/asphalt|road|roof|shingle|tar|pitched/, '#a9acad'], [/lawn|soil|moss|sand|gravel|ash/, '#c3c6c4']];
@@ -21,7 +21,7 @@ export class Looks {
             emissive: look.emissive || '#000000', emissiveIntensity: look.glow ?? 0,
             transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: glass ? THREE.DoubleSide : THREE.FrontSide
         });
-        if (look.liquid) liquid(m, look); else if (look.sheet) layered(m, look);
+        if (look.liquid) { liquid(m, look); m.userData.unfilmed = true; } else if (look.sheet) layered(m, look);
         if (wet && !look.liquid) { m.roughness = Math.max(0.22, m.roughness - 0.55 * wet); m.color.multiplyScalar(1 - 0.2 * wet); }
         if (look.gain) m.color.multiplyScalar(look.gain);
         if (look.tex) {
@@ -107,13 +107,14 @@ export function litByGrid(m, near = true) {
             #endif
             vec3 riseN = normalize(mat3(modelMatrix) * gridN); vRise = vec2((modelMatrix * gridP).y, riseN.y);
             vGridPos = ((modelMatrix * gridP).xyz + normalize(mat3(modelMatrix) * gridN) * 0.35) / uLightSize;`);
-        shader.fragmentShader = 'precision highp sampler3D;\nvarying vec3 vGridPos;\nvarying vec2 vRise;\nuniform float uStreet;\nuniform sampler3D uLight;\nuniform float uLightOn;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-            float skyOpen = 1.0; if (uLightOn > 0.5) { vec4 gridL = texture(uLight, vGridPos); diffuseColor.rgb *= gridL.rgb * 2.0; skyOpen = gridL.a; }
+        shader.fragmentShader = 'precision highp sampler3D;\nvarying vec3 vGridPos;\nvarying vec2 vRise;\nuniform float uStreet;\nuniform sampler3D uLight;\nuniform float uLightOn;\nuniform vec4 uFilm;\nuniform sampler2D uRoofs;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            float skyOpen = 1.0; vec3 gridTone = vec3(1.0); if (uLightOn > 0.5) { vec4 gridL = texture(uLight, vGridPos); gridTone = gridL.rgb * 2.0; skyOpen = gridL.a; }
+            diffuseColor.rgb *= gridTone;
             float rise = clamp((vRise.x - uStreet) / 3.4, -1.0, 2.0) * smoothstep(0.7, 0.95, vRise.y);
-            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`).replace('#include <lights_fragment_begin>', INDOORS).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\n    iblIrradiance *= mix( 0.35, 1.0, skyOpen );\n#endif');
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>${m.userData.unfilmed ? '' : `\n    if (uFilm.a > 0.0${m.userData.filmIf ? ` && ${m.userData.filmIf}` : ''}) diffuseColor.rgb = mix(diffuseColor.rgb, uFilm.rgb * gridTone, uFilm.a * smoothstep(0.35, 0.9, vRise.y) * step(texture2D(uRoofs, vGridPos.xz).r * 31.875 + uStreet, vRise.x + 0.45));`}`).replace('#include <lights_fragment_begin>', INDOORS).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\n    iblIrradiance *= mix( 0.35, 1.0, skyOpen );\n#endif');
     };
     const own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : '';
-    m.customProgramCacheKey = () => `grid-lit-3${own}`;
+    m.customProgramCacheKey = () => `grid-lit-4${m.userData.unfilmed ? 'u' : ''}${own}`;
     return near ? nearCut(m) : m;
 }
 

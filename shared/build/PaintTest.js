@@ -1,5 +1,6 @@
 import * as K from './BuildingKit.js';
 import { composeSite, R } from './Sites.js';
+import { WARM_HOUSE } from './WarmHouseMap.js';
 
 export const PAINT_TEST = Object.freeze({ id: 'warm-house', name: 'The Warm House', theme: 'Paint test', text: 'One perfect home in a dead street. The test map for painted worlds: seed 1 has the paintings.' });
 
@@ -22,6 +23,7 @@ function ruin(name, w, d, scars) {
     b.scars = scars.map(([x, y, r], i) => ({ id: `scar${i + 1}`, x, y, level: 0, r })); return b;
 }
 export function makePaintTest(seed = 1) {
+    if (seed === 1) return { ...structuredClone(WARM_HOUSE), paint: PAINT_TEST.id, palette: { lawn: ['#6c6350', '#837865', '#564c3a'] } };
     return composeSite(PAINT_TEST.id, seed, {
         infill: false,
         size: { info: { name: PAINT_TEST.name, theme: PAINT_TEST.theme, text: PAINT_TEST.text, times: ['overcast'], fixed: true }, width: 36, depth: 27, skin: 'suburb', surface: 'lawn', outside: 'plain', outsideTrees: ['tree_birch'], foliage: 'bare' },

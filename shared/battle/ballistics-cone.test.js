@@ -42,7 +42,7 @@ test('estimateShotTelemetry reports bounded probabilities, damage forecasts, and
     const aim = { point: partCentre(e, 'torso') };
     const { spread } = open.spreadFor(u, WEAPONS.repeater, aim.point, { target: e, fireMode: 'burst' });
     const clearTel = estimateShotTelemetry(open, u, aim, { weapon: WEAPONS.repeater, spread, fireMode: 'burst', samples: 96 });
-    for (const k of ['hit', 'innerHit', 'partHit', 'expectedDamage', 'dropMeters', 'distance', 'spread', 'rounds', 'totalProjectiles']) {
+    for (const k of ['hit', 'innerHit', 'partHit', 'expectedDamage', 'distance', 'spread', 'rounds', 'totalProjectiles']) {
         assert.ok(Number.isFinite(clearTel[k]), `telemetry field ${k} must be finite`);
     }
     assert.equal(clearTel.critChance, undefined, 'no legacy critChance in ballistic telemetry');

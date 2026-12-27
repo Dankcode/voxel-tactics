@@ -71,7 +71,6 @@ export class CutInDirector {
     newTurn() { this.shownThisTurn.clear(); }
 
     async beginAim() { this.endAim(); }
-    tracerOrigin(fallback) { return fallback; }
     placeAim() {}
     endAim() {
         this.aiming?.world?.dispose?.();this.aiming?.weapon?.dispose?.();this.aiming?.figure?.remove?.();this.aiming=null;

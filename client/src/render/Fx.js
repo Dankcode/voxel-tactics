@@ -135,9 +135,9 @@ export class Fx {
         slot.light.intensity = 0;
     }
 
-    tracer(from, to, color = 0xfff0b0, { speed = TRACER_SPEED, length = TRACER_LENGTH, delay = 0, light = false, onArrive = null, arc = null } = {}) {
+    tracer(from, to, color = 0xfff0b0, { speed = TRACER_SPEED, length = TRACER_LENGTH, delay = 0, light = false, onArrive = null } = {}) {
         const a = w2t(from), b = w2t(to); if (delay) setTimeout(() => this.onTracer?.(a, b), delay * 1000); else this.onTracer?.(a, b);
-        const pts = Array.isArray(arc) && arc.length >= 2 ? arc.map(w2t) : [a, b];
+        const pts = [a, b];
         const cum = [0];
         for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i - 1].distanceTo(pts[i]));
         const dist = cum[cum.length - 1] || a.distanceTo(b);

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Fx, TRACER_SPEED, TRACER_LENGTH, BURST_GAP } from '../Fx.js';
 import { EventPlayer } from '../../anim/EventPlayer.js';
-import { CutInDirector } from '../../anim/CutInDirector.js';
 
 const fxOf = () => new Fx({ scene: new THREE.Scene(), clipping: [], shake: 0 }, null);
 
@@ -60,11 +59,9 @@ test('burst rounds leave the muzzle one after another; impacts leave no spherica
 });
 
 test('tracers originate at the 3D muzzle without any 2D sprite barrel override', async () => {
-    const director = Object.create(CutInDirector.prototype), muzzle = { x: 0, y: 0, h: 2 }, impact = { x: 0, y: -10, h: 2 };
-    const origin = director.tracerOrigin(muzzle, impact);
-    assert.deepEqual(origin, muzzle, 'tracerOrigin passes the authoritative 3D muzzle straight through');
+    const muzzle = { x: 0, y: 0, h: 2 }, impact = { x: 0, y: -10, h: 2 };
     const fx = fxOf(); let flash; fx.flash = at => { flash = at; };
-    const player = new EventPlayer({ fx, voxelView: { flush() {} }, hud: { refresh() {} }, battle: null, views: new Map(), cutins: { tracerOrigin: (m, t) => director.tracerOrigin(m, t) } });
+    const player = new EventPlayer({ fx, voxelView: { flush() {} }, hud: { refresh() {} }, battle: null, views: new Map() });
     player.speed = 1000;
     await player.play({ t: 'shot', unitId: 'x', weaponId: 'repeater', muzzle, aim: impact, rounds: 1, reaction: false, projectiles: [{ to: impact, kind: 'none' }] });
     const tracer = fx.items.find(x => x.kind === 'tracer');

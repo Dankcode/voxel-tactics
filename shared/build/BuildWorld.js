@@ -65,6 +65,7 @@ export class BuildWorld extends CoordinateWorld {
     index(x, y, z) { return (Math.floor(z) * this.depth + Math.floor(y)) * this.width + Math.floor(x); }
     hpAt(x, y, z) { const p = this.partAt(x, y, z); return !p ? 0 : p.hp >= 0xffff ? Infinity : p.hp; }
     maxHpAt(x, y, z) { return this.partAt(x, y, z)?.maxHp ?? 0; }
+    frailAt(x, y, z, m) { return this.partAt(x, y, z)?.exposed ? this.frail[m.family] || 1 : 1; }
     setHp(x, y, z, hp) { const p = this.partAt(x, y, z); if (p) { p.hp = Math.max(0, hp); this.notify(p, 'damaged'); } }
 
     handle(p) { const b = this.boxOf(p), z0 = Math.min(...p.solids.map(s => s.z0)), z1 = Math.max(...p.solids.map(s => s.z1)); return [r3((b[0] + b[2]) / 2 - 0.5), r3((b[1] + b[3]) / 2 - 0.5), r3((z0 + z1) / 2 - 0.5)]; }

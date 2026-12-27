@@ -42,6 +42,7 @@ const GUIDE = {
     'how large each map is, what is cut out of it and what lies on each side': 'shared/build/Forms.js (FORMS). The kinds: shared/build/FrameKinds.js. Cutting: shared/build/Frames.js. Ground, water and cliffs on screen: client/src/build/Surround.js. What stands there: client/src/build/Beyond.js.',
     'maps with an outline of their own (bridge, ship, dam, train ...)': 'shared/build/Shapes.js (SHAPES), then one W(...) line in shared/build/Worlds.js.',
     'what a weather, liquid or strike does': 'shared/content/hazards.js (numbers and texts), shared/battle/Hazards.js (rules). Weather on screen: client/src/build/Weather.js. Liquids on screen: client/src/build/Liquids.js.',
+    'what a weather, strike or liquid does to the place itself (tint, stains, drifts, broken roofs and windows, weak materials)': 'shared/content/toll.js (all numbers, colours and decals), shared/build/Toll.js (damage before the battle), shared/battle/Hazards.js > erode and batter (damage during it), client/src/build/Clutter.js > toll (marks).',
     'the changes a seed can make to a world': 'shared/build/Alterations.js > ALTERATIONS.',
     'groups of enemies': 'shared/content/garrisons.js > GARRISONS.',
     'when floors and roofs fall': 'shared/build/Structure.js (SLACK is the metres of support a piece can lose). Damage to people: shared/battle/Battle.js > settle, bury, checkFalls.',
@@ -58,7 +59,7 @@ const EDITS = `Edits run in order; all apply or none do. Metres, x east, y south
 {do:"level", ref, index, height}    any height from 2.2 to 14 m; no index adds a floor; remove:true takes one away
 {do:"skin", ref?, skin}         a skin name or {extends, looks}; without ref the whole map
 {do:"look", ref?, slot, look}   one texture or colour, e.g. slot:"wall", look:{tex:"brick", color:"#c98"}
-{do:"map", changes}             name, width, depth, surface, lighting, spawns, objective, theme, foliage, and danger: weather, strikes, lane (for train and wave), sea; null clears one
+{do:"map", changes}             name, width, depth, surface, lighting, spawns, objective, theme, foliage, and danger: weather, strikes, lane (for train and wave), sea, toll (0 none, 1 light, 2 normal, 3 heavy: how far weather and strikes have damaged and stained the place); null clears one
                                 what lies outside: frame { sides: { n, e, s, w }, bites: [{ x, y, w, d, kind }], hung: [[x, y, w, d]] }; see catalogue of:"surroundings". A bite also needs the same box in voids
 {do:"level", ref, index, flood:"water"}   puts a floor under a liquid; flood:null dries it
 Damage: a building with scars:[{id, x, y, level, r}] starts with that part blown away, rubble included. A pool: ground {shape:"poly", points, surface:"toxic_water", h:-0.22}.

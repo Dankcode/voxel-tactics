@@ -137,6 +137,12 @@ class Bake {
         if (near) for (let i = 0; i < verts; i++) if (near[i * 4 + 3]) { let j = i + 1; while (j < verts && near[j * 4] === near[i * 4] && near[j * 4 + 1] === near[i * 4 + 1] && near[j * 4 + 2] === near[i * 4 + 2] && near[j * 4 + 3]) j++; c.mark(at + i, at + j, near.slice(i * 4, i * 4 + 4)); i = j - 1; }
     }
 
+    painted({ pos, nor, uv, tone, near, cast, material }) {
+        const verts = pos.length / 3, c = this.chunk(`paint|${material.uuid}|${cast}`, () => ({ schema: 'plain', cast, cap: true, material: near => merged(material, near) })), at = c.n; c.grow(verts, verts); const { position: P, normal: N, uv: U, color: C } = c.data;
+        for (let i = 0; i < verts; i++) { const j = at + i; for (let k = 0; k < 3; k++) { P[j * 3 + k] = pos[i * 3 + k]; N[j * 4 + k] = nor[i * 3 + k] * 127; C[j * 3 + k] = tone[i]; } U[j * 2] = uv[i * 2]; U[j * 2 + 1] = uv[i * 2 + 1]; c.idx[c.m + i] = j; this.seen(c, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); }
+        c.m += verts; c.n += verts; if (near) c.mark(at, at + verts, near);
+    }
+
     model({ geometry, matrix, look = null, colors = null, hurt = 1, twoSided = false, material = null, tint = null, cast = true, crown = false, near = null, order = 0 }) {
         const g = flat(geometry), verts = g.position.count, index = g.index, count = index ? index.length : verts, e = matrix.elements, schema = look ? crown ? 'crown' : 'surface' : 'plain';
         const c = this.chunk(look ? `${schema}|${crown ? '' : twoSided}|${cast}` : `mat|${material.uuid}|${cast}`, () => ({ schema, cast, cap: !crown && !material?.transparent, order, material: near => (crown ? mergedCrown(near) : look ? this.batch.surface(twoSided, near) : merged(material, near)) })), at = c.n;

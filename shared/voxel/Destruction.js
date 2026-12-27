@@ -18,7 +18,7 @@ export function damageVoxel(store, x, y, z, amount, { element = null } = {}) {
     const id = store.get(x, y, z);
     const m = materialById(id);
     if (id === AIR || m.liquid || m.hp === Infinity || amount <= 0) return { destroyed: false, material: m };
-    const dmg = Math.round(amount * voxelDamageMultiplier(m, element));
+    const dmg = Math.round(amount * voxelDamageMultiplier(m, element) * (store.frail ? store.frailAt(x, y, z, m) : 1));
     if (dmg <= 0) return { destroyed: false, material: m };
     const before = store.hpAt(x, y, z), hp = before - dmg;
     if (hp > 0) {

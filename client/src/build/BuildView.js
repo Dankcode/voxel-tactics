@@ -12,8 +12,10 @@ import { isWonder, wonderParts } from './Wonders.js';
 import { buildWeather, shelter } from './Weather.js';
 import { liquidTime } from './Liquids.js';
 import { WEATHERS } from '../../../shared/content/hazards.js';
+import { GROUND_LOOKS, ROOF_LOOKS, TOLL_SHARE, WEATHER_TOLL, tollLevel } from '../../../shared/content/toll.js';
 import { crownMaterial, isTree, treeParts, VARIANTS } from './Trees.js';
 import { BlankMesh } from './BlankMesh.js';
+import { bakePaint, loadPaint, pickPaint } from './Paint.js';
 import { buildSurround } from './Surround.js';
 import { buildColossi } from './Colossi.js';
 import { loadSolid, repaint, solidFor, solidParts } from './Solids.js';
@@ -27,9 +29,10 @@ const at2 = p => `${Math.round(p[0] * 50)},${Math.round(p[1] * 50)}`;
 const keyOf = p => `${p.building || ''}|${p.level || 0}|${p.kind === 'floor' && p.roof ? 'roof' : p.kind === 'roof' ? 'roof' : ''}`;
 
 export class BuildView {
-    constructor(parent, store, library, kit, { map, compiled = store.build, preview = false, interiors = 'furnished' } = {}) {
+    constructor(parent, store, library, kit, { map, compiled = store.build, preview = false, interiors = 'furnished', traces = null } = {}) {
+        this.traces = traces;
         this.bare = interiors === 'mesh'; this.blank = this.bare || interiors === 'blank'; this.storeys = new Map(compiled.buildings.map(b => [b.id, b.structure ? 0 : b.levels]));
-        this.parent = parent; this.store = store; this.library = library; this.kit = kit; this.map = map; this.compiled = compiled; this.preview = preview;
+        this.parent = parent; this.store = store; this.library = library; this.kit = kit; this.map = map = pickPaint(map); this.compiled = compiled; this.preview = preview;
         this.group = new THREE.Group(); this.group.name = 'build';
         parent.add(this.group);
         this.hollow = resolveSkin(map?.skin) === 'hollow'; this.foliage = this.hollow ? 'hollow' : map?.foliage || 'summer'; this.clutter = new Clutter(this.group);
@@ -46,8 +49,11 @@ export class BuildView {
         this.listener = (p, what) => this.onPart(p, what);
         store.partListeners.add(this.listener);
         this.marks = new Marks(this.group);
-        if (!this.bare) for (const s of compiled.scars || []) this.addScorch(s.x, s.y, Math.max(compiled.base, s.h - 1.6) + 0.05, s.r * 0.95);
-        this.solids = this.fetchSolids();
+        if (!this.bare && !map?.paint) for (const s of compiled.scars || []) this.addScorch(s.x, s.y, Math.max(compiled.base, s.h - 1.6) + 0.05, s.r * 0.95);
+        this.solids = this.fetchSolids(); if (map?.paint && !this.blank) this.fetchPaint(map.paint);
+    }
+    fetchPaint(name) {
+        const wait = loadPaint(name).then(paint => { this.looks.waiting.delete(wait); if (this.gone) return; this.paint = paint; this.marks.clear?.(); if (this.dressed) this.repaint(); }, e => { this.looks.waiting.delete(wait); console.warn(e.message); }); this.looks.waiting.add(wait); return wait;
     }
     fetchSolids() {
         const need = new Map(), want = (model, building, level) => { const s = solidFor(model, this.scopeOf(model, building, level)); if (s && !solidParts(s)) need.set(s.file, s); };
@@ -57,22 +63,36 @@ export class BuildView {
     }
     scopeOf(model, building, level = 0) { return { map: this.map?.id, style: building ? this.styleAt(building, level, model.at[0], model.at[1]) : '' }; }
     dress() {
-        this.dressed = true;
-        this.paintRoads(); this.placeDecor(); if (!this.blank) this.clutter.plan(this);
+        this.dressed = true; this.dust();
+        if (this.paint) { this.batch.set('roads', null); this.clutter.clear?.(); } else this.paintRoads(); this.placeDecor(); if (!this.blank && !this.map?.paint) this.clutter.plan(this);
         if (this.surround) { this.group.remove(this.surround); this.surround.traverse(o => o.geometry?.dispose()); }
         if (this.colossi) { this.group.remove(this.colossi); for (const m of this.colossi.children) m.geometry.dispose(); this.colossi = null; } if (this.map?.colossi?.length && !this.preview) { this.colossi = buildColossi(this.map, this.compiled, this.looks, this.looksOf({})); this.group.add(this.colossi); }
-        this.surround = this.map ? buildSurround(this.map, this.compiled, this.looksOf({}), this.painter) : null; this.batch.set('surround', this.surround ? this.shells(this.surround.userData.bufs, this.looksOf({}), { cast: false }) : null);
+        this.surround = this.map ? buildSurround(this.map, this.compiled, this.looksOf({}), this.painter) : null; this.batch.set('surround', this.surround ? this.shells(this.surround.userData.bufs, this.filmedRoofs(this.surround.userData.bufs, this.looksOf({})), { cast: false }) : null);
         if (this.surround) { for (const m of this.instances([...(this.surround.userData.trees || []), ...(this.map.horizon || []).map(q => ({ pieces: [[q.kind, 0, 0, 0]], at: [q.x, q.y, this.compiled.base + (q.h || 0)], rot: q.yaw || 0, scale: q.scale || 1, art: q.art, shade: q.shade ?? 0.55 }))].map(model => ({ model: { ...model, far: true }, hurt: model.shade ?? 1 })))) this.surround.add(m);
-        if (this.weather) { this.group.remove(this.weather); this.weather.userData.dispose(); this.weather = null; } if (this.map?.weather && !this.preview) { this.roofs = shelter(this.store, this.compiled.base); this.weather = buildWeather(this.map.weather, ...this.size, this.compiled.base, this.map.weatherColor, this.roofs); if (this.weather) this.group.add(this.weather); }
+        if (this.weather) { this.group.remove(this.weather); this.weather.userData.dispose(); this.weather = null; } if (this.map?.weather && !this.preview) { this.roofs ||= shelter(this.store, this.compiled.base); this.weather = buildWeather(this.map.weather, ...this.size, this.compiled.base, this.map.weatherColor, this.roofs); if (this.weather) this.group.add(this.weather); }
         this.group.add(this.surround); }
     }
 
     looksOf(p) {
         const own = p.skin || null, key = JSON.stringify(own);
         let t = this.lookTables.get(key);
-        if (!t) { t = { ...resolveLooks(this.map?.skin, this.ownSkin(own)), cap: CAP }; for (const [k, colors] of Object.entries(this.map?.palette || {})) for (const [id, look] of Object.entries(t)) if (look.sheet && (id === k || look.slot === k)) t[id] = { ...look, colors }; this.lookTables.set(key, t); }
+        if (!t) { t = { ...resolveLooks(this.map?.skin, this.ownSkin(own)), cap: CAP }; for (const [k, colors] of Object.entries(this.map?.palette || {})) for (const [id, look] of Object.entries(t)) if (look.sheet && (id === k || look.slot === k)) t[id] = { ...look, colors }; this.film(t); this.lookTables.set(key, t); }
         return t;
     }
+    film(t) {
+        for (const [ids, at] of [[ROOF_LOOKS, 1], [GROUND_LOOKS, 2]]) for (const id of ids) if (t[id]?.colors && !t[id].liquid) t[id] = this.filmed(t[id], at);
+    }
+    filmed(look, at) {
+        const F = WEATHER_TOLL[this.map?.weather]?.film, k = Math.min(1.35, TOLL_SHARE[tollLevel(this.map?.toll)]); if (!F || !k || this.map.outside === 'dark') return look; const over = new THREE.Color(F[0]), c = new THREE.Color();
+        return { ...look, colors: look.colors.map((q, i) => `#${c.set(q).lerp(over, Math.min(0.92, F[at] * k * (i === 1 ? 1.25 : 1))).getHexString()}`) };
+    }
+    filmedRoofs(bufs, looks) { const out = { ...looks }; for (const [slot, b] of bufs.map) if (b.idx.length && /^(shingles|roof_gravel|seam_roof|tar):|^far_(roof|pitched)|^(crop|hedgerow)$/.test(slot)) { const look = lookAt(looks, slot); if (look?.colors) out[slot] = this.filmed(look, 1); } return out; }
+    dust() {
+        const F = WEATHER_TOLL[this.map?.weather]?.film, k = this.map?.outside === 'dark' ? 0 : Math.min(1.35, TOLL_SHARE[tollLevel(this.map?.toll)]), c = new THREE.Color(F?.[0] || '#000000'); lightUniforms.uFilm.value.set(c.r, c.g, c.b, F && k ? Math.min(0.92, F[1] * k) : 0);
+        if (F && k) lightUniforms.uRoofs.value = this.roofs = shelter(this.store, this.compiled.base, this.roofs || null);
+    }
+    addTrace(id, x, y, h, r) { if (!this.blank) this.clutter.strike(this, id, x, y, h, r); }
+    addBite(spots) { if (!this.blank) this.clutter.bite(this, spots); }
     ownSkin(own) {
         const base = typeof this.map?.skin === 'string' ? this.map.skin : this.map?.skin?.extends;
         if (SKINS[base]?.dim) { const looks = resolveLooks(own); return { looks: { ...Object.fromEntries(Object.entries(looks).map(([k, v]) => [k, hollowLook(v)])), ...SKINS[base].looks } }; }
@@ -124,7 +144,7 @@ export class BuildView {
     onPart(p, what) {
         if (what === 'placed') this.enlist(p);
         this.dirty.add(this.keyOf(p));
-        if (what === 'broken' && (p.kind === 'roof' || p.kind === 'floor')) this.leaking = true;
+        if (what === 'broken' && (p.kind === 'roof' || p.kind === 'floor')) this.leaking = true; if (what === 'broken' && ['roof', 'floor', 'wall'].includes(p.kind) && this.compiled.decor.length) this.unhung = true;
         if (what === 'broken' && p.building) for (const k of this.groups.keys()) if (k.startsWith(`${p.building}|${p.level}|`)) this.dirty.add(k);
     }
     rebuildAll() { for (const k of this.groups.keys()) this.dirty.add(k); this.flush(); this.applyVisibility(); }
@@ -135,6 +155,7 @@ export class BuildView {
         if (!this.dirty.size) return 0;
         const t = performance.now(); let n = 0;
         for (const k of [...this.dirty]) { this.dirty.delete(k); this.rebuild(k); n++; if (performance.now() - t > maxMs) break; }
+        if (this.unhung && !this.dirty.size) { this.unhung = false; this.dropDecor(); }
         this.stats.lastRebuildMs = performance.now() - t;
         if (this.leaking && this.weather && !this.dirty.size) { this.leaking = false; shelter(this.store, this.compiled.base, this.roofs); }
         this.applyVisibility();
@@ -147,6 +168,7 @@ export class BuildView {
         g.meshes = [];
         const bySkin = new Map(), models = [], plain = [], bake = this.batch.bake();
         for (const p of this.members.get(key) || []) {
+            if (this.paint) { if (p.kind !== 'prop' || !p.broken) bakePaint(this, this.paint, p, bake, { cast: !key.startsWith('|0|') || p.kind === 'prop' }); continue; }
             if (p.kind === 'prop') { if (!p.broken) (this.blank && this.indoors(p) ? plain : models).push(p); continue; }
             const sk = JSON.stringify(p.skin || null); if (!bySkin.has(sk)) bySkin.set(sk, { bufs: new Buffers(), looks: this.looksOf(p) });
             this.painter.paint(bySkin.get(sk).bufs, p);
@@ -165,8 +187,8 @@ export class BuildView {
         const list = fallen.map(f => ({ f, p: this.store.parts[f.part] })).filter(({ p }) => p && ['floor', 'roof', 'wall', 'post', 'window'].includes(p.kind)), step = Math.max(1, list.length / most), made = [];
         for (let i = 0; i < list.length; i += step) {
             const { f, p } = list[Math.floor(i)], bufs = new Buffers(), looks = this.looksOf(p), c = [(f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2], z1 = Math.max(...p.solids.map(s => s.z1)), h = (f.from + z1) / 2;
-            this.painter[`draw_${p.kind}`](bufs, p, looks);
-            const piece = this.batch.loose(this.shells(bufs, looks), [c[0], h, c[1]]);
+            if (!this.paint) this.painter[`draw_${p.kind}`](bufs, p, looks);
+            const piece = this.batch.loose(this.paint ? bakePaint(this, this.paint, p, this.batch.bake(), { falling: true }) : this.shells(bufs, looks), [c[0], h, c[1]]);
             piece.position.set(c[0], h, c[1]); this.group.add(piece);
             const r = Math.sin(f.part * 12.9) * 0.5 + 0.5;
             made.push({ piece, c, v: 0, wait: Math.min(0.5, made.length * 0.025) + r * 0.06, floor: f.to + Math.min(0.5, (z1 - f.from) / 2), tip: [(r - 0.5) * 2.4, (Math.cos(f.part * 7.7)) * 1.2], land, speed, done: null });
@@ -238,10 +260,16 @@ export class BuildView {
     }
     plainFloor(p) { return this.blank && !p.roof && !p.deck && this.indoors(p); }
     indoors(p) { return !!p.building && (p.level || 0) < (this.storeys.get(p.building) || 0); }
+    held(d) {
+        const [x, y, h] = d.model.at; if (!d.ceiling) return true; const top = h + (d.model.pieces[0]?.[3] || 0);
+        return this.store.bucket(x, y).some(({ p, s }) => !p.broken && (p.kind === 'floor' || p.kind === 'roof') && s.z1 > top - 0.4 && planGap(s, x, y) < 1e-3);
+    }
+    dropDecor() { const up = this.compiled.decor.filter(d => this.held(d)).length; if (up !== this.decorUp) { this.placeDecor(); this.applyVisibility(); } }
     placeDecor() {
+        const hung = this.compiled.decor.filter(d => this.held(d)); this.decorUp = hung.length;
         for (const m of this.decorMeshes || []) { this.group.remove(m); m.dispose(); } for (const g of this.decorGroups || []) this.batch.set(g.key, null);
         this.decorMeshes = []; this.decorGroups = []; const by = new Map();
-        for (const d of this.compiled.decor) this.push(by, `${d.building || ''}|${d.level || 0}|${d.ceiling ? 'ceiling' : ''}|${this.store.overheadAt(d.model.at[0], d.model.at[1], d.model.at[2], d.building)?.id ?? ''}`, d.building && !d.ceiling ? { ...d, near: this.hungOn(d) } : d);
+        for (const d of hung) this.push(by, `${d.building || ''}|${d.level || 0}|${d.ceiling ? 'ceiling' : ''}|${this.store.overheadAt(d.model.at[0], d.model.at[1], d.model.at[2], d.building)?.id ?? ''}`, d.building && !d.ceiling ? { ...d, near: this.hungOn(d) } : d);
         const lit = d => /lamp|light|sconce|lantern|strip/.test(d.model.pieces[0]?.[0] || ''), quiet = d => this.blank && this.indoors(d) && !lit(d);
         for (const [k, list] of by) {
             const [b, l, , deck] = k.split('|'), g = { key: `decor|${k}`, deck: deck ? +deck : null, building: b || null, level: +l, bottom: Math.min(...list.map(d => d.model.at[2])) };

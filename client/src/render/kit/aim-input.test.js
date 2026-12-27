@@ -108,42 +108,6 @@ test('the displayed centre trace reaches beyond the steering point and real shot
     assert.ok(events.findIndex(e=>e.t==='damage')>events.indexOf(shot));
 });
 
-test('left and right peeks keep the reticle on the same target and use the authoritative muzzle',async()=>{
-    const {CameraDirector}=await import('../../anim/CameraDirector.js');
-    const {chooseMuzzle,occupiedBy,traceProjectile}=await import('../../../../shared/battle/Ballistics.js');
-    const THREE=await import('three');
-    for(const cell of [{x:11,y:20,z:1},{x:9,y:20,z:1}]){
-        const store=new VoxelStore(40,40,10);
-        for(let y=0;y<40;y++)for(let x=0;x<40;x++){store.set(x,y,0,MAT.bedrock);store.set(x,y,1,MAT.grass);}
-        const battle=new Battle({mission:{id:'peek-aim',store,rooms:[],buildings:[],spawns:{player:[{x:10,y:20,z:1}],enemy:[{type:'cultist',pos:{x:10,y:8,z:1},group:0}]}},squad:[{type:'grenadier'}],seed:2});
-        const g=aimingGame(),u=battle.unit('p0'),enemy=battle.unit('e0'),camera=new CameraDirector({aspect:16/9});camera.store=store;
-        Object.assign(g,{battle,selectedUnit:()=>u,isVisible:()=>true,peek:null,views:new Map(),cutins:{beginAim(){}},cameraDirector:camera,hud:{equipment:{open:false},renderTarget(){}},focusFloor(){}});
-        const p={x:enemy.x+.5,y:enemy.y+.5,h:enemy.z+2.02};g.freeAim={...p};g.aim.snap(p);g.rawAim={...p};g.frameAim(u,p);
-        camera.track(new THREE.Vector3(p.x,p.h,p.y),1/60);
-        const quaternion=camera.cam.quaternion.clone();
-        g.aim.vel=[.2,-.1,.3];g.setPeek(cell);
-        assert.deepEqual(g.aim.vel,[.2,-.1,.3],'translation does not change the aim spring velocity');
-        g.stepAim(0);
-        assert.deepEqual(g.freeAim,p,'the world aim point does not slide off the target');
-        assert.deepEqual(g.aim.target,p);assert.deepEqual(g.rawAim,p);
-        assert.equal(g.aimPick?.unitId,enemy.id,'hit detection is refreshed from the new muzzle');
-        const shooter={...u,...cell},muzzle=chooseMuzzle(store,shooter,p,{occupied:occupiedBy(battle,u)});
-        assert.deepEqual(g.aimOrigin(u),muzzle,'the preview and submitted shot use the same origin');
-        const d=[p.x-muzzle.x,p.y-muzzle.y,p.h-muzzle.h],length=Math.hypot(...d);
-        assert.equal(traceProjectile(battle,muzzle,d.map(v=>v/length),length+1,{ignore:u.id}).unit?.id,enemy.id);
-        assert.ok(camera.cam.quaternion.angleTo(quaternion)<1e-9,'the camera translates without rotating');
-        assert.ok(camera.clear(camera.cam.position),'the translated camera remains out of solid voxels');
-        g.setPeek(null);g.stepAim(0);
-        assert.deepEqual(g.freeAim,p,'returning home keeps the same target');
-        assert.ok(camera.cam.quaternion.angleTo(quaternion)<1e-9,'returning home also preserves the viewing direction');
-        g.moveAim(30, 0); g.stepAim(1 / 60);
-        assert.ok(camera.cam.quaternion.angleTo(quaternion) < 1e-6, 'moving the reticle does not change camera angle');
-        assert.notDeepEqual(g.freeAim, p, 'moving the reticle steers freeAim inside the steady view');
-        g.turnAimCamera(90);
-        assert.ok(camera.cam.quaternion.angleTo(quaternion) > 1e-4, 'explicit Q/E rotation turns the aiming camera');
-    }
-});
-
 test('A and D rotate the aiming camera cleanly without strafing or auto-locking onto targets', async () => {
     const THREE = await import('three');
     const { CameraDirector } = await import('../../anim/CameraDirector.js');
@@ -155,14 +119,12 @@ test('A and D rotate the aiming camera cleanly without strafing or auto-locking 
     });
     const g = aimingGame(), u = battle.unit('p0'), cam = new CameraDirector({ aspect: 16 / 9 });
     cam.store = store;
-    let peeks = 0;
     Object.assign(g, {
         battle, selectedUnit: () => u, isVisible: () => true, peek: null, views: new Map(),
         cameraDirector: cam, overlays: { showTrajectory() {} },
         hud: { equipment: { open: false }, renderTarget() {}, renderTargets() {} },
         scene: { renderer: { domElement: { clientHeight: 720 } }, rig: { setPanIntent() {} } },
-        debug: { onKey: () => false }, keys: new Set(), aimPointer: { release() {}, unavailable: true },
-        stepPeek: () => peeks++
+        debug: { onKey: () => false }, keys: new Set(), aimPointer: { release() {}, unavailable: true }
     });
     const p = { x: 10.5, y: 10.5, h: 2.35 };
     g.freeAim = { ...p }; g.rawAim = { ...p }; g.framedAimPoint = { ...p }; g.framedTargetId = 'e0';
@@ -171,12 +133,18 @@ test('A and D rotate the aiming camera cleanly without strafing or auto-locking 
     const evD = { key: 'd', preventDefault() { this.p = true; }, target: { tagName: 'CANVAS' }, ctrlKey: false, metaKey: false, repeat: false };
     g.onKey(evD);
     assert.equal(evD.p, true);
-    assert.equal(peeks, 0, 'D rotates camera instead of calling stepPeek');
     assert.equal(g.framedTargetId, null, 'rotating camera clears target auto-lock so players can aim anywhere');
     assert.ok(cam.cam.quaternion.angleTo(q0) > 1e-4, 'D rotates the camera angle');
     const qAfterD = cam.cam.quaternion.clone();
     g.handleKeysHeld(0.1);
     assert.ok(cam.cam.quaternion.angleTo(qAfterD) > 1e-4, 'holding D continues smooth camera rotation');
+    g.keys.clear();
+    const held = { ...g.freeAim }, turned = cam.cam.quaternion.clone();
+    for (const key of ['w', 's', 'ArrowUp', 'ArrowDown']) { g.onKey({ ...evD, key, preventDefault() {} }); g.handleKeysHeld(0.1); }
+    assert.deepEqual(g.freeAim, held, 'W, S, up and down do nothing while aiming');
+    assert.ok(cam.cam.quaternion.angleTo(turned) < 1e-5);
+    g.onKey({ ...evD, key: 'ArrowLeft', preventDefault() {} });
+    assert.ok(cam.cam.quaternion.angleTo(turned) > 1e-4, 'the left arrow turns like A');
     cam.end();
 });
 
@@ -217,7 +185,7 @@ test('shooting renders the complete map without reticle-driven floor cuts',()=>{
     g.stepAim(0);assert.deepEqual(levels,[Infinity]);
 });
 
-test('aimMuzzle respects manual peek vs auto step-out, aimAtPart updates origin first, and bestTargetPart picks exposed limbs', async () => {
+test('aimMuzzle steps out by itself, aimAtPart updates origin first, and bestTargetPart picks exposed limbs', async () => {
     const { CameraDirector } = await import('../../anim/CameraDirector.js');
     const THREE = await import('three');
     const store = new VoxelStore(32, 32, 10);
@@ -233,9 +201,6 @@ test('aimMuzzle respects manual peek vs auto step-out, aimAtPart updates origin 
 
     const targetPt = { x: enemy.x + 0.5, y: enemy.y + 0.5, h: enemy.z + 2.53 };
     assert.deepEqual(g.aimMuzzle(u, targetPt).step, { x: 11, y: 20, z: 0 });
-    g.peek = { x: 10, y: 20, z: 0 };
-    assert.equal(g.aimMuzzle(u, targetPt).step, undefined);
-    g.peek = null;
 
     const chosen = g.bestTargetPart(u, enemy);
     assert.equal(chosen.part, 'head');
@@ -319,4 +284,42 @@ test('all district building wall materials render as connected kit walls and slo
             }
         }
     }
+});
+
+test('turning the view never moves the soldier, and the shot leaves from where he stands', async () => {
+    const THREE = await import('three');
+    const { CameraDirector } = await import('../../anim/CameraDirector.js');
+    const store = new VoxelStore(32, 32, 10);
+    store.fill(0, 0, 0, 31, 31, 0, 'concrete');
+    store.fill(8, 19, 1, 10, 19, 3, 'concrete');
+    const battle = new Battle({ mission: { id: 'held-stance', store, rooms: [], buildings: [], spawns: { player: [{ x: 10, y: 20, z: 0 }], enemy: [{ type: 'cultist', pos: { x: 10, y: 10, z: 0 }, group: 0 }] }, hazards: {}, objective: { type: 'kill' } }, squad: [{ type: 'grenadier' }], seed: 3 });
+    const g = aimingGame(), u = battle.unit('p0'), foe = battle.unit('e0'), camera = new CameraDirector({ aspect: 16 / 9 }); camera.store = store;
+    const spots = [], view = { id: 'p0', unit: u, is3D: true, pos: new THREE.Vector3(10.5, 1, 20.5), setWorld(p) { this.pos.copy(p); spots.push(p); }, face() {}, setAimTarget() {}, snap() {} };
+    const sent = [];
+    Object.assign(g, { battle, selected: 'p0', selectedUnit: () => u, isVisible: () => true, views: new Map([['p0', view]]), cutins: { beginAim() {} }, cameraDirector: camera, keys: new Set(), hud: { equipment: { open: false }, renderTarget() {}, refresh() {}, toast() {} }, intent: i => sent.push(i), updateAimPick: Game.prototype.updateAimPick });
+    delete g.aimMuzzle; delete g.frameAim;
+    const at = { x: foe.x + 0.5, y: foe.y + 0.5, h: 2.2 };
+    g.aim.snap(at); g.freeAim = { ...at }; g.rawAim = { ...at }; Game.prototype.frameAim.call(g, u, at);
+    const stance = { ...g.aimStance.muzzle }; assert.ok(stance.step, 'he steps out for the target');
+    g.peekGlide = null;
+    for (let i = 0; i < 60; i++) { g.turnAimCamera(120, 0.05); g.stepAim(0.05); }
+    for (let i = 0; i < 20; i++) g.stepAim(0.05);
+    assert.ok(Math.hypot(g.freeAim.x - at.x, g.freeAim.y - at.y) > 3, 'the aim turned well away');
+    assert.deepEqual(g.aimStance.muzzle, stance); assert.equal(g.peekGlide, null, 'nobody walked');
+    g.confirmFire();
+    assert.deepEqual(sent[0].stance, { x: at.x, y: at.y, h: at.h });
+    const r = battle.apply({ unitId: 'p0', by: 'player', ...sent[0] }); assert.ok(r.ok, r.reason);
+    const shot = r.events.find(e => e.t === 'shot');
+    assert.deepEqual([shot.muzzle.x, shot.muzzle.y, shot.muzzle.h], [stance.x, stance.y, stance.h]);
+    assert.equal(r.events.filter(e => e.t === 'peek').length, 1);
+});
+
+test('the gun is turned onto the laser exactly, sideways and up', async () => {
+    const THREE = await import('three');
+    const { HumanoidModel } = await import('../../units/CharacterModel.js');
+    const m = Object.assign(Object.create(HumanoidModel.prototype), { root: new THREE.Group(), upperRig: new THREE.Group(), weaponGroup: new THREE.Group(), muzzleNode: new THREE.Group(), unit: {}, aimingActive: true, aimAmt: 1, kit: true, fallAmt: 0, recoilKick: 0 });
+    m.root.add(m.upperRig); m.upperRig.position.y = 1.3; m.upperRig.add(m.weaponGroup); m.weaponGroup.position.set(0.09, 0, 0.2); m.weaponGroup.add(m.muzzleNode); m.muzzleNode.position.z = 0.6; m.root.rotation.y = 0.2;
+    const at = new THREE.Vector3(0.4, 3.1, 5); m.pointGun(at);
+    const tip = m.muzzleNode.getWorldPosition(new THREE.Vector3()), ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(m.weaponGroup.getWorldQuaternion(new THREE.Quaternion()));
+    assert.ok(ahead.angleTo(at.clone().sub(tip)) < 0.004, String(ahead.angleTo(at.clone().sub(tip))));
 });

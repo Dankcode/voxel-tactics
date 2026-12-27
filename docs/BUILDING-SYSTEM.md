@@ -29,6 +29,7 @@ anywhere between squares, straight or curved.
 | What holds floors and roofs up, and when they fall | `shared/build/Structure.js` |
 | Buildings that start damaged | `shared/build/Ruin.js` (what goes), `shared/build/Wreckage.js` (where) |
 | Weather, liquids, strikes: numbers and texts | `shared/content/hazards.js` |
+| What weather, strikes and liquids do to the place (tint, stains, damage) | `shared/content/toll.js` |
 | Weather, liquids, strikes: rules | `shared/battle/Hazards.js` |
 | Worlds | `shared/build/Worlds.js`, `WorldLayouts.js`, `Climate.js`, `Alterations.js` |
 | Enemy groups | `shared/content/garrisons.js` |
@@ -122,6 +123,7 @@ What the seed draws for one visit:
 ## Weather, liquids, strikes
 
 All values and texts are in `shared/content/hazards.js`; the texts are what players read, so change them together.
+What they do to the place itself (`map.toll`, 0 to 3) is in `shared/content/toll.js`; see `PLAN-43-hazards-mark-the-place.md`.
 
 - **Weather** (18 kinds, `map.weather`): shortens sight, dulls sound, puts fires out or feeds them, and reaches people who end the
   round without a roof over them: red rain costs nerve, acid rain armour, a blizzard speed. A hole in a roof counts as open sky.

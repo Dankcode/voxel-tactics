@@ -436,18 +436,12 @@ export function recoilStability(shooter, { highGround = false } = {}) {
     return Math.max(0.55, Math.min(2.2, mult));
 }
 
-export const zeroFor = (w, dist) => Math.max(w.range || 0, Math.min(w.maxRange || Infinity, dist + 0.5));
-export function ballisticDropAt(dist, velocity, zeroRange = 0) {
-    if (!velocity || velocity <= 0 || dist <= zeroRange) return 0;
-    const s = (dist - zeroRange) / (velocity / 100);
-    return 0.5 * (B.ballisticDropG || 0.14) * s * s;
-}
-
+const HOT = 0.5, climbStep = (n, heat) => n * (1 + HOT * Math.max(0, heat || 0));
 export function sampleSalvoRay(dir, baseSpread, weapon, roundIndex, rng, { heat = 0, stability = 1, frame = null } = {}) {
-    const k = Math.max(0, roundIndex + (heat || 0));
+    const n = climbStep(Math.max(0, roundIndex), heat), k = Math.max(0, roundIndex + (heat || 0));
     const rec = weapon?.recoil || { climb: 0, drift: 0, bloom: 0 };
-    const climbDeg = k * (rec.climb || 0) * (B.recoilClimbMult || 1) * stability;
-    const driftDeg = k > 0 ? (rng.next() * 2 - 1) * (rec.drift || 0) * Math.sqrt(k) * (B.recoilDriftMult || 1) * stability : 0;
+    const climbDeg = n * (rec.climb || 0) * (B.recoilClimbMult || 1) * stability;
+    const driftDeg = n > 0 ? (rng.next() * 2 - 1) * (rec.drift || 0) * Math.sqrt(n) * (B.recoilDriftMult || 1) * stability : 0;
     const roundSpread = Math.max(0.08, baseSpread + k * (rec.bloom || 0) * (B.recoilBloomMult || 1) * stability);
     const f = frame || recoilFrame(dir);
     const tc = Math.tan(climbDeg * DEG), td = Math.tan(driftDeg * DEG);
@@ -468,17 +462,13 @@ export function ballisticProfile(shooter, weapon, aimPoint, { spread, rounds = 1
     const stab = recoilStability(shooter, { highGround });
     const maxK = Math.max(0, (rounds - 1) + heat);
     const finalSpread = Math.max(0.08, spread + maxK * (rec.bloom || 0) * (B.recoilBloomMult || 1) * stab);
-    const totalClimbDeg = maxK * (rec.climb || 0) * (B.recoilClimbMult || 1) * stab;
-    const maxDriftDeg = maxK > 0 ? (rec.drift || 0) * Math.sqrt(maxK) * (B.recoilDriftMult || 1) * stab : 0;
-    const dropMeters = ballisticDropAt(dist, built.velocity || 0, zeroFor(built, dist));
+    const shotK = climbStep(Math.max(0, rounds - 1), heat), totalClimbDeg = shotK * (rec.climb || 0) * (B.recoilClimbMult || 1) * stab;
+    const maxDriftDeg = shotK > 0 ? (rec.drift || 0) * Math.sqrt(shotK) * (B.recoilDriftMult || 1) * stab : 0;
     return {
         baseSpread: +spread.toFixed(2),
         finalSpread: +finalSpread.toFixed(2),
         totalClimbDeg: +totalClimbDeg.toFixed(2),
         maxDriftDeg: +maxDriftDeg.toFixed(2),
-        dropMeters: +dropMeters.toFixed(2),
-        velocity: built.velocity || 0,
-        zeroRange: built.range || 0,
         rounds,
         heat: +heat.toFixed(2),
         distance: +dist.toFixed(1),
@@ -494,7 +484,7 @@ export function crossingCost(store, x, y, z, normal, d) {
     return r / Math.max(0.5, cos);
 }
 const MAX_PIERCE = 6;
-export function traceProjectile(battle, o, d, maxDist, { ignore = null, energy = 0, velocity = 0, zeroRange = 0, phase = 0 } = {}) {
+export function traceProjectile(battle, o, d, maxDist, { ignore = null, energy = 0, phase = 0 } = {}) {
     const store = battle.store;
     const glass = [], pierced = [];
     const scaleAt = t => { if (!energy) return 1; let left = energy; for (const p of pierced) if (p.t < t) left -= p.cost; return Math.max(0.25, left / energy); };
@@ -549,41 +539,10 @@ export function traceProjectile(battle, o, d, maxDist, { ignore = null, energy =
         return { best, stop, end, endE: e, at };
     };
 
-    if (!velocity || maxDist <= zeroRange) {
-        const res = traceFlat(o, d, maxDist, 0, energy, true);
-        if (res.best) return { kind: 'unit', unit: res.best.unit, part: res.best.part, t: res.best.t, point: res.at(res.best.t), drop: 0, scale: scaleAt(res.best.t), ...upTo(res.best.t) };
-        if (res.stop) return { kind: 'voxel', voxel: res.stop.voxel, t: res.stop.t, point: res.stop.point, drop: 0, scale: scaleAt(res.stop.t), ...upTo(res.stop.t) };
-        return { kind: 'none', t: maxDist, point: res.end, drop: 0, scale: scaleAt(maxDist), glass, pierced };
-    }
-
-    const segs = [];
-    if (zeroRange > 0) segs.push([0, Math.min(zeroRange, maxDist)]);
-    for (let s = Math.min(zeroRange, maxDist); s < maxDist - 1e-6; s += 4) segs.push([s, Math.min(maxDist, s + 4)]);
-    const ptAt = s => ({ x: o.x + d[0] * s, y: o.y + d[1] * s, h: o.h + d[2] * s - ballisticDropAt(s, velocity, zeroRange) });
-    const arc = [{ x: o.x, y: o.y, h: o.h }];
-    let curE = energy;
-    for (let si = 0; si < segs.length; si++) {
-        const [s0, s1] = segs[si];
-        const p0 = ptAt(s0), p1 = ptAt(s1);
-        const cdv = [p1.x - p0.x, p1.y - p0.y, p1.h - p0.h], segDist = Math.hypot(...cdv);
-        if (segDist < 1e-6) continue;
-        const cd = cdv.map(c => c / segDist);
-        const res = traceFlat(p0, cd, segDist, s0, curE, si === 0);
-        curE = res.endE;
-        if (res.best) {
-            const tGlobal = s0 + (res.best.t / segDist) * (s1 - s0);
-            const point = res.at(res.best.t);
-            arc.push(point);
-            return { kind: 'unit', unit: res.best.unit, part: res.best.part, t: tGlobal, point, arc, drop: ballisticDropAt(tGlobal, velocity, zeroRange), scale: scaleAt(tGlobal), ...upTo(tGlobal) };
-        }
-        if (res.stop) {
-            const tGlobal = s0 + (res.stop.t / segDist) * (s1 - s0);
-            arc.push(res.stop.point);
-            return { kind: 'voxel', voxel: res.stop.voxel, t: tGlobal, point: res.stop.point, arc, drop: ballisticDropAt(tGlobal, velocity, zeroRange), scale: scaleAt(tGlobal), ...upTo(tGlobal) };
-        }
-        arc.push(p1);
-    }
-    return { kind: 'none', t: maxDist, point: arc[arc.length - 1], arc, drop: ballisticDropAt(maxDist, velocity, zeroRange), scale: scaleAt(maxDist), glass, pierced };
+    const res = traceFlat(o, d, maxDist, 0, energy, true);
+    if (res.best) return { kind: 'unit', unit: res.best.unit, part: res.best.part, t: res.best.t, point: res.at(res.best.t), scale: scaleAt(res.best.t), ...upTo(res.best.t) };
+    if (res.stop) return { kind: 'voxel', voxel: res.stop.voxel, t: res.stop.t, point: res.stop.point, scale: scaleAt(res.stop.t), ...upTo(res.stop.t) };
+    return { kind: 'none', t: maxDist, point: res.end, scale: scaleAt(maxDist), glass, pierced };
 }
 
 export function aimPointOf(battle, aim) {
@@ -599,25 +558,15 @@ export function projectileHitDamage(unit, part, rawAmount, { pierce = 0, headMul
     return Math.max(0, raw - armor, Math.ceil(raw * minShare));
 }
 
-export function traceCenterTrajectory(battle, shooter, muzzle, aimPoint, weapon, { heat = shooter?.recoilHeat || 0, highGround = false } = {}) {
+export function traceCenterTrajectory(battle, shooter, muzzle, aimPoint, weapon) {
     const built = shooter ? weaponBuild(shooter, weapon) : weapon;
     const dv = [aimPoint.x - muzzle.x, aimPoint.y - muzzle.y, aimPoint.h - muzzle.h];
     const dist = Math.hypot(...dv);
     if (dist < 1e-6) return null;
-    let dir = dv.map(c => c / dist);
-    if (heat > 0 && built.recoil?.climb) {
-        const climbDeg = heat * built.recoil.climb * (B.recoilClimbMult || 1) * recoilStability(shooter, { highGround });
-        const f = recoilFrame(dir);
-        const tc = Math.tan(climbDeg * DEG);
-        const rx = dir[0] + f.up[0] * tc, ry = dir[1] + f.up[1] * tc, rz = dir[2] + f.up[2] * tc;
-        const rl = Math.hypot(rx, ry, rz) || 1;
-        dir = [rx / rl, ry / rl, rz / rl];
-    }
+    const dir = dv.map(c => c / dist);
     const res = traceProjectile(battle, muzzle, dir, traceDistance(built, battle.store), {
         ignore: shooter?.id ?? null,
         energy: built.energy || 0,
-        velocity: built.velocity || 0,
-        zeroRange: zeroFor(built, dist),
         phase: built.phase || 0
     });
     return { ...res, muzzle };
@@ -640,7 +589,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
     const aimHighGround = aim.unitId
         ? shooter.z - (battle.unit?.(aim.unitId)?.z ?? shooter.z) >= 2
         : (target.h - o.h) <= -2;
-    const centerTrace = traceCenterTrajectory(battle, shooter, o, target, built, { heat: 0, highGround: aimHighGround });
+    const centerTrace = traceCenterTrajectory(battle, shooter, o, target, built);
     const initHighGround = aim.unitId
         ? shooter.z - (battle.unit?.(aim.unitId)?.z ?? shooter.z) >= 2
         : (centerTrace?.kind === 'unit' && foes(centerTrace.unit, shooter))
@@ -676,7 +625,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
             const sr = sampleSalvoRay(dir, spread, built, rIdx, rng, { heat, stability, frame });
             for (let pIdx = 0; pIdx < perRoundProj; pIdx++) {
                 const sampled = perRoundProj === 1 ? sr : sampleConeRay(sr.recoilDir, sr.roundSpread, rng);
-                const res = traceProjectile(battle, o, sampled.dir, maxDist, { ignore: shooter.id, energy: built.energy || 0, velocity: built.velocity || 0, zeroRange: zeroFor(built, dist), phase: built.phase || 0 });
+                const res = traceProjectile(battle, o, sampled.dir, maxDist, { ignore: shooter.id, energy: built.energy || 0, phase: built.phase || 0 });
                 if (res.kind === 'unit') {
                     if (!foes(res.unit, shooter)) {
                         friendly++;
@@ -779,7 +728,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
         lethalChance, disableChance,
         flanked: focusFlanked, headshotMult: focusPart === 'head' ? B.headshotMult : 1,
         targetId: focusUnit?.id || null, targetPart: focusUnit ? focusPart : null,
-        rounds: roundsCount, totalProjectiles, distance: focusUnit ? hitDist : dist, spread, recoil, dropMeters: recoil.dropMeters,
+        rounds: roundsCount, totalProjectiles, distance: focusUnit ? hitDist : dist, spread, recoil,
         bullet, centerTrace, muzzle: o, lean: o.lean || null
     };
 }
@@ -787,7 +736,7 @@ export const estimateShotTelemetry = estimateShot;
 
 export function evaluateBallisticShot(battle, shooter, target, weapon, { from = shooter, at = target, reaction = false, breach = false, fireMode = null, samples = 16, part = 'torso' } = {}) {
     const wObj = typeof weapon === 'string' ? weapon : weapon;
-    if (!wObj || !shooter || !target) return { hitRate: 0, directHitRate: 0, effectiveHitRate: 0, expectedDamage: 0, coverBlocked: 1, throughCover: 0, flanked: false, recoil: null, dropMeters: 0, spread: 0, fireMode: 'single', rounds: 1 };
+    if (!wObj || !shooter || !target) return { hitRate: 0, directHitRate: 0, effectiveHitRate: 0, expectedDamage: 0, coverBlocked: 1, throughCover: 0, flanked: false, recoil: null, spread: 0, fireMode: 'single', rounds: 1 };
     const fm = fireMode || resolveFireMode(shooter, wObj);
     const cache = battle._ballisticCache ||= { seq: -1, map: new Map() };
     if (cache.seq !== battle.seq) { cache.seq = battle.seq; cache.map.clear(); }
@@ -816,7 +765,6 @@ export function evaluateBallisticShot(battle, shooter, target, weapon, { from = 
         throughCover: est.throughCover,
         flanked: est.flanked,
         recoil: est.recoil,
-        dropMeters: est.dropMeters,
         spread: est.spread,
         fireMode: fm,
         rounds: est.rounds

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { createRng, hashString } from '../../../shared/util/Rng.js';
 import { DECALS, SURFACES_ART } from '../../../shared/build/Surfaces.js';
 import { dist, lerp, pointInArea, areaBounds } from '../../../shared/build/Geometry.js';
-import { WEATHERS } from '../../../shared/content/hazards.js';
+import { LIQUIDS, WEATHERS } from '../../../shared/content/hazards.js';
+import { LIQUID_TOLL, STRIKE_TOLL, TOLL_SHARE, WEATHER_TOLL, tollLevel } from '../../../shared/content/toll.js';
 import { decalMaterial, linear } from './Sheets.js';
 import { nearOf } from './PartMesh.js';
 
@@ -14,6 +15,7 @@ const INK = {
     tendrils: ['#5a353c', '#b0454a'], growth: ['#8a4248', '#d08a5a'], eye: ['#c9bda4', '#b0342c'], sigil: ['#a53038', '#a53038'], rift: ['#7a1c26', '#ff6a4a']
 };
 const FLAT = [0, 0, 0, 0];
+const SPARE = 260, SIDES = [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]];
 const GROW = ['tendrils_a', 'tendrils_b', 'growth_a', 'growth_b', 'eye', 'rift_crack'];
 
 export class Clutter {
@@ -70,19 +72,59 @@ export class Clutter {
             }
         }
         if (grown) for (let n = 0; n < W * D / 80; n++) lay(pick([...GROW, 'splatter_b', 'drag', 'tendrils_in']), span(1, W - 1), span(1, D - 1), span(1.6, 3.4)); if (hollow) for (let n = 0; n < 2; n++) lay('sigil', span(4, W - 4), span(4, D - 4), span(2.6, 4));
-        return this.build(view);
+        this.veil(view); this.toll(view); return this.build(view);
     }
+    tone(ink) { return ink.map(linear); }
+    lay(view, id, x, y, h, w, o = {}) {
+        const at = view.support(x, y, h + 0.1); if (at == null || Math.abs(at - h) > 0.4 || SIDES.some(([u, v]) => { const s = view.support(x + u * w * 0.36, y + v * w * 0.36, at + 0.05); return s == null || Math.abs(s - at) > 0.03; })) return false;
+        this.list.push({ cell: CELL[id], p: [x, y, at + 0.009 + (this.list.length % 11) * 0.0011], n: [0, 0, 1], w, d: w, spin: o.spin ?? 0, ink: o.ink, strength: o.strength ?? 0.9, group: o.group || null, part: o.part || null }); return true;
+    }
+    trace(view, t, r) {
+        const T = STRIKE_TOLL[t.id], span = (a, b) => a + (b - a) * r(), pick = l => l[Math.floor(r() * l.length)], from = this.list.length;
+        if (t.id === 'hole' || t.id === 'pane') { for (let n = 0; n < (t.id === 'pane' ? 2 : 5); n++) { const a = r() * 6.28, q = t.r * span(0.2, 1.2), W = WEATHER_TOLL[t.sky]; this.lay(view, t.id === 'pane' ? pick(['glass', 'pebbles_a']) : pick(['pebbles_a', 'pebbles_b', ...(W?.roof?.ids || ['dust_b'])]), t.x + Math.cos(a) * q, t.y + Math.sin(a) * q, t.h, span(1, 2), { spin: r() * 6.28, ink: this.tone(t.id === 'pane' ? ['#c3d6d8', '#8fa6aa'] : W?.roof?.ink || ['#8a8378', '#5a544b']) }); } return from; }
+        if (!T) return from; const grow = Math.min(1.5, Math.max(0.7, (t.r || 1.8) / (T.wound || 1.8)));
+        if (T.core) for (const [w, u, v] of [[1, 0, 0], [0.72, 0, 0], [0.5, 0, 0], [0.5, 0.7, 0], [0.5, -0.7, 0], [0.5, 0, 0.7], [0.5, 0, -0.7], [0.36, 0, 0]]) if (this.lay(view, pick(T.core.ids), t.x + u, t.y + v, t.h, T.core.w * grow * w, { spin: r() * 6.28, ink: this.tone(T.core.ink), strength: 1 })) break;
+        for (let n = 0; n < T.rays.n; n++) { const a = r() * 6.28, q = T.rays.reach * grow * span(0.35, 1.1); this.lay(view, pick(T.rays.ids), t.x + Math.cos(a) * q, t.y + Math.sin(a) * q, t.h, span(...T.rays.w), { spin: r() * 6.28, ink: this.tone(T.rays.ink), strength: 0.95 }); }
+        return from;
+    }
+    veil(view) { const F = view.map?.outside === 'dark' ? null : WEATHER_TOLL[view.map?.weather]?.film, k = F ? Math.min(0.88, F[2] * 1.8 * TOLL_SHARE[tollLevel(view.map.toll)]) : 0; if (k < 0.15) return; const over = linear(F[0]); for (const d of this.list) if (d.n[2] > 0.5 && !d.group) d.ink = d.ink.map(c => c.clone().lerp(over, k)); }
+    toll(view) {
+        const { map, compiled, store } = view, k = TOLL_SHARE[tollLevel(map?.toll)]; if (!map || !k) return;
+        const sky = map.outside === 'dark' ? {} : WEATHER_TOLL[map.weather] || {}, strike = STRIKE_TOLL[map.strikes || WEATHERS[map.weather]?.strikes], rng = createRng(hashString(`marks:${map.id}:${map.seed ?? ''}:${map.weather}:${map.strikes}`)), r = () => rng.next(), span = (a, b) => a + (b - a) * r(), pick = l => l[Math.floor(r() * l.length)], [W, D] = view.size, more = Math.min(1.4, k);
+        for (const M of [sky.ground, strike?.ground]) if (M) for (let n = 0, want = W * D / M.every * k; n < want; n++) { const x = span(1, W - 1), y = span(1, D - 1), h = view.groundTop(x, y); if (h == null || this.covered(view, x, y) || LIQUIDS[view.groundLook(x, y)]) continue; this.lay(view, pick(M.ids), x, y, h, span(...M.w), { spin: r() * 6.28, ink: this.tone(M.ink), strength: (M.strength ?? 0.85) * span(0.75, 1) }); }
+        if (sky.roof) for (const p of store.parts) if (!p.broken && p.kind === 'floor' && p.roof && !p.deck) { const b = store.boxOf(p), area = (b[2] - b[0]) * (b[3] - b[1]), h = Math.max(...p.solids.map(s => s.z1)), group = { building: p.building, level: p.level || 0 }; for (let n = area / sky.roof.every * k; n > 0; n--) if (r() < n) { const w = span(...sky.roof.w); this.lay(view, pick(sky.roof.ids), span(b[0], b[2]), span(b[1], b[3]), h, w, { spin: r() * 6.28, ink: this.tone(sky.roof.ink), strength: 0.85, group, part: p }); } }
+        if (sky.foot || sky.eave) for (const p of store.parts) if (p.kind === 'wall' && !p.broken && p.building && !p.parapet && p.line && p.h1 - p.h0 > 1.6) {
+            const q = p.line[Math.floor(p.line.length / 2)], group = { building: p.building, level: p.level || 0 };
+            for (const e of [0, 2]) {
+                const a = q[e], b = q[e + 1], L = dist(a, b); if (L < 0.7) continue; const m = lerp(a, b, 0.5), n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L, 0]; if (this.inside(compiled, p.building, m[0] + n[0] * 0.5, m[1] + n[1] * 0.5, p.level || 0)) continue;
+                const x = m[0] + n[0] * 0.016, y = m[1] + n[1] * 0.016, put = (M, h, w, d) => { const flip = r() < 0.5 ? -1 : 1; this.list.push({ cell: CELL[pick(M.ids)], p: [x + n[0] * (M.out || 0), y + n[1] * (M.out || 0), h], n, w: w * flip, d, spin: 0, ink: this.tone(M.ink), strength: 0.9, group, part: p }); };
+                const sill = p.opening ? p.opening.sill || 0 : 9; if (sky.foot && !(p.level > 0) && sill > 0.25 && r() < sky.foot.share * more) { const d = Math.min(sky.foot.tall || 1.1, sill + 0.1); if (sill > 0.6) put({ ...sky.foot, out: 0.05 }, p.h0 + d * 0.46, Math.min(L + 0.1, 2.6), d); const g = view.groundTop(m[0] + n[0] * 0.7, m[1] + n[1] * 0.7); if (sky.foot.tall && g != null) this.lay(view, pick(['dust_a', 'dust_b']), m[0] + n[0] * 0.62, m[1] + n[1] * 0.62, g, Math.min(1.7, L + 0.3), { spin: Math.atan2(b[1] - a[1], b[0] - a[0]), ink: this.tone(sky.foot.ink), strength: 0.95 }); }
+                if (sky.eave && !p.opening && r() < sky.eave.share * more) put(sky.eave, p.h1 - sky.eave.w * 0.48, Math.min(L, 1.9), sky.eave.w);
+            }
+        }
+        for (const p of store.parts) if (p.kind === 'ground' && LIQUID_TOLL[p.look]) { const M = LIQUID_TOLL[p.look]; for (const poly of p.outline || []) for (const ring of poly) ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], L = dist(a, b); for (let s = span(0, M.every); s < L; s += M.every / more * span(0.7, 1.4)) { const c = lerp(a, b, s / L), n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L], q = span(0.45, 1), x = c[0] + n[0] * q, y = c[1] + n[1] * q, h = view.groundTop(x, y); if (h != null && !LIQUIDS[view.groundLook(x, y)]) this.lay(view, pick(M.ids), x, y, h, span(...M.w), { spin: r() * 6.28, ink: this.tone(M.ink), strength: 0.85 }); } }); }
+        for (const t of view.traces || []) this.trace(view, t, r);
+    }
+    strike(view, id, x, y, h, r = null) { if (!this.mesh || !TOLL_SHARE[tollLevel(view.map?.toll)]) return; const from = this.trace(view, { id, x, y, h, r }, Math.random); this.fit(from); this.apply(view); }
+    bite(view, spots) {
+        const sky = WEATHER_TOLL[view.map?.weather]; if (!this.mesh || !sky?.roof && !sky?.ground && !sky?.foot) return; const from = this.list.length, M = sky.ground || sky.foot || sky.roof;
+        for (const s of spots) for (let n = 0; n < (s.broke ? 3 : 1); n++) { const a = Math.random() * 6.28, q = 0.4 + Math.random() * 1.1, x = s.x + Math.cos(a) * q, y = s.y + Math.sin(a) * q, h = view.groundTop(x, y); if (h != null) this.lay(view, M.ids[Math.floor(Math.random() * M.ids.length)], x, y, h, 1 + Math.random(), { spin: Math.random() * 6.28, ink: this.tone(M.ink) }); }
+        this.fit(from); this.apply(view);
+    }
+    fit(from) { for (const d of this.list.slice(from)) this.set(d); const over = this.list.length - this.room; if (over > 0) this.list.splice(this.fixed, over); }
     inside(compiled, id, x, y, l) { const b = compiled.buildings.find(q => q.id === id); return !!b?.areas?.[l]?.length && pointInArea(b.areas[l], x, y); }
     covered(view, x, y) { return view.compiled.buildings.some(b => !b.structure && b.areas?.[0]?.length && pointInArea(b.areas[0], x, y)); }
     build(view) {
-        this.clear(); const n = this.list.length, geo = new THREE.PlaneGeometry(1, 1), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), t = new THREE.Quaternion(), z = new THREE.Vector3(0, 0, 1), v = new THREE.Vector3(), s = new THREE.Vector3();
+        this.clear(); this.fixed = this.list.length; const n = this.room = this.fixed + SPARE, geo = new THREE.PlaneGeometry(1, 1);
         this.geo = geo; this.mesh = new THREE.InstancedMesh(geo, this.material, Math.max(1, n)); Object.assign(this.mesh, { frustumCulled: false, renderOrder: 1, receiveShadow: true });
-        for (const d of this.list) {
-            if (d.n[2] > 0.5) q.setFromAxisAngle(v.set(1, 0, 0), -Math.PI / 2).multiply(t.setFromAxisAngle(z, -d.spin)); else q.setFromAxisAngle(v.set(0, 1, 0), Math.atan2(d.n[0], d.n[1])).multiply(t.setFromAxisAngle(z, d.spin));
-            d.m = m4.compose(v.set(d.p[0], d.p[2], d.p[1]), q, s.set(d.w, d.d, 1)).clone();
-        }
-        const at = (k, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * size), size); geo.setAttribute(k, a); return a; }; this.at = { aA: at('aA', 3), aB: at('aB', 3), aCell: at('aCell', 2), aNear: at('aNear', 4) };
+        for (const d of this.list) this.set(d);
+        const at = (k, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); geo.setAttribute(k, a); return a; }; this.at = { aA: at('aA', 3), aB: at('aB', 3), aCell: at('aCell', 2), aNear: at('aNear', 4) };
         this.parent.add(this.mesh); this.apply(view); return this;
+    }
+    set(d) {
+        const { m4, q, t, z, v, s } = this.tool ||= { m4: new THREE.Matrix4(), q: new THREE.Quaternion(), t: new THREE.Quaternion(), z: new THREE.Vector3(0, 0, 1), v: new THREE.Vector3(), s: new THREE.Vector3() };
+        if (d.n[2] > 0.5) q.setFromAxisAngle(v.set(1, 0, 0), -Math.PI / 2).multiply(t.setFromAxisAngle(z, -d.spin)); else q.setFromAxisAngle(v.set(0, 1, 0), Math.atan2(d.n[0], d.n[1])).multiply(t.setFromAxisAngle(z, d.spin));
+        d.m = m4.compose(v.set(d.p[0], d.p[2], d.p[1]), q, s.set(d.w, d.d, 1)).clone();
     }
     apply(view) {
         if (!this.mesh) return; let i = 0;

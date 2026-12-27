@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toolTeardown, autoEndReady, peekStep, migrateSettings } from '../../ui/ToolState.js';
+import { toolTeardown, autoEndReady, migrateSettings } from '../../ui/ToolState.js';
 import { Battle } from '../../../../shared/battle/Battle.js';
 import { VoxelStore } from '../../../../shared/voxel/VoxelStore.js';
 import { MAT } from '../../../../shared/voxel/Materials.js';
@@ -12,9 +12,9 @@ function arena({ players = [{ x: 10, y: 20, z: 1 }], squad = ['grenadier'], enem
     return new Battle({ mission: { id: 'p15c', store, rooms: [], buildings: [], spawns: { player: players, enemy: enemies } }, squad: squad.map(type => ({ type })), seed: 2 });
 }
 
-test('switching tools tears the previous one down: panels close, aim lock released, peek reset', () => {
+test('switching tools tears the previous one down: panels close, aim lock released', () => {
     const t = toolTeardown({ kind: 'shoot' }, { kind: 'move' }, { panelOpen: true, locked: true });
-    assert.deepEqual([t.closePanel, t.releaseLock, t.endAimCamera, t.resetPeek], [true, true, true, true]);
+    assert.deepEqual([t.closePanel, t.releaseLock, t.endAimCamera], [true, true, true]);
     assert.equal(toolTeardown({ kind: 'move' }, { kind: 'shoot' }, { panelOpen: true, locked: false }).closePanel, true, 'aiming closes the gear panel');
     assert.equal(toolTeardown({ kind: 'shoot' }, { kind: 'shoot' }, { locked: true }).releaseLock, false, 'staying in aim keeps the mouse');
     assert.equal(toolTeardown({ kind: 'move' }, { kind: 'breach', keepPanel: true }, { panelOpen: true }).closePanel, false);
@@ -33,17 +33,6 @@ test('auto end turn waits until nobody can act (AP and move-only AP spent, or on
     c.ap = 2; c.overwatch = { weaponId: c.weapon };
     assert.equal(autoEndReady(b), true, 'a soldier on overwatch is done');
     assert.equal(autoEndReady(b, u => u.id !== a.id && u.id !== c.id), false, 'nobody of mine to end for');
-});
-
-test('WASD peek steps are camera-relative and stay inside the peek cells', () => {
-    const b = arena();
-    const u = b.unit('p0'), home = { x: u.x, y: u.y, z: u.z };
-    const north = { x: 0, y: -1 };
-    assert.deepEqual(peekStep(b, u, home, 'd', north), { x: 11, y: 20, z: 1 }, 'D = screen right = east');
-    assert.deepEqual(peekStep(b, u, home, 'w', north), { x: 10, y: 19, z: 1 });
-    assert.deepEqual(peekStep(b, u, home, 'd', { x: 1, y: 0 }), { x: 10, y: 21, z: 1 }, 'looking east, right is south');
-    assert.equal(peekStep(b, u, { x: 11, y: 20, z: 1 }, 'd', north), undefined, 'range 1: no second step');
-    assert.deepEqual(peekStep(b, u, { x: 11, y: 20, z: 1 }, 'a', north), home, 'back home');
 });
 
 test('settings migrate once and remove the retired aim-assist preference', () => {

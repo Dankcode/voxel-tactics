@@ -7,6 +7,7 @@ import { Atmosphere } from './render/Atmosphere.js';
 import { marksOf } from '../../shared/battle/Strange.js';
 import { WEATHERS, STRIKES as PERILS } from '../../shared/content/hazards.js';
 import { TacticalMarks } from './render/TacticalMarks.js';
+import { AreaMarks } from './render/AreaMarks.js';
 import { SightingMarks } from './render/SightingMarks.js';
 import { RoadMarkings } from './render/RoadMarkings.js';
 import { updateReticle } from './ui/AimReticle.js';
@@ -27,8 +28,8 @@ import { recordLocalMatch } from './net/AiCache.js';
 import { watchWeapon, watchSector } from '../../shared/battle/WatchSector.js';
 import { weaponBuild, armOf, fireMode, shotRange, traceDistance } from '../../shared/battle/FireControl.js';
 import { skillOf } from '../../shared/battle/Perks.js';
-import { peekCells, peekExposure, atCell, isPeekCell } from '../../shared/battle/Peek.js';
-import { toolTeardown, autoEndReady, peekStep, migrateSettings } from './ui/ToolState.js';
+import { peekExposure } from '../../shared/battle/Peek.js';
+import { toolTeardown, autoEndReady, migrateSettings } from './ui/ToolState.js';
 
 import * as THREE from 'three';
 import { Scene } from './render/Scene.js';
@@ -58,6 +59,8 @@ import { Hud } from './ui/Hud.js';
 import { DebugTools } from './debug/DebugTools.js';
 import { reasonText } from './ui/Reasons.js';
 import { castRay } from '../../shared/voxel/Raycast.js';
+import { barrelPoint, stanceSpot } from './anim/Barrel.js';
+import { surfaceHeightAt } from './render/Ground.js';
 import { PROPS } from '../../shared/build/Catalogue.js';
 import { MAT, AIR, materialById } from '../../shared/voxel/Materials.js';
 import { nodeKey, pathTo } from '../../shared/world/PathSearch.js';
@@ -97,6 +100,7 @@ function canSelectFromMap(game, unit, current) {
 
 const WHEEL_FLOOR = 0.4;
 
+const QUIET = new Set(['inventoryMove', 'equipCargo', 'setFireMode', 'switchWeapon', 'mark', 'formation_plan', 'formation_swap']);
 export class Game {
     constructor({ canvas, hudRoot, cutinRoot, floatRoot, onExit, onNextWorld, options = {} }) {
         let savedOptions={};try{savedOptions=JSON.parse(localStorage.getItem('tactics-settings')||'{}');}catch{}
@@ -111,6 +115,7 @@ export class Game {
         this.libraryReady = Promise.all([this.library.load(), this.kit.load(), loadSoldierKit()]);
         this.overlays = new Overlays(this.scene); this.vineView = new VineView(this.scene);
         this.tacticalMarks=new TacticalMarks(this.scene);
+        this.areaMarks=new AreaMarks(this.scene);this.areaMarks.onChange=ids=>this.hud?.chatlog?.setMarked(ids);
         this.sightings=new SightingMarks(this.scene);
         this.roadMarks=new RoadMarkings(this.scene);
         this.lanterns = new LanternLights(this.scene);
@@ -184,7 +189,7 @@ export class Game {
         this.matchLog = new MatchLog({ matchId: session.roomId || session.desc?.id || null, contract: CONTENT_CONTRACT, mapHash: session.mapHash || null, theme: mm.theme || null, plot: mm.plot?.family || null, seed: session.desc?.seed ?? mm.plot?.seed ?? null,
             squad: (this.battle?.units || []).filter(u => u.side === 'player').map(u => ({ id: u.id, type: u.type, name: u.name })) });
         tagMissionBuildings(this.battle?.mission);
-        this.voxelView?.dispose();this.tacticalMarks.clear();this.sightings.clear();this.roadMarks.clear();
+        this.voxelView?.dispose();this.tacticalMarks.clear();this.areaMarks.clear();this.turnSide=null;this.sightings.clear();this.roadMarks.clear();
         for (const v of this.views.values()) v.dispose();
         this.views.clear();
         this.overlays.clearRange(); this.overlays.clearPath(); this.overlays.clearAim(); this.overlays.clearDebugLayer();
@@ -197,7 +202,7 @@ export class Game {
         this._baseTurnCamera = this.scene.rig.saveView?.() || null;
         this.scene.setMission(this.battle.mission);
         const built = !!store.build;
-        this.voxelView = built ? new BuildView(this.scene.scene, store, this.library, this.kit, { map: this.battle.mission.map, interiors: interiorStyle() }) : new VoxelView(this.scene, store, this.library, this.options.kit === false ? null : this.kit);
+        this.voxelView = built ? new BuildView(this.scene.scene, store, this.library, this.kit, { map: this.battle.mission.map, traces: this.battle.mission.meta?.traces, interiors: interiorStyle() }) : new VoxelView(this.scene, store, this.library, this.options.kit === false ? null : this.kit);
         this.voxelView.onBeforeFlush = () => this.battle?.light?.flush(); this.voxelView.camera = () => this.scene.camera; this.voxelView.showing = () => !!this.opening;
         this.visualRevealedRooms = new Set(this.battle.revealedRooms);
         this.discoveryVisible = new Set();
@@ -279,10 +284,10 @@ export class Game {
             const objSite = taggedDirs.find(b => b.objective) || taggedDirs[0];
             this.hud.observe?.({
                 kind: 'intel',
-                prefix: `Sector mapped (${taggedDirs.length} buildings) · Priority: `,
+                prefix: 'Priority: ',
                 tag: objSite.tag,
-                suffix: ` (${objSite.storeys}F)`,
-                text: `Sector mapped (${taggedDirs.length} buildings) · Priority: ${objSite.tag} (${objSite.storeys}F)`,
+                suffix: '',
+                text: `Priority: ${objSite.tag}`,
                 location: { ...objSite.focus, buildingId: objSite.id, tag: objSite.tag, phrase: objSite.tag, estimated: true },
                 dedupeKey: 'sector-init'
             });
@@ -377,7 +382,7 @@ export class Game {
         this.time += dt;
         this.handleKeysHeld(dt);
         this.opening?.update(dt);
-        if(this.peekGlide){const g=this.peekGlide;g.t=Math.min(1,g.t+dt/g.dur);const p=g.from.clone().lerp(g.to,g.t*g.t*(3-2*g.t));g.view.setWorld(p.x,p.z,p.y);if(g.t>=1)this.peekGlide=null;}
+        if(this.peekGlide){const g=this.peekGlide;g.t=Math.min(1,g.t+dt/g.dur);const p=g.from.clone().lerp(g.to,g.t*g.t*(3-2*g.t));g.view.setWorld(p.x,p.z,p.y);if(g.t>=1){this.peekGlide=null;if(g.home)g.view.snap();}}
         this.refreshBuildingView();
         const yaw = this.scene.yaw;
         this.stepAim(dt);
@@ -385,10 +390,11 @@ export class Game {
         this.returnFromEnemyFocus?.(dt);
         this.scene.rig.rotationSpeed=this.options.rotateSpeed;
         this.tacticalMarks.update(this.battle,this.cutLevel,this.time,this.selected);
+        this.areaMarks?.update(this.cutLevel??Infinity,this.time,!this.helmet?.on&&!(this.cameraDirector.active&&this.cameraDirector.phase!=='prepare'));
         this.sightings.update(this,this.time,dt);
         this.hud?.tutorial?.tick?.(this.time);
         if(this.battle)updateReticle(this);
-        const cine = this.cameraDirector.active;
+        const cine = this.cameraDirector.active; if (this.overlays?.debug) this.overlays.debug.visible = !cine;
         const charPoint = this.freeAim;
         const charAim = this.mode.kind === 'shoot' && charPoint ? new THREE.Vector3(charPoint.x, charPoint.h, charPoint.y) : null;
         const aimWorld = this.mode.kind === 'shoot' && this.freeAim ? new THREE.Vector3(this.freeAim.x, this.freeAim.h, this.freeAim.y) : null;
@@ -399,19 +405,20 @@ export class Game {
             if(v.tagMode!==this.options.unitTags){v.tagMode=this.options.unitTags;v.drawBar();}
             const isAimingShooter = cine && this.mode.kind === 'shoot' && v.id === this.selected;
             if (v.is3D) {
-                v.setAimTarget?.(isAimingShooter ? charAim : null);
+                const hold = !v.unit.dead && v.aimHold || null, taking = isAimingShooter || !!hold;
+                v.setAimTarget?.(isAimingShooter ? charAim : hold);
                 if (this.battle?.store && !v.unit.dead) {
                     const lean = isAimingShooter && this.aimStance?.unitId === v.id ? (this.aimStance.muzzle?.lean || null) : null;
-                    const ckey = `${v.unit.x},${v.unit.y},${v.unit.z}:${this.battle.seq}:${isAimingShooter ? 1 : 0}:${lean || ''}`;
+                    const ckey = `${v.unit.x},${v.unit.y},${v.unit.z}:${this.battle.seq}:${taking ? 1 : 0}:${lean || ''}`;
                     if (v._coverKey !== ckey) {
                         v._coverKey = ckey;
                         const cv = coverAt(this.battle.store, v.unit);
-                        const cover = isAimingShooter && !lean ? 0 : cv.best;
-                        v.setCoverStance?.(cover, lean, isAimingShooter);
+                        const cover = taking && !lean ? 0 : cv.best;
+                        v.setCoverStance?.(cover, lean, taking);
                     }
                 }
             }
-            v.update(dt, cine ? Math.atan2(this.cameraDirector.cam.position.x - v.pos.x, this.cameraDirector.cam.position.z - v.pos.z) : yaw, this.scene.camera, this.player.speed);
+            v.aimed = isAimingShooter; v.update(dt, cine ? Math.atan2(this.cameraDirector.cam.position.x - v.pos.x, this.cameraDirector.cam.position.z - v.pos.z) : yaw, this.scene.camera, this.player.speed);
             v.bar.visible = !this.helmet?.on && (!cine || (this.mode.kind === 'shoot' && v.unit.side !== 'player') || !!v.activeActor) && !v.unit.dead && v.group.visible && (v.unit.side==='player'||this.options.showEnemyBars||!!v.activeActor);
             const blocksAim = cine && sel && v.unit.side === sel.side && v.id !== this.selected && (
                 this.cameraDirector.obstructsAim?.(v.pos, aimWorld, { height: v.spriteHeight || 2.4 })
@@ -466,7 +473,7 @@ export class Game {
         if (u.side === 'player') return this.session.local || u.owner===this.session.playerId;
         return this.debug.manualEnemy;
     }
-    isVisible(u) { return u.side==='player' || !this.fog || ((this.discoveryVisible.has(u.id) || this.battle.visible?.has(u.id) || this.peekVisible?.has(u.id)) && !this.voxelView?.interiorVisibility?.hiddenAt(u.x,u.y,u.z+1)); }
+    isVisible(u) { return u.side==='player' || !this.fog || ((this.discoveryVisible.has(u.id) || this.battle.visible?.has(u.id)) && !this.voxelView?.interiorVisibility?.hiddenAt(u.x,u.y,u.z+1)); }
     updateEnemyVisibility() {
         for (const v of this.views.values()) {
             const u = v.unit;
@@ -494,7 +501,12 @@ export class Game {
         this.hud.conditions?.(list);
     }
     settleViews() {
-        for (const v of this.views.values()) { v.snap(); v.drawBar(); if (v.unit.dead) v.animator?.play('down'); }
+        for (const v of this.views.values()) {
+            v.aimHold = null; v.out = false;
+            const aiming = this.mode?.kind === 'shoot' && v.id === this.selected && !v.unit.dead;
+            if (!aiming && this.peekGlide?.view !== v) v.snap();
+            v.drawBar(); if (v.unit.dead) v.animator?.play('down');
+        }
         this.battle.light.flush();
         if (this.voxelView.flush()) this.lanterns.scan(this.battle.store);
         this.fx.syncField(this.battle.field);
@@ -517,7 +529,6 @@ export class Game {
         for (const v of this.views.values()) v.setSelected(false);
         this.hud.cursorTip?.(null);
         this.selected = id;
-        this.peek = null; this.peekVisible = null; this.peekSide = null;
         this.audio.play('uiSelect',{volume:.22});
         this.views.get(id)?.setSelected(true);
         this.focusFloor(u, { force: true });
@@ -685,16 +696,15 @@ export class Game {
         const td = toolTeardown(this.mode, m, { panelOpen: !this.hud.el('.panel').classList.contains('hidden'), locked: !!this.aimPointer?.locked });
         if (td.closePanel) this.hud.hidePanel();
         if (td.releaseLock) this.aimPointer.release();
-        if (td.resetPeek) this.setPeek(null, { reframe: false });
         this.cancelAutoEnd();
         if (this._hoverAllyId) { this.views?.get?.(this._hoverAllyId)?.setHovered?.(false); this._hoverAllyId = null; }
         if (this.cameraDirector.phase === 'prepare') this.cameraDirector.end();
-        const wasShooting=this.mode.kind==='shoot';
+        const wasShooting=this.mode.kind==='shoot', shooterId=this.aimStance?.unitId||this.selected;
         if (m.kind === 'shoot' && !wasShooting) {
             this.preAimFloor = { cutLevel: this.cutLevel, levelLocked: this.levelLocked, levelSource: this.levelSource };
         }
-        this.keys?.delete?.('a'); this.keys?.delete?.('d');
-        this.mode = m;this.aimDrag=null;this.rawAim=null;this.framedAimPoint=null;this.aimPick=null;this.framedTargetId=null;this.aimTelemetryCache=null;this.peekVisible=null;
+        for (const k of ['a', 'd', 'arrowleft', 'arrowright']) this.keys?.delete?.(k);
+        this.mode = m;this.aimDrag=null;this.rawAim=null;this.framedAimPoint=null;this.aimPick=null;this.framedTargetId=null;this.aimTelemetryCache=null;this.peekInfo=null;
         if (['throw','gadget','breach'].includes(m.kind)) this.views.get(this.selected)?.flashStatus?.(); this.freeAim=null;this.freeAimManual=false;this.moveConfirmation=null;this.aim.clear();this.aimStance=null;
         this.aimPointer?.setEnabled?.(m.kind === 'shoot');
         this.scene?.renderer?.domElement?.classList?.toggle('aiming',m.kind==='shoot');
@@ -737,12 +747,12 @@ export class Game {
                     this.focusFloor(this.selectedUnit());
                 }
                 this.peekGlide = null;
-                const sv = this.views?.get?.(this.selected);
+                const sv = this.views?.get?.(shooterId);
                 if (sv?.is3D) {
                     sv.setAimTarget?.(null);
                     sv.setOpacity?.(1);
                 }
-                sv?.snap?.();
+                if (sv) this.stepHome(sv);
             }
         }
         this.refreshRange();
@@ -943,7 +953,7 @@ export class Game {
     }
     visibleTargets(u = this.selectedUnit()) {
         if (!u || !this.battle?.enemiesOf) return [];
-        const s = this.shooterOf(u);
+        const s = u;
         const w = weaponBuild(u, WEAPONS[this.mode?.weaponId || u.weapon] || WEAPONS[u.weapon]);
         const maxRange = shotRange(w);
         const origin = this.aimOrigin(u);
@@ -1062,9 +1072,9 @@ export class Game {
     }
     confirmFire() {
         if (this.mode.kind !== 'shoot') return;
-        this.settleStance?.();
         const u = this.selectedUnit(), w = WEAPONS[this.mode.weaponId];
         if (!u || !w) return;
+        const stance = this.stanceFrom?.(u);
         if (this.mode.suppress) {
             const targetId = this.aimPick?.unitId || this.framedTargetId;
             const target = targetId && this.battle.unit(targetId);
@@ -1072,7 +1082,7 @@ export class Game {
             return this.intent({ type: 'ability', abilityId: 'suppress', targetId: target.id });
         }
         if (this.freeAim) {
-            const ref = this.peek || u;
+            const ref = u;
             const built = weaponBuild(u, w);
             let aimPoint = { ...this.freeAim };
             const horiz = Math.hypot(aimPoint.x - (ref.x + 0.5), aimPoint.y - (ref.y + 0.5));
@@ -1096,12 +1106,11 @@ export class Game {
                 }
             }
             const fm = this.mode.fireMode || fireMode(u, w);
-            const fromCell = this.peek && isPeekCell(this.battle, u, this.peek) ? { ...this.peek } : null;
-            if (this.peek && !fromCell) { this.peek = null; this.peekVisible = null; this.peekSide = null; }
-            return this.intent({ type: 'shoot', weaponId: this.mode.weaponId, fireMode: fm, aim: { point: aimPoint }, ...(fromCell ? { from: fromCell } : {}) });
+            return this.intent({ type: 'shoot', weaponId: this.mode.weaponId, fireMode: fm, aim: { point: aimPoint }, ...(stance ? { stance } : {}) });
         }
     }
 
+    keepsAim(u) { const w = WEAPONS[this.mode?.weaponId]; return !!(u && w && this.mode.kind === 'shoot' && u.id === this.selected && alive(u) && !this.battle.outcome && u.ap >= this.battle.shotAp(u, w) && (u.ammo?.[w.id] ?? 0) >= 1); }
     canAct() { return this.battle && !this.actionPending && !this.battle.outcome && this.player.idle() && this.session.canAct?.() !== false && (this.battle.activeSide === 'player' || this.debug.manualEnemy) && !this.aiRunning; }
     async intent(partial) {
         const u = this.selectedUnit();
@@ -1112,6 +1121,7 @@ export class Game {
             this.overlays.clearRange(); this.overlays.clearPath(); this.overlays.showCover(this.battle.store, null); this.hud.cursorTip(null);
             const r = await this.session.submit(intent);
             if (!r.ok) { this.hud.toast(`Can't: ${reasonText(r.reason)}`, 'warn'); this.refreshRange(); return r; }
+            if (!QUIET.has(partial.type)) this.areaMarks?.clear({ kept: false });
             this.hud?.tutorial?.onIntent?.(intent, r);
             this.hud?.tutorial?.onBattleEvents?.(r.events || []);
             this.player.enqueue(r.events || []);
@@ -1127,9 +1137,7 @@ export class Game {
                 return r;
             }
             const continuousAim=this.cameraDirector.phase==='prepare'&&this.cameraDirector.aimContinuity&&this.cameraDirector.aimUnitId===u?.id;
-            if (partial.type === 'shoot') { this.peek = null; this.peekVisible = null; this.peekSide = null; }
-            const shootW = WEAPONS[this.mode.weaponId];
-            if (u && alive(u) && this.mode.kind === 'shoot' && partial.type === 'shoot' && shootW && u.ap >= this.battle.shotAp(u, shootW) && (u.ammo?.[shootW.id] ?? 0) >= 1) {
+            if (partial.type === 'shoot' && this.keepsAim(u)) {
                 if (!continuousAim) {
                     this.setMode({ kind: 'shoot', weaponId: this.mode.weaponId, ...(this.mode.fireMode ? { fireMode: this.mode.fireMode } : {}) });
                 } else {
@@ -1137,8 +1145,8 @@ export class Game {
                     if (prevFocus && !alive(this.battle.unit(prevFocus))) {
                         this.aimPick = null; this.framedTargetId = null; this.enterTargeting();
                     } else if (prevFocus && this.strayedAim(prevFocus)) this.aimAtTarget(prevFocus);
-                    else if (partial.from) {
-                        this.aimStance = null; this.frameAim(u, this.freeAim, this.aimMuzzle(u, this.freeAim), { preserveDirection: true });
+                    else if (this.freeAim) {
+                        const from = this.aimStance?.from || this.freeAim; this.frameAim(u, this.freeAim, this.aimMuzzle(u, from), { preserveDirection: true, from });
                     }
                     this.hud.renderTargets?.(); this.hud.renderTarget?.();
                 }
@@ -1370,8 +1378,12 @@ export class Game {
         if (!this.levelLocked) this.applyZoomCut();
         this.updateEnemyVisibility(); this.overlays.showObjective(this.battle);
     }
+    observed(entry) {
+        const auto = entry?.location && (entry.kind === 'noise' || entry.kind === 'alert' || entry.kind === 'contact' && /^(shot|unk-hit):/.test(entry.dedupeKey || ''));
+        if (auto && this.turnSide === 'enemy') this.areaMarks?.add(entry);
+    }
     onTurn(e) {
-        this.peek = null; this.peekVisible = null; this.peekSide = null;
+        this.turnSide = e.side; if (e.side === 'enemy') this.areaMarks?.clear();
         this.player?.setActiveEnemy?.(null);
         if (e.side === 'enemy' && this.cameraDirector?.active) this.cameraDirector.end();
         if (this.battle?.asyncCoop && e.side === 'player' && e.owner && !this.session.local) {
@@ -1408,9 +1420,6 @@ export class Game {
         this.framedTargetId = null;
         this.aimTelemetryCache = null;
         this.partChanceCache = null;
-        this.peek = null;
-        this.peekVisible = null;
-        this.peekSide = null;
         this.peekGlide = null;
         this.moveConfirmation = null;
         this.aim?.clear?.();
@@ -1548,7 +1557,6 @@ export class Game {
         this.aimDrag=null;
         if (this.mode?.kind && this.mode.kind !== 'move') this.audio?.play?.('uiCancel');
         if(this.cancelAutoEnd())return;
-        if(this.mode.kind==='shoot'&&this.peek){this.setPeek(null);return;}
         if(this.aimPointer.locked){this.aimPointer.release();return;}
         if(this.hud.equipment.open){this.hud.equipment.toggle();return;}
         if (this.debug.tool) { this.debug.setTool(null); return; }
@@ -1570,10 +1578,7 @@ export class Game {
         if(this.mode.kind==='shoot'){
             this.scene.rig.setPanIntent(0,0);
             if(this.canAct()&&!this.hud.equipment.open){
-                const rot=(k.has('d')?1:0)-(k.has('a')?1:0);
-                if(rot){this.turnAimCamera(rot*520*dt*(this.options.rotateSpeed??1),dt);this.hud?.tutorial?.onUiAction?.('rotateAim');}
-                const ax=(k.has('arrowright')?1:0)-(k.has('arrowleft')?1:0),ay=(k.has('arrowup')?1:0)-(k.has('arrowdown')?1:0);
-                if(ax||ay)this.moveAim(ax*400*dt,-ay*400*dt);
+                if(x){const rot=x;this.turnAimCamera(rot*520*dt*(this.options.rotateSpeed??1),dt);this.hud?.tutorial?.onUiAction?.('rotateAim');}
             }
             return;
         }
@@ -1605,18 +1610,14 @@ export class Game {
             return;
         }
         if (this.mode.kind === 'shoot') {
-            if (key === 'a' || key === 'd') {
+            const turn = { a: -1, arrowleft: -1, d: 1, arrowright: 1 }[key];
+            if (turn) {
                 e.preventDefault();
                 this.keys?.add?.(key);
-                if (!e.repeat && this.canAct()) { this.turnAimCamera(key === 'a' ? -45 : 45, 0.08); this.hud?.tutorial?.onUiAction?.('rotateAim'); }
+                if (!e.repeat && this.canAct()) { this.turnAimCamera(turn * 45, 0.08); this.hud?.tutorial?.onUiAction?.('rotateAim'); }
                 return;
             }
-            if (key === 'w' || key === 's') {
-                e.preventDefault();
-                const now = performance.now(); if (e.repeat && now - (this.lastPeekKey || 0) < 180) return; this.lastPeekKey = now;
-                if (this.canAct()) this.stepPeek(key);
-                return;
-            }
+            if (['w', 's', 'arrowup', 'arrowdown'].includes(key)) { e.preventDefault(); return; }
             if (['z', 'x', 'pageup', 'pagedown', 'v'].includes(key)) { e.preventDefault(); return; }
             if (key === 'q' || key === 'e') { e.preventDefault(); if (this.canAct()) this.turnAimCamera(key === 'q' ? -90 : 90); return; }
             if (key === 'tab') { e.preventDefault(); this.cycleTarget(e.shiftKey ? -1 : 1); return; }
@@ -1767,6 +1768,7 @@ export class Game {
         this.mouse = { x: e.clientX, y: e.clientY };
         const sign = this.floorSignAt?.(e.clientX, e.clientY);
         if (sign) { this.hoverCell = this.hoverUnit = null; this.overlays.setHover(null); this.overlays.clearPath(); this.hud.cursorTip(e.clientX, e.clientY, sign.dir > 0 ? 'The way goes on upstairs · click or Z to look' : 'The way goes on below · click or X to look'); return; }
+        if (this.areaMarks?.signAt(e.clientX, e.clientY)) { this.hoverCell = this.hoverUnit = null; this.overlays.setHover(null); this.overlays.clearPath(); this.hud.cursorTip(e.clientX, e.clientY, 'Click to take this mark off'); return; }
         const p = this.pick(e.clientX, e.clientY);
         const unit = this.unitAt(e.clientX, e.clientY, p);
         this.hoverCell = this.mode?.kind === 'throw' ? this.throwCell(p, unit) : (p?.cell || (unit ? { x: unit.x, y: unit.y, z: unit.z } : null));
@@ -1779,7 +1781,7 @@ export class Game {
         if (selecting) this.hoverCell = null;
         const hoverZone = this.mode.kind === 'move' && this.hoverCell && this.zones?.get?.(nodeKey(this.hoverCell));
         const hoverCol = hoverZone === 'blue' ? 0x7ee2ff : hoverZone === 'yellow' ? 0xffdc78 : 0xffffff;
-        this.overlays.setHover(this.hoverCell, hoverCol);
+        this.overlays.setHover(this.mode.kind === 'move' && !hoverZone ? null : this.hoverCell, hoverCol);
         this.debug.onHover(p, unit);
         if (this.debug.tool) { this.hud.cursorTip(null); return; }
         const hoverId = selecting && unit.id !== u?.id ? unit.id : null;
@@ -1897,17 +1899,27 @@ export class Game {
         if(!st||st.unitId!==u.id){
             const m=this.aimMuzzle(u,p);
             this.frameAim(u,p,m);
-        }else if(p.x!==st.at.x||p.y!==st.at.y||p.h!==st.at.h){
-            Object.assign(st,{at:{...p},still:0,stale:true,blocked:this.battle?.store?shotBlocked(this.battle.store,st.muzzle,p):false});
-        }else if(st.stale&&(st.still+=dt)>(st.blocked?.08:.2))this.settleStance();
+        }else{
+            const moved=p.x!==st.at.x||p.y!==st.at.y||p.h!==st.at.h;st.still=moved?0:(st.still||0)+dt;
+            if(moved){st.at={...p};st.blocked=this.battle?.store?shotBlocked(this.battle.store,st.muzzle,p):false;}
+            if(st.blocked&&st.still>.25&&!st.tried){st.tried=true;this.reachTarget();}
+            if(moved)st.tried=false;
+        }
         origin=this.aimOrigin(u);this.updateAimPick(u,origin,p);
     }
     strayedAim(id){const t=this.battle?.unit?.(id),p=this.freeAim;return !!t&&!!p&&alive(t)&&this.isVisible(t)&&Math.hypot(t.x+.5-p.x,t.y+.5-p.y)>.55;}
-    settleStance(){
-        const u=this.selectedUnit(),st=this.aimStance;if(!u||!st?.stale||st.unitId!==u.id||!this.freeAim)return;
-        st.stale=false;const m=this.aimMuzzle(u,this.freeAim);if(aimStanceKey(m)===st.key)return;
-        this.frameAim(u,this.freeAim,m,{preserveDirection:true});this.cameraDirector?.track?.(new THREE.Vector3(this.freeAim.x,this.freeAim.h,this.freeAim.y),0);
-        this.aimTelemetryCache=null;this.updateAimPick(u,this.aimOrigin(u),this.freeAim);this.hud?.renderTarget?.();
+    holdsStance(v){return this.mode?.kind==='shoot'&&!!v&&this.aimStance?.unitId===v.id&&this.selected===v.id;}
+    reachTarget(){
+        const u=this.selectedUnit(),st=this.aimStance,p=this.freeAim;if(!u||!st||st.unitId!==u.id||!p||!this.battle?.store)return false;
+        const t=this.aimTargetNear(p);if(!t||!alive(t)||t.side===u.side||!this.isVisible(t))return false;
+        const m=this.aimMuzzle(u,p);if(shotBlocked(this.battle.store,m,p))return false;
+        this.frameAim(u,p,m,{preserveDirection:true});this.cameraDirector?.track?.(new THREE.Vector3(p.x,p.h,p.y),0);
+        this.aimTelemetryCache=null;this.updateAimPick(u,this.aimOrigin(u),p);this.hud?.renderTarget?.();return true;
+    }
+    stanceFrom(u){
+        const st=this.aimStance;if(!st?.from||st.unitId!==u.id||!this.freeAim)return null;
+        const m=this.aimMuzzle(u,st.from);if(Math.hypot(m.x-st.muzzle.x,m.y-st.muzzle.y,m.h-st.muzzle.h)>.01)this.frameAim(u,this.freeAim,m,{preserveDirection:true,from:st.from});
+        return {...st.from};
     }
     underReticle(point){
         const cam=this.cameraDirector,store=this.battle?.store,u=this.selectedUnit();if(!store?.castRay||!u||!cam?.active||cam.phase!=='prepare'||!cam.following||!cam.shooter)return point;
@@ -1930,17 +1942,16 @@ export class Game {
             const o=this.aimOrigin(u),t=this.aimTrace,hidden=t?.unit&&!this.isVisible(t.unit),end=!t||hidden?this.freeAim:t.point;
             this.laserEnd=new THREE.Vector3(end.x,end.h,end.y);this.laserHome={...o};
         }
-        const g=this.views?.get?.(u.id)?.getMuzzleWorldPos?.(),to=this.laserEnd,o=this.laserHome;if(!to||!o)return;
-        let from=g?new THREE.Vector3(g.x,g.h,g.y):null;
-        if(from&&this.battle.store.castRay){const r=castRay(this.battle.store,g,{x:to.x,y:to.z,h:to.y});if(r.hit&&r.length-r.t>0.3)from=null;}
-        if(!from)from=new THREE.Vector3(o.x,o.h,o.y);
+        const to=this.laserEnd,o=this.laserHome,view=this.views?.get?.(u.id);if(!to||!o)return;
+        view?.pointGun?.(to);
+        const g=barrelPoint(view,o,{x:to.x,y:to.z,h:to.y}),from=new THREE.Vector3(g.x,g.h,g.y);
         this.overlays.showLaser(from,to,{dim:this.aimBlock()?0.6:1});
     }
 
     aimTelemetry() {
         const u = this.selectedUnit(), w = WEAPONS[this.mode?.weaponId];
         if (!u || !w || this.mode.kind !== 'shoot' || !this.freeAim || !this.battle) return null;
-        const s = this.shooterOf(u);
+        const s = u;
         const p = this.freeAim;
         const fm = this.mode.fireMode || fireMode(u, w);
         const origin = this.aimOrigin(u);
@@ -1951,7 +1962,7 @@ export class Game {
         if (this.aimTelemetryCache?.key === key) return this.aimTelemetryCache.value;
         const { spread, mods } = this.battle.spreadFor(s, w, p, { target: spreadTarget, fireMode: fm, suppress: !!this.mode.suppress });
         const built = weaponBuild(s, w);
-        const est = estimateShotTelemetry(this.battle, s, { point: p }, { weapon: built, spread, fireMode: fm, samples: 72, muzzle: origin, allowStepOut: !this.peek, suppress: !!this.mode.suppress });
+        const est = estimateShotTelemetry(this.battle, s, { point: p }, { weapon: built, spread, fireMode: fm, samples: 72, muzzle: origin, suppress: !!this.mode.suppress });
         const trajUnit = est.targetId ? this.battle.unit(est.targetId) : null;
         const validTraj = trajUnit && alive(trajUnit) && trajUnit.side !== u.side && this.isVisible(trajUnit) ? trajUnit : null;
         const validNear = near && alive(near) && near.side !== u.side && this.isVisible(near) ? near : null;
@@ -1967,33 +1978,32 @@ export class Game {
     partChance(t,part){
         const u=this.selectedUnit(),w=WEAPONS[this.mode.weaponId];if(!u||!t||!w)return null;
         const fm=this.mode.fireMode||fireMode(u,w);
-        const key=`${u.id}:${this.peek?`${this.peek.x},${this.peek.y}`:'home'}:${aimStanceKey(this.aimStance?.muzzle||{})}:${t.id}:${t.x},${t.y},${t.z}:${part}:${w.id}:${fm}:${this.battle.seq}`;
+        const key=`${u.id}:${aimStanceKey(this.aimStance?.muzzle||{})}:${t.id}:${t.x},${t.y},${t.z}:${part}:${w.id}:${fm}:${this.battle.seq}`;
         if(this.partChanceCache?.key===key)return this.partChanceCache.value;
-        const s=this.shooterOf(u),{spread}=this.battle.spreadFor(s,w,partCentre(t,part),{target:t,fireMode:fm,suppress:!!this.mode.suppress});
-        const est=estimateShotTelemetry(this.battle,s,{unitId:t.id,part},{weapon:w,spread,fireMode:fm,samples:48,allowStepOut:!this.peek});
+        const s=u,{spread}=this.battle.spreadFor(s,w,partCentre(t,part),{target:t,fireMode:fm,suppress:!!this.mode.suppress});
+        const est=estimateShotTelemetry(this.battle,s,{unitId:t.id,part},{weapon:w,spread,fireMode:fm,samples:48});
         const value={part:Math.round((est.partHit??0)*100),any:Math.round((est.hit??0)*100)};
         this.partChanceCache={key,value};return value;
     }
 
-    aimOrigin(u){const m=this.aimStance?.unitId===u.id?this.aimStance.muzzle:null,s=this.shooterOf(u);return m?{x:m.x,y:m.y,h:m.h}:{x:s.x+.5,y:s.y+.5,h:s.z+2.35};}
+    aimOrigin(u){const m=this.aimStance?.unitId===u.id?this.aimStance.muzzle:null,s=u;return m?{x:m.x,y:m.y,h:m.h}:{x:s.x+.5,y:s.y+.5,h:s.z+2.35};}
     updateAimPick(u,origin,p){
-        const s=this.shooterOf?.(u)||u;
+        const s=u;
         const rawW=WEAPONS[this.mode.weaponId]||WEAPONS[u.weapon];
         const weapon=rawW?weaponBuild(s,rawW):null;
         const delta=[p.x-origin.x,p.y-origin.y,p.h-origin.h];
         const length=Math.hypot(...delta);
         this.aimTrace=this.battle?.store&&weapon&&length>0
-            ? traceCenterTrajectory(this.battle,s,origin,p,weapon,{heat:0,highGround:(p.h-origin.h)<=-2})
+            ? traceCenterTrajectory(this.battle,s,origin,p,weapon)
             : null;
         const hit=this.aimTrace;
         this.aimPick=hit?.unit&&this.isVisible(hit.unit)?{unitId:hit.unit.id,part:hit.part}:null;
+        const shown=this.aimPick?.unitId||this.framedTargetId||'';if(shown!==this.panelFor){this.panelFor=shown;this.aimTelemetryCache=null;this.hud?.renderTarget?.();}
     }
-
-    shooterOf(u){return this.peek&&this.mode.kind==='shoot'?atCell(u,this.peek):u;}
 
     aimTargetNear(p){const u=this.selectedUnit();return u&&p?aimedUnit(this.battle,u,p):null;}
 
-    aimMuzzle(u,p){const s=this.shooterOf(u);return this.battle?.store?chooseMuzzle(this.battle.store,s,p,{occupied:occupiedBy(this.battle,u),allowStepOut:!this.peek}):{x:s.x+.5,y:s.y+.5,h:s.z+2.35};}
+    aimMuzzle(u,p){const s=u;return this.battle?.store?chooseMuzzle(this.battle.store,s,p,{occupied:occupiedBy(this.battle,u)}):{x:s.x+.5,y:s.y+.5,h:s.z+2.35};}
 
     overwatchToward(u, px, py, p = null, unit = null) {
         const direct = this.hoverCell || p?.cell || p?.voxel || (unit ? { x: unit.x, y: unit.y, z: unit.z } : null);
@@ -2011,21 +2021,19 @@ export class Game {
         }
         return null;
     }
-    frameAim(u,p,m=this.aimMuzzle(u,p),{preserveDirection=false}={}){
+    frameAim(u,p,m=this.aimMuzzle(u,p),{preserveDirection=false,from=p}={}){
         const prevKey=this.aimStance?.unitId===u.id?this.aimStance.key:null;
         const wasFollowing=!!(this.cameraDirector?.active&&this.cameraDirector.phase==='prepare'&&this.cameraDirector.following);
         const v=this.views?.get?.(u.id);
         const tps3d=!!v?.is3D;
-        const s=this.shooterOf(u),side=this.peekSide||m.side||'right',sz=m.step?.z??s.z;
-        const o=m.step?new THREE.Vector3(m.step.x+.5,sz+1,m.step.y+.5):new THREE.Vector3(s.x+.5,s.z+1,s.y+.5);
-        this.aimStance={unitId:u.id,key:aimStanceKey(m),side,muzzle:m,at:{...p},blocked:this.battle?.store?shotBlocked(this.battle.store,m,p):false};
+        const s=u,side=m.side||'right',sz=m.step?.z??s.z;
+        const spot=stanceSpot(m,u,from),o=new THREE.Vector3(spot.x+.5,sz+1,spot.y+.5);
+        this.aimStance={unitId:u.id,key:aimStanceKey(m),side,muzzle:m,at:{...p},from:{x:from.x,y:from.y,h:from.h},still:0,blocked:this.battle?.store?shotBlocked(this.battle.store,m,p):false};
         this.cameraDirector?.prepareAim?.(o,new THREE.Vector3(p.x,p.h,p.y),{side,preserveDirection,tps3d});
         if(wasFollowing&&prevKey!==this.aimStance.key&&(preserveDirection||!tps3d))this.cameraDirector?.track?.(new THREE.Vector3(p.x,p.h,p.y),0);
-        if(!this.peek){
-            if(v?.pos&&typeof v.setWorld==='function'){
-                const slip=!m.step&&(m.lean==='left'||m.lean==='right')?[m.x-u.x-.5,m.y-u.y-.5]:[0,0],to=new THREE.Vector3((m.step?m.step.x:u.x)+.5+slip[0],(m.step?(m.step.z??u.z):u.z)+1,(m.step?m.step.y:u.y)+.5+slip[1]);
-                if(v.pos.distanceTo(to)>0.05)this.peekGlide={view:v,from:v.pos.clone(),to,t:0,dur:0.22};
-            }
+        if(v?.pos&&typeof v.setWorld==='function'){
+            const to=new THREE.Vector3(spot.x+.5,(m.step?(m.step.z??u.z):u.z)+1,spot.y+.5);
+            if(v.pos.distanceTo(to)>0.05)this.peekGlide={view:v,from:v.pos.clone(),to,t:0,dur:0.22};
         }
         if(this.cameraDirector&&!tps3d){this.cameraDirector.hidden||=new Set();this.cameraDirector.hidden.add(u.id);}
         else if(this.cameraDirector?.hidden&&tps3d)this.cameraDirector.hidden.delete(u.id);
@@ -2076,48 +2084,25 @@ export class Game {
         this.updateAimPick(u,origin,step);
         this.views?.get?.(u.id)?.face(step.x-origin.x,step.y-origin.y);
         this.cameraDirector?.track?.(new THREE.Vector3(step.x,step.h,step.y),dt);
+        const seen=this.underReticle(step);
+        if(seen!==step){this.rawAim=seen;this.aim.snap(seen);this.freeAim={...seen};this.updateAimPick(u,origin,seen);}
     }
 
-    stepPeek(key){
-        const u=this.selectedUnit();if(!u||this.mode.kind!=='shoot')return;
-        const cam=this.cameraDirector.active?this.cameraDirector.cam:this.scene.camera,f=new THREE.Vector3();cam.getWorldDirection(f);
-        const next=peekStep(this.battle,u,this.peek||{x:u.x,y:u.y,z:u.z},key,{x:f.x,y:f.z});
-        if(next===undefined){this.hud.toast('No room to lean that way','warn');return;}
-        this.setPeek(next&&(next.x!==u.x||next.y!==u.y)?next:null);
-    }
-
-    setPeek(cell,{reframe=true}={}){
-        const u=this.selectedUnit(),prev=this.peek;if(!cell&&!prev&&!reframe)return;
-        const aiming=reframe&&u&&this.mode.kind==='shoot'&&this.freeAim&&(prev?.x!==cell?.x||prev?.y!==cell?.y);
-        this.peek=cell||null;this.peekInfo=null;this.aimTelemetryCache=null;
-        this.peekVisible = new Set();
-        if (cell && u && this.battle?.sees) {
-            const s = atCell(u, cell);
-            for (const e of this.battle.enemiesOf(u)) {
-                if (alive(e) && this.battle.sees(s, e)) this.peekVisible.add(e.id);
-            }
-        }
-        if (this.battle) this.updateEnemyVisibility();
-        if(u){
-            this.peekSide=null;
-            if(cell){const f=new THREE.Vector3();this.cameraDirector.cam.getWorldDirection(f);const rx=-f.z,ry=f.x,d=(cell.x-u.x)*rx+(cell.y-u.y)*ry;this.peekSide=d<-0.2?'left':d>0.2?'right':null;}
-            const v=this.views.get(u.id),to=cell||u;
-            if(v){const from=v.pos.clone();this.peekGlide={view:v,from,to:new THREE.Vector3(to.x+.5,to.z+1,to.y+.5),t:0,dur:0.22};}
-            if(aiming){this.aimStance=null;this.frameAim(u,this.freeAim,this.aimMuzzle(u,this.freeAim),{preserveDirection:true});this.cameraDirector?.track?.(new THREE.Vector3(this.freeAim.x,this.freeAim.h,this.freeAim.y),0);this.updateAimPick(u,this.aimOrigin(u),this.freeAim);}
-        }
-        this.hud.renderTargets?.();
-        this.hud.renderTarget?.();
+    stepHome(v){
+        const u=v.unit,to=v.pos&&new THREE.Vector3(u.x+.5,surfaceHeightAt(u.x+.5,u.y+.5,u.z),u.y+.5),far=to?Math.hypot(to.x-v.pos.x,to.z-v.pos.z):0;
+        if(typeof v.setWorld==='function'&&far>.05&&far<2.6)this.peekGlide={view:v,from:v.pos.clone(),to,t:0,dur:.22,home:true};
+        else v.snap?.();
     }
 
     peekStatus(){
         const u=this.selectedUnit();if(!u||this.mode.kind!=='shoot')return null;
         const m=this.aimStance?.unitId===u.id?this.aimStance.muzzle:null;
-        const effectiveCell=this.peek||m?.step||{x:u.x,y:u.y,z:u.z};
+        const effectiveCell=m?.step||{x:u.x,y:u.y,z:u.z};
         const stance=this.aimStance?.unitId===u.id?`${this.aimStance.key}:${m?.lean||'base'}`:'none';
         const key=`${u.id}:${effectiveCell.x},${effectiveCell.y},${effectiveCell.z}:${stance}:${this.battle.seq}`;
         if(this.peekInfo?.key!==key){
-            const autoStep=!this.peek&&!!m?.step,autoLean=!this.peek&&!m?.step&&!!m?.lean;
-            this.peekInfo={key,peeking:!!this.peek,autoStep,autoLean,range:B.peekRange??1,...peekExposure(this.battle,u,effectiveCell,m)};
+            const autoStep=!!m?.step,autoLean=!m?.step&&!!m?.lean;
+            this.peekInfo={key,autoStep,autoLean,range:B.peekRange??1,...peekExposure(this.battle,u,effectiveCell,m)};
         }
         return this.peekInfo;
     }
@@ -2139,6 +2124,8 @@ export class Game {
         }
         const sign = !this.debug.tool && this.floorSignAt?.(e.clientX, e.clientY);
         if (sign) { this.changeLevel(sign.dir); return; }
+        const area = !this.debug.tool && this.areaMarks?.signAt(e.clientX, e.clientY);
+        if (area) { this.areaMarks.drop(area.id); this.hud.cursorTip(null); return; }
         const p = this.pick(e.clientX, e.clientY);
         const unit = this.unitAt(e.clientX, e.clientY, p);
         if (this.debug.tool) { this.debug.click(p, unit, e); return; }

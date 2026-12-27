@@ -167,10 +167,10 @@ export const COMMANDS = {
         return ref || 'map';
     },
     map(map, { changes }) {
-        const ok = ['name', 'width', 'depth', 'surface', 'lighting', 'spawns', 'objective', 'theme', 'outside', 'voids', 'weather', 'strikes', 'lane', 'sea', 'foliage', 'sky', 'vines', 'frame'];
+        const ok = ['name', 'width', 'depth', 'surface', 'lighting', 'spawns', 'objective', 'theme', 'outside', 'voids', 'weather', 'strikes', 'lane', 'sea', 'foliage', 'sky', 'vines', 'frame', 'toll'];
         for (const [k, v] of Object.entries(changes)) {
             need(ok.includes(k), `Map settings are: ${ok.join(', ')}.`); need(k !== 'weather' || v == null || WEATHERS[v], `Weather is one of: ${Object.keys(WEATHERS).join(', ')}.`); need(k !== 'strikes' || v == null || STRIKES[v], `Strikes are one of: ${Object.keys(STRIKES).join(', ')}.`); need(k !== 'sea' || v == null || LIQUIDS[v], `The sea is one of: ${Object.keys(LIQUIDS).join(', ')}.`);
-            if (k === 'frame' && v) checkFrame(v); if (v == null) delete map[k]; else map[k] = structuredClone(v);
+            if (k === 'frame' && v) checkFrame(v); need(k !== 'toll' || v == null || Number.isInteger(v) && v >= 0 && v <= 3, 'toll is 0 (none), 1 (light), 2 (normal) or 3 (heavy): how much the weather and the strikes have already damaged and stained the place.'); if (v == null) delete map[k]; else map[k] = structuredClone(v);
         }
         need(map.width >= 16 && map.width <= 128 && map.depth >= 16 && map.depth <= 128, 'A map is between 16 and 128 m on each side.');
         return 'map';

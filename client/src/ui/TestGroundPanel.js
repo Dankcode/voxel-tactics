@@ -7,7 +7,7 @@ import { SCENARIOS, FIXTURES, OPERATION_ID, sanitizeDesc, createBattle, plotForM
 import { CLASSES, ENEMIES, SQUADS } from '../../../shared/content/units.js';
 import { BANDS, bandOf, FACTION_MAPS } from '../../../shared/content/factions.js';
 import { GARRISONS } from '../../../shared/content/garrisons.js';
-import { WEATHERS } from '../../../shared/content/hazards.js';
+import { STRIKES, WEATHERS } from '../../../shared/content/hazards.js';
 import { WORLDS } from '../../../shared/build/Worlds.js';
 import { PLOT_FAMILIES, SKIRMISH_IDS } from '../../../shared/mapgen/PlotCatalogue.js';
 import { OPERATION_OBJECTIVES } from '../../../shared/mapgen/Generator.js';
@@ -25,7 +25,7 @@ const MAX_SQUAD = 6;
 export const DEFAULT_SETUP = Object.freeze({
     scenario: OPERATION_ID, seed: 27, width:96,depth:72,shape:'rectangle',remix:remixParameters(), plot: 'downtown', opObjective: '', opTime: '',
     squad: [...SQUADS.standard], useMapHostiles: false, roster: { ...TEST_PRESETS.patrol.enemies }, podSize: 3,
-    alerted: false, objective: 'map', rounds: '', timeOfDay: '', weather: '', rubble: 0, god: false, arsenal: false, primaries: null, kits: null, inventories: null,
+    alerted: false, objective: 'map', rounds: '', timeOfDay: '', weather: '', strikes: '', toll: '', rubble: 0, god: false, arsenal: false, primaries: null, kits: null, inventories: null,
     autopilot: false, debug: true, intel: false, support: 'carpet_bomb'
 });
 
@@ -38,7 +38,7 @@ export function setupToDesc(c) {
     desc.test = {
         enemies: c.useMapHostiles ? null : ENEMY_TYPES.filter(t => c.roster[t] > 0).map(type => ({ type, count: c.roster[type] })),
         podSize: c.podSize, alerted: !!c.alerted, objective: c.objective, rounds: c.rounds ? Number(c.rounds) : null, timeOfDay: c.timeOfDay || null,
-        arsenal: !!c.arsenal, god: !!c.god, weather: c.weather || null, rubble: Number(c.rubble) || 0
+        arsenal: !!c.arsenal, god: !!c.god, weather: c.weather || null, strikes: c.strikes || null, toll: c.toll === '' || c.toll == null ? null : Number(c.toll), rubble: Number(c.rubble) || 0
     };
     for (const k of ['kits', 'primaries', 'inventories']) if (Array.isArray(c[k]) && c[k].length === c.squad.length) desc[k] = structuredClone(c[k]);
     return desc;
@@ -55,7 +55,7 @@ export function descToSetup(desc = {}, client = {}) {
         seed: desc.seed ?? 1, plot: desc.operation?.plot || (desc.scenario && desc.scenario !== OPERATION_ID ? plotForMap(desc.scenario) : 'downtown'), opObjective: desc.operation?.objective || '', opTime: desc.operation?.timeOfDay || '',
         squad: Array.isArray(desc.squad) ? desc.squad.slice(0, MAX_SQUAD) : [...(SQUADS[desc.squad] || SQUADS.standard)],
         useMapHostiles: !t.enemies, roster: t.enemies ? roster : { ...DEFAULT_SETUP.roster }, podSize: t.podSize || 3,
-        alerted: !!t.alerted, objective: t.objective === 'eliminate' ? 'eliminate' : 'map', rounds: t.rounds || '', timeOfDay: t.timeOfDay || '', weather: t.weather || '', rubble: t.rubble || 0, god: !!t.god, arsenal: t.arsenal !== false && !!desc.test,
+        alerted: !!t.alerted, objective: t.objective === 'eliminate' ? 'eliminate' : 'map', rounds: t.rounds || '', timeOfDay: t.timeOfDay || '', weather: t.weather || '', strikes: t.strikes || '', toll: t.toll ?? '', rubble: t.rubble || 0, god: !!t.god, arsenal: t.arsenal !== false && !!desc.test,
         primaries: desc.primaries || null, kits: desc.kits || null, inventories: desc.inventories || null,
         autopilot: !!client.autopilot, debug: !!desc.debug, intel: !!desc.intel, support: desc.support === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb'
     };
@@ -122,7 +122,7 @@ export class TestGroundPanel {
             ${op ? pick('plot', 'Which one', SKIRMISH_IDS.map(id => [id, PLOT_FAMILIES[id].name])) : ''}
             <label class="tb-seed">Seed<input data-tg-field="seed" type="number" min="0" max="4294967295" value="${esc(c.seed)}"></label><button data-tg="dice">New seed</button></div>
             ${sides ? `<p class="tb-note">At war here: ${sides.map(g => esc(GARRISONS[g].name)).join(', ')}.</p>` : ''}
-            <div class="tb-line">${pick('timeOfDay', 'Time', [['', 'As the place has it'], ...TEST_TIMES.map(t => [t, cap(t)])])}${built ? pick('weather', 'Weather', [['', 'As the place has it'], ...Object.entries(WEATHERS).map(([id, w]) => [id, w.name])]) : ''}${pick('objective', 'Win by', [['map', 'The place’s own goal'], ['eliminate', 'Defeating everyone']])}<label>Round limit<input data-tg-field="rounds" type="number" min="${TEST_LIMITS.rounds[0]}" max="${TEST_LIMITS.rounds[1]}" placeholder="None" value="${esc(c.rounds)}"></label><label>Rubble at the start<input data-tg-field="rubble" type="number" min="0" max="200" step="10" value="${esc(c.rubble || 0)}"></label></div>
+            <div class="tb-line">${pick('timeOfDay', 'Time', [['', 'As the place has it'], ...TEST_TIMES.map(t => [t, cap(t)])])}${built ? pick('weather', 'Weather', [['', 'As the place has it'], ...Object.entries(WEATHERS).map(([id, w]) => [id, w.name])]) + pick('strikes', 'Hazard', [['', 'As the place has it'], ...Object.entries(STRIKES).filter(([, s]) => !s.lane).map(([id, s]) => [id, s.name])]) + pick('toll', 'Damage it has done', [['', 'As the place has it'], [0, 'None'], [1, 'Light'], [2, 'Normal'], [3, 'Heavy']]) : ''}${pick('objective', 'Win by', [['map', 'The place’s own goal'], ['eliminate', 'Defeating everyone']])}<label>Round limit<input data-tg-field="rounds" type="number" min="${TEST_LIMITS.rounds[0]}" max="${TEST_LIMITS.rounds[1]}" placeholder="None" value="${esc(c.rounds)}"></label><label>Rubble at the start<input data-tg-field="rubble" type="number" min="0" max="200" step="10" value="${esc(c.rubble || 0)}"></label></div>
             <div class="tb-ticks">${tick('god', 'The squad cannot be hurt')}${tick('alerted', 'Enemies already know you are here')}${tick('arsenal', 'Every soldier carries every weapon and grenade')}${tick('debug', 'Debug tools in the battle (F1)')}${tick('autopilot', 'The computer plays the squad too')}${tick('intel', 'Intel co-op rules')}</div>
             ${c.intel ? `<div class="tb-line">${pick('support', 'Support', [['carpet_bomb', 'Airstrike'], ['orbital_laser', 'Orbital laser']])}</div>` : ''}
             ${district?`<section class="tg-remix"><h4>Map remix & collision lab</h4>

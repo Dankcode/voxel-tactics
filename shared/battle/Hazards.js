@@ -1,6 +1,8 @@
 import { LIQUIDS, STRIKES, WEATHERS } from '../content/hazards.js';
 import { createRng, hashString } from '../util/Rng.js';
 import { MATERIALS } from '../voxel/Materials.js';
+import { STRIKE_TOLL, TOLL_SHARE, WEATHER_TOLL, tollLevel } from '../content/toll.js';
+import { explodeVoxels, isProtectedFloor } from '../voxel/Destruction.js';
 import { alive, hasStatus } from './Units.js';
 
 const OPEN = 7.9;
@@ -10,7 +12,7 @@ export class Hazards {
         this.weatherId = this.on && plan?.weather && WEATHERS[plan.weather] ? plan.weather : null; this.weather = WEATHERS[this.weatherId] || null;
         const own = this.on && plan?.strikes && STRIKES[plan.strikes] ? plan.strikes : null;
         this.kinds = [...new Set([own, this.weather?.strikes].filter(Boolean))]; this.lane = plan?.lane || null;
-        this.pending = []; this.exposed = {}; this.vines = null; if (this.on && plan?.vines?.length) this.sow(plan.vines);
+        this.toll = TOLL_SHARE[tollLevel(plan?.toll)]; this.pending = []; this.exposed = {}; this.vines = null; if (this.on && plan?.vines?.length) this.sow(plan.vines);
     }
     ground(x, y, z) { return this.b.store.surfaces(x, y).filter(s => s.headroom >= 1.4 && Math.abs(s.z - z) < 1.3).sort((p, q) => Math.abs(p.z - z) - Math.abs(q.z - z))[0] || null; }
     sow(seeds) { this.vines = new Map(); this.sprouts = []; this.angry = false; for (const [x, y, h, r] of seeds) { const z = this.b.store.build.base + h - 1; for (let v = -Math.ceil(r); v <= r; v++) for (let u = -Math.ceil(r); u <= r; u++) { if (Math.hypot(u, v) > r - ((x + u) * 7 + (y + v) * 13) % 5 * 0.24) continue; const s = this.ground(x + u, y + v, z); if (s && !this.liquidAt(x + u, y + v, s.z)) this.vines.set(`${x + u},${y + v}`, { x: x + u, y: y + v, z: s.z }); } } }
@@ -63,7 +65,7 @@ export class Hazards {
 
     roundEnd() {
         if (!this.on) return;
-        this.land(); this.exposure(); if (this.vines) this.creep(); this.plan();
+        this.land(); this.exposure(); this.erode(); if (this.vines) this.creep(); this.plan();
     }
     exposure() {
         const w = this.weather, b = this.b; if (!w) return;
@@ -78,6 +80,23 @@ export class Hazards {
             const rng = this.rng('embers'), dry = b.store.parts.filter(p => !p.broken && p.kind === 'prop' && MATERIALS[p.material].flammable && (() => { const [x, y, z] = b.store.handle(p); return !b.store.partAtPoint(x + 0.5, y + 0.5, z + 2.6) && b.store.roomAt(x + 0.5, y + 0.5, z + 0.5) < 0; })());
             if (dry.length && rng.next() < 0.75) { const p = dry[Math.floor(rng.next() * dry.length)], [x, y, z] = b.store.handle(p); if (b.field.ignite(x, y, z)) b.emit({ t: 'elements', element: 'pyro', changes: [{ t: 'ignite', x, y, z }] }); }
         }
+    }
+    erode() {
+        const E = WEATHER_TOLL[this.weatherId]?.eats, b = this.b, w = b.store; if (!E || !this.toll || E.gust && b.round % 2) return;
+        const rng = this.rng('erode'), near = b.units.filter(alive), list = w.parts.filter(p => p.exposed && !p.broken && p.kind !== 'door' && E.families.includes(MATERIALS[p.material].family) && !MATERIALS[p.material].explosive).map(p => { const q = w.boxOf(p), x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2; return { p, x, y, h: Math.max(...p.solids.map(s => s.z1)), d: Math.min(99, ...near.map(u => Math.hypot(u.x + 0.5 - x, u.y + 0.5 - y))) }; });
+        const free = list.filter(q => !near.some(u => Math.hypot(u.x + 0.5 - q.x, u.y + 0.5 - q.y) < 2.2 && u.z + 1 > q.h - 0.4)).sort((p, q) => p.d - q.d || p.p.id - q.p.id).slice(0, 24), spots = [], count = Math.max(1, Math.round(E.count * this.toll));
+        const changes = w.record(() => { for (let n = 0; n < count && free.length; n++) { const { p, x, y, h } = free.splice(Math.floor(rng.next() * free.length), 1)[0]; p.hp = Math.max(0, p.hp - E.harm); if (!p.hp) w.breakPart(p); else w.notify(p, 'damaged'); spots.push({ x, y, h, part: p.id, broke: p.broken }); } if (spots.some(s => s.broke)) b.settle(); });
+        if (spots.length) b.emit({ t: 'toll', weather: this.weatherId, spots }); if (changes.length) { b.emit({ t: 'voxels', changes }); b.checkFalls(); }
+    }
+    batter(p) {
+        const T = STRIKE_TOLL[p.kind]?.hits, b = this.b, w = b.store; if (!T || !this.toll) return; const blasts = [];
+        const changes = w.record(() => {
+            let broke = 0;
+            if (p.lane) { const at = new Set(p.cells.map(c => `${c.x},${c.y}`)); for (const q of [...w.parts]) if (!q.broken && q.kind === 'prop' && Number.isFinite(q.hp)) { const k = w.boxOf(q), x = Math.floor((k[0] + k[2]) / 2), y = Math.floor((k[1] + k[3]) / 2); if (!at.has(`${x},${y}`) || Math.min(...q.solids.map(s => s.z0)) > p.z + 2) continue; q.hp = Math.max(0, q.hp - T.power); if (q.hp) w.notify(q, 'damaged'); else { w.breakPart(q); broke++; } } }
+            else { const { destroyed, explosions } = explodeVoxels(w, { x: p.x + 0.5, y: p.y + 0.5, h: p.z + 1.5, radius: T.radius, power: T.power * this.toll }, { canDamage: (x, y, z) => !isProtectedFloor(w, x, y, z, b.grenadeGroundLevels) }); broke = destroyed.length; b.stats.voxelsDestroyed += broke; blasts.push(...explosions.slice(1)); }
+            if (broke) b.settle();
+        });
+        if (changes.length) { b.emit({ t: 'voxels', changes }); b.checkFalls(); } for (const e of blasts) b.explode({ ...e, power: 0 });
     }
     rng(what) { return createRng(hashString(`hazard:${this.b.seed}:${what}:${this.b.round}`)); }
 
@@ -136,6 +155,7 @@ export class Hazards {
                 if (alive(u) && S.push) { const v = p.lane ? this.aside(p.lane, u) : [u.x - p.x, u.y - p.y]; b.knockback(u, v[0], v[1], S.push); }
             }
             if (S.conducts) this.sparkOil(p.cells);
+            this.batter(p);
             if (S.leaves) this.leave(p, S.leaves);
         }
     }

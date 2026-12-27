@@ -31,7 +31,7 @@ import { validateStrange, useStrange, onDeath, strangeRoundEnd } from './Strange
 import { ABILITIES } from '../content/units.js';
 import { B } from '../content/balance.js';
 import { createUnit, alive, foes, hasStatus, addStatus, removeStatus, accuracyMult, mobilityPerAp, partArmor, facingToward, FACING_VEC, EYE, CHEST } from './Units.js';
-import { estimateShot, zeroFor, chooseMuzzle, chooseThrowOrigin, occupiedBy, sampleCone, sampleSalvoRay, recoilFrame, recoilStability, traceProjectile, traceCenterTrajectory, aimPointOf, partCentre, stepOutTiles, aimedUnit } from './Ballistics.js';
+import { estimateShot, chooseMuzzle, chooseThrowOrigin, occupiedBy, sampleCone, sampleSalvoRay, recoilFrame, recoilStability, traceProjectile, traceCenterTrajectory, aimPointOf, partCentre, stepOutTiles, aimedUnit } from './Ballistics.js';
 import { Formations } from './Formations.js';
 import { validateDebug, applyDebug } from './DebugOps.js';
 import { createObjective, inZone, extractionOpen } from './Objectives.js';
@@ -945,7 +945,8 @@ export class Battle {
         const home = { x: u.x, y: u.y, z: u.z };
         const aimPoint = aimPointOf(this, intent.aim);
         const explicitHome = !!intent.from && intent.from.x === home.x && intent.from.y === home.y && intent.from.z === home.z;
-        const autoMuzzle = !intent.from ? chooseMuzzle(this.store, u, aimPoint, { occupied: occupiedBy(this, u), allowStepOut: true }) : null;
+        const { x: sx, y: sy, h: sh } = intent.stance || {}, standPoint = [sx, sy, sh].every(Number.isFinite) ? { x: sx, y: sy, h: sh } : aimPoint;
+        const autoMuzzle = !intent.from ? chooseMuzzle(this.store, u, standPoint, { occupied: occupiedBy(this, u), allowStepOut: true }) : null;
         const step = intent.from && !explicitHome ? intent.from : autoMuzzle?.step;
         const from = step && (step.x !== home.x || step.y !== home.y || (step.z ?? home.z) !== home.z)
             ? { x: step.x, y: step.y, z: step.z ?? home.z, ...(step.via ? { via: step.via } : {}) }
@@ -953,7 +954,7 @@ export class Battle {
         let stepFrom = null;
         if (from) {
             stepFrom = { x: from.x, y: from.y, z: from.z };
-            this.emit({ t: 'peek', unitId: u.id, from: home, to: from });
+            this.emit({ t: 'peek', unitId: u.id, from: home, to: from, aim: aimPoint, ...(autoMuzzle ? { muzzle: { x: autoMuzzle.x, y: autoMuzzle.y } } : {}) });
             Object.assign(u, stepFrom);
             u.facing = facingToward(aimPoint.x - u.x - 0.5, aimPoint.y - u.y - 0.5);
             this.updateVisibility({ interior: false });
@@ -970,7 +971,7 @@ export class Battle {
             const back = this.occupant(home.x, home.y, home.z);
             if (!back || back === u) {
                 Object.assign(u, home);
-                this.emit({ t: 'peekBack', unitId: u.id, from, to: home });
+                this.emit({ t: 'peekBack', unitId: u.id, from, to: { ...home, ...(from.via ? { via: from.via } : {}) } });
                 this.updateVisibility({ interior: false }); this.checkFalls();
             }
         }
@@ -1001,7 +1002,7 @@ export class Battle {
         w=weaponBuild(u,w);
         const rawMuzzle = resolvedMuzzle || chooseMuzzle(this.store, u, aimPoint, { occupied: occupiedBy(this, u), allowStepOut });
         const muzzle = stepFrom && !rawMuzzle.step ? { ...rawMuzzle, step: stepFrom, side: rawMuzzle.side || stepSide } : rawMuzzle;
-        const center = aim.point ? traceCenterTrajectory(this, u, muzzle, aimPoint, w, { heat: 0 }) : null;
+        const center = aim.point ? traceCenterTrajectory(this, u, muzzle, aimPoint, w) : null;
         const spreadTarget = target || (center?.kind === 'unit' && foes(center.unit, u) ? center.unit : (aim.point ? aimedUnit(this, u, aim.point) : null));
         const { spread } = this.spreadFor(u, w, aimPoint, { reaction, breach, fireMode: fm, suppress, target: spreadTarget });
         const dv = [aimPoint.x - muzzle.x, aimPoint.y - muzzle.y, aimPoint.h - muzzle.h];
@@ -1034,9 +1035,9 @@ export class Battle {
                     maxClimb = Math.max(maxClimb, sr.climbDeg);
                 }
                 const d = pellets === 1 ? firstRay : sampleCone(roundDir, roundSpread, this.rng);
-                const res = traceProjectile(this, muzzle, d, maxDist, { ignore: u.id, energy: w.energy || 0, velocity: w.velocity || 0, zeroRange: zeroFor(w, dist), phase: w.phase || 0 });
+                const res = traceProjectile(this, muzzle, d, maxDist, { ignore: u.id, energy: w.energy || 0, phase: w.phase || 0 });
                 for (const [gx, gy, gz] of res.glass) if (this.store.get(gx, gy, gz) === MAT.glass) { this.store.set(gx, gy, gz, AIR); this.stats.voxelsDestroyed++; }
-                const p = { to: res.point, kind: res.kind, ...(res.arc ? { arc: res.arc } : {}), ...(res.drop > 0.02 ? { drop: +res.drop.toFixed(2) } : {}) };
+                const p = { to: res.point, kind: res.kind };
                 const mult = this.demolishPower(u);
 
                 if (res.pierced.length) {

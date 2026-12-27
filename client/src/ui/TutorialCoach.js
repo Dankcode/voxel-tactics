@@ -284,7 +284,7 @@ export class TutorialCoach {
                 done = action === 'changeFloor' || action === 'chooseFloor' || action === 'rotateCamera';
                 break;
             case 'observations_menu':
-                done = action === 'openSites' || action === 'focusLog' || action === 'focusBuilding';
+                done = action === 'focusLog' || action === 'focusBuilding';
                 break;
             case 'enter_shoot':
                 done = (action === 'mode' && detail?.kind === 'shoot') || action === 'enterShoot';

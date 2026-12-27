@@ -41,7 +41,7 @@ export const TUTORIAL_STEPS = Object.freeze([
             ? ['.target .firebtn']
             : ['.slots .slot[data-slot-key^="weapon:"]'],
         allowSlotKeys: ['weapon:'],
-        allowActs: ['fire', 'captureAim', 'aimMode', 'fireMode', 'aimPart', 'aimTarget', 'peekHome', 'cancel', 'weapon'],
+        allowActs: ['fire', 'captureAim', 'aimMode', 'fireMode', 'aimPart', 'aimTarget', 'cancel', 'weapon'],
         allowKeys: ['a', 'd', 'w', 's', 'q', 'e', 'tab', ' ', '1'],
         allowCanvas: ['shoot']
     },
@@ -92,13 +92,13 @@ export const TUTORIAL_STEPS = Object.freeze([
     {
         id: 'observations_menu',
         num: 7,
-        title: 'Sightings Log',
-        summary: 'Footsteps, gunfire and hits are logged by building. Click one to jump there.',
-        action: 'Click Sites or an entry in the log.',
-        arrowLabel: 'SITES',
+        title: 'Reports on the Right',
+        summary: 'Footsteps, gunfire and hits appear on the right. Click a line to go there.',
+        action: 'Click a line on the right.',
+        arrowLabel: 'REPORTS',
         focusCell: { x: 11, y: 14, z: 1, phrase: 'Shoot House', estimated: true, radius: 6 },
-        highlight: () => ['.chatlog [data-act="logBuildings"]', '.chatlog .log-item.clickable', '.chatlog .site-chip'],
-        allowActs: ['logBuildings', 'focusLog', 'focusBuilding', 'logFilter', 'logCorner'],
+        highlight: () => ['.feed .feed-line.clickable .feed-text'],
+        allowActs: ['focusLog', 'toggleMark', 'focusBuilding'],
         allowKeys: [],
         allowCanvas: []
     },
@@ -276,9 +276,9 @@ export const MANUAL_SECTIONS = Object.freeze([
                 body: 'Sweeps 40 tiles around your squad. Each nearby hostile leaves an upright fuzzy silhouette inside a 3-tile uncertainty circle on its true floor for 2 rounds—the exact tile stays hidden, so look closely at nearby rooms and cover.'
             },
             {
-                title: 'Corner Observations Log',
-                keys: ['Sites', 'Intel', 'Click Prompt'],
-                body: 'Every spotted movement, heard footstep behind walls, unseen gunshot, or door kick is logged with a deterministic building tag (e.g. Office A, 2nd floor). Clicking any entry zooms to a rough search area (~est) or the hostile’s last spotted tile (last seen) without cheating.'
+                title: 'Reports on the Right',
+                keys: ['Click a line', 'Click its square'],
+                body: 'Movement you see, footsteps behind walls, shots and kicked doors appear as text on the right and are marked on the map during the enemy turn. Click a line to go there. Click the square to put the mark on or take it off. Marks go when you act.'
             },
             {
                 title: 'Incoming Hit Direction Compass',
@@ -358,8 +358,8 @@ export const MANUAL_SECTIONS = Object.freeze([
             },
             {
                 title: 'Over-the-Shoulder Free-Aim & Side Steps',
-                keys: ['1 Shoot', 'A / D Rotate', 'W / S Step Out'],
-                body: 'A/D rotates the aiming camera smoothly with zero auto-lock—aim anywhere you want, even blindly into smoke or behind shattered glass. If pressed behind full cover, step out left or right to clear the wall corner before firing.'
+                keys: ['1 Shoot', 'A / D Turn'],
+                body: 'The mouse aims, A and D turn the view with it. The laser ends where the shot will land. Behind full cover your soldier steps out by himself, fires, and steps back.'
             },
             {
                 title: 'Fire Modes, Accuracy Cones & Recoil',

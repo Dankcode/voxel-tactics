@@ -102,7 +102,7 @@ export function surfaceMaterial({ twoSided = false, near = false } = {}) {
             if (vKind.y > 0.75) { float close = 1.0 - smoothstep(0.004, 0.02, max(length(atX.xy), length(atY.xy)));
               if (close > 0.0) { float h0 = sh.r, hx = textureGrad(uSheets, vec3(vAt.xy + atX.xy, page), atX.xy, atY.xy).r - h0, hy = textureGrad(uSheets, vec3(vAt.xy + atY.xy, page), atX.xy, atY.xy).r - h0; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec3 g = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - g * 0.035 * close); } }`)}`;
     };
-    m.customProgramCacheKey = () => 'surface-sheets'; return litByGrid(m, near);
+    m.userData.filmIf = 'vKind.y < 0.75'; m.customProgramCacheKey = () => 'surface-sheets'; return litByGrid(m, near);
 }
 export function decalMaterial() {
     const map = sheet('decals.webp', false), m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -112,5 +112,5 @@ export function decalMaterial() {
         shader.fragmentShader = `uniform sampler2D uSheet; varying vec3 vA, vB; varying vec2 vSheet; varying float vStrength;\n${shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             vec4 sh = texture2D(uSheet, vSheet); diffuseColor.a *= sh.a * vStrength; if (diffuseColor.a < 0.01) discard; diffuseColor.rgb *= mix(vA, vB, sh.g) * sh.r * 1.28;`)}`;
     };
-    m.customProgramCacheKey = () => 'layered-decal'; return litByGrid(m);
+    m.userData.unfilmed = true; m.customProgramCacheKey = () => 'layered-decal'; return litByGrid(m);
 }

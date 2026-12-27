@@ -93,7 +93,7 @@ export class Hud {
         root.innerHTML = `
             <div class="topbar">
                 <div class="map-marks" aria-label="Map markers">${['red','blue','green'].map(c=>`<button data-act="mark" data-arg="${c}" aria-label="Mark ${c} block" title="Mark ${c} block · click again on the same block to clear" style="--mark:${c==='red'?'#ff4949':c==='blue'?'#4c9cff':'#56ef93'}">!</button>`).join('')}</div>
-                <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="turntimer hidden"></div><div class="conditions hidden" aria-label="Weather and hazards"></div></div>
+                <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="objstat"></div><div class="turntimer hidden"></div><div class="conditions hidden" aria-label="Weather and hazards"></div></div>
                 <div class="tools"><button class="tool-btn" data-act="tutManual" title="Field Manual: recon, destruction, ballistics, and squad skills" aria-label="Field Manual"><span>Guide</span></button><button class="tool-btn" data-act="inventory" title="Open soldier inventory & body status (I)" aria-label="Inventory">${ICONS.backpack}<span>Inventory</span><kbd>I</kbd></button><button class="tool-btn speed-toggle" data-act="cycleSpeed" title="Turn & animation speed (Space during enemy turn)">1×</button><button class="tool-btn" data-act="options" title="Settings & controls" aria-label="Settings">${ICONS.gear}<span>Settings</span></button><button class="tool-btn" data-act="menu" title="Return to main menu" aria-label="Main Menu"><span>Menu</span></button><button data-act="endTurn" class="endturn" title="Finish Turn (Enter)">Finish Turn</button></div>
             </div>
             <div class="camera-nav" aria-label="Camera controls">
@@ -114,7 +114,7 @@ export class Hud {
             <div class="target hidden"></div>
             <div class="panel hidden"></div>
             <div class="options hidden"></div>
-            <aside class="chatlog corner-br" aria-label="Tactical observation log"></aside>
+            <aside class="feed" aria-label="What the squad sees and hears" aria-live="polite"></aside>
             <aside class="tutorial-coach hidden" aria-label="Field training guide"></aside>
             <div class="tutorial-manual hidden" role="dialog" aria-label="Tactical field manual"></div>
             <div class="tut-arrow hidden" aria-hidden="true"></div>
@@ -151,7 +151,7 @@ export class Hud {
         this.slots = [];
         this.openPanelKind = null;
         this._hoveredSlotIdx = null;
-        this.chatlog = new TacticalLog(this.el('.chatlog')); if (this.chatlog.corner !== 'br') this.chatlog.setCorner('br');
+        this.chatlog = new TacticalLog(this.el('.feed'));
         this.tutorial = new TutorialCoach(this.el('.tutorial-coach'), this.el('.tutorial-manual'), game, root);
         this.equipment=new EquipmentPanel(this.el('.equipment-overlay'),game);
 
@@ -184,8 +184,7 @@ export class Hud {
         this.root.classList?.remove('match-over', 'shooter-mode');
         this.el('.outcome').classList.add('hidden'); this.hidePanel(); this.squadSpent(false);
         this.lines = [];
-        const buildings = this.game?.battle?.mission ? buildingDirectory(this.game.battle.mission) : [];
-        this.chatlog?.reset(buildings);
+        this.chatlog?.reset();
     }
     onClick(e) {
         const b = e.target.closest('[data-act]');
@@ -231,7 +230,6 @@ export class Hud {
             case 'select': g.select(arg); this.tutorial?.onUiAction('selectUnit', arg); return;
             case 'nextReady': g.cycleUnit(1); this.tutorial?.onUiAction('nextReady'); return;
             case 'cancelAutoEnd': g.cancelAutoEnd(); return;
-            case 'peekHome': g.setPeek(null); break;
             case 'slot': this.runSlot(+arg); return;
             case 'fire': g.confirmFire(); return;
             case 'captureAim': g.captureAim(); return;
@@ -252,17 +250,13 @@ export class Hud {
             case 'focusLog': {
                 const entry = this.chatlog?.getEntry(Number(arg));
                 if (entry?.location) {
-                    g.focusLocation?.(entry.location, { ping: true });
+                    g.focusLocation?.(entry.location, { ping: true }); g.areaMarks?.add(entry, { kept: true });
                     this.tutorial?.onUiAction('focusLog', entry);
                 }
                 return;
             }
             case 'focusBuilding': g.focusBuilding?.(arg); this.tutorial?.onUiAction('focusBuilding', arg); return;
-            case 'logCorner': this.chatlog?.cycleCorner(); return;
-            case 'logToggle': this.chatlog?.toggleCollapse(); return;
-            case 'logFilter': this.chatlog?.toggleFilter(); return;
-            case 'logMission': if (this.chatlog) this.chatlog.setView(this.chatlog.view === 'mission' && !this.chatlog.collapsed ? 'log' : 'mission'); return;
-            case 'logBuildings': this.chatlog?.toggleBuildings(); if (this.chatlog?.showBuildings) this.tutorial?.onUiAction('openSites'); return;
+            case 'toggleMark': { const entry = this.chatlog?.getEntry(Number(arg)); if (entry) g.areaMarks?.toggle(entry); return; }
             case 'tutPrev': this.tutorial?.prev?.(); return;
             case 'tutNext': this.tutorial?.next?.(); return;
             case 'tutSkip': this.tutorial?.skip(); return;
@@ -298,11 +292,13 @@ export class Hud {
         const g = this.game, o = g.options, el = this.el('.options');
         if (el.classList.contains('hidden')) return;
         const row = (k, label) => `<button data-act="opt" data-arg="${k}" class="${o[k] ? 'on' : ''}">${o[k] ? '☑' : '☐'} ${label}</button>`;
+        const sites = g.battle?.mission ? buildingDirectory(g.battle.mission) : [];
         const html = `<h3>Settings <button data-act="options">✕</button></h3><h4>Gameplay</h4><label>Turn / animation speed<select data-setting="turnSpeed">${[.5,1,1.5,2,3].map(n=>`<option value="${n}" ${Number(o.turnSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label><label>Camera rotation<select data-setting="rotateSpeed">${[.5,1,1.5,2].map(n=>`<option value="${n}" ${Number(o.rotateSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('confirmMoves','Confirm movement destinations')}${row('showEnemyBars','Show enemy health')}<label>Aim sensitivity<select data-setting="aimSensitivity">${[.25,.5,.75,1].map(n=>`<option value="${n}" ${Number(o.aimSensitivity??.5)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('helmetCam','Helmet camera when a soldier shoots')}${row('aimSway','Reticle breathing')}${row('atmosphere','Drifting fog and dust')}<label>Soldier name and AP tags<select data-setting="unitTags" data-type="string">${[['selected','Selected soldier'],['always','Whole squad'],['flash','Only briefly']].map(([v,l])=>`<option value="${v}" ${(o.unitTags||'selected')===v?'selected':''}>${l}</option>`).join('')}</select></label><button data-act="debug">Test / debug tools (F1)</button><button data-act="inventory">Equipment and body status (I)</button><button data-act="menu">Return to menu</button>${row('autoEndTurn', 'Auto end turn when the squad is spent')}${row('autoNext', 'Auto-select the next ready soldier')}${row('followCamera', 'Camera follows actions')}${row('openingShot', 'Show the place before the first round')}
             <h4>Audio</h4><label>Sound effects volume<input type="range" data-setting="soundVolume" min="0" max="1" step="0.05" value="${o.soundVolume ?? 0.65}" aria-label="Sound effects volume"></label>
             <h4>Camera</h4>${row('edgeScroll', 'Screen-edge scrolling')}<button data-act="proj" class="${g.scene.projection === 'ortho' ? 'on' : ''}">${g.scene.projection === 'ortho' ? '☑' : '☐'} Isometric (orthographic) view (V)</button>
-            <div class="camhint" style="font-size:11px;opacity:.7;line-height:1.5;margin:4px 0 2px">Wheel zooms and changes floor · Z / X floor up / down · WASD, arrows, screen edge pan · left or right-drag pan · fixed camera angles · wheel zoom-to-cursor cuts building interiors (max zoom shows 1st floor) · Q/E rotate · H / Home centre on soldier · V isometric · while aiming: A/D or Q/E rotate camera · W/S step cover · click canvas or drag/arrows aim · wheel zoom · Tab next target · click/Space fire · Esc back</div>
+            <div class="camhint" style="font-size:11px;opacity:.7;line-height:1.5;margin:4px 0 2px">Wheel zooms and changes floor · Z / X floor up / down · WASD, arrows, screen edge pan · left or right-drag pan · fixed camera angles · wheel zoom-to-cursor cuts building interiors (max zoom shows 1st floor) · Q/E rotate · H / Home centre on soldier · V isometric · while aiming: mouse aims · A/D, ← → or Q/E turn · wheel zoom · Tab next target · click/Space fire · Esc back</div>
             <h4>Buildings</h4><div class="row"><button data-act="buildingCycle" class="${o.buildingView==='exterior'?'on':''}" aria-pressed="${o.buildingView==='exterior'}">Show outside only</button></div><small>Wheel zoom: roof → upper floors → ground floor (disregards manual floor buttons; max zoom always keeps the 1st floor & walls visible). Use Shift+Wheel or the cube arrows for direct floor steps. I opens equipment.</small>
+            ${sites.length ? `<h4>Sites</h4><div class="row sites">${sites.map(q => `<button data-act="focusBuilding" data-arg="${esc(q.id)}" class="${q.objective ? 'on' : ''}">${esc(q.tag)}</button>`).join('')}</div>` : ''}
             <h4>Graphics</h4><button data-act="quality" data-arg="mobile" class="${QUALITY.name === 'mobile' ? 'on' : ''}">${QUALITY.name === 'mobile' ? '◉' : '○'} Mobile (light textures, fast)</button><button data-act="quality" data-arg="high" class="${QUALITY.name === 'high' ? 'on' : ''}">${QUALITY.name === 'high' ? '◉' : '○'} High (full textures, AO) — reloads</button>
             <h4>Readability</h4><button data-act="cue" data-arg="uGrid" class="${TERRAIN_CUES.uGrid.value ? 'on' : ''}">${TERRAIN_CUES.uGrid.value ? '☑' : '☐'} Debug tile grid</button><button data-act="cue" data-arg="uRim" class="${TERRAIN_CUES.uRim.value ? 'on' : ''}">${TERRAIN_CUES.uRim.value ? '☑' : '☐'} Ledge rims (orange = 2+ drop)</button><button data-act="ao" class="${g.scene.ao ? 'on' : ''}">${g.scene.ao ? '☑' : '☐'} Ambient occlusion</button>
             <h4>Lighting</h4><div class="row">${['day', 'dawn', 'overcast', 'dusk', 'night', 'night-ops', 'noir'].map(l => `<button data-act="lighting" data-arg="${l}" class="${g.scene.lightingName === l ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -327,7 +323,9 @@ export class Hud {
     observe(obs) {
         if (!obs) return null;
         const round = obs.round ?? this.game?.battle?.round ?? 1;
-        return this.chatlog?.push({ round, kind: 'intel', ...obs }) || null;
+        const entry = this.chatlog?.push({ round, kind: 'intel', ...obs }) || null;
+        if (entry) this.game?.observed?.(entry);
+        return entry;
     }
     toast(text, cls = '') {
         if (cls === 'warn') this.game?.audio?.play?.('uiError');
@@ -537,7 +535,7 @@ export class Hud {
         this.root.classList.toggle('enemy-phase', b.activeSide !== 'player');
         this.root.classList.toggle('intel-mode',b.intelMode);
         const objText = objectiveStatus(b.objective, id => b.unit(id)?.name || id);
-        this.chatlog?.setMission?.({ title: b.mission?.name || '', briefing: b.mission?.meta?.briefing || b.objective?.text || '', objective: objText });
+        const stat = this.el('.objstat'); if (stat) { if (stat.textContent !== objText) stat.textContent = objText || ''; stat.title = b.mission?.meta?.briefing || b.objective?.text || ''; }
         const seatTag = !g.session.local && g.session.playerId ? `${playerLabel(g.session.playerId)} · ` : '';
         this.el('.round').textContent = b.asyncCoop ? `${seatTag}Beat ${b.round} · turn ${(b.personalTurns[g.session.local?'player':g.session.playerId]||0)+1}` : `${seatTag}Round ${b.round}`;
         this.el('.endturn').textContent=b.asyncCoop?'Finish My Turn':'Finish Turn';
@@ -650,7 +648,7 @@ export class Hud {
         if (!b || b.outcome || !u || (b.activeSide !== 'player' && !g.debug?.manualEnemy)) { patchList(el, []); return; }
         const list = g.visibleTargets?.(u) || b.enemiesOf(u).filter(t => alive(t) && g.isVisible?.(t));
         const activeId = g.aimPick?.unitId || g.framedTargetId;
-        const s = g.shooterOf?.(u) || u;
+        const s = u;
         const most = g.mode?.kind === 'shoot' ? 14 : 8, open = this.allTargets || list.length <= most + 1, shown = open ? list : list.slice(0, most), active = list.find(t => t.id === activeId);
         if (active && !shown.includes(active)) shown[shown.length - 1] = active;
         const html = shown.map((t, i) => {
@@ -722,8 +720,8 @@ export class Hud {
             :`<b>~${tel?.expectedDamage??0}</b><small>Est dmg${partPct?` · ${partPct}% PART`:''}</small>`;
         const freeDmg=bul?` · ${bul.perRound}${bul.rounds>1?`×${bul.rounds}`:''} dmg`:'';
         const html=`<div class="aim-top"><button class="aim-back" data-act="cancel" aria-label="${locked?'Release aim':'Back to tactics'}">${locked?'Release aim':'Back'} <kbd>Esc</kbd></button>
-                ${peek?`<span class="peek-badge ${peek.peeking||peek.autoStep||peek.autoLean?'on':''}">${peek.autoStep?'Step out':peek.autoLean?'Lean':peek.peeking?'Peeking':''}${peek.overwatch?` · ${peek.overwatch} watching`:''}</span>`:''}
-                ${peek?.peeking?'<button class="aim-peek-home" data-act="peekHome">Step back</button>':''}</div>
+                ${peek?`<span class="peek-badge ${peek.autoStep||peek.autoLean?'on':''}">${peek.autoStep?'Step out':peek.autoLean?'Lean':''}${peek.overwatch?` · ${peek.overwatch} watching`:''}</span>`:''}
+</div>
             <div class="shooter-status"><div class="shooter-meta"><span class="shooter-weapon">${esc(w.name)}</span><small>${caliberName?`${esc(caliberName)} · `:''}${cost} AP${fm&&modes.length>1?` · ${fm}`:''}</small></div>
                 <span class="shooter-ammo" aria-label="${ammo} loaded, ${res} reserve"><b>${ammo}</b><small>/${res}</small></span></div>
             ${modes.length>1&&!g.mode.suppress?`<div class="aim-modes">${modes.map(m=>`<button data-act="aimMode" data-arg="${m}" class="${m===fm?'on':''}">${m}</button>`).join('')}</div>`:''}
@@ -732,7 +730,7 @@ export class Hud {
                 <div class="aim-nums"><div class="bigpct ${hitCls}">${bigPct}%<small>${hitSub}</small></div><div class="est-dmg">${dmgHtml}</div></div></div>
                 <div class="parts aim-parts">${partRows}</div>`:tel?`<div class="aim-free-read"><b>Free aim · ${tel.distance.toFixed(1)} m${freeDmg}</b></div>`:''}
             ${modTags?`<div class="mods aim-mods">${modTags}</div>`:''}
-            <div class="tbtns">${!locked&&!g.aimPointer?.unavailable?'<button data-act="captureAim">Aim</button>':''}<span class="aim-hint">A/D or Q/E: Rotate · Arrows: Reticle · Tab: Target · Wheel: Zoom</span><button data-act="fire" class="fire firebtn" ${ammo<1||u.ap<cost||tel?.outOfRange?'disabled':''}>Fire <kbd>Click / Space</kbd></button></div>`;
+            <div class="tbtns">${!locked&&!g.aimPointer?.unavailable?'<button data-act="captureAim">Aim</button>':''}<span class="aim-hint">Mouse aims · A and D turn · Tab next target · Wheel zooms</span><button data-act="fire" class="fire firebtn" ${ammo<1||u.ap<cost||tel?.outOfRange?'disabled':''}>Fire <kbd>Click / Space</kbd></button></div>`;
         setHtml(el, html, { preserveScroll: true });
     }
     showGearPanel(){
@@ -805,7 +803,7 @@ function segs(hp, max) {
 function pips(n, max, cls) { let s = ''; for (let i = 0; i < Math.max(max, n); i++) s += `<i class="${cls} ${i < n ? 'on' : ''}"></i>`; return `<span class="pipset">${s}</span>`; }
 function modeText(m) {
     switch (m.kind) {
-        case 'shoot': return `${WEAPONS[m.weaponId]?.name} — move the reticle, A/D rotates camera, W/S steps out, Space fires`;
+        case 'shoot': return `${WEAPONS[m.weaponId]?.name} — mouse aims, A and D turn, Space fires`;
         case 'melee': return 'melee — click an adjacent enemy · Right-click or Esc to cancel';
         case 'gadget': return 'Medkit — click an injured adjacent ally (or self) · Right-click or Esc to cancel';
         case 'throw': return `throw ${THROWABLES[m.itemId].name} — click a tile · Right-click or Esc to cancel`;

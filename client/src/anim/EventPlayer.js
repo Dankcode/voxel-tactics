@@ -2,6 +2,7 @@ import { grenadeModel } from '../units/SoldierKit.js';
 import { impactFace } from '../../../shared/voxel/VoxelStore.js';
 import * as THREE from 'three';
 import { HELMET } from './HelmetCam.js';
+import { barrelPoint, stanceSpot } from './Barrel.js';
 import { EVENT_TO_CLIP, CLIP_HOLD } from './AnimationClips.js';
 import { WEAPONS, THROWABLES } from '../../../shared/content/weapons.js';
 import { ELEMENT_COLORS, STATUS_DEFS } from '../../../shared/elements/Elements.js';
@@ -16,6 +17,7 @@ import { explosionSound, impactSound, weaponHandlingSound, weaponSound } from '.
 import { describeLocation, describeIncomingDirection, compassDirection } from '../../../shared/mission/BuildingTags.js';
 import { MARK_COLORS, formatMarkerChat } from '../../../shared/battle/Markers.js';
 import { STRIKES } from '../../../shared/content/hazards.js';
+import { WEATHER_TOLL } from '../../../shared/content/toll.js';
 
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
 const animateFrame = () => typeof requestAnimationFrame === 'function' ? new Promise(r => requestAnimationFrame(r)) : new Promise(r => setTimeout(r, 8));
@@ -229,6 +231,22 @@ export class EventPlayer {
             v.setCell(a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e, a.z + (b.z - a.z) * e);
         });
     }
+    async shift(v, to, seconds) {
+        if (this.game.peekGlide?.view === v) this.game.peekGlide = null;
+        const from = { x: v.pos.x - 0.5, y: v.pos.z - 0.5, z: v.visualZ ?? to.z };
+        if (Math.hypot(from.x - to.x, from.y - to.y) < 0.05) return false;
+        await this.slide(v, from, to, seconds); return true;
+    }
+    async stepTo(v, to, seconds) {
+        if (to.via && Math.hypot(v.pos.x - 0.5 - to.x, v.pos.z - 0.5 - to.y) > 0.15) { const a = await this.shift(v, to.via, seconds / 2); return await this.shift(v, to, seconds / 2) || a; }
+        return this.shift(v, to, seconds);
+    }
+    async lookAlong(v, aim) {
+        const dx = aim.x - v.pos.x, dy = aim.y - v.pos.z, [fx, fy] = v.facingVec || [dx, dy];
+        const turn = (dx * fx + dy * fy) / (Math.hypot(dx, dy) * Math.hypot(fx, fy) || 1);
+        v.aimHold = new THREE.Vector3(aim.x, aim.h, aim.y); v.face(dx, dy);
+        if (turn < 0.94 && v.is3D && this.speed < 50) await this.d(0.14);
+    }
     shock(at, reach, force, not = null) {
         for (const v of this.game.views?.values() || []) {
             if (v.id === not || v.unit.extracted) continue;
@@ -256,6 +274,7 @@ export class EventPlayer {
             g.audio?.play?.('hydroBurst', { volume: 0.8 });
             await fx.move(o, (m, k) => { const s = (k - 0.5) * (along ? d : w) * 1.3; m.position.set((L.x0 + L.x1) / 2 + v[0] * s, at.h - 1.7 + Math.sin(Math.min(1, k * 1.25) * Math.PI) * 1.75, (L.y0 + L.y1) / 2 + v[1] * s); }, 1.25 / this.speed); band.geometry.dispose(); band.material.dispose();
         }
+        if (e.lane) for (let n = 0; n < 3; n++) g.voxelView?.addTrace?.(e.kind, e.lane.x0 + (e.lane.x1 - e.lane.x0) * (0.2 + 0.3 * n), e.lane.y0 + (e.lane.y1 - e.lane.y0) * (0.2 + 0.3 * n), at.h, 1.8); else g.voxelView?.addTrace?.(e.kind, at.x, at.y, at.h, e.radius || 2);
         g.refreshHazards?.();
     }
     async train(L, h, model, fx, g) {
@@ -327,20 +346,23 @@ export class EventPlayer {
                 if (focusPos && g.options?.followCamera && !g.cameraDirector?.active) this.focusOverview(focusPos, 6.5);
                 break;
             }
-            case 'peek': case 'peekBack': {
-                if (e.t === 'peekBack') await this.leaveHelmet();
-                const v = this.view(e.unitId);
-                if (v && e.from && e.to) {
-                    v.animator?.play?.('run');
-                    if (e.t === 'peek') this.cue('peekOut');
-                    await this.slide(v, e.from, e.to, e.t === 'peek' ? 0.14 : 0.15);
-                    v.animator?.play?.(e.t === 'peek' ? 'aim' : (v.unit?.overwatch ? 'hunker' : 'idle'));
-                }
+            case 'peek': {
+                const v = this.view(e.unitId); if (!v?.pos || !e.to) break;
+                v.out = true; v.animator?.play?.('aim');
+                if (e.aim) await this.lookAlong(v, e.aim);
+                if (!g.holdsStance?.(v) && await this.stepTo(v, e.muzzle && e.aim ? stanceSpot(e.muzzle, e.to, e.aim) : e.to, 0.2)) this.cue('peekOut');
+                break;
+            }
+            case 'peekBack': {
+                await this.leaveHelmet();
+                const v = this.view(e.unitId); if (!v?.pos || !e.to) break;
+                if (!g.keepsAim?.(v.unit)) { await this.stepTo(v, e.to, 0.22); v.animator?.play?.(v.unit?.overwatch ? 'hunker' : 'idle'); }
+                v.out = false; v.aimHold = null;
                 break;
             }
             case 'move': case 'knockback': case 'charge': {
                 const v = this.view(e.unitId); if (!v) break;
-                const path = e.path || [];
+                const path = e.path || []; v.aimHold = null; v.out = false; if (g.peekGlide?.view === v) g.peekGlide = null;
                 if (e.t === 'move' && v.unit.side === 'enemy' && path.length >= 2) {
                     const last = path[path.length - 1];
                     const visibleCells = g.fog
@@ -492,8 +514,7 @@ export class EventPlayer {
                         suffix: ` · ${shooter.name || 'Hostile'}`,
                         dedupeKey: `shot:${shooter.id}`
                     });
-                    if (e.aim) v?.face(e.aim.x - (shooter.x + 0.5), e.aim.y - (shooter.y + 0.5));
-                    v?.animator?.play('aim');
+                    v?.animator?.play('aim'); if (e.aim && v?.pos) await this.lookAlong(v, e.aim);
                     const ringPos = v.worldPosition?.() || new THREE.Vector3(shooter.x + 0.5, shooter.z + 1, shooter.y + 0.5);
                     this.focusEnemyOverview(shooter, ringPos, { distance: 18, pitchDeg: 68, speed: 6.8 });
                     fx.calloutRing?.(ringPos, e.reaction ? 0xffb347 : 0xff5a4a);
@@ -523,26 +544,19 @@ export class EventPlayer {
                     if (tv?.worldPosition) this.focusOverview(tv.worldPosition(), 7);
                 }
 
-                const step = e.muzzle?.step && v ? e.muzzle.step : null;
-                if (step && Math.hypot(v.pos.x - (step.x + 0.5), v.pos.z - (step.y + 0.5)) > 0.15) {
-                    if (step.via) {
-                        await this.slide(v, v.unit, step.via, 0.06);
-                        await this.slide(v, step.via, step, 0.06);
-                    } else {
-                        await this.slide(v, v.unit, step, 0.09);
-                    }
-                }
+                const step = v?.pos && e.aim && !g.holdsStance?.(v) && Number.isFinite(e.muzzle?.x) && (e.muzzle.step || e.muzzle.lean) ? stanceSpot(e.muzzle, v.out ? { x: Math.floor(v.pos.x), y: Math.floor(v.pos.z), z: v.visualZ ?? v.unit.z } : v.unit, e.aim) : null, home = v?.pos && { x: v.pos.x - 0.5, y: v.pos.z - 0.5, z: v.visualZ ?? v.unit.z };
+                if (e.aim && v?.pos) await this.lookAlong(v, e.aim);
+                const stepped = step && await this.stepTo(v, step, 0.18);
+                if (e.aim && v?.pos) v.face(e.aim.x - v.pos.x, e.aim.y - v.pos.z);
                 v?.animator?.play('fire', { weaponId: e.weaponId, restart: true });
                 if (isEnemyShooter) v?.pulseAction?.('fire');
-                if (e.aim && v) v.face(e.aim.x - (v.unit.x + 0.5), e.aim.y - (v.unit.y + 0.5));
                 if (audible) g.audio.play(weaponSound(e.weaponId), { volume: e.weaponId === 'longrifle' ? 0.72 : 0.58 });
-                const gun = v?.getMuzzleWorldPos?.(), tracerFrom = gun && Math.hypot(gun.x - e.muzzle.x, gun.y - e.muzzle.y, gun.h - e.muzzle.h) < 1.7 ? gun : g.cutins?.tracerOrigin?.(e.muzzle, e.aim) || e.muzzle;
+                const tracerFrom = barrelPoint(v, e.muzzle, e.aim || e.projectiles?.[0]?.to || e.muzzle);
 
                 const color = w?.element ? new THREE.Color(ELEMENT_COLORS[w.element]).getHex() : e.reaction ? 0xffb347 : isEnemyShooter ? 0xff6a4a : 0xfff0c8;
                 fx.flash(tracerFrom, color, isEnemyShooter ? 0.44 : 0.25, isEnemyShooter ? 0.18 : 0.12, e.aim || e.projectiles?.[0]?.to);
                 const tracerSpeed = (isEnemyShooter ? TRACER_SPEED * 0.65 : TRACER_SPEED) * this.speed;
                 if (enemyVisible && e.projectiles?.length) {
-                    fx.shotLine?.(tracerFrom, e.projectiles[0].to, color, 0.28 / this.speed);
                     if (e.aim && Math.hypot(e.aim.x - (shooter.x + 0.5), e.aim.y - (shooter.y + 0.5)) > 15) {
                         this.focusOverview(new THREE.Vector3(e.aim.x, e.aim.h, e.aim.y), 5.5);
                     }
@@ -555,7 +569,7 @@ export class EventPlayer {
                     const d = Math.hypot(p.to.x - e.muzzle.x, p.to.y - e.muzzle.y, p.to.h - e.muzzle.h);
                     const travel = Math.hypot(p.to.x - tracerFrom.x, p.to.y - tracerFrom.y, p.to.h - tracerFrom.h);
                     last = Math.max(last, delay + travel / tracerSpeed);
-                    fx.tracer(tracerFrom, p.to, color, { delay, speed: tracerSpeed, light: i === 0, arc: p.arc || null, onArrive: () => {
+                    fx.tracer(tracerFrom, p.to, color, { delay, speed: tracerSpeed, light: i === 0, onArrive: () => {
                         const family=p.kind==='voxel'?materialById(p.material ?? g.battle?.store.get(p.voxel?.x, p.voxel?.y, p.voxel?.z) ?? 0).family||'stone':p.kind==='unit'?'unit':null;
                         if(p.kind==='voxel'&&p.voxel?.part!=null)g.voxelView?.addImpact?.(p.to,p.voxel.part);
                         else if(p.kind==='voxel'&&p.voxel){g.battle?.store.addImpact?.(p.voxel.x,p.voxel.y,p.voxel.z,impactFace(p.voxel,p.to));g.voxelView?.flush({maxMs:4});}
@@ -573,15 +587,7 @@ export class EventPlayer {
                 g.firing = false; this.sayMiss(e, shooter);
                 if (e.weaponId === 'blunderbuss' && v && (v.unit.side === 'player' || g.isVisible(v.unit))) g.audio.play('shotgunPump', { volume: 0.6 });
                 g.voxelView?.flush();
-                if (step) {
-                    if (step.via) {
-                        await this.slide(v, step, step.via, 0.07);
-                        await this.slide(v, step.via, v.unit, 0.07);
-                    } else {
-                        await this.slide(v, step, v.unit, 0.11);
-                    }
-                    v.snap();
-                }
+                if (v && !v.out) { if (stepped) await this.stepTo(v, { ...home, ...(step.via ? { via: step.via } : {}) }, 0.22); v.aimHold = null; }
                 break;
             }
             case 'melee': {
@@ -718,6 +724,7 @@ export class EventPlayer {
                 break;
             case 'vines': g.refreshHazards?.(); if (e.grown.length) g.hud.log(`The vines gain ${e.grown.length} squares.`, '', { tactical: true, kind: 'alert' }); if (e.burnt.length) g.hud.log(`Fire takes ${e.burnt.length} squares of vine. They will grow back faster.`, '', { tactical: true, kind: 'alert' }); break;
             case 'hazard': await this.hazard(e, g, fx); break;
+            case 'toll': { g.voxelView?.addBite?.(e.spots); const lost = e.spots.filter(s => s.broke).length; if (lost) g.hud.log(`${WEATHER_TOLL[e.weather]?.bite || 'The weather brought down'} ${lost === 1 ? 'something' : `${lost} things`} nearby.`, '', { tactical: true, kind: 'alert' }); break; }
             case 'corrode': { const v = this.view(e.unitId); if (v && !hiddenEnemy(v)) { fx.float(v.worldPosition(), `-${e.amount} ARMOUR`, '#d6e26a', 14); v.drawBar(); } break; }
             case 'elements': g.voxelView.flush(); fx.syncField(g.battle.field); if(e.element)g.audio.play(explosionSound({...e,x:e.changes?.[0]?.x||0,y:e.changes?.[0]?.y||0},g.scene.target),{volume:.35}); break;
             case 'door': {

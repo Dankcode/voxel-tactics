@@ -386,6 +386,7 @@ async function startBattle(make, { generating = false, debug = false, autopilot 
     } catch (err) { console.error(err); loading.hide(); status(`Failed: ${err.message}`); if (menu.classList.contains('hidden')) showMenu(); }
 }
 
+const askedHazard = () => (['weather', 'strikes', 'toll'].some(k => params.has(k)) ? { test: { weather: params.get('weather'), strikes: params.get('strikes'), arsenal: false, ...(params.has('toll') ? { toll: Number(params.get('toll')) } : {}) } } : {});
 const playId = params.get('play'), isTutorialLink = playId === 'tutorial' || params.get('tutorial') === '1', fixture = !isTutorialLink && params.has('fixture') && playId !== OPERATION_ID;
 const playOperation = () => (fixture || isTutorialLink) ? undefined : {
     plot: playId === OPERATION_ID ? params.get('plot') : plotForMap(playId),
@@ -439,7 +440,7 @@ if (playId === BUILDER_ID) {
     const elsewhere = params.get('dimension') ? { dimension: params.get('dimension') } : {};
     if (!fixture) prefetchOperation({ scenario: OPERATION_ID, seed: scenarioSeed(params.get('seed')), operation, ...elsewhere });
     ensureGame();
-    loading.show('generate', { title: PLOT_FAMILIES[operation?.plot]?.name || playId, badges: loadingBadges }).then(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, ...elsewhere, seed: scenarioSeed(params.get('seed')), squad: params.get('squad') || 'standard', debug: !!params.get('debug'), operation, ...(params.get('intel') ? { intel: true, asyncCoop: true, support: params.get('support') === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' } : {}) }).then(async session => {
+    loading.show('generate', { title: PLOT_FAMILIES[operation?.plot]?.name || playId, badges: loadingBadges }).then(() => LocalSession.create({ scenario: fixture ? playId : OPERATION_ID, ...elsewhere, seed: scenarioSeed(params.get('seed')), squad: params.get('squad') || 'standard', debug: !!params.get('debug'), operation, ...askedHazard(), ...(params.get('intel') ? { intel: true, asyncCoop: true, support: params.get('support') === 'orbital_laser' ? 'orbital_laser' : 'carpet_bomb' } : {}) }).then(async session => {
         loadMark('generated');
         activePrep?.dispose?.(); activePrep = null;
         menu.classList.add('hidden');

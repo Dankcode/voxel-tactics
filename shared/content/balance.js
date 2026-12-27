@@ -40,7 +40,6 @@ export const BALANCE = {
     clusteredRadiusBonus: { value: 1, min: 0, max: 2 },
     clusteredDamageMult: { value: 1.25, min: 1, max: 2 },
 
-    ballisticDropG: { value: 0.11, min: 0.04, max: 0.4 },
     recoilClimbMult: { value: 1.0, min: 0.4, max: 2.0 },
     recoilDriftMult: { value: 1.0, min: 0.4, max: 2.0 },
     recoilBloomMult: { value: 1.0, min: 0.4, max: 2.0 },

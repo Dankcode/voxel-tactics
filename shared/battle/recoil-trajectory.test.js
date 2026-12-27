@@ -7,7 +7,7 @@ import { WEAPONS } from '../content/weapons.js';
 import { CALIBERS } from '../content/calibers.js';
 import { createRng } from '../util/Rng.js';
 import {
-    ballisticDropAt, ballisticProfile, sampleSalvoRay, traceProjectile,
+    ballisticProfile, sampleSalvoRay, traceProjectile,
     partCentre, evaluateBallisticShot, estimateShot
 } from './Ballistics.js';
 import { weaponBuild } from './FireControl.js';
@@ -62,21 +62,14 @@ test('salvo recoil climbs vertically, drifts laterally, blooms spread, and recoi
     assert.equal(u.recoilHeat, 0, 'recoilHeat resets cleanly at start of player turn');
 });
 
-test('ballistic trajectory drops past zeroRange in proportion to caliber velocity', () => {
-    assert.equal(ballisticDropAt(10, CALIBERS['9mm'].velocity, 12), 0, 'flat inside zeroRange');
-    assert.equal(ballisticDropAt(12, CALIBERS['9mm'].velocity, 12), 0, 'flat right at zeroRange');
-
-    const dropSubgun = ballisticDropAt(26, CALIBERS['9mm'].velocity, 12);
-    const dropRifle = ballisticDropAt(26, CALIBERS['338'].velocity, 12);
-    assert.ok(dropSubgun > 0 && dropRifle > 0, 'positive drop past zeroRange');
-    assert.ok(dropSubgun > dropRifle * 3, `slow 9mm (${CALIBERS['9mm'].velocity}m/s) drops much more than .338 (${CALIBERS['338'].velocity}m/s): ${dropSubgun} vs ${dropRifle}`);
-
-    const b = arena({ w: 56, enemies: [{ type: 'cultist', pos: { x: 46, y: 16, z: 1 }, group: 1 }] });
+test('a bullet flies straight at any range, and the first round of a hot gun still goes where it is aimed', () => {
+    const b = arena({ w: 56, enemies: [{ type: 'cultist', pos: { x: 46, y: 26, z: 1 }, group: 1 }] });
     const o = { x: 8.5, y: 16.5, h: 2.4 };
-    const tr = traceProjectile(b, o, [1, 0, 0], 34, { ignore: 'p0', velocity: CALIBERS['9mm'].velocity, zeroRange: 8 });
-    assert.ok(Array.isArray(tr.arc) && tr.arc.length > 2, `piecewise dropping arc emits multiple vertices (got ${tr.arc?.length})`);
-    assert.ok(tr.drop > 0.2, `subgun drops noticeably over 34m (${tr.drop})`);
-    assert.ok(tr.arc[tr.arc.length - 1].h < o.h - 0.2, 'final endpoint sits physically below muzzle bore line');
+    const tr = traceProjectile(b, o, [1, 0, 0], 34, { ignore: 'p0' });
+    assert.equal(tr.kind, 'none'); assert.equal(tr.point.h, o.h, 'no height is lost over 34 m'); assert.equal(tr.arc, undefined);
+    const rng = { next: () => 0.5 }, w = { recoil: { climb: 2, drift: 2, bloom: 0.5 } };
+    const hot = sampleSalvoRay([1, 0, 0], 1.5, w, 0, rng, { heat: 5 });
+    assert.equal(hot.climbDeg, 0); assert.equal(hot.driftDeg, 0); assert.ok(hot.roundSpread > 1.5, 'heat widens the spread instead');
 });
 
 test('concrete wall stops trajectory cleanly while open LOS lands physical hits without RNG hit-chance rolls', () => {
@@ -115,7 +108,7 @@ test('AI prefers single controlled fire when recoilHeat is high or range is long
     assert.equal(bestHot?.fireMode, 'single', `disciplined AI under high heat at long range switches down from auto (picked ${bestHot?.fireMode})`);
 });
 
-test('trajectory-based hit chance handles bullet drop compensation, cover occlusion, cover piercing, per-part aim, and un-capped 1st-round accuracy', () => {
+test('trajectory-based hit chance handles range, cover occlusion, cover piercing, per-part aim, and un-capped 1st-round accuracy', () => {
 
     const dropArena = arena({
         w: 44,
@@ -128,7 +121,7 @@ test('trajectory-based hit chance handles bullet drop compensation, cover occlus
     const highAim = { x: foeDrop.x + 0.5, y: foeDrop.y + 0.5, h: foeDrop.z + 1 + 1.02 };
     const dropEst = estimateShot(dropArena, pDrop, { point: highAim }, { weapon: hc, spread: hc.spread, fireMode: 'single', samples: 72 });
     assert.equal(dropEst.targetId, foeDrop.id, 'the gun is zeroed on the point aimed at, so a distant torso stays the target');
-    assert.ok(dropEst.hit > 0.25, `slow 9mm rounds land where the sight points (${dropEst.hit})`);
+    assert.ok(dropEst.hit > 0.25, `9mm rounds land where the sight points (${dropEst.hit})`);
     assert.ok(dropEst.parts.head + dropEst.parts.torso > 0.2, 'per-part breakdown reflects where the shots land');
     assert.equal(dropEst.bullet.caliberId, '9mm');
     assert.equal(dropEst.bullet.perRound, 5);

@@ -7,7 +7,7 @@ import { MAT } from '../voxel/Materials.js';
 import { createRng, hashString } from '../util/Rng.js';
 import { facingToward } from '../battle/Units.js';
 import { bandOf } from '../content/factions.js';
-import { WEATHERS } from '../content/hazards.js';
+import { STRIKES, WEATHERS } from '../content/hazards.js';
 
 export const TEST_TIMES = Object.freeze(['day', 'dawn', 'dusk', 'overcast', 'night', 'night-ops', 'noir']);
 export const TEST_LIMITS = Object.freeze({ perType: 12, total: 24, podSize: [1, 4], rounds: [3, 60], minSpawnDistance: 10 });
@@ -54,18 +54,22 @@ export function sanitizeTest(t) {
     return {
         enemies, podSize, alerted: t.alerted === true, objective: t.objective === 'eliminate' ? 'eliminate' : 'map', rounds,
         timeOfDay: TEST_TIMES.includes(t.timeOfDay) ? t.timeOfDay : null,
-        ...(t.arsenal === false ? { arsenal: false } : {}), ...(t.god === true ? { god: true } : {}), ...(WEATHERS[t.weather] ? { weather: t.weather } : {}),
+        ...(t.arsenal === false ? { arsenal: false } : {}), ...(t.god === true ? { god: true } : {}), ...(WEATHERS[t.weather] ? { weather: t.weather } : {}), ...(STRIKES[t.strikes] && !STRIKES[t.strikes].lane ? { strikes: t.strikes } : {}), ...(Number.isInteger(t.toll) && t.toll >= 0 && t.toll <= 3 ? { toll: t.toll } : {}),
         ...(Number.isInteger(t.rubble) && t.rubble > 0 ? { rubble: Math.min(200, t.rubble) } : {})
     };
 }
 
-export const isTestActive = test => !!test && (!!test.enemies || test.alerted || test.objective !== 'map' || !!test.rounds || !!test.timeOfDay || !!test.weather);
+export const isTestActive = test => !!test && (!!test.enemies || test.alerted || test.objective !== 'map' || !!test.rounds || !!test.timeOfDay || !!test.weather || !!test.strikes || test.toll != null);
 
 export function applyTestGround(mission, test, seed = 1) {
     if (!isTestActive(test)) return null;
     mission.meta ||= {};
     if (test.timeOfDay) mission.meta.timeOfDay = test.timeOfDay;
-    if (test.weather && mission.store.build) { mission.meta.hazards = { ...(mission.meta.hazards || {}), weather: test.weather }; if (mission.map) mission.map = { ...mission.map, weather: test.weather }; if (mission.meta.brief?.conditions) mission.meta.brief = { ...mission.meta.brief, conditions: [{ kind: 'weather', name: WEATHERS[test.weather].name, text: WEATHERS[test.weather].text }, ...mission.meta.brief.conditions.filter(c => c.kind !== 'weather')] }; }
+    if ((test.weather || test.strikes || test.toll != null) && mission.store.build) {
+        const own = { ...(test.weather ? { weather: test.weather } : {}), ...(test.strikes ? { strikes: test.strikes } : {}), ...(test.toll != null ? { toll: test.toll } : {}) }, told = [...(test.weather ? [{ kind: 'weather', ...WEATHERS[test.weather] }] : []), ...(test.strikes ? [{ kind: 'strike', name: STRIKES[test.strikes].name, text: `${STRIKES[test.strikes].warn} at the end of the next round. You always see the marks one round ahead.` }] : [])].map(({ kind, name, text }) => ({ kind, name, text }));
+        mission.meta.hazards = { ...(mission.meta.hazards || {}), ...own }; if (mission.map) mission.map = { ...mission.map, ...own };
+        if (mission.meta.brief?.conditions) mission.meta.brief = { ...mission.meta.brief, conditions: [...told, ...mission.meta.brief.conditions.filter(c => !told.some(q => q.kind === c.kind))] };
+    }
     if (test.objective === 'eliminate') mission.objective = { kind: 'eliminate', text: 'Test ground: eliminate every hostile.' };
     if (test.rounds) mission.objective = { ...(mission.objective || { kind: 'eliminate' }), turns: test.rounds };
     let enemies = null;

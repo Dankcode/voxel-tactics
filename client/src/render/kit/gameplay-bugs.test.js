@@ -307,6 +307,7 @@ test('Bug #2: killing a Search Drone (animator: null) settles cleanly and allows
         isVisible: () => true,
         selectedUnit: () => b.unit(g.selected),
         canAct() { return Game.prototype.canAct.call(this); },
+        keepsAim: Game.prototype.keepsAim,
         controllable: unit => unit?.side === 'player',
         visibleTargets: () => b.enemiesOf(u).filter(t => !t.dead),
         aimOrigin: unit => ({ x: unit.x + 0.5, y: unit.y + 0.5, h: unit.z + 2.4 }),
@@ -752,7 +753,7 @@ test('spotted enemy actions zoom and tilt to top-down turntable framing without 
     assert.ok(Math.abs(rig.distance - dist0) < 0.25);
 });
 
-test('visible enemy shot highlights shooter with callout ring and shotLine, then clears after queue drains; enemy moves track smoothly on overview', async () => {
+test('visible enemy shot highlights shooter with a callout ring and no line, then clears after queue drains; enemy moves track smoothly on overview', async () => {
     const enemy = { id: 'e0', side: 'enemy', name: 'Raider', x: 2, y: 4, z: 1, weapons: ['musket'], weapon: 'musket' };
     const actorCalls = [], pulses = [], rings = [], lines = [], tracers = [], glides = [];
     const eView = {
@@ -796,7 +797,7 @@ test('visible enemy shot highlights shooter with callout ring and shotLine, then
     await player.whenIdle();
     assert.ok(glides.length >= 1, 'visible enemy movement tracks via overview glide');
     assert.equal(rings.length, 1, 'emits overview calloutRing on enemy shot');
-    assert.equal(lines.length, 1, 'emits overview shotLine telegraph');
+    assert.equal(lines.length, 0, 'only the tracer flies, no line is drawn over the shot');
     assert.equal(tracers.length, 1);
     assert.ok(pulses.includes('fire'), 'triggers sprite fire recoil pulse');
     assert.ok(actorCalls.some(([m]) => m === 'shoot'), 'highlighted enemy shooter');
@@ -1023,14 +1024,13 @@ test('THROWABLES use simple names, Fx.float staggers overlapping labels, and Sig
     ov.clearRange();
     ov.showZones(nodes, zones);
     assert.ok(ov.rangeGroup.children.length >= 4, 're-shows movement zones cleanly after clearRange');
-    assert.equal(ov.hover.userData.hoverTile, true);
     ov.setHover({ x: 3, y: 2, z: 1 }, ZONE.blue);
     assert.equal(ov.hover.visible, true);
     assert.equal(ov.hover.material.color.getHex(), ZONE.blue);
     ov.pulse(1.0, 0.016);
 });
 
-test('corner TacticalLog logs floor-tagged observations from events, supports corner switching, and zooms to estimated location', async () => {
+test('the feed shows floor-tagged observations from events and zooms to the estimated location', async () => {
     const { TacticalLog } = await import('../../ui/TacticalLog.js');
     const { CameraRig } = await import('../CameraRig.js');
 
@@ -1044,10 +1044,6 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
         querySelector: () => null
     };
     const log = new TacticalLog(rootEl);
-    assert.equal(log.corner, 'br');
-    assert.equal(log.cycleCorner(), 'bl');
-    assert.equal(log.cycleCorner(), 'tr');
-    assert.equal(log.cycleCorner(), 'br');
 
     const mission = {
         store: { width: 32, depth: 32, surfaces: () => [{ z: 1 }, { z: 4 }] },
@@ -1101,7 +1097,7 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     assert.match(log.entries[0].text, /Movement spotted on the 2nd floor of Office A/);
     assert.equal(log.entries[0].location.estimated, false);
     assert.match(rootEl.innerHTML, /data-act="focusLog" data-arg="1"/);
-    assert.match(rootEl.innerHTML, /class="log-tag[^"]*">Office A</);
+    assert.match(rootEl.innerHTML, /class="feed-place">Office A</);
 
     canSee = false;
     await player.play({ t: 'move', unitId: 'e0', path: [{ x: 9, y: 9, z: 4 }, { x: 9, y: 10, z: 4 }] });
@@ -1120,13 +1116,27 @@ test('corner TacticalLog logs floor-tagged observations from events, supports co
     assert.equal(levels.at(-1), 7, 'cuts building cleanly to reveal 2nd floor');
     assert.equal(rings.length, 1, 'pings the focused estimated location');
 
-    assert.equal(log.toggleFilter(), 'intel');
-    assert.equal(log.collapsed, false, 'the log is open from the start');
-    assert.doesNotMatch(rootEl.innerHTML, /chatlog-ticker/);
-    assert.equal(log.toggleCollapse(), true);
-    assert.match(rootEl.innerHTML, /chatlog-ticker/);
-    assert.equal(log.toggleCollapse(), false);
+    assert.ok(rootEl.classes.has('fresh'), 'a new line lights the feed up');
+    log.rest(); assert.ok(!rootEl.classes.has('fresh'), 'then it goes faint');
+    assert.doesNotMatch(rootEl.innerHTML, /~est|<button[^>]*>(Close log|Copy|Sites)/, 'plain text, no menu');
+    log.setMarked([2]); assert.match(rootEl.innerHTML, /feed-spot rough on" data-act="toggleMark" data-arg="2"/);
     assert.match(log.toText(), /\[R2 · INTEL\] Movement spotted on the 2nd floor of Office A/);
+});
+
+test('area marks come from the enemy turn, go when the player acts, and stay only when the player put them there', async () => {
+    const { AreaMarks } = await import('../AreaMarks.js');
+    const root = new THREE.Scene(), marks = new AreaMarks({ scene: root }), seen = [];
+    marks.onChange = ids => seen.push(ids.join());
+    const g = Object.assign(Object.create(Game.prototype), { areaMarks: marks, turnSide: 'enemy' });
+    const entry = (id, kind, x, more = {}) => ({ id, kind, text: 'Gunfire heard near Reyes', dedupeKey: '', location: { x, y: 4, z: 1, estimated: true, radius: 3 }, ...more });
+    g.observed(entry(1, 'noise', 5)); g.observed(entry(2, 'contact', 9, { dedupeKey: 'unk-hit:p0:e0' })); g.observed(entry(3, 'contact', 20, { dedupeKey: 'spot:e1' })); g.observed({ id: 4, kind: 'noise', text: 'x', location: null });
+    assert.deepEqual(marks.ids, [1, 2], 'shots and noises are marked; people in view already have their own sign');
+    g.observed(entry(5, 'noise', 5)); assert.deepEqual(marks.ids, [2, 5], 'the same place is not marked twice');
+    marks.toggle(entry(6, 'intel', 30)); marks.clear({ kept: false });
+    assert.deepEqual(marks.ids, [6], 'the first action clears what the enemy turn left');
+    g.turnSide = 'player'; g.observed(entry(7, 'alert', 12)); assert.deepEqual(marks.ids, [6], 'the squad does not mark its own noise');
+    marks.toggle(entry(6, 'intel', 30)); assert.deepEqual(marks.ids, []); assert.equal(marks.group.children.length, 0);
+    assert.equal(seen.at(-1), '');
 });
 
 test('unknown-direction friendly hits log incoming compass origin, side blasts emit directional 2D shards, and upper building slabs render slim flush walls', async () => {
