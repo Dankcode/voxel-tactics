@@ -23,6 +23,7 @@ export const blockRing = (b, block) => block.shape === 'rects' ? (G.shapeArea(bl
 const covers = (block, level, count) => level >= num(block.from, 0) && level <= num(block.to, count - 1);
 export const levelArea = (b, level, count = buildingLevels(b).length) => G.union((b.blocks || []).filter(k => covers(k, level, count)).map(k => G.shapeArea(k, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 })));
 
+const MASS = { grove: [[1.6, 2.6]], heap: [[2.2, 1.7]], stock: [[1.6, 2.5]], bluff: [[1.6, 2.2], [3.4, 4.4]] };
 const SILL = 1.1;
 export function openingAnchor(b, block, o) {
     if (o.point) return G.place([o.point], { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 })[0];
@@ -422,6 +423,7 @@ export function compileMap(doc, memo = null) {
         add({ kind: 'prop', prop: p.kind, mat: def.mat, look: 'props', walk: !!def.walkTop, skin, ref, building, level, model, solids, ...(def.hp ? { hp: def.hp } : {}) });
     }
     for (const p of doc.props || []) { const on = !(p.h < -1) && pits.find(q => q.buried && G.pointInArea(q.a, p.x, p.y)); prop(p, {}, num(p.h, groundAt(p.x, p.y) + num(p.lift, 0)), `props/${p.id}`, on ? on.id : null, on ? on.buried : 0); }
+    for (const b of doc.frame?.bites || []) for (const [inset, tall] of MASS[b.kind] || []) if (Math.min(b.w, b.d) > inset * 2 + 0.6) { const ring = [[b.x + (b.x > 0.1 ? inset : 0), b.y + (b.y > 0.1 ? inset : 0)], [b.x + b.w - (b.x + b.w < doc.width - 0.1 ? inset : 0), b.y + b.d - (b.y + b.d < doc.depth - 0.1 ? inset : 0)]], near = Math.min(...[[b.x - 0.5, b.y + b.d / 2], [b.x + b.w + 0.5, b.y + b.d / 2], [b.x + b.w / 2, b.y - 0.5], [b.x + b.w / 2, b.y + b.d + 0.5]].filter(([x, y]) => x > 0 && y > 0 && x < doc.width && y < doc.depth && !voids.some(a => G.pointInArea(a, x, y))).map(q => groundAt(...q)), 1e3); if (near > 900) continue; add({ kind: 'post', prop: 'colossus', mat: 'stone', look: 'colossus', ref: `frame/${b.kind}`, hp: 0xffff, colossal: true, solids: [G.solid([ring[0], [ring[1][0], ring[0][1]], ring[1], [ring[0][0], ring[1][1]]], H(near) - 1, H(near + tall))] }); }
     for (const q of doc.colossi || []) for (const f of q.feet || []) add({ kind: 'post', prop: 'colossus', mat: 'stone', look: 'colossus', ref: `colossi/${q.id}`, hp: 0xffff, colossal: true, solids: [G.solid(G.shapeRing({ shape: 'round', r: f.r }).map(p => G.roundPt([p[0] + f.x, p[1] + f.y])), H(f.h0 - 0.3), H(f.h1))] });
     for (const l of doc.lights || []) lamps.push({ kind: 'glow', x: l.x - 0.5, y: l.y - 0.5, z: H(num(l.h, 3)), yaw: 0, hang: true, level: Math.min(15, Math.round(num(l.range, 8) * 1.5)), range: num(l.range, 8), color: parseInt((l.color || '#ffd9a0').slice(1), 16) });
     for (const l of doc.lights || []) lights.push({ x: l.x, y: l.y, h: H(num(l.h, 3)), color: l.color || '#ffd9a0', range: l.range, power: l.power });

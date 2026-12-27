@@ -15,7 +15,7 @@ anywhere between squares, straight or curved.
   builder page updates when an agent changes the file. `catalogue` also lists worlds, alterations, weather, strikes, liquids,
   enemy groups, textures with their colour layers, and foliage.
 - **Files:** `maps/<id>.map.js`. The builder and the MCP server run the same commands (`shared/build/Edit.js`).
-- **In the menu:** Worlds lists the 56 worlds by shelf; Skirmish lists the sixteen sites, then more generated maps. Direct links:
+- **In the menu:** one list holds every map: the real places and the 68 worlds. Direct links:
   `/?play=world-neon-monsoon&fixture=1&seed=2`, `/?play=operation&plot=downtown&seed=1`.
 - The builder page is parked for now: it works, but Skirmish is where maps are tested.
 
@@ -81,19 +81,19 @@ Design rules the recipes follow:
 
 ## Worlds
 
-56 worlds on 7 shelves, each after a real place, each a line `W(...)` in `shared/build/Worlds.js`: layout, sky, ground, walls,
+68 worlds on 7 shelves, each after a real place, each a line `W(...)` in `shared/build/Worlds.js`: layout, sky, ground, walls,
 furniture colours, trees, one landmark and a few smaller ones. `makeWorld(id, seed, changes?)` returns a plain map file.
 
 What the seed draws for one visit:
 
 | Part | From | Notes |
 |---|---|---|
-| Layout variant, buildings, rooms, yards | `WorldLayouts.js` (16 layouts) | up to six tries; keeps the first map without errors |
+| Layout variant, buildings, rooms, yards | `WorldLayouts.js` (28 layouts) | up to six tries; keeps the first map without errors |
 | Weather, strikes, liquid, ponds, enemies | `Climate.js` (`CLIMATES`, `FOES`) | `climateFor(world, seed)` |
 | None to two changes | `Alterations.js` (18: shelled, flooded, snowed in, blackout, market day ...) | `changesFor(world, seed)` |
 | Damaged buildings | `ruin: n` on the world, and some changes | `Wreckage.js` |
 
-- **New world:** one `W(...)` line and one line in `CLIMATES`. The tests then check paths, distances, colours, landmark and variety.
+- **New world:** one `W(...)` line, one line in `CLIMATES` and one in `Forms.js` for its size and surroundings (see PLAN-42). The tests then check paths, distances, colours, landmark and variety.
 - **New landmark:** a function in `client/src/build/Wonders.js` and its size in `Catalogue.js` (`w_name`). Colours come with the prop:
   `art: ['brushed:#6f8f80', 'wood:oak', '!laminate:#ffd0a0']`; a leading `!` makes that part glow.
 - **Free colours:** anywhere a look is written, `texture:#main/#second/#third` recolours the texture layer by layer; second and third may be left out.

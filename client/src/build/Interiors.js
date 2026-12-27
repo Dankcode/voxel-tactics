@@ -1,4 +1,4 @@
-const KEY = 'fireteam.interiors', STYLES = ['textured', 'blank'];
+const KEY = 'fireteam.interiors', STYLES = ['textured', 'blank', 'mesh'];
 export function interiorStyle() {
     const asked = new URLSearchParams(globalThis.location?.search || '').get('interiors');
     if (STYLES.includes(asked)) return asked;

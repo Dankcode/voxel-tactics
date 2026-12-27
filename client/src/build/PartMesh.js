@@ -55,19 +55,25 @@ export class PartPainter {
         this.near = nearOf(part); if (fn) fn.call(this, bufs, part, this.looksOf(part)); this.near = null;
     }
 
+    stretches(p, ring) {
+        const out = [], h = (a, b, len) => this.index.footing(...[0, 1].map(k => (a[k] + b[k]) / 2 + [(b[1] - a[1]) / len, -(b[0] - a[0]) / len][k] * 0.05)); ring.forEach((a, i) => {
+            const b = ring[(i + 1) % ring.length], len = dist(a, b), n = Math.round(len); if (p.top == null || n < 3) { out.push([a, b]); return; }
+            const near = Array.from({ length: n }, (_, k) => h(lerp(a, b, k / n), lerp(a, b, (k + 1) / n), len / n)); let from = 0; for (let k = 1; k <= n; k++) if (k === n || near[k] !== near[from]) { out.push([from ? lerp(a, b, from / n) : a, k === n ? b : lerp(a, b, k / n)]); from = k; }
+        }); return out;
+    }
     draw_ground(bufs, p, L) {
         const lift = L[p.look]?.liquid ? 0.14 : 0;
         for (const s of p.solids) for (const f of s.faces) if (f.kind === 'top') this.out(bufs, p.look, L, f.n, lift ? f.pts.map(q => [q[0], q[1], q[2] + lift]) : f.pts, flatUv);
         if (lift) for (const poly of p.outline) for (const ring of poly) ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], len = dist(a, b), n = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], m = lerp(a, b, 0.5), other = this.index.groundTop(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05); if (len > 1e-3 && other != null && other < (p.top ?? 0) + lift - 0.01) this.out(bufs, p.look, L, [...n, 0], [[...a, other], [...b, other], [...b, p.top + lift], [...a, p.top + lift]]); });
-        for (const poly of p.outline) for (const ring of poly) ring.forEach((a, i) => {
-            const b = ring[(i + 1) % ring.length], len = dist(a, b), n = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], m = lerp(a, b, 0.5);
+        for (const poly of p.outline) for (const ring of poly) for (const [a, b] of this.stretches(p, ring)) {
+            const len = dist(a, b), n = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], m = lerp(a, b, 0.5);
             const [W, D] = this.index.size;
-            if (m[0] < 0.01 || m[1] < 0.01 || m[0] > W - 0.01 || m[1] > D - 0.01) return;
+            if (m[0] < 0.01 || m[1] < 0.01 || m[0] > W - 0.01 || m[1] > D - 0.01) continue;
             const top = q => p.top ?? p.solids.find(s => s.ring.some(r => dist(r, q) < 1e-3))?.topAt(...q) ?? 0;
-            const low = this.index.groundTop(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05) ?? (this.index.map?.outside === 'hills' ? this.index.compiled.base : null), other = low != null && p.lid ? Math.max(low, p.solids[0].z0) : low, ta = top(a), tb = top(b);
-            if (other == null && this.index.map?.outside === 'void') { const w = -0.9, lo = Math.min(ta, tb) - 2.6; this.out(bufs, 'bank', L, [...n, 0], [[a[0] + n[0] * w, a[1] + n[1] * w, lo], [b[0] + n[0] * w, b[1] + n[1] * w, lo], [...b, tb], [...a, ta]], null, q => 0.25 + 0.75 * Math.max(0, (q[2] - lo) / 2.6)); return; }
-            if (other == null && this.index.map?.outside === 'roofs') { this.out(bufs, 'wall', L, [...n, 0], [[...a, -3], [...b, -3], [...b, tb], [...a, ta]]); return; }
-            if (other == null || other >= Math.max(ta, tb) - 0.01) return;
+            const low = this.index.footing(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05), other = low != null && p.lid ? Math.max(low, p.solids[0].z0) : low, ta = top(a), tb = top(b);
+            if (other == null && this.index.map?.outside === 'void') { const w = -0.9, lo = Math.min(ta, tb) - 2.6; this.out(bufs, 'bank', L, [...n, 0], [[a[0] + n[0] * w, a[1] + n[1] * w, lo], [b[0] + n[0] * w, b[1] + n[1] * w, lo], [...b, tb], [...a, ta]], null, q => 0.25 + 0.75 * Math.max(0, (q[2] - lo) / 2.6)); continue; }
+            if (other == null && this.index.map?.outside === 'roofs') { this.out(bufs, 'wall', L, [...n, 0], [[...a, -3], [...b, -3], [...b, tb], [...a, ta]]); continue; }
+            if (other == null || other >= Math.max(ta, tb) - 0.01) continue;
             const kerb = Math.max(ta, tb) - other < 0.4;
             this.out(bufs, kerb ? 'kerb' : 'bank', L, [...n, 0], [[...a, other - 0.02], [...b, other - 0.02], [...b, tb], [...a, ta]], null, q => (kerb ? 1 : 0.62 + 0.38 * Math.min(1, (q[2] - other) / 1.6)));
             if (!kerb && !p.lid) {
@@ -76,7 +82,7 @@ export class PartPainter {
                 this.out(bufs, 'coping', L, [0, 0, 1], [at(a, e, ta + 0.03), at(b, e, tb + 0.03), at(b, w, tb + 0.03), at(a, w, ta + 0.03)]);
             }
             if (kerb) { const w = -0.16, a2 = [a[0] + n[0] * w, a[1] + n[1] * w], b2 = [b[0] + n[0] * w, b[1] + n[1] * w]; this.out(bufs, 'kerb', L, [0, 0, 1], [[...a, ta + 0.004], [...b, tb + 0.004], [...b2, tb + 0.004], [...a2, ta + 0.004]]); }
-        });
+        }
     }
 
     draw_floor(bufs, p, L) {

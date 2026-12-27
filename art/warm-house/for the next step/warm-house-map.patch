@@ -1,0 +1,171 @@
+diff -ruN a/client/src/build/BuildView.js b/client/src/build/BuildView.js
+--- a/client/src/build/BuildView.js	2026-12-26 21:22:37.363954497 +0800
++++ b/client/src/build/BuildView.js	2026-12-26 21:22:37.365229018 +0800
+@@ -27,12 +27,12 @@
+ 
+ export class BuildView {
+     constructor(parent, store, library, kit, { map, compiled = store.build, preview = false, interiors = 'furnished' } = {}) {
+-        this.blank = interiors === 'blank'; this.storeys = new Map(compiled.buildings.map(b => [b.id, b.structure ? 0 : b.levels]));
++        this.bare = interiors === 'mesh'; this.blank = this.bare || interiors === 'blank'; this.storeys = new Map(compiled.buildings.map(b => [b.id, b.structure ? 0 : b.levels]));
+         this.parent = parent; this.store = store; this.library = library; this.kit = kit; this.map = map; this.compiled = compiled; this.preview = preview;
+         this.group = new THREE.Group(); this.group.name = 'build';
+         parent.add(this.group);
+         this.hollow = resolveSkin(map?.skin) === 'hollow'; this.foliage = this.hollow ? 'hollow' : map?.foliage || 'summer'; this.clutter = new Clutter(this.group);
+-        this.wet = WEATHERS[map?.weather]?.douse || map?.weather === 'blackrain' ? 0.75 : 0; this.looks = new Looks(library); this.plain = new BlankMesh(kit);
++        this.wet = WEATHERS[map?.weather]?.douse || map?.weather === 'blackrain' ? 0.75 : 0; this.looks = new Looks(library, { bare: this.bare }); this.plain = new BlankMesh(kit);
+         this.groups = new Map(); this.dirty = new Set(); this.pendingChunks = this.dirty;
+         this.stats = { meshes: 0, lastRebuildMs: 0 };
+         this.cutZ = Infinity; this.chunks = { size: 1 };
+@@ -44,7 +44,7 @@
+         this.listener = (p, what) => this.onPart(p, what);
+         store.partListeners.add(this.listener);
+         this.marks = new Marks(this.group);
+-        for (const s of compiled.scars || []) this.addScorch(s.x, s.y, Math.max(compiled.base, s.h - 1.6) + 0.05, s.r * 0.95);
++        if (!this.bare) for (const s of compiled.scars || []) this.addScorch(s.x, s.y, Math.max(compiled.base, s.h - 1.6) + 0.05, s.r * 0.95);
+         this.dress(); this.fetchSolids();
+     }
+     fetchSolids() {
+@@ -208,6 +208,7 @@
+                 const a = model.rot * DEG, k = model.scale || 1, ox = (dx * Math.cos(a) - dy * Math.sin(a)) * k, oy = (dx * Math.sin(a) + dy * Math.cos(a)) * k;
+                 q.setFromAxisAngle(up, -a); s.setScalar(k * size * (tree ? 0.9 + (seed % 7) * 0.035 : 1)); v.set(model.at[0] + ox, model.at[2] + dh * k, model.at[1] + oy); m4.compose(v, q, s);
+                 parts.forEach((part, i) => {
++                    if (this.bare && part.crown) return;
+                     const again = part.mean ? repaintLook(part.slot, self, set || {}, { tint: model.tint, art: model.art, palette: this.map?.palette }) : null, coat = again && !again.glow ? repaint(part.mean, again.colors[0]) : null;
+                     const own = SELF[id] || self, look = made ? null : modelLook(part.slot, own, set || {}, { foliage: EVERGREEN.test(id) && this.foliage !== 'hollow' && this.foliage !== 'dark' ? this.map?.surface === 'snow' ? '#3a5546/#aebcc2/#2a3f33' : '#3f5f3c/#557548/#2f4a30' : this.foliage, tint: model.tint, palette: this.map?.palette, art: dress || model.art }), key = `${id}|${i}|${look?.sheet || ''}${look?.glow || ''}|${tree || isWonder(id) ? seed % VARIANTS : ''}${again?.glow ? 'lit' : ''}`; let e = inst.get(key); if (!e) inst.set(key, e = { part, lit: !!again?.glow, id, self: own, look, mats: [], cols: [], layers: [[], [], []], hurt: [], near: [] });
+                     e.mats.push(m4.clone()); e.near.push(...(near || [0, 0, 0, 0])); const burnt = id === 'abandoned_car' || made && this.hollow ? 0.42 : 1; const base = made ? wash.clone().multiplyScalar(0.7 + 0.3 * hurt) : tint; e.cols.push(base.r * burnt * (coat?.[0] ?? 1), base.g * burnt * (coat?.[1] ?? 1) * (burnt < 1 || !made ? 0.92 : 1), base.b * burnt * (coat?.[2] ?? 1) * (burnt < 1 || !made ? 0.86 : 1)); if (look) { look.colors.forEach((c, j) => { const l = linear(c); e.layers[j].push(l.x * wash.r, l.y * wash.g, l.z * wash.b); }); e.hurt.push(0.6 + 0.4 * hurt); }
+@@ -218,8 +219,8 @@
+             let geometry = e.part.geometry; const { look } = e;
+             if (look) { const g = new THREE.BufferGeometry(); for (const k of e.part.crown ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal']) g.setAttribute(k, geometry.attributes[k]); if (geometry.index) g.setIndex(geometry.index); g.boundingSphere = geometry.boundingSphere; ['aA', 'aB', 'aC'].forEach((k, j) => g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(e.layers[j]), 3))); g.setAttribute('aHurt', new THREE.InstancedBufferAttribute(new Float32Array(e.hurt), 1)); geometry = g; }
+             if (e.near.some(Boolean)) { if (!look) { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geometry.attributes)) g.setAttribute(k, a); if (geometry.index) g.setIndex(geometry.index); g.boundingSphere = geometry.boundingSphere; geometry = g; } geometry.userData.near = new THREE.InstancedBufferAttribute(new Float32Array(e.near), 4); }
+-            const mesh = new THREE.InstancedMesh(geometry, e.part.crown ? crownMaterial() : look ? this.sheetMaterial(look, /^w|canvas|cloth|leaves|needles/.test(e.part.slot)) : (e.lit && e.part.lamp || e.part.material) || this.kitMaterial(e.part.slot, e.self), e.mats.length);
+-            e.mats.forEach((m, i) => mesh.setMatrixAt(i, m)); if (!look) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(e.cols), 3);
++            const mesh = new THREE.InstancedMesh(geometry, this.bare && !/glass/.test(e.part.slot) ? this.plain.material : e.part.crown ? crownMaterial() : look ? this.sheetMaterial(look, /^w|canvas|cloth|leaves|needles/.test(e.part.slot)) : (e.lit && e.part.lamp || e.part.material) || this.kitMaterial(e.part.slot, e.self), e.mats.length);
++            e.mats.forEach((m, i) => mesh.setMatrixAt(i, m)); if (!look && !this.bare) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(e.cols), 3);
+             if (e.part.crown) mesh.customDepthMaterial = crownShadow(); mesh.castShadow = !/glass|glow|lamp|rug/.test(e.part.slot); mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.kit = true; mesh.userData.own = !!look;
+             return mesh;
+         });
+diff -ruN a/client/src/build/Interiors.js b/client/src/build/Interiors.js
+--- a/client/src/build/Interiors.js	2026-12-26 21:22:37.371890420 +0800
++++ b/client/src/build/Interiors.js	2026-12-26 21:22:37.373133995 +0800
+@@ -1,4 +1,4 @@
+-const KEY = 'fireteam.interiors', STYLES = ['textured', 'blank'];
++const KEY = 'fireteam.interiors', STYLES = ['textured', 'blank', 'mesh'];
+ export function interiorStyle() {
+     const asked = new URLSearchParams(globalThis.location?.search || '').get('interiors');
+     if (STYLES.includes(asked)) return asked;
+diff -ruN a/client/src/build/Looks.js b/client/src/build/Looks.js
+--- a/client/src/build/Looks.js	2026-12-26 21:22:37.356536656 +0800
++++ b/client/src/build/Looks.js	2026-12-26 21:22:37.357745227 +0800
+@@ -5,10 +5,12 @@
+ const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 } };
+ export const lightUniforms = uniforms;
+ 
++const TONES = [[/asphalt|road|roof|shingle|tar|pitched/, '#a9acad'], [/lawn|soil|moss|sand|gravel|ash/, '#c3c6c4']];
+ export class Looks {
+-    constructor(library) { this.library = library; this.cache = new Map(); this.waiting = new Set(); }
++    constructor(library, { bare = false } = {}) { this.bare = bare; this.library = library; this.cache = new Map(); this.waiting = new Set(); }
+     key(look, extra = '') { return `${JSON.stringify(look)}|${extra}`; }
+     get(look, { glass = false, instanced = false, wet = 0, ghost = null } = {}) {
++        if (this.bare && !glass && !look.liquid) return this.clay(look);
+         const key = this.key(look, `${glass}${instanced}${wet}${ghost || ''}`);
+         let m = this.cache.get(key);
+         if (m) return m;
+@@ -32,6 +34,10 @@
+         this.cache.set(key, m);
+         return m;
+     }
++    clay(look) {
++        const name = `${look.slot || ''} ${look.sheet || ''} ${look.tex || ''}`, color = TONES.find(([test]) => test.test(name))?.[1] || '#e2e4e2', key = `clay${color}`; let m = this.cache.get(key);
++        if (!m) this.cache.set(key, m = litByGrid(new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0 }))); return m;
++    }
+     ready() { return Promise.all([...this.waiting, sheetsReady()]); }
+     dispose() { for (const m of this.cache.values()) m.dispose(); this.cache.clear(); }
+ }
+diff -ruN a/client/src/main.js b/client/src/main.js
+--- a/client/src/main.js	2026-12-26 21:22:37.348479186 +0800
++++ b/client/src/main.js	2026-12-26 21:22:37.349780612 +0800
+@@ -146,7 +146,7 @@
+             <label class="check"><input id="m-arsenal" type="checkbox" ${arsenalInit ? 'checked' : ''}> Full arsenal for testing · all weapons, grenades and ammo</label>
+             <label class="check"><input id="m-intel" type="checkbox" ${intelInit ? 'checked' : ''}> Intel co-op rules (experimental) · sensing roles, drones &amp; airstrike</label>
+             <label id="m-support-row" ${intelInit ? '' : 'hidden'}>Match support <select id="m-support"><option value="carpet_bomb">Airstrike · three blasts in a square</option><option value="orbital_laser">Orbital Laser · long line cut</option></select></label>
+-            <label>Interiors <select id="m-interiors">${[['textured', 'Textured'], ['blank', 'Blank meshes']].map(([v, t]) => `<option value="${v}" ${v === interiorStyle() ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
++            <label>Interiors <select id="m-interiors">${[['textured', 'Textured'], ['blank', 'Blank meshes'], ['mesh', 'Whole map blank']].map(([v, t]) => `<option value="${v}" ${v === interiorStyle() ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+           </div>
+         </details>
+ 
+diff -ruN a/shared/build/PaintTest.js b/shared/build/PaintTest.js
+--- a/shared/build/PaintTest.js	1970-01-01 08:00:00.000000000 +0800
++++ b/shared/build/PaintTest.js	2026-12-26 21:22:37.379911336 +0800
+@@ -0,0 +1,41 @@
++import * as K from './BuildingKit.js';
++import { composeSite, R } from './Sites.js';
++
++export const PAINT_TEST = Object.freeze({ id: 'warm-house', name: 'The Warm House', theme: 'Paint test', text: 'One perfect home in a dead street. The test map for painted worlds: seed 1 has the paintings.' });
++
++function warmHouse() {
++    const b = K.shell('The Warm House', 12, 10, 2, { skin: 'timber', material: 'timber' }); b.roof = { kind: 'gable', along: 'x', edge: 'rail', look: 'boards' };
++    b.block('a', { shape: 'box', x: 0, y: 0, w: 12, d: 8, along: 'x', rise: 2.4 });
++    b.open('door', 'a', { side: 's', at: 5.5 / 12 }).side('wide_window', 'a', 's', [2.4 / 12, 9.2 / 12]).open('glass_door', 'a', { side: 'e', at: 6.5 / 8 }).side('window', 'a', 'n', [2.5 / 12]).side('window', 'a', 'w', [0.5]).side('window', 'a', 'e', [0.4]);
++    b.side('window', 'a', 's', [2 / 12, 6 / 12, 10 / 12], 1).side('window', 'a', 'n', [2.5 / 12, 9.5 / 12], 1).side('window', 'a', 'w', [0.5], 1).side('window', 'a', 'e', [0.5], 1);
++    b.porch(1, 8, 10, 2, { steps: [[5.5, 10]], posts: [0, 3.2, 6.6, 10] }).chimney(-0.7, 3.2);
++    b.wall([[7, 0.15], [7, 7.85]], [{ kind: 'arch', at: 0.66, w: 1.8 }]).wall([[7, 0.15], [7, 7.85]], [{ kind: 'door', at: 0.7 }], 1).stair(1.4, 1.5, 0, 0);
++    b.prop('sofa', 2.6, 6.6, 180).prop('armchair', 0.9, 4.6, 90).prop('coffee_table', 2.6, 5.3).prop('tv', 2.6, 3.4).prop('bookcase', 6.6, 2.6, 90);
++    b.prop('kitchen', 9, 0.55).prop('fridge', 11.4, 0.6).prop('dining', 9.6, 5.4);
++    b.prop('double_bed', 9.7, 1.4, 0, 1).prop('nightstand', 8.3, 0.55, 0, 1).prop('wardrobe', 11.5, 5.4, 90, 1).prop('armchair', 8.2, 6.8, 180, 1);
++    b.prop('bed', 1.0, 6.4, 0, 1).prop('bookcase', 4.4, 7.55, 180, 1).prop('table', 3.4, 3.4, 0, 1);
++    return b.lamps([[3, 4], [9.5, 3.6]], 0, 'ceiling_lamp').lamps([[3, 5], [9.5, 4]], 1, 'ceiling_lamp');
++}
++function ruin(name, w, d, scars) {
++    const b = K.shell(name, w, d, 1, { skin: 'brick', material: 'brick' }).block('a', { shape: 'box', x: 0, y: 0, w, d }); b.roof = { kind: 'flat', parapet: 0.3 };
++    b.open('door', 'a', { side: 's', at: 0.5 }).side('window', 'a', 's', [0.18, 0.82]).open('door', 'a', { side: 'n', at: 0.5 }).side('window', 'a', 'w', [0.5]).side('window', 'a', 'e', [0.5]);
++    b.scars = scars.map(([x, y, r], i) => ({ id: `scar${i + 1}`, x, y, level: 0, r })); return b;
++}
++export function makePaintTest(seed = 1) {
++    return composeSite(PAINT_TEST.id, seed, {
++        infill: false,
++        size: { info: { name: PAINT_TEST.name, theme: PAINT_TEST.theme, text: PAINT_TEST.text, times: ['overcast'], fixed: true }, width: 36, depth: 27, skin: 'suburb', surface: 'lawn', outside: 'plain', outsideTrees: ['tree_birch'], foliage: 'bare' },
++        make(s) {
++            s.road([[-4, 21.6], [40, 21.6]]);
++            const west = ruin('Burnt house', 8, 8, [[8, 0, 3.4]]), east = ruin('Fallen house', 8, 8, [[0, 0, 2.6], [8, 8, 2.4]]);
++            west.prop('sofa', 1.6, 6.9, 180).prop('table', 1.2, 3.2); east.prop('kitchen', 5.6, 0.6).prop('bed', 1.1, 5.6);
++            s.put(west, 1, 6, 's'); s.put(warmHouse(), 12, 4, 's'); s.put(east, 27, 6, 's');
++            const fence = s.structure({ name: 'Garden fence', skin: 'timber' });
++            fence.walls.push({ id: 'w1', path: [[10.6, 2], [10.6, 17], [25.4, 17], [25.4, 2]], level: 0, height: 1.1, material: 'boards', openings: [{ kind: 'arch', at: R((15 + 6.9) / 44.8), w: 2 }] });
++            s.ground({ x: 16.6, y: 14, w: 1.9, d: 4.2, surface: 'paving' });
++            s.pair([['hedge', 13.6, 15.4], ['hedge', 21.8, 15.4]]).prop('mailbox', 15.4, 17.8).prop('tree_birch', 23.6, 3.2).prop('tree_birch', 4.4, 16.4).prop('tree_birch', 31.8, 16.2);
++            s.prop('sedan', 7.2, 20.1).prop('wreck', 29.4, 23.1, 180).prop('sandbags', 13.8, 24.8).prop('sandbags', 23.6, 24.8).prop('bin', 26.6, 17.6).prop('bench', 12.6, 3, 90);
++            s.start(5.5, 25.6).guard(20.5, 7.5, 0.2, 'cultist', 'archer').guard(30, 11, 0.2, 'breacher', 'cultist').guard(16.5, 8.5, 3.4, 'sniper').objective('eliminate', 'Clear the house and the ruins on both sides of it.');
++        }
++    });
++}
+diff -ruN a/shared/build/paint-test.test.js b/shared/build/paint-test.test.js
+--- a/shared/build/paint-test.test.js	1970-01-01 08:00:00.000000000 +0800
++++ b/shared/build/paint-test.test.js	2026-12-26 21:22:37.386271926 +0800
+@@ -0,0 +1,10 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { makePaintTest, PAINT_TEST } from './PaintTest.js';
++import { reviewMap } from './Mission.js';
++import { mapById } from '../mission/Maps.js';
++
++test('the paint test map is playable on every seed and always the same for one seed', () => {
++    for (const seed of [1, 2, 3, 4]) { const map = makePaintTest(seed), { notes, mission } = reviewMap(map, { seed }); assert.deepEqual(notes.filter(n => n.level === 'error'), [], `seed ${seed}`); assert.ok(mission.spawns.enemy.length > 4); }
++    assert.deepEqual(makePaintTest(1), makePaintTest(1)); assert.ok(mapById(PAINT_TEST.id));
++});
+diff -ruN a/shared/mission/Maps.js b/shared/mission/Maps.js
+--- a/shared/mission/Maps.js	2026-12-26 21:22:37.340703250 +0800
++++ b/shared/mission/Maps.js	2026-12-26 21:22:37.341953052 +0800
+@@ -1,4 +1,5 @@
+ import { makeShowroom, SHOWROOM } from '../build/Showroom.js';
++import { makePaintTest, PAINT_TEST } from '../build/PaintTest.js';
+ import { makeWorld, WORLDS } from '../build/Worlds.js';
+ import { checked } from '../build/Sites.js';
+ import {buildParkDistrict,buildMallDistrict,buildDrainageDistrict,buildTerraceHeights,buildSuburbDistrict,buildDowntownDistrict,buildDocksideDistrict,buildHighwayDistrict} from './LargeDistricts.js';
+@@ -25,6 +26,7 @@
+     ...Object.entries(MAP_THEMES).map(([id, t]) => ({ id: `made-${id}`, name: t.name, theme: t.theme, text: t.text, built: true, made: id, build: ({ seed = 1 } = {}) => missionFromMap(makeMap({ theme: id, seed }), { seed }) })),
+     ...WORLDS.map(w => ({ id: `world-${w.id}`, name: w.name, theme: w.shelf, text: w.text, built: true, made: 'world', world: w.id, build: ({ seed = 1 } = {}) => { const map = makeWorld(w.id, seed); return checked.get(map) || missionFromMap(map, { seed }); } })),
+     { ...SHOWROOM, built: true, made: 'showroom', build: ({ seed = 1 } = {}) => missionFromMap(makeShowroom(seed), { seed }) },
++    { ...PAINT_TEST, built: true, made: 'paint-test', build: ({ seed = 1 } = {}) => { const map = makePaintTest(seed); return checked.get(map) || missionFromMap(map, { seed }); } },
+     ...BUILD_MAPS.map(map => ({ id: map.id, name: map.name, theme: map.theme || 'Built', text: map.text || '', built: true, build: opts => missionFromMap(map, opts) })),
+     {id:'park-district',name:'Civic District',theme:'Large districts',text:'96 × 72 rectangle: street-level shop rows, lots and yards solved as parcel mixes.',build:buildParkDistrict},
+     {id:'mall-district',name:'Market Arcade',theme:'Large districts',text:'96 × 72 L footprint: merged shopping interiors, retail parcels with their lots and service paths.',build:buildMallDistrict},

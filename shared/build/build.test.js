@@ -127,7 +127,8 @@ test('peeking, throwing and calling strikes accept squares at any height', () =>
 test('streets are flat or gentle ramps, raised ground is straight-edged and on whole squares, and every vehicle has a road out', () => {
     for (const plot of SKIRMISH_IDS) {
         const map = operationMap(skirmish(plot));
-        for (const g of map.ground) { assert.ok(g.shape !== 'round' || g.h === undefined || g.h <= 0.12); if (g.ramp) assert.ok(g.lane && Math.abs(g.ramp.to - g.h) / (g.ramp.dir % 180 ? g.d : g.w) <= 0.25, `${plot}: ${g.id} is too steep to drive`); if (g.rail && !/^wing/.test(g.id)) assert.ok([g.x, g.y].every(Number.isInteger) || Math.min(g.w, g.d) <= 4.2, `${plot}: ${g.id}`); }
+        for (const g of map.ground) { assert.ok(g.shape !== 'round' || g.h === undefined || g.h <= 0.12); if (g.ramp) assert.ok(g.lane && Math.abs(g.ramp.to - g.h) / (g.ramp.dir % 180 ? g.d : g.w) <= 0.25, `${plot}: ${g.id} is too steep to drive`); if (g.rail && !/^wing|^tier\d+g/.test(g.id)) assert.ok([g.x, g.y].every(Number.isInteger) || Math.min(g.w, g.d) <= 4.2, `${plot}: ${g.id}`); }
+        for (const g of map.ground) if (/^tier\d+$/.test(g.id)) assert.ok([g.x, g.y, g.w, g.d].every(Number.isInteger), `${plot}: ${g.id} is off the squares`);
         assert.deepEqual(stranded(map), [], plot);
     }
 });

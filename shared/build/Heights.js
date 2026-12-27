@@ -79,5 +79,5 @@ export const HEIGHTS = {
     } }
 };
 function track(s, w, path) { return s.road(path, { width: 4.4, walk: 0, paint: false, surface: dirt(s, w) }); }
-function around(s, spots) { const xs = [...new Set([0, s.W, ...spots.flatMap(([x, , w]) => [x, x + w])])].sort((a, b) => a - b), ys = [...new Set([0, s.D, ...spots.flatMap(([, y, , d]) => [y, y + d])])].sort((a, b) => a - b), rects = []; for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) { const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2; if (!spots.some(([x, y, w, d]) => cx > x && cx < x + w && cy > y && cy < y + d)) rects.push([xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]]); } return [{ shape: 'rects', rects }]; }
+export function around(s, spots) { const xs = [...new Set([0, s.W, ...spots.flatMap(([x, , w]) => [x, x + w])])].sort((a, b) => a - b), ys = [...new Set([0, s.D, ...spots.flatMap(([, y, , d]) => [y, y + d])])].sort((a, b) => a - b), rects = []; for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) { const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2; if (!spots.some(([x, y, w, d]) => cx > x && cx < x + w && cy > y && cy < y + d)) rects.push([xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]]); } return [{ shape: 'rects', rects }]; }
 void maker;

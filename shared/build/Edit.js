@@ -1,5 +1,6 @@
 import { LIQUIDS, STRIKES, WEATHERS } from '../content/hazards.js';
 import { OPENINGS, PROPS, SKINS, SURFACES, WALL_MATERIALS, LOOK_SLOTS, ROOM_STYLES } from './Catalogue.js';
+import { FRAMES } from './FrameKinds.js';
 import { ROOM_SETS } from './RoomSets.js';
 import { buildingLevels, levelHeights, LEVEL_HEIGHT } from './Compile.js';
 
@@ -166,15 +167,20 @@ export const COMMANDS = {
         return ref || 'map';
     },
     map(map, { changes }) {
-        const ok = ['name', 'width', 'depth', 'surface', 'lighting', 'spawns', 'objective', 'theme', 'outside', 'voids', 'weather', 'strikes', 'lane', 'sea', 'foliage', 'sky', 'vines'];
+        const ok = ['name', 'width', 'depth', 'surface', 'lighting', 'spawns', 'objective', 'theme', 'outside', 'voids', 'weather', 'strikes', 'lane', 'sea', 'foliage', 'sky', 'vines', 'frame'];
         for (const [k, v] of Object.entries(changes)) {
             need(ok.includes(k), `Map settings are: ${ok.join(', ')}.`); need(k !== 'weather' || v == null || WEATHERS[v], `Weather is one of: ${Object.keys(WEATHERS).join(', ')}.`); need(k !== 'strikes' || v == null || STRIKES[v], `Strikes are one of: ${Object.keys(STRIKES).join(', ')}.`); need(k !== 'sea' || v == null || LIQUIDS[v], `The sea is one of: ${Object.keys(LIQUIDS).join(', ')}.`);
-            if (v == null) delete map[k]; else map[k] = structuredClone(v);
+            if (k === 'frame' && v) checkFrame(v); if (v == null) delete map[k]; else map[k] = structuredClone(v);
         }
-        need(map.width >= 16 && map.width <= 96 && map.depth >= 16 && map.depth <= 96, 'A map is between 16 and 96 m on each side.');
+        need(map.width >= 16 && map.width <= 128 && map.depth >= 16 && map.depth <= 128, 'A map is between 16 and 128 m on each side.');
         return 'map';
     }
 };
+const SIDE = ['n', 'e', 's', 'w'], sidesOf = () => Object.keys(FRAMES).filter(k => !FRAMES[k].bite), bitesOf = () => Object.keys(FRAMES);
+function checkFrame(v) {
+    for (const [k, kind] of Object.entries(v.sides || {})) need(SIDE.includes(k) && sidesOf().includes(kind), `frame.sides takes n, e, s and w, each one of: ${sidesOf().join(', ')}.`);
+    for (const b of v.bites || []) need([b.x, b.y, b.w, b.d].every(Number.isFinite) && bitesOf().includes(b.kind), `Each of frame.bites is { x, y, w, d, kind }, the kind one of: ${bitesOf().join(', ')}. Give the same box in voids.`);
+}
 const typeOf = ref => { const k = String(ref).split('/').filter(Boolean).at(-2); return Object.entries({ ...LISTS, ...TOP }).find(([, v]) => v === k)?.[0] || fail(`Cannot tell what "${ref}" is.`); };
 export { typeOf };
 

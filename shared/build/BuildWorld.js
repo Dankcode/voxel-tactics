@@ -15,7 +15,7 @@ const SKY = 7.9;
 export const BODY = 0.26, TALL = 1.75;
 const LOW_BAND = 0.55, HIGH_BAND = 1.4;
 const r3 = v => Math.round(v * 1000) / 1000;
-const CARDINAL = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const CARDINAL = [[1, 0], [-1, 0], [0, 1], [0, -1]], ROUND = [...CARDINAL, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 const hardship = fall => (fall > DROP_MAX ? 3 + (fall - DROP_MAX) : 0), hurt = fall => (fall > DROP_MAX ? { fall: Math.round(fall * 10) / 10 } : {});
 const OPEN_GAP = Object.freeze({ wall: false, low: -Infinity, glass: null, panes: [], thing: null, high: null, shift: 0 });
@@ -279,6 +279,7 @@ export class BuildWorld extends CoordinateWorld {
         const here = this.surfaces(from.x, from.y).find(s => s.z === from.z), out = [];
         byZ.set(from.z, out);
         if (!here) return out;
+        if (here.headroom >= 2 && this.quiet(from.x, from.y) && this.openAround(from, out)) { this.climbs(from, out); return out; }
         const fits = s => s.headroom >= 2, straight = new Set();
         const consider = (dx, dy) => {
             for (const to of this.surfaces(from.x + dx, from.y + dy)) {
@@ -317,8 +318,12 @@ export class BuildWorld extends CoordinateWorld {
             if (!gap.wall && (gap.low > -Infinity || gap.glass) && gap.low - (from.z + 1) <= CLIMB) out.push({ x: to.x, y: to.y, z: to.z, cost: 2.8, kind: 'vault', rise: r3(Math.max(0, gap.low - from.z - 1)), ...(gap.glass ? { glass: gap.glass.id, panes: gap.panes.map(p => p.id) } : {}) });
             else if (gap.high !== null && gap.wall) out.push({ x: to.x, y: to.y, z: to.z, cost: 4, kind: 'vault', rise: r3(gap.high - from.z - 1) });
         }
-        for (const l of this.ladders()) for (const [a, b] of [[l.foot, l.head], [l.head, l.foot]]) if (a && b && a.x === from.x && a.y === from.y && a.z === from.z) out.push({ x: b.x, y: b.y, z: b.z, cost: 1.5 + Math.abs(b.z - a.z), kind: 'climb' });
-        return out;
+        this.climbs(from, out); return out;
+    }
+    climbs(from, out) { for (const { foot: a, head: b } of this.ladders()) if (a && b) { const cost = 1.5 + Math.abs(b.z - a.z); if (a.x === from.x && a.y === from.y && a.z === from.z) out.push({ x: b.x, y: b.y, z: b.z, cost, kind: 'climb' }); if (b.x === from.x && b.y === from.y && b.z === from.z) out.push({ x: a.x, y: a.y, z: a.z, cost, kind: 'climb' }); } }
+    openAround({ x, y, z }, out) {
+        for (const [dx, dy] of ROUND) { const s = this.surfaces(x + dx, y + dy); if (s.length !== 1 || s[0].z !== z || s[0].headroom < 2 || !this.quiet(x + dx, y + dy)) return false; }
+        for (const [dx, dy] of ROUND) { const s = this.surfaces(x + dx, y + dy)[0]; out.push({ x: s.x, y: s.y, z, cost: (dx && dy ? 1.414 : 1) * s.info.moveCost, kind: 'walk' }); } return true;
     }
     ladders() {
         if (this.ladderStamp === this.version && this.ladderList) return this.ladderList;

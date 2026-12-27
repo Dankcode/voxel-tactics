@@ -6,7 +6,7 @@ import { levelOf, R } from './Sites.js';
 const WET = /water|acid|(?<!s)oil|molten|spring|sewage/, SOFT = /lawn|moss|soil|sand|snow|ash/, HOME = /house|bungalow|home/i, STEP = 0.8, SIDES = { e: [1, 0], w: [-1, 0], n: [0, -1], s: [0, 1] }, TURN = { n: -90, s: 90, e: 0, w: 180 };
 const HOMES = [c => K.bungalow(c), c => K.townhouse(c), c => K.cabin(c, { w: 7 }), c => K.shop(c, { w: 10 })];
 
-function shift(s, dx, dy, W, D) {
+export function shift(s, dx, dy, W, D) {
     const m = s.map, at = o => { o.x = R((o.x || 0) + dx); o.y = R((o.y || 0) + dy); }, line = p => p.map(([x, y]) => [R(x + dx), R(y + dy)]), out = v => ({ ...v, ...(v.x == null ? {} : { x: v.x < 0 ? v.x : v.x > W ? v.x + m.width - W : v.x + dx, y: v.y < 0 ? v.y : v.y > D ? v.y + m.depth - D : v.y + dy }) });
     for (const l of [m.props, m.ground, m.steps, m.lights || [], m.buildings, m.spawns.enemy]) l.forEach(at); for (const v of m.voids || []) if (v.shape === 'rects') v.rects = v.rects.map(([x, y, w, d]) => [x + dx, y + dy, w, d]); else at(v);
     for (const r of m.roads) r.path = line(r.path); for (const q of m.marks || []) q.path = line(q.path); m.spawns.player = m.spawns.player.map(([x, y, ...h]) => [R(x + dx), R(y + dy), ...h]); s.free = (s.free || []).map(b => Object.assign([b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy], b.lean ? { lean: true } : {}));
@@ -80,4 +80,9 @@ function push(s, core, g, taken) {
     const z = m.objective?.zone; if (z && m.objective.kind === 'extract') { const cx = (z.x0 + z.x1) / 2, cy = (z.y0 + z.y1) / 2, to = move(cx, cy, z.h); if (to) { const k = [to[0] - cx, to[1] - cy]; z.x0 = R(z.x0 + k[0]); z.x1 = R(z.x1 + k[0]); z.y0 = R(z.y0 + k[1]); z.y1 = R(z.y1 + k[1]); } }
     const area = s.W * s.D; if (m.spawns.squads) m.spawns.squads += area > 6600 ? 2 : area > 4700 ? 1 : 0;
 }
-export const wingsFor = (W, D, keep = {}) => { const x = 88 - W, y = 70 - D, side = keep.s === 0 ? 'n' : 's'; return { e: x > 12 ? Math.max(14, Math.ceil(x / 2)) : 0, w: x > 12 ? Math.max(14, Math.floor(x / 2)) : 0, n: 0, s: 0, ...(y > 26 ? { n: Math.ceil(y / 2), s: Math.floor(y / 2) } : y > 6 ? { [side]: Math.max(14, y) } : {}), ...keep }; };
+const halves = n => (n < 7 ? [0, 0] : n <= 27 ? [n, 0] : [Math.ceil(n / 2), Math.floor(n / 2)]);
+export const wingsFor = (W, D, keep = {}, [tw, td] = [88, 70]) => {
+    const [e, w] = halves(tw - W), given = (keep.n || 0) + (keep.s || 0), rest = td - D - given, [a, b] = halves(rest), free = ['s', 'n'].filter(k => keep[k] == null), out = { e, w, n: keep.n || 0, s: keep.s || 0 };
+    if (free.length === 2) { out.s = a; out.n = b; } else if (free.length === 1 && rest >= 7) out[free[0]] = rest;
+    return { ...out, ...(keep.e == null ? {} : { e: keep.e }), ...(keep.w == null ? {} : { w: keep.w }) };
+};

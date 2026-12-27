@@ -11,7 +11,7 @@ const jumps = b => { const out = [], s = b.store; for (let y = 0; y < s.depth; y
 
 test('soldiers jump through closed windows and break the pane on the way', () => {
     const b = fresh(), u = b.unitsOf('player')[0], ways = jumps(b);
-    assert.ok(new Set(ways.map(w => w.to.glass)).size > 40, 'most ground floor windows are a way in');
+    const panes = b.store.parts.filter(p => p.kind === 'window' && !p.broken && p.level === 0).length; assert.ok(new Set(ways.map(w => w.to.glass)).size > panes * 0.6, 'most ground floor windows are a way in');
     const way = ways.find(w => !b.occupant(w.from.x, w.from.y, w.from.z) && !b.occupant(w.to.x, w.to.y, w.to.z) && b.store.links(w.from).every(l => l.kind !== 'walk' || l.x !== w.to.x || l.y !== w.to.y));
     Object.assign(u, way.from, { ap: 6 }); b.updateVisibility();
     const r = b.apply({ type: 'move', unitId: u.id, to: { x: way.to.x, y: way.to.y, z: way.to.z }, by: '*' });

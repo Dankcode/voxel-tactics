@@ -63,7 +63,7 @@ function doors(map) {
     }
     return out;
 }
-const carsIn = b => (b.props || []).some(p => WHEELS.has(p.kind)) || (b.rooms || []).some(r => r.set && (ROOM_SETS[r.set]?.scenes[r.scene] || []).some(p => WHEELS.has(p.kind)));
+export const carsIn = b => (b.props || []).some(p => WHEELS.has(p.kind)) || (b.rooms || []).some(r => r.set && (ROOM_SETS[r.set]?.scenes[r.scene] || []).some(p => WHEELS.has(p.kind)));
 const near = (net, x, y, r = 1.3) => { let hit = false; net.cover([x - r, y - r, x + r, y + r], i => { if (net.tied[i]) hit = true; }); return hit; };
 const sizeOf = p => { const [w, d] = PROPS[p.kind]?.size || [4.4, 1.9], a = (p.yaw || 0) * G.DEG, k = p.scale || 1; return { long: Math.max(w, d) * k, ring: G.place([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(q => [q[0] * k * 0.9, q[1] * k * 0.9]), { x: p.x, y: p.y, rot: p.yaw || 0 }), a }; };
 const crosses = (b, r) => { const [x0, y0, x1, y1] = Array.isArray(b) ? b : [b.x0, b.y0, b.x1, b.y1]; return x0 < r[2] && r[0] < x1 && y0 < r[3] && r[1] < y1; };
@@ -73,7 +73,7 @@ const apron = (net, d) => { const t = [-d.n[1], d.n[0]], w = Math.max(0, d.w / 2
 const served = (net, d) => near(net, d.x, d.y) && apron(net, d);
 const lotsOf = map => (map.ground || []).filter(g => !g.drive && !g.ramp && !g.court && (g.lane || g.surface === 'asphalt') && G.shapeArea(g).length);
 const lotTied = (net, g) => { let hit = false, some = false; net.fill(G.shapeArea(g), i => { if (net.wide[i] >= WIDE) some = true; if (net.tied[i]) hit = true; }); return hit || !some; };
-const empty = b => { b.props = (b.props || []).filter(p => !WHEELS.has(p.kind)); for (const r of b.rooms || []) if (r.set && (ROOM_SETS[r.set]?.scenes[r.scene] || []).some(p => WHEELS.has(p.kind))) { r.set = 'workshop'; r.scene = null; delete r.theme; } };
+export const empty = b => { b.props = (b.props || []).filter(p => !WHEELS.has(p.kind)); for (const r of b.rooms || []) if (r.set && (ROOM_SETS[r.set]?.scenes[r.scene] || []).some(p => WHEELS.has(p.kind))) { r.set = 'workshop'; r.scene = null; delete r.theme; } };
 export function settle(map) {
     const net = network(map), instead = ['sandbags', 'crates', 'rubble', 'barrier'];
     for (const p of map.props) if (WHEELS.has(p.kind) && !(p.h > 1) && !parked(net, p)) { p.kind = instead[Math.abs(Math.round(p.x * 3 + p.y * 7)) % instead.length]; delete p.tint; delete p.scale; delete p.art; }
@@ -90,11 +90,12 @@ export function stranded(map) {
     return out;
 }
 function routes(net) {
-    const { W, D, tied, open, far, way, wide } = net, best = new Float32Array(W * D * 4).fill(1e9), from = new Int32Array(W * D * 4).fill(-1), heap = [], push = (c, s) => { heap.push([c, s]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    const { W, D, tied, open, far, way, wide } = net, best = new Float32Array(W * D * 4).fill(1e9), from = new Int32Array(W * D * 4).fill(-1); let size = 0, costs = new Float64Array(4096), states = new Int32Array(4096);
+    const push = (c, s) => { if (size === costs.length) { const a = new Float64Array(size * 2), b = new Int32Array(size * 2); a.set(costs); b.set(states); costs = a; states = b; } let i = size++; while (i) { const p = (i - 1) >> 1; if (costs[p] <= c) break; costs[i] = costs[p]; states[i] = states[p]; i = p; } costs[i] = c; states[i] = s; };
+    const pop = () => { const c = costs[--size], s = states[size]; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i, v = c; if (l < size && costs[l] < v) { m = l; v = costs[l]; } if (r < size && costs[r] < v) m = r; if (m === i) break; costs[i] = costs[m]; states[i] = states[m]; i = m; } costs[i] = c; states[i] = s; };
     const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]]; for (let i = 0; i < W * D; i++) if (tied[i]) for (let d = 0; d < 4; d++) { best[i * 4 + d] = 0; push(0, i * 4 + d); }
-    while (heap.length) {
-        const [c, s] = pop(); if (c > best[s] + 1e-6) continue; const d = s & 3, i = s >> 2, x = i % W, y = (i - x) / W; if (c > 32) break;
+    while (size) {
+        const c = costs[0], s = states[0]; pop(); if (c > best[s] + 1e-6) continue; const d = s & 3, i = s >> 2, x = i % W, y = (i - x) / W; if (c > 32) break;
         for (let e = 0; e < 4; e++) { if ((e ^ d) === 2) continue; const u = x + DIR[e][0], v = y + DIR[e][1]; if (u < 0 || v < 0 || u >= W || v >= D) continue; const j = v * W + u; if (!open(j) && !(way[j] && wide[j] > 0.7)) continue; const step = tied[j] ? 0 : (way[j] ? 0.25 : 0.5) + (far[j] < 1.5 ? 0.2 : 0), k = c + step + (e === d || tied[i] ? 0 : 4), t = j * 4 + e; if (k < best[t] - 1e-6) { best[t] = k; from[t] = s; push(k, t); } }
     }
     return { best, from };

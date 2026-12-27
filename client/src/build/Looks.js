@@ -6,10 +6,12 @@ import { liquid } from './Liquids.js';
 const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 } };
 export const lightUniforms = uniforms;
 
+const TONES = [[/asphalt|road|roof|shingle|tar|pitched/, '#a9acad'], [/lawn|soil|moss|sand|gravel|ash/, '#c3c6c4']];
 export class Looks {
-    constructor(library) { this.library = library; this.cache = new Map(); this.waiting = new Set(); }
+    constructor(library, { bare = false } = {}) { this.bare = bare; this.library = library; this.cache = new Map(); this.waiting = new Set(); }
     key(look, extra = '') { return `${JSON.stringify(look)}|${extra}`; }
     get(look, { glass = false, instanced = false, wet = 0, ghost = null, near = true } = {}) {
+        if (this.bare && !glass && !look.liquid) return this.clay(look, near);
         const key = this.key(look, `${glass}${instanced}${wet}${ghost || ''}${near}`);
         let m = this.cache.get(key);
         if (m) return m;
@@ -32,6 +34,14 @@ export class Looks {
         litByGrid(m, near); if (ghost) ghosted(m);
         this.cache.set(key, m);
         return m;
+    }
+    clayColor(look, slot = '') {
+        const name = `${slot} ${look?.slot || ''} ${look?.sheet || ''} ${look?.tex || ''}`;
+        return TONES.find(([test]) => test.test(name))?.[1] || '#e2e4e2';
+    }
+    clay(look, near = true, slot = '') {
+        const color = this.clayColor(look, slot), key = `clay${color}|${near}`; let m = this.cache.get(key);
+        if (!m) this.cache.set(key, m = litByGrid(new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0 }), near)); return m;
     }
     ready() { return Promise.all([...this.waiting, sheetsReady()]).then(() => { surfaces.upload(this.library?.renderer); }); }
     dispose() { for (const m of this.cache.values()) m.dispose(); this.cache.clear(); }

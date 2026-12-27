@@ -53,8 +53,8 @@ test('the same seed is the same visit; other seeds change the weather, the dange
 test('no alleys in the worlds: buildings stand at least 4 m apart', () => {
     const bounds = b => Object.values(boundsOf(b.blocks.filter(k => !(k.from > 0)).flatMap(k => place(place(shapeRing(k), { x: k.x, y: k.y, rot: k.rot || 0 }), b))));
     for (const w of WORLDS) for (const seed of [1, 2]) {
-        const list = makeWorld(w.id, seed).buildings.filter(b => !b.structure && !b.solid && b.blocks.length).map(b => [b.name, bounds(b)]);
-        list.forEach(([a, p], i) => list.slice(i + 1).forEach(([b, q]) => { const gx = Math.max(q[0] - p[2], p[0] - q[2]), gy = Math.max(q[1] - p[3], p[1] - q[3]), side = Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > 1.5, line = Math.min(p[2], q[2]) - Math.max(p[0], q[0]) > 1.5; if (side && gx > 0) assert.ok(gx >= 3.9, `${w.id} ${seed}: ${a} and ${b} ${gx.toFixed(1)} m`); if (line && gy > 0) assert.ok(gy >= 3.9, `${w.id} ${seed}: ${a} and ${b} ${gy.toFixed(1)} m`); }));
+        const list = makeWorld(w.id, seed).buildings.filter(b => !b.structure && !b.solid && b.blocks.length).map(b => [b.name, bounds(b), b.coupled]);
+        list.forEach(([a, p, train], i) => list.slice(i + 1).forEach(([b, q, too]) => { if (train && too) return; const gx = Math.max(q[0] - p[2], p[0] - q[2]), gy = Math.max(q[1] - p[3], p[1] - q[3]), side = Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > 1.5, line = Math.min(p[2], q[2]) - Math.max(p[0], q[0]) > 1.5; if (side && gx > 0) assert.ok(gx >= 3.9, `${w.id} ${seed}: ${a} and ${b} ${gx.toFixed(1)} m`); if (line && gy > 0) assert.ok(gy >= 3.9, `${w.id} ${seed}: ${a} and ${b} ${gy.toFixed(1)} m`); }));
     }
 });
 

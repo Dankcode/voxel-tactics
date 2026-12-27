@@ -1,4 +1,5 @@
 import { makeShowroom, SHOWROOM } from '../build/Showroom.js';
+import { makePaintTest, PAINT_TEST } from '../build/PaintTest.js';
 import { makeWorld, WORLDS } from '../build/Worlds.js';
 import { checked } from '../build/Sites.js';
 import {buildParkDistrict,buildMallDistrict,buildDrainageDistrict,buildTerraceHeights,buildSuburbDistrict,buildDowntownDistrict,buildDocksideDistrict,buildHighwayDistrict} from './LargeDistricts.js';
@@ -25,6 +26,7 @@ export const MAPS = Object.freeze([
     ...Object.entries(MAP_THEMES).map(([id, t]) => ({ id: `made-${id}`, name: t.name, theme: t.theme, text: t.text, built: true, made: id, build: ({ seed = 1 } = {}) => missionFromMap(makeMap({ theme: id, seed }), { seed }) })),
     ...WORLDS.map(w => ({ id: `world-${w.id}`, name: w.name, theme: w.shelf, text: w.text, built: true, made: 'world', world: w.id, build: ({ seed = 1 } = {}) => { const map = makeWorld(w.id, seed); return checked.get(map) || missionFromMap(map, { seed }); } })),
     { ...SHOWROOM, built: true, made: 'showroom', build: ({ seed = 1 } = {}) => missionFromMap(makeShowroom(seed), { seed }) },
+    { ...PAINT_TEST, built: true, made: 'paint-test', build: ({ seed = 1 } = {}) => { const map = makePaintTest(seed); return checked.get(map) || missionFromMap(map, { seed }); } },
     ...BUILD_MAPS.map(map => ({ id: map.id, name: map.name, theme: map.theme || 'Built', text: map.text || '', built: true, build: opts => missionFromMap(map, opts) })),
     {id:'park-district',name:'Civic District',theme:'Large districts',text:'96 × 72 rectangle: street-level shop rows, lots and yards solved as parcel mixes.',build:buildParkDistrict},
     {id:'mall-district',name:'Market Arcade',theme:'Large districts',text:'96 × 72 L footprint: merged shopping interiors, retail parcels with their lots and service paths.',build:buildMallDistrict},

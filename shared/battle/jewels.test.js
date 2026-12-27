@@ -17,14 +17,14 @@ function face(b) {
     const walls = w.parts.filter(p => p.building === home.id && p.kind === 'wall' && p.outer && p.level === 0 && !p.low && !p.parapet).map(p => { const q = w.boxOf(p); return { c: [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2], flat: q[2] - q[0] > q[3] - q[1] }; }).sort((p, q) => Math.hypot(p.c[0] - mid[0], p.c[1] - mid[1]) - Math.hypot(q.c[0] - mid[0], q.c[1] - mid[1]));
     for (const q of walls) {
         const n = q.flat ? [0, Math.sign(q.c[1] - mid[1]) || 1] : [Math.sign(q.c[0] - mid[0]) || 1, 0];
-        const at = k => { const x = Math.floor(q.c[0] + n[0] * k), y = Math.floor(q.c[1] + n[1] * k), s = w.surfaces(x, y).find(s => s.headroom >= 2 && Math.abs(s.z - w.datum) < 1.5); return s && { x, y, z: s.z }; };
+        const at = k => { const x = Math.floor(q.c[0] + n[0] * k), y = Math.floor(q.c[1] + n[1] * k), s = w.surfaces(x, y).find(s => s.headroom >= 2 && Math.abs(s.z + 1 - home.floors[0]) < 1.5); return s && { x, y, z: s.z }; };
         const [foot, out, inside] = [at(1), at(5), at(-1.6)];
         if (foot && out && inside && b.sightLine({ x: out.x + 0.5, y: out.y + 0.5, h: out.z + 2.5 }, { x: foot.x + 0.5, y: foot.y + 0.5, h: foot.z + 1.5 })) return { foot, out, inside, mark: { x: q.c[0], y: q.c[1], h: foot.z + 2.2 } };
     }
     throw Error('no wall to stand at');
 }
-function yard(kit, { type = 'grenadier', primary = null, items = { powder_bomb: 3 }, squad = [type] } = {}) {
-    const b = createBattle(sanitizeDesc({ scenario: 'operation', operation: { plot: 'downtown' }, seed: 2, squad, kits: [kit], ...(primary ? { primaries: [primary] } : {}) })), u = b.unit('p0'), F = face(b);
+function yard(kit, { type = 'grenadier', primary = null, items = { powder_bomb: 3 }, squad = [type], place = ['highway_overpass', 1] } = {}) {
+    const b = createBattle(sanitizeDesc({ scenario: 'operation', operation: { plot: place[0] }, seed: place[1], squad, kits: [kit], ...(primary ? { primaries: [primary] } : {}) })), u = b.unit('p0'), F = face(b);
     let i = 0; for (const e of b.unitsOf('enemy')) { e.scattered = true; e.hp = e.maxHp = e.parts.torso.hp = e.parts.torso.max = 400; e.inventory = []; e.items = {}; if (i++) { const s = b.store.surfaces(1 + i * 2, 1).find(q => q.headroom >= 2); if (s) Object.assign(e, { x: s.x, y: s.y, z: s.z }); } }
     b.updateVisibility(); Object.assign(u, F.out); const foe = b.unitsOf('enemy')[0]; Object.assign(foe, F.inside);
     u.inventory = Object.entries(items).flatMap(([id, n]) => Array.from({ length: n }, (_, k) => ({ id: `${id}${k}`, itemId: id, x: (k % 3) * 2, y: Math.floor(k / 3) * 2, rotated: false })));
@@ -162,11 +162,11 @@ test('wrecking skills spend ruin and take buildings apart', () => {
 });
 
 test('one-of-a-kind weapons do what they say', () => {
-    const at = (type, primary) => { return meet(yard({}, { type, primary })); };
+    const at = (type, primary) => { return meet(yard({}, { type, primary, place: ['downtown', 2] })); };
     assert.equal(fire(at('grenadier', 'carpet_roll')).blasts, 5); assert.ok(fire(at('grenadier', 'thunderhead')).blasts >= 2);
-    const wall = (type, primary) => { const y = yard({}, { type, primary }), v = y.b.stats.voxelsDestroyed; go(y, { type: 'shoot', weaponId: primary, aim: { point: { x: y.F.inside.x + 0.5, y: y.F.inside.y + 0.5, h: y.F.inside.z + 2 } } }); return { n: y.b.stats.voxelsDestroyed - v, y }; };
+    const wall = (type, primary) => { const y = yard({}, { type, primary, place: ['downtown', 2] }), v = y.b.stats.voxelsDestroyed; go(y, { type: 'shoot', weaponId: primary, aim: { point: { x: y.F.inside.x + 0.5, y: y.F.inside.y + 0.5, h: y.F.inside.z + 2 } } }); return { n: y.b.stats.voxelsDestroyed - v, y }; };
     assert.ok(wall('marksman', 'long_goodbye').n >= 1); assert.ok(wall('vanguard', 'doorkicker').n >= 1);
-    const y = yard({ side: 'faultline_maul' }, { type: 'vanguard' }); Object.assign(y.foe, { x: y.u.x + 1, y: y.u.y, z: y.u.z }); assert.equal(go(y, { type: 'melee', weaponId: 'faultline_maul', targetId: y.foe.id }).filter(e => e.t === 'explosion').length, 5);
+    const y = yard({ side: 'faultline_maul' }, { type: 'vanguard', place: ['downtown', 2] }); Object.assign(y.foe, { x: y.u.x + 1, y: y.u.y, z: y.u.z }); assert.equal(go(y, { type: 'melee', weaponId: 'faultline_maul', targetId: y.foe.id }).filter(e => e.t === 'explosion').length, 5);
 });
 
 test('destroying things opens its own mechanics, and the same orders give the same battle', () => {

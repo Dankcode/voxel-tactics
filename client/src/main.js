@@ -146,7 +146,7 @@ async function showMenu(opts = {}) {
             <label class="check"><input id="m-arsenal" type="checkbox" ${arsenalInit ? 'checked' : ''}> Full arsenal for testing · all weapons, grenades and ammo</label>
             <label class="check"><input id="m-intel" type="checkbox" ${intelInit ? 'checked' : ''}> Intel co-op rules (experimental) · sensing roles, drones &amp; airstrike</label>
             <label id="m-support-row" ${intelInit ? '' : 'hidden'}>Match support <select id="m-support"><option value="carpet_bomb">Airstrike · three blasts in a square</option><option value="orbital_laser">Orbital Laser · long line cut</option></select></label>
-            <label>Interiors <select id="m-interiors">${[['textured', 'Textured'], ['blank', 'Blank meshes']].map(([v, t]) => `<option value="${v}" ${v === interiorStyle() ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+            <label>Interiors <select id="m-interiors">${[['textured', 'Textured'], ['blank', 'Blank meshes'], ['mesh', 'Whole map blank']].map(([v, t]) => `<option value="${v}" ${v === interiorStyle() ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
           </div>
         </details>
 

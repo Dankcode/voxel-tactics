@@ -1,107 +1,96 @@
-import { lookAt } from '../../../shared/build/Surfaces.js';
 import * as THREE from 'three';
 import * as G from '../../../shared/build/Geometry.js';
 import { SURFACES } from '../../../shared/build/Catalogue.js';
-import { ribbon, smoothPath } from '../../../shared/build/Compile.js';
-import { exits } from '../../../shared/build/Roads.js';
+import { DEFAULTS, FRAMES } from '../../../shared/build/FrameKinds.js';
+import { WEATHERS } from '../../../shared/content/hazards.js';
 import { Buffers } from './PartMesh.js';
+import { furnishSide } from './Beyond.js';
 
-const REACH = 24, FADE = 16;
-const FACADES = { downtown: ['brick:red', 'concrete_panel:grey', 'brick:brown', 'concrete_panel:warm', 'brick:buff'], brick: ['brick:red', 'brick:brown', 'brick:buff'], industrial: ['corrugated:grey', 'corrugated:olive', 'corrugated:blue', 'block:grey'], suburb: ['clapboard:white', 'stucco:cream', 'clapboard:sage', 'stucco:ochre'], timber: ['clapboard:white', 'clapboard:sand', 'clapboard:sage'], civic: ['ashlar:cream', 'ashlar:grey', 'brick:red'], lab: ['metal_panel:white', 'concrete_panel:dark', 'metal_panel:navy'] };
-const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const SIDES = ['n', 'e', 's', 'w'], OUT = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] }, WET = /water|acid|(?<!s)oil|molten|spring|sewage/, SOFT = /lawn|moss|soil|sand|snow|ash|gravel/;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const wave = (x, y) => Math.sin(x * 0.21 + 1.3) * Math.cos(y * 0.19) + 0.7 * Math.sin(x * 0.11 - y * 0.13);
+const ledge = (d, step, soft) => { const k = Math.floor(d / step); return step * (k + smooth(1 - soft, 1, d / step - k)); };
+const SEA = -1.3;
+const PROFILE = {
+    flat: () => 0, roll: (d, x, y) => 0.35 * smooth(0.5, 10, d) * (1.4 + 1.2 * wave(x, y)), hills: (d, x, y) => smooth(0.5, 11, d) * (2.1 + 1.4 * wave(x, y)), dunes: (d, x, y) => smooth(1, 7, d) * (0.7 + 0.8 * wave(x * 1.4, y * 1.1)),
+    bluff: (d, x, y) => Math.min(11 + wave(x, y), Math.max(0, ledge(Math.max(0, d - 0.7 + 0.5 * wave(x * 2.6, y * 2.3)), 2.6, 0.55) * 0.94)), drop: (d, x, y) => -Math.min(17, ledge(Math.max(0, d - 0.5 + 0.4 * wave(x * 2.3, y * 2.7)), 2.4, 0.6) * 1.7),
+    water: d => (d > 0 ? -3.4 : 0), river: (d, x, y) => (d > 0 ? -3.4 : 0) * (1 - smooth(13.5, 17.5, d + wave(x, y))) + 0.5 * smooth(16, 21, d), swamp: (d, x, y) => -0.62 * smooth(0.3, 2, d) + 0.75 * smooth(1, 4, d) * Math.max(-0.4, Math.sin(x * 0.52 + 2 * Math.sin(y * 0.23)) * Math.cos(y * 0.47 + 1.4 * Math.sin(x * 0.19))),
+    pond: (d, x, y) => -1.7 * smooth(0.3, 2.6, d - 0.7 - 0.7 * wave(x * 2.3, y * 2.1)), mound: (d, x, y) => Math.min(2.3, Math.max(0, d - 0.6) * 0.6) * (1 + 0.35 * wave(x * 2.1, y * 1.9)), pit: (d, x, y) => -Math.min(5.4, ledge(Math.max(0, d - 0.4 + 0.55 * wave(x * 3.1, y * 2.9)), 1.3, 0.6) * 1.7)
+};
+const POOL = { water: SEA, river: SEA, swamp: -0.34, pond: -0.4 };
 
 export function buildSurround(map, compiled, looks, painter) {
-    const { width: W, depth: D, base } = compiled, group = new THREE.Group(), bufs = new Buffers(), style = map.outside || 'streets', trees = [], ways = [...(map.roads || []), ...exits(map)];
-    group.userData.trees = trees; group.userData.bufs = bufs;
-    if (style === 'dark' || style === 'void') return group;
-    const voids = G.union((map.voids || []).map(v => G.shapeArea(v))), inVoid = (x, y) => x < 0 || y < 0 || x > W || y > D || G.pointInArea(voids, x, y);
-    const away = p => Math.hypot(Math.max(-p[0], 0, p[0] - W), Math.max(-p[1], 0, p[1] - D)), dark = p => Math.max(0, 1 - away(p) / FADE) ** 1.6;
-    const wet = /water|acid|(?<!s)oil|molten|spring|sewage/, edge = (x, y) => compiled.topAt(Math.max(0.05, Math.min(W - 0.05, x)), Math.max(0.05, Math.min(D - 0.05, y)));
-    if (style === 'roofs') towers(); else if (!voids.length && uneven()) slopes(); else land();
-    return group;
+    const group = new THREE.Group(), bufs = new Buffers(), trees = [], { width: W, depth: D, base } = compiled, style = map.outside || 'streets'; group.userData.trees = trees; group.userData.bufs = bufs;
+    if (style === 'dark' || style === 'void') return group; const voids = G.union((map.voids || []).map(v => G.shapeArea(v))); if (style === 'roofs') { towers(bufs, looks, painter, W, D, base, voids); return group; }
+    const list = map.frame?.sides || Object.fromEntries(SIDES.map((k, i) => [k, (DEFAULTS[style] || DEFAULTS.plain)[i]])), kinds = Object.fromEntries(SIDES.map(k => [k, FRAMES[list[k]] ? list[k] : 'plain'])), bites = (map.frame?.bites || []).map(b => ({ ...b, kind: FRAMES[b.kind] ? b.kind : 'grove' })), reach = Object.fromEntries(SIDES.map(k => [k, FRAMES[kinds[k]].reach]));
+    const edge = (x, y) => compiled.topAt(clamp(x, 0.05, W - 0.05), clamp(y, 0.05, D - 0.05)), soft = SOFT.test(map.surface || '') ? map.surface : (map.ground || []).find(g => SOFT.test(g.surface || ''))?.surface || 'lawn', lookOf = k => (SURFACES[k] || SURFACES.paving).look, sheet = kind => { const g = FRAMES[kind].ground; return lookOf(!g || g === 'lawn' ? soft : g === 'paving' && !SOFT.test(map.surface || 'paving') ? map.surface || 'paving' : g); };
+    const far = reach.w, top = reach.n, lines = (n, a, b) => { const out = []; for (let v = -a; v < -4; v += 2) out.push(v); for (let v = -4; v <= n + 4; v++) out.push(v); for (let v = n + 6; v <= n + b; v += 2) out.push(v); return out; }, X = lines(W, far + (far & 1), reach.e + (reach.e & 1)), Y = lines(D, top + (top & 1), reach.s + (reach.s & 1)), NX = X.length, NY = Y.length, N = NX * NY, i0 = X.indexOf(0), j0 = Y.indexOf(0);
+    const open = new Uint8Array((W + 2) * (D + 2)), play = (i, j) => i >= 0 && j >= 0 && i < W && j < D && !open[(j + 1) * (W + 2) + i + 1]; if (voids.length) for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) if (G.pointInArea(voids, i + 0.5, j + 0.5)) open[(j + 1) * (W + 2) + i + 1] = 1;
+    const hung = (map.frame?.hung || []).map(q => (Array.isArray(q) ? { box: q } : q)), firm = (i, j) => play(i, j) && !hung.some(({ box: [x, y, w, d] }) => i + 0.5 > x && j + 0.5 > y && i + 0.5 < x + w && j + 0.5 < y + d), flood = kind => POOL[shapeOf(kind)] === SEA; const inPlay = new Uint8Array(N), rim = new Uint8Array(N), src = new Int32Array(N).fill(-1), E = new Float32Array(N), dist = new Float32Array(N).fill(1e4), H = new Float32Array(N), wetAt = new Array(N).fill(null);
+    for (let j = 0; j <= D; j++) for (let i = 0; i <= W; i++) { const near = [[-1, -1], [0, -1], [-1, 0], [0, 0]].filter(([a, b]) => firm(i + a, j + b)); if (!near.length) continue; const n = (j + j0) * NX + i + i0; if (near.length === 4) { inPlay[n] = 1; continue; } const q = near.map(([a, b]) => edge(i + a + 0.5, j + b + 0.5)); rim[n] = 1; src[n] = n; dist[n] = 0; E[n] = q.reduce((s, v) => s + v.h, 0) / q.length; const wet = q.find(v => WET.test(v.surface)); if (wet) wetAt[n] = wet; }
+    const spreadFrom = (n, m) => { if (src[m] < 0) return; const s = src[m], d = Math.hypot(X[n % NX] - X[s % NX], Y[(n / NX) | 0] - Y[(s / NX) | 0]); if (d < dist[n]) { dist[n] = d; src[n] = s; } };
+    for (let pass = 0; pass < 2; pass++) { for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const n = j * NX + i; if (inPlay[n] || rim[n]) continue; if (i) spreadFrom(n, n - 1); if (j) { spreadFrom(n, n - NX); if (i) spreadFrom(n, n - NX - 1); if (i + 1 < NX) spreadFrom(n, n - NX + 1); } } for (let j = NY - 1; j >= 0; j--) for (let i = NX - 1; i >= 0; i--) { const n = j * NX + i; if (inPlay[n] || rim[n]) continue; if (i + 1 < NX) spreadFrom(n, n + 1); if (j + 1 < NY) { spreadFrom(n, n + NX); if (i) spreadFrom(n, n + NX - 1); if (i + 1 < NX) spreadFrom(n, n + NX + 1); } } }
+    const loose = []; for (let n = 0; n < N; n++) if (!inPlay[n] && !rim[n]) { E[n] = src[n] < 0 ? 0.12 : E[src[n]]; loose.push(n); }
+    for (let k = 0; k < 24; k++) for (let q = 0; q < loose.length; q++) { const n = loose[k & 1 ? loose.length - 1 - q : q], i = n % NX, j = (n / NX) | 0; let s = 0, c = 0; if (i && !inPlay[n - 1]) { s += E[n - 1]; c++; } if (i + 1 < NX && !inPlay[n + 1]) { s += E[n + 1]; c++; } if (j && !inPlay[n - NX]) { s += E[n - NX]; c++; } if (j + 1 < NY && !inPlay[n + NX]) { s += E[n + NX]; c++; } if (c) E[n] = s / c; }
+    const shapeOf = kind => FRAMES[kind].shape || 'flat', fade = WEATHERS[map.weather]?.haze ? 0.42 : map.brief ? 0.86 : 0.97, over = (x, y) => [Math.max(-y, 0), Math.max(x - W, 0), Math.max(y - D, 0), Math.max(-x, 0)], away = p => Math.hypot(Math.max(-p[0], 0, p[0] - W), Math.max(-p[1], 0, p[1] - D)), biteAt = (x, y) => bites.find(b => x >= b.x && y >= b.y && x <= b.x + b.w && y <= b.y + b.d);
+    const sideAt = (x, y) => { const o = over(x, y), t = [y, W - x, D - y, x], l = o.some(v => v > 0) ? o.map(v => -v) : t; return SIDES[l.indexOf(Math.min(...l))]; }, kindAt = (x, y) => { const b = biteAt(x, y); return b && x > 0 && y > 0 && x < W && y < D ? b.kind : kinds[sideAt(x, y)]; };
+    const bright = p => { const o = over(p[0], p[1]), d = Math.hypot(...o); if (d <= 0) return 1; let r = 0, w = 0; o.forEach((v, i) => { r += v * v * reach[SIDES[i]]; w += v * v; }); return 1 - smooth(3, r / w - 1, d) * fade; };
+    const waysOut = corridors(); for (const c of waysOut) c.fall = c.wet && shapeOf(kinds[c.side]) === 'drop'; const drowned = new Set(SIDES.filter(k => POOL[FRAMES[kinds[k]].shape] === SEA)), streams = waysOut.filter(c => c.wet && !drowned.has(c.side)), lanes = waysOut.filter(c => !c.wet);
+    const levels = Object.fromEntries(SIDES.map(k => { const w = waysOut.filter(c => c.wet && c.side === k).sort((a, b) => b.half - a.half)[0]; const rimH = () => { let lo = 1e3; for (let n = 0; n < N; n++) if (rim[n] && sideAt(X[n % NX], Y[(n / NX) | 0]) === k) lo = Math.min(lo, E[n]); return lo > 900 ? 0.12 : lo; }; return [k, map.frame?.level ?? (w && drowned.has(k) ? w.h : drowned.has(k) ? rimH() - 1.42 : null)]; })), seaLook = SIDES.map(k => waysOut.find(c => c.wet && c.side === k)?.look).find(Boolean) || map.sea || 'water';
+    const any = SIDES.some(k => flood(kinds[k])) || bites.some(b => flood(b.kind)) ? map.frame?.level ?? Object.values(levels).find(v => v != null) ?? SEA : null, poolNear = (x, y) => levelAt(x, y, 'sea') ?? SEA;
+    const lows = new Map(), lowest = b => { if (!lows.has(b)) { let lo = 1e3; for (let n = 0; n < N; n++) if (rim[n]) { const x = X[n % NX], y = Y[(n / NX) | 0]; if (x >= b.x - 0.1 && y >= b.y - 0.1 && x <= b.x + b.w + 0.1 && y <= b.y + b.d + 0.1) lo = Math.min(lo, E[n]); } lows.set(b, lo > 900 ? 0.12 : lo); } return lows.get(b); };
+    const shaped = (kind, d, x, y, e = 0.12) => { const h = PROFILE[shapeOf(kind)](d, x, y); if (shapeOf(kind) === 'pond') { const b = biteAt(x, y); return b ? h / 1.7 * (e - lowest(b) + 1.7) : h; } return flood(kind) && h < 0 ? h / 3.4 * Math.max(2, e - poolNear(x, y) + 2) : h; };
+    for (let n = 0; n < N; n++) {
+        if (inPlay[n]) continue; const x = X[n % NX], y = Y[(n / NX) | 0], d = dist[n], o = over(x, y), b = biteAt(x, y); if (rim[n]) { const wetSide = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].filter(([a, b]) => !firm(Math.floor(x + a), Math.floor(y + b))).every(([a, b]) => flood(kindAt(x + a, y + b))); H[n] = wetSide && !waysOut.some(c => !c.wet && Math.abs((x - c.p[0]) * c.u[0] + (y - c.p[1]) * c.u[1]) < 0.6 && Math.abs((x - c.p[0]) * c.u[1] - (y - c.p[1]) * c.u[0]) < c.half + 1) ? Math.min(E[n], poolNear(x, y) - 1.4) : E[n]; continue; } let h = 0, w = 0; o.forEach((v, i) => { if (v > 0) { h += v * v * shaped(kinds[SIDES[i]], d, x, y, E[n]); w += v * v; } }); h = w ? h / w : shaped(b ? 'grove' : kinds[sideAt(x, y)], d, x, y, E[n]);
+        if (b && !w) { const inner = Math.min(b.y ? 9 : y, b.x ? 9 : x, b.x + b.w < W ? 9 : W - x, b.y + b.d < D ? 9 : D - y), t = smooth(0, 3, inner); h = shaped(b.kind, d, x, y, E[n]) * t + shaped(kinds[sideAt(x, y)], d, x, y, E[n]) * (1 - t); } let e = E[n]; if (h < -3 && w && any == null) e = Math.min(e, 0.12 + (e - 0.12) * (1 - smooth(1, 8, d)));
+        for (const c of waysOut) { const t = (x - c.p[0]) * c.u[0] + (y - c.p[1]) * c.u[1], q = Math.abs((x - c.p[0]) * c.u[1] - (y - c.p[1]) * c.u[0]) - c.half; if (t < 0.01 || c.wet && (drowned.has(c.side) || c.fall)) continue; if (q < 4.5) { const f = q <= 0.8 ? 0 : smooth(0.8, 4.5, q), z = c.wet ? c.h - 0.7 : c.h - 0.1; e = z * (1 - f) + e * f; h *= f; } }
+        H[n] = e + h;
+    }
+    const ground = (x, y) => { const i = clamp(seek(X, x), 0, NX - 2), j = clamp(seek(Y, y), 0, NY - 2), u = clamp((x - X[i]) / (X[i + 1] - X[i]), 0, 1), v = clamp((y - Y[j]) / (Y[j + 1] - Y[j]), 0, 1), n = j * NX + i; return (H[n] * (1 - u) + H[n + 1] * u) * (1 - v) + (H[n + NX] * (1 - u) + H[n + NX + 1] * u) * v; };
+    const gap = (x, y) => { const i = clamp(seek(X, x), 0, NX - 1), j = clamp(seek(Y, y), 0, NY - 1), n = j * NX + i; if (inPlay[n]) return 0; return Math.min(dist[n], dist[Math.min(N - 1, n + 1)], dist[Math.min(N - 1, n + NX)]); };
+    const flatUv = p => [p[0], p[1]]; looks.crag = cragLook(map, soft);
+    const normal = n => { const i = n % NX, j = (n / NX) | 0, a = i && !inPlay[n - 1] ? n - 1 : n, b = i + 1 < NX && !inPlay[n + 1] ? n + 1 : n, c = j && !inPlay[n - NX] ? n - NX : n, d = j + 1 < NY && !inPlay[n + NX] ? n + NX : n, v = [a === b ? 0 : (H[a] - H[b]) / (X[b % NX] - X[a % NX]), c === d ? 0 : (H[c] - H[d]) / (Y[(d / NX) | 0] - Y[(c / NX) | 0]), 1], l = Math.hypot(...v); return v.map(q => q / l); };
+    const cellOpen = (i, j) => !firm(X[i], Y[j]) || X[i] < 0 || Y[j] < 0 || X[i] >= W || Y[j] >= D;
+    for (let j = 0; j + 1 < NY; j++) for (let i = 0; i + 1 < NX; i++) {
+        if (!cellOpen(i, j)) continue; const n = j * NX + i, q = [n, n + 1, n + NX + 1, n + NX], deckOver = play(X[i], Y[j]) ? 1.3 : 0, pts = q.map(k => [X[k % NX], Y[(k / NX) | 0], base + H[k] - deckOver]), cx = (pts[0][0] + pts[2][0]) / 2, cy = (pts[0][1] + pts[2][1]) / 2, kind = kindAt(cx, cy), pool = levelAt(cx, cy, kind), under = pool != null && q.every(k => H[k] < pool - 1), hi = Math.max(...q.map(k => H[k])), lo = Math.min(...q.map(k => H[k])), size = X[i + 1] - X[i];
+        const flat = FRAMES[kind].shape == null, steep = hi - lo > size * 0.85, ns = flat && !steep ? null : q.map(normal); if (!under) painter.out(bufs, steep ? 'crag' : sheet(kind), looks, [0, 0, 1], pts, steep ? p => [p[0] + p[2] * 0.6, p[1] + p[2] * 0.6] : flatUv, p => bright(p) * depthShade(p), ns);
+        if (pool != null && lo < pool) painter.out(bufs, poolLook(kind), looks, [0, 0, 1], pts.map(p => [p[0], p[1], base + pool]), flatUv, bright);
+    }
+    skirts(); for (const c of lanes) strip(c, 0.02); for (const c of streams) strip(c, 0);
+    const site = { map, W, D, base, bufs, looks, painter, trees, bites, kinds, reach, ground, gap, bright, sideAt, biteAt, kindAt, lanes, streams, edge, rims: rims(), soft: lookOf(soft), over, drowned, level: k => levels[k] ?? map.frame?.level ?? Object.values(levels).find(v => v != null) ?? SEA, colossi: map.colossi || [] };
+    for (const k of SIDES) furnishSide(site, k); bites.forEach(b => furnishSide(site, null, b)); return group;
 
-    function uneven() { for (let i = 0.5; i < W; i++) for (const y of [0, D]) if (Math.abs(edge(i, y).h - 0.12) > 0.5) return true; for (let i = 0.5; i < D; i++) for (const x of [0, W]) if (Math.abs(edge(x, i).h - 0.12) > 0.5) return true; return false; }
-    function slopes() {
-        const X0 = -REACH, Y0 = -REACH, NX = W + 2 * REACH + 1, NY = D + 2 * REACH + 1, at = (x, y) => (y - Y0) * NX + x - X0, h = new Float32Array(NX * NY), fixed = new Uint8Array(NX * NY), clampX = x => Math.max(0, Math.min(W, x)), clampY = y => Math.max(0, Math.min(D, y));
-        const rim = new Map(), side = (x, y) => { const k = `${x},${y}`; if (!rim.has(k)) { const near = [[-0.2, -0.2], [0.2, 0.2], [0.2, -0.2], [-0.2, 0.2]].map(([i, j]) => edge(x + i, y + j)); rim.set(k, { h: near.reduce((n, q) => n + q.h, 0) / 4, way: near.some(q => q.way) ? near.find(q => q.way) : null, wet: near.filter(q => wet.test(q.surface)).length > 1 ? near.find(q => wet.test(q.surface)) : null }); } return rim.get(k); };
-        for (let y = Y0; y < Y0 + NY; y++) for (let x = X0; x < X0 + NX; x++) { const i = at(x, y), inside = x >= 0 && y >= 0 && x <= W && y <= D, q = side(clampX(x), clampY(y)); if (inside && x > 0 && y > 0 && x < W && y < D) { fixed[i] = 2; continue; } h[i] = q.wet ? q.wet.h : q.way ? q.way.h : q.h; if (inside || q.way || q.wet) fixed[i] = 1; }
-        const far = (x, y) => Math.hypot(x - clampX(x), y - clampY(y));
-        for (let n = 0; n < 40; n++) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const u = n % 2 ? NX - 1 - i : i, v = n % 4 > 1 ? NY - 1 - j : j, k = v * NX + u; if (fixed[k]) continue; let sum = 0, c = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const p = u + a, q = v + b; if (p < 0 || q < 0 || p >= NX || q >= NY || fixed[q * NX + p] === 2) continue; sum += h[q * NX + p]; c++; } if (c) h[k] = sum / c; }
-        const lane = new Float32Array(NX * NY).fill(1e3); for (let k = 0; k < NX * NY; k++) if (fixed[k]) lane[k] = 0; for (const dir of [1, -1]) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const u = dir > 0 ? i : NX - 1 - i, v = dir > 0 ? j : NY - 1 - j, k = v * NX + u; if (u - dir >= 0 && u - dir < NX) lane[k] = Math.min(lane[k], lane[k - dir] + 1); if (v - dir >= 0 && v - dir < NY) lane[k] = Math.min(lane[k], lane[k - dir * NX] + 1); }
-        const rise = style === 'hills' ? 1 : 0.35, z = (x, y) => { const k = at(x, y), f = lane[k]; return base + h[k] + (fixed[k] ? 0 : rise * smooth(0.5, 10, f) * (1.4 + 1.2 * Math.sin(x * 0.21 + 1.3) * Math.cos(y * 0.19) + 0.9 * Math.sin(x * 0.11 - y * 0.13))); };
-        const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), normal = (x, y) => { const n = [z(cl(x - 1, X0, X0 + NX - 1), y) - z(cl(x + 1, X0, X0 + NX - 1), y), z(x, cl(y - 1, Y0, Y0 + NY - 1)) - z(x, cl(y + 1, Y0, Y0 + NY - 1)), 2], l = Math.hypot(...n); return n.map(v => v / l); }, own = (SURFACES[map.surface] || SURFACES.paving).look, kinds = map.outsideTrees || ['tree_round', 'tree_conifer', 'tree_birch', 'tree_oak'];
-        for (let y = Y0; y < Y0 + NY - 1; y++) for (let x = X0; x < X0 + NX - 1; x++) {
-            if (x >= 0 && y >= 0 && x < W && y < D) continue; const q = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]], near = edge(x + 0.5, y + 0.5), flat = near.way || wet.test(near.surface);
-            painter.out(bufs, flat ? near.look : own, looks, [0, 0, 1], q.map(p => [...p, flat ? base + near.h : z(...p)]), p => [p[0], p[1]], dark, flat ? null : q.map(p => normal(...p)));
-            const r = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1; if (kinds.length && r > 0.955 && lane[at(x, y)] > 1.5 && far(x, y) > 1.6 && far(x, y) < FADE * 0.85) trees.push({ art: map.outsideArt, pieces: [[kinds[Math.floor(r * 1000) % kinds.length], 0, 0, 0]], at: [x + 0.5, y + 0.5, z(x, y) - 0.12], rot: r * 9999 % 360, scale: 0.9 + (r * 77 % 0.4), shade: Math.max(0.2, dark([x, y])) });
+    function depthShade(p) { return p[2] - base < -1.5 ? clamp(1 + (p[2] - base + 1.5) / 14, 0.12, 1) : 1; }
+    function levelAt(x, y, kind) { const pool = POOL[shapeOf(kind)]; if (pool == null) return any == null || /drop|pit/.test(shapeOf(kind)) ? null : any; if (pool !== SEA) { const b = shapeOf(kind) === 'pond' && biteAt(x, y); return b ? lowest(b) + pool : ground(x, y) > 1.2 ? null : pool + 0.12; } return levels[sideAt(x, y)] ?? map.frame?.level ?? Object.values(levels).find(v => v != null) ?? SEA; }
+    function poolLook(kind) { const s = shapeOf(kind); return s === 'water' || s === 'river' ? seaLook : s === 'swamp' ? (looks.bog ||= { ...(looks[seaLook] || {}), color: looks[seaLook]?.color ? mixHex(looks[seaLook].color, '#3c4326') : '#3c4326', liquid: looks[seaLook]?.liquid || 'calm', rough: 0.5 }, 'bog') : seaLook; }
+    function corridors() {
+        const out = []; for (const side of SIDES) {
+            const flat = side === 'n' || side === 's', L = flat ? W : D; let run = null; const end = a => { if (!run) return; run.half = (a - run.a) / 2; const mid = (a + run.a) / 2; run.p = side === 'n' ? [mid, 0] : side === 's' ? [mid, D] : side === 'w' ? [0, mid] : [W, mid]; run.u = OUT[side]; if (run.half > 0.9 && (run.wet || run.half < 6)) out.push(run); run = null; };
+            for (let a = 0.25; a < L; a += 0.5) { const x = flat ? a : side === 'w' ? 0.15 : W - 0.15, y = flat ? (side === 'n' ? 0.15 : D - 0.15) : a, ok = play(Math.floor(x), Math.floor(y)), q = ok ? edge(x, y) : null, wet = q && WET.test(q.surface), key = q && (q.way || wet) ? `${q.surface}|${q.h.toFixed(2)}` : null; if (run && run.key !== key) end(a - 0.25); if (key && !run) run = { side, a: a - 0.25, key, h: q.h, look: q.look, surface: q.surface, wet }; } end(L);
+        } return out;
+    }
+    function strip(c, lift) {
+        const R = reach[c.side], v = [-c.u[1], c.u[0]]; for (let t = 0; t < R; t += 2) { const e = Math.min(R, t + 2), at = (d, w) => [c.p[0] + c.u[0] * d + v[0] * w, c.p[1] + c.u[1] * d + v[1] * w], q = [at(t, -c.half), at(e, -c.half), at(e, c.half), at(t, c.half)]; painter.out(bufs, c.look, looks, [0, 0, 1], q.map(p => [...p, base + (c.fall ? Math.min(c.h, ground(...p) + 0.16) : c.h) + lift]), flatUv, bright); if (!c.wet) for (const s of [-1, 1]) { const n = [v[0] * s, v[1] * s, 0], a = at(t, c.half * s), b = at(e, c.half * s), w = s > 0 ? [b, a] : [a, b]; painter.out(bufs, 'kerb', looks, n, [[...w[0], base + c.h - 0.9], [...w[1], base + c.h - 0.9], [...w[1], base + c.h + lift], [...w[0], base + c.h + lift]], null, bright); } }
+    }
+    function borders(fn) { for (let j = 0; j <= D; j++) for (let i = 0; i < W; i++) { const a = play(i, j - 1), b = play(i, j); if (a !== b) fn([i, j], [i + 1, j], [0, a ? 1 : -1]); } for (let i = 0; i <= W; i++) for (let j = 0; j < D; j++) { const a = play(i - 1, j), b = play(i, j); if (a !== b) fn([i, j], [i, j + 1], [a ? 1 : -1, 0]); } }
+    function skirts() {
+        borders((a, b, n) => { const m = [(a[0] + b[0]) / 2 - n[0] * 0.08, (a[1] + b[1]) / 2 - n[1] * 0.08], up = compiled.topAt(...m).h, node = p => (p[1] + j0) * NX + p[0] + i0, out = p => H[node(p)], low = Math.min(out(a), out(b), up), pool = levelAt(m[0] + n[0], m[1] + n[1], kindAt(m[0] + n[0] * 0.6, m[1] + n[1] * 0.6)), foot = pool == null ? low : Math.min(low, pool - 0.4); const span = hung.find(({ box: [x, y, w, d] }) => m[0] > x && m[1] > y && m[0] < x + w && m[1] < y + d); if (span) { quad(a, b, n, up - (span.edge ?? 1.1), up); } else if (up - foot > 0.02) { quad(a, b, n, foot, up); } else if (Math.max(out(a), out(b)) - up > 0.02) quad(b, a, [-n[0], -n[1]], up, null, out); });
+        for (const { box: [x, y, w, d], edge: e = 1.1, posts = 'pier' } of hung) {
+            const up = compiled.topAt(x + w / 2, y + d / 2).h; painter.out(bufs, 'bank', looks, [0, 0, -1], [[x, y, base + up - e], [x, y + d, base + up - e], [x + w, y + d, base + up - e], [x + w, y, base + up - e]], flatUv, () => 0.4); if (!posts) continue; const long = w >= d, L = long ? w : d, T = long ? d : w, gapped = posts === 'pile' ? 4 : 9, n = Math.max(1, Math.round(L / gapped)), r = posts === 'pile' ? 0.22 : 0.8;
+            for (let i = 0; i < n; i++) for (const s of posts === 'pile' ? [0.5, T / 2, T - 0.5] : [T * 0.2, T * 0.8]) { const a = (i + 0.5) * L / n, cx = long ? x + a : x + s, cy = long ? y + s : y + a, foot = Math.min(ground(cx, cy), up - 2); painter.prism(bufs, posts === 'pile' ? 'wood:#5a4a3a' : 'bank', looks, G.rectRing([cx - r, cy - r, r * 2, r * 2]), base + foot - 0.4, base + up - e, { top: false, shade: q => 0.75 * depthShade(q) }); }
         }
+        function quad(a, b, n, z0, z1, fn) { const [p, q] = (b[1] - a[1]) * n[0] - (b[0] - a[0]) * n[1] > 0 ? [a, b] : [b, a]; painter.out(bufs, 'bank', looks, [...n, 0], [[...p, base + z0], [...q, base + z0], [...q, base + (fn ? fn(q) : z1)], [...p, base + (fn ? fn(p) : z1)]], null, () => 0.78); }
     }
-    function towers() {
-        const deep = -26;
-        for (const poly of G.subtract(G.area([[0, 0], [W, 0], [W, D], [0, D]]), voids)) painter.prism(bufs, 'wall', looks, poly[0], deep, base - 3.4, { top: false, shade: q => 0.05 + 0.5 * smooth(deep, base, q[2]) });
-        for (let i = -3; i < W / 14 + 3; i++) for (let j = -3; j < D / 14 + 3; j++) {
-            const x = i * 14 + 1.5, y = j * 14 + 1.5; if (x + 11 > -3 && x < W + 3 && y + 11 > -3 && y < D + 3) continue;
-            const top = base - 5 - ((i * 7 + j * 13 + 90) % 6) * 1.7;
-            painter.prism(bufs, 'wall', looks, G.rectRing([x, y, 11, 11]), deep, top, { shade: q => 0.04 + 0.3 * dark([Math.max(-9, Math.min(W + 9, q[0])), Math.max(-9, Math.min(D + 9, q[1]))]) * smooth(deep, top, q[2]) });
-        }
+    function rims() {
+        const runs = [], keep = new Map(); borders((a, b, n) => { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], h = compiled.topAt(m[0] - n[0] * 0.1, m[1] - n[1] * 0.1).h, kind = kindAt(m[0] + n[0] * 0.6, m[1] + n[1] * 0.6), at = [m[0] + n[0] * 0.2, m[1] + n[1] * 0.2], busy = waysOut.some(c => (at[0] - c.p[0]) * c.u[0] + (at[1] - c.p[1]) * c.u[1] > -0.5 && Math.abs((at[0] - c.p[0]) * c.u[1] - (at[1] - c.p[1]) * c.u[0]) < c.half + 0.4 && n[0] === c.u[0] && n[1] === c.u[1]); if (busy) return; const key = `${n}|${n[0] ? a[0] : a[1]}|${h.toFixed(2)}|${kind}`, last = keep.get(key); if (last && last.b[0] === a[0] && last.b[1] === a[1]) last.b = b; else { const r = { a, b, n, h, kind }; runs.push(r); keep.set(key, r); } }); return runs;
     }
-    function land() {
-        const outer = G.area([[-REACH, -REACH], [W + REACH, -REACH], [W + REACH, D + REACH], [-REACH, D + REACH]]), inner = G.subtract(G.area([[0, 0], [W, 0], [W, D], [0, D]]), voids);
-        const extended = ways.map(r => {
-            const p = smoothPath(r.path, r.curve !== false), far = (a, b) => { const l = G.dist(a, b) || 1; return [b[0] + (b[0] - a[0]) / l * 40, b[1] + (b[1] - a[1]) / l * 40]; };
-            const out = q => q[0] <= 0.5 || q[1] <= 0.5 || q[0] >= W - 0.5 || q[1] >= D - 0.5, path = [...(out(p[0]) ? [far(p[1], p[0])] : []), ...p, ...(out(p.at(-1)) ? [far(p.at(-2), p.at(-1))] : [])];
-            return { road: ribbon(path, r.width || 7), walk: ribbon(path, (r.width || 7) + 2 * (r.lane ? 0.6 : Math.max(2, r.walk ?? 2))) };
-        });
-        const roads = G.intersect(G.subtract(G.union(extended.map(e => e.road)), inner), outer), looksOf = r => (SURFACES[r.surface || 'asphalt'] || SURFACES.asphalt).look, keep = G.union(extended.map(e => e.walk));
-        const lay = (a, slot, h) => { for (const t of G.tiles(a, 3)) for (const poly of t) for (const ring of G.convexPieces(poly)) painter.out(bufs, slot, looks, [0, 0, 1], ring.map(p => [...p, h]), p => [p[0], p[1]], dark); };
-        extended.forEach((e, i) => lay(G.intersect(G.subtract(e.road, inner, ...extended.slice(i + 1).map(o => o.road)), outer), looksOf(ways[i]), base + (ways[i].lane ? ways[i].h : 0)));
-        const slot = (SURFACES[map.surface] || SURFACES.paving).look;
-        if (style === 'hills') { hills(slot, keep); return; }
-        if (style === 'sea') { lay(G.subtract(outer, inner, roads), map.sea || 'water', base - 0.9 + 0.14); skirt(); return; }
-        lay(G.subtract(outer, inner, roads), slot, base + 0.12);
-        if (style === 'plain') { scatter(); return; }
-        const blocks = [];
-        for (let i = -1; i < Math.ceil(W / 13) + 1; i++) blocks.push([i * 13 + 1, -15, 10, 8, i], [i * 13 + 3, D + 7, 10, 8, i + 40]);
-        for (let j = 0; j < Math.ceil(D / 13); j++) blocks.push([-15, j * 13 + 1, 8, 10, j + 80], [W + 7, j * 13 + 3, 8, 10, j + 120]);
-        for (const [x, y, w, d, seed] of blocks) {
-            const ring = G.rectRing([x, y, w, d]);
-            if (keep.length && G.intersect(G.area(ring), keep).length) continue;
-            const faces = FACADES[map.skin?.extends || map.skin] || FACADES.downtown, h = 3.4 + ((seed * 7 + 3) % 5) * 0.55, k = q => Math.min(0.62, dark(q) + 0.05) * (0.55 + 0.45 * Math.min(1, (q[2] - base) / 2));
-            painter.prism(bufs, faces[(seed * 5 + 1) % faces.length], looks, ring, base, base + h, { shade: k }); painter.prism(bufs, 'tar:black', looks, G.rectRing([x - 0.12, y - 0.12, w + 0.24, d + 0.24]), base + h, base + h + 0.16, { shade: q => k(q) * 0.7 }); windows([x, y, w, d], h, seed);
-        }
-    }
-    function windows([x, y, w, d], h, seed) {
-        looks.lit_window ||= { color: '#ffca80', rough: 0.9, glow: 0.85 }; const sides = [[[x, y], [1, 0], w, [0, -1]], [[x, y + d], [1, 0], w, [0, 1]], [[x, y], [0, 1], d, [-1, 0]], [[x + w, y], [0, 1], d, [1, 0]]];
-        sides.forEach(([o, u, L, n], s) => {
-            const mid = [o[0] + u[0] * L / 2 + n[0] * 2, o[1] + u[1] * L / 2 + n[1] * 2]; if (away(mid) > away([x + w / 2, y + d / 2])) return; const count = Math.floor((L - 1.2) / 2.3);
-            for (let i = 0; i < count; i++) for (const z of h > 5 ? [0.9, 3.5] : [1]) {
-                const at = 0.6 + (L - 1.2) * (i + 0.5) / count, a = at - 0.55, b = at + 0.55, p = (t, v) => [o[0] + u[0] * t + n[0] * 0.03, o[1] + u[1] * t + n[1] * 0.03, base + v], lit = (seed * 13 + s * 5 + i * 7 + z * 3 | 0) % 9 < 2, quad = [p(a, z), p(b, z), p(b, z + 1.35), p(a, z + 1.35)];
-                painter.out(bufs, lit ? 'lit_window' : 'pane', looks, [...n, 0], quad, null, q => (lit ? Math.min(1, 0.25 + dark(q)) : Math.min(0.6, dark(q) + 0.05)));
-            }
-        });
-    }
-    function skirt() { for (const poly of inner0()) for (const ringPts of poly) ringPts.forEach((a, i) => { const b = ringPts[(i + 1) % ringPts.length], l = G.dist(a, b); if (l < 0.01 || !((a[0] < 0.1 && b[0] < 0.1) || (a[1] < 0.1 && b[1] < 0.1) || (a[0] > W - 0.1 && b[0] > W - 0.1) || (a[1] > D - 0.1 && b[1] > D - 0.1))) return; const n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0]; painter.out(bufs, 'bank', looks, n, [[...a, base - 1.2], [...b, base - 1.2], [...b, base + 0.12], [...a, base + 0.12]], null, q => 0.5 + 0.5 * (q[2] - base + 1.2) / 1.3); }); }
-    function inner0() { return G.subtract(G.area([[0, 0], [W, 0], [W, D], [0, D]]), voids); }
-    function scatter() {
-        const kinds = map.outsideTrees || ['tree_round', 'tree_oak', 'tree_conifer', 'tree_birch'], every = map.outsideGap || 5; if (!kinds.length) return;
-        for (let y = -14; y < D + 14; y += every) for (let x = -14; x < W + 14; x += every) { const q = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1, px = x + (q * 7 % 1 - 0.5) * every * 0.8, py = y + (q * 13 % 1 - 0.5) * every * 0.8; if (away([px, py]) < 1.6 || q < 0.3 || ways.some(r => { const a = r.path[0], b = r.path.at(-1), l = G.dist(a, b), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return Math.abs((px - a[0]) * u[1] - (py - a[1]) * u[0]) < (r.width || 7) / 2 + 2; })) continue; trees.push({ pieces: [[kinds[Math.floor(q * 997) % kinds.length], 0, 0, 0]], at: [px, py, base + 0.1], rot: q * 9999 % 360, scale: 0.85 + (q * 31 % 1) * 0.5, art: map.outsideArt, shade: 0.25 + 0.75 * dark([px, py]) }); }
-    }
-    function hills(slot, keep) {
-        const X0 = -REACH, Y0 = -REACH, NX = W + 2 * REACH + 1, NY = D + 2 * REACH + 1, far = new Float32Array(NX * NY).fill(1e9), at = (x, y) => (y - Y0) * NX + x - X0;
-        for (let y = Y0; y < Y0 + NY; y++) for (let x = X0; x < X0 + NX; x++) if (x >= 0 && y >= 0 && x <= W && y <= D && [[0.1, 0.1], [-0.1, 0.1], [0.1, -0.1], [-0.1, -0.1]].some(([i, j]) => !inVoid(x + i, y + j)) || G.pointInArea(keep, x, y)) far[at(x, y)] = 0;
-        const pass = (ys, xs, near) => { for (const y of ys) for (const x of xs) for (const [i, j, c] of near) if (x + i >= X0 && y + j >= Y0 && x + i < X0 + NX && y + j < Y0 + NY) far[at(x, y)] = Math.min(far[at(x, y)], far[at(x + i, y + j)] + c); };
-        const xs = Array.from({ length: NX }, (_, i) => X0 + i), ys = Array.from({ length: NY }, (_, i) => Y0 + i);
-        pass(ys, xs, [[-1, 0, 1], [0, -1, 1], [-1, -1, 1.414], [1, -1, 1.414]]); pass([...ys].reverse(), [...xs].reverse(), [[1, 0, 1], [0, 1, 1], [1, 1, 1.414], [-1, 1, 1.414]]);
-        const height = (x, y) => { const f = far[at(x, y)]; return base + 0.12 + smooth(0.5, 11, f) * (1.9 + 1.3 * Math.sin(x * 0.21 + 1.3) * Math.cos(y * 0.19) + 0.9 * Math.sin(x * 0.11 - y * 0.13)); };
-        const normal = (x, y) => { const c = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), n = [height(c(x - 1, X0, X0 + NX - 1), y) - height(c(x + 1, X0, X0 + NX - 1), y), height(x, c(y - 1, Y0, Y0 + NY - 1)) - height(x, c(y + 1, Y0, Y0 + NY - 1)), 2], l = Math.hypot(...n); return n.map(v => v / l); };
-        for (let y = Y0; y < Y0 + NY - 1; y++) for (let x = X0; x < X0 + NX - 1; x++) {
-            if (!inVoid(x + 0.5, y + 0.5)) continue;
-            const road = G.pointInArea(keep, x + 0.5, y + 0.5) && extendedRoad(x + 0.5, y + 0.5); if (road) continue;
-            const q = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]];
-            painter.out(bufs, slot, looks, [0, 0, 1], q.map(p => [...p, height(...p)]), p => [p[0], p[1]], dark, q.map(p => normal(...p)));
-            const r = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-            if (r > 0.972 && far[at(x, y)] > 2.5 && away([x, y]) < FADE * 0.8) (!map.outsideTrees || map.outsideTrees.length) && trees.push({ art: map.outsideArt, pieces: [[(map.outsideTrees || ['tree_round', 'tree_conifer', 'tree_birch', 'tree_oak'])[Math.floor(r * 1000) % (map.outsideTrees || [1, 1, 1, 1]).length], 0, 0, 0]], at: [x + 0.5, y + 0.5, height(x, y) - 0.1], rot: r * 9999 % 360, scale: 0.9 + (r * 77 % 0.4), shade: Math.max(0.2, dark([x, y])) });
-        }
-        function extendedRoad(x, y) { return ways.some(r => { const a = r.path[0], b = r.path.at(-1), l = G.dist(a, b), u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return Math.abs((x - a[0]) * u[1] - (y - a[1]) * u[0]) < (r.width || 7) / 2; }); }
-    }
+}
+const seek = (l, v) => { let a = 0, b = l.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (l[m] <= v) a = m; else b = m - 1; } return a; };
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), mixHex = (a, b, t = 0.5) => `#${rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+function cragLook(map, soft) { const own = map.skin?.looks?.[SURFACES[soft]?.look || soft], tone = own?.colors?.[0] || own?.color || { snow: '#a9b4bd', sand: '#a3835c', ash: '#5b5653', soil: '#6d5a45', gravel: '#7d7a72' }[soft] || '#77705f', dark = mixHex(tone, '#2c2925', 0.45); return { sheet: 'dirt', scale: 3.4, rough: 1, colors: [mixHex(tone, '#6f6a62', 0.45), mixHex(tone, '#a8a195', 0.35), dark] }; }
+function towers(bufs, looks, painter, W, D, base, voids) {
+    const deep = -26, dark = p => Math.max(0, 1 - Math.hypot(Math.max(-p[0], 0, p[0] - W), Math.max(-p[1], 0, p[1] - D)) / 16) ** 1.6;
+    for (const poly of G.subtract(G.area([[0, 0], [W, 0], [W, D], [0, D]]), voids)) painter.prism(bufs, 'wall', looks, poly[0], deep, base - 3.4, { top: false, shade: q => 0.05 + 0.5 * smooth(deep, base, q[2]) });
+    for (let i = -3; i < W / 14 + 3; i++) for (let j = -3; j < D / 14 + 3; j++) { const x = i * 14 + 1.5, y = j * 14 + 1.5; if (x + 11 > -3 && x < W + 3 && y + 11 > -3 && y < D + 3) continue; const top = base - 5 - ((i * 7 + j * 13 + 90) % 6) * 1.7; painter.prism(bufs, 'wall', looks, G.rectRing([x, y, 11, 11]), deep, top, { shade: q => 0.04 + 0.3 * dark([clamp(q[0], -9, W + 9), clamp(q[1], -9, D + 9)]) * smooth(deep, top, q[2]) }); }
 }

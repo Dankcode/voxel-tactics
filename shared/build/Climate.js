@@ -19,7 +19,9 @@ export const CLIMATES = Object.freeze({
     'spore-chapel': C('spores fog', 'tendril', 'toxic_water'), 'inverted-church': C('ash stars', 'shard'), 'tendril-sound': C('rain fog redrain', 'wave tendril', 'red_water'), 'red-tide': C('redrain dust', 'wave', 'red_water acid'),
     'three-towers': C('rain storm petals', 'shell', 'water'), 'lantern-canal': C('petals rain fireflies', 'wave', 'water'), 'sunken-temple': C('rain spores', 'tendril', 'toxic_water spring'), 'castle-gardens': C('petals rain storm', 'shell', 'water spring'),
     'dust-road': C('dust sandstorm', 'shell', 'oil'), 'hanging-monastery': C('snow fog petals', 'wave', 'ice_water spring'), 'plague-carnival': C('acidrain fog ash', 'tendril', 'toxic_water'), 'dragon-roost': C('embers ash', 'meteor', 'molten'),
-    'red-colony': C('sandstorm dust', 'meteor', 'oil'), 'hydroponic-ring': C('stars', 'vent'), 'chrome-suburb': C('stars acidrain storm', 'meteor', 'acid'), 'relay-moon': C('stars', 'meteor')
+    'red-colony': C('sandstorm dust', 'meteor', 'oil'), 'hydroponic-ring': C('stars', 'vent'), 'chrome-suburb': C('stars acidrain storm', 'meteor', 'acid'), 'relay-moon': C('stars', 'meteor'),
+    'toll-viaduct': C('fog rain storm', 'lightning'), 'last-ferry': C('fog rain storm', 'lightning'), 'four-ways': C('rain fog acidrain', 'shell', 'oil'), 'gate-tower': C('petals fog rain', 'lightning', 'spring'), 'winding-gorge': C('dust sandstorm stars', 'tremor'), 'the-courtyard': C('rain fog ash', 'shell'),
+    'the-sidings': C('rain fog blackrain', 'shell', 'oil'), 'finger-piers': C('fog rain storm', 'lightning', 'oil'), 'high-dam': C('rain fog snow', 'tremor'), 'night-express': C('snow blizzard fog', 'shard'), 'the-narrows': C('fog rain ash', 'shell'), 'the-stairs': C('petals stars rain', 'tremor')
 });
 const LANES = { quay: s => ({ x0: 0, y0: 24, x1: s.W, y1: 30, push: [0, -1] }), station: s => ({ x0: 0, y0: 17, x1: s.W, y1: 21.4 }) };
 const FOES = {
@@ -39,7 +41,7 @@ export function applyClimate(s, w, c) {
     const m = s.map; m.weather = c.weather; if (c.strikes) { m.strikes = c.strikes; if (STRIKES[c.strikes].lane) m.lane = LANES[w.layout](s); }
     if (c.liquid && c.liquid !== 'water') { for (const g of m.ground) if (g.surface === 'water') g.surface = c.liquid; for (const b of m.buildings) if (b.under === 'water') b.under = c.liquid; if (m.outside === 'sea') m.sea = c.liquid; }
     const mild = (CLIMATES[w.id]?.liquids || []).find(id => !harsh(id)) || 'water', o = m.objective, keep = [...m.spawns.player.flatMap(([x, y]) => [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].map(([a, b]) => [x + a, y + b])), ...(o?.zone ? [[o.zone.x0 + 1, o.zone.y0 + 1], [o.zone.x1 - 1, o.zone.y1 - 1], [(o.zone.x0 + o.zone.x1) / 2, (o.zone.y0 + o.zone.y1) / 2]] : []), ...(o?.item ? [[o.item.x, o.item.y]] : [])];
-    for (const g of m.ground) if (harsh(g.surface)) { const a = G.shapeArea(g); if (keep.some(p => G.pointInArea(a, ...p))) g.surface = mild; }
+    if (m.ground.some(g => harsh(g.surface) && keep.some(p => G.pointInArea(G.shapeArea(g), ...p)))) { for (const g of m.ground) if (harsh(g.surface)) g.surface = mild; if (harsh(m.sea)) m.sea = mild; }
     for (let n = 0, tries = 0; n < c.pools && tries < 70; tries++) if (pond(s, c.liquid)) n++;
 }
 const flat = m => m.ground.filter(g => g.surface && LIQUIDS[g.surface]);

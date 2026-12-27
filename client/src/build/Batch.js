@@ -115,7 +115,9 @@ class Bake {
 
     shell(slot, b, look, { cast = true, wet = 0, outdoor = false } = {}) {
         const verts = b.pos.length / 3; if (!b.idx.length) return;
-        const glass = slot === 'glass', damp = wet && outdoor ? wet : 0, own = glass || look.liquid || look.tex || (look.opacity ?? 1) < 1 || look.emissive && look.glow; cast = cast && !glass;
+        const glass = slot === 'glass';
+        if (this.batch.looks.bare && !glass && !look.liquid) look = { color: this.batch.looks.clayColor(look, slot), rough: 0.95 };
+        const damp = wet && outdoor ? wet : 0, own = glass || look.liquid || look.tex || (look.opacity ?? 1) < 1 || look.emissive && look.glow; cast = cast && !glass;
         if (own) {
             const c = this.chunk(`look|${JSON.stringify(look)}|${glass}|${damp}|${cast}`, () => ({ schema: 'plain', cast, cap: !glass, order: glass ? 3 : look.liquid ? 4 : 0, material: near => this.batch.looks.get(look, { glass, wet: damp, near }) })), at = c.n; c.grow(verts, b.idx.length); const { position: P, normal: N, uv: U, color: C } = c.data;
             for (let i = 0; i < verts; i++) { const j = at + i; for (let k = 0; k < 3; k++) { P[j * 3 + k] = b.pos[i * 3 + k]; N[j * 4 + k] = b.nor[i * 3 + k] * 127; C[j * 3 + k] = b.col[i * 3 + k]; } U[j * 2] = b.uv[i * 2]; U[j * 2 + 1] = b.uv[i * 2 + 1]; this.seen(c, b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]); }

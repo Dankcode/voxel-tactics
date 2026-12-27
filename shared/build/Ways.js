@@ -22,9 +22,14 @@ export function ways(b, level) {
 export const zones = (b, level) => ways(b, level).map(q => zone(q.p, q.n, q.w, q.pane));
 
 const ringOf = p => { const [w, d] = PROPS[p.kind].size, k = p.scale || 1, a = (p.yaw || 0) * G.DEG, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), u = (w * c + d * s) / 2 * k, v = (w * s + d * c) / 2 * k; return [p.x - u, p.y - v, p.x + u, p.y + v]; };
-export function clearOutside(map, heightAt, keep = () => false) {
+export function fronts(map, heightAt) {
     const free = [];
     for (const b of map.buildings || []) { if (!b.blocks?.length) continue; const F = levelHeights(b); for (let l = 0; l < F.length - 1; l++) for (const q of ways(b, l)) { if (q.inner) continue; const p = G.place([q.p], b)[0], n = G.rotatePt(q.n, (b.rot || 0) * G.DEG); if ([1, -1].some(k => Math.abs(heightAt(p[0] + n[0] * k, p[1] + n[1] * k) - F[l]) < 1.3)) free.push({ z: zone(p, n, q.w, q.pane), shut: /roller|garage/.test(q.kind) }); } }
+    return free;
+}
+export const inFront = (list, p) => !!PROPS[p.kind]?.mat && list.some(f => !f.shut && hit(ringOf(p), f.z));
+export function clearOutside(map, heightAt, keep = () => false) {
+    const free = fronts(map, heightAt);
     const before = map.props.length; map.props = map.props.filter(p => !PROPS[p.kind]?.mat || p.h > 1 || !free.some(f => hit(ringOf(p), f.z) && !keep(p, f))); return before - map.props.length;
 }
 

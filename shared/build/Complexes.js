@@ -63,9 +63,10 @@ const SOUTH = {
     }
 };
 
+const HIGH = new Set(['terrace', 'channel', 'bank', 'rail', 'rise', 'sea']);
 export const COMPLEXES = {
     complex: { size: [W, D], grow: null, make(s, w) {
-        const pickOf = (list, all) => s.pick(list?.length ? list : all), west = pickOf(w.west, ['channel', 'terrace', 'tanks']), north = pickOf(w.north, ['alley', 'bank', 'rail']), south = pickOf(w.south, ['rise', 'park', 'parking']), f = flipper(s, west === 'terrace' ? false : null), { x: X, b: B } = f; w.yards ||= ['unload', 'camp', 'dig', 'oak'];
+        const pickOf = (list, all) => { const l = list?.length ? list : all, high = l.filter(k => HIGH.has(k)); return s.pick(high.length && s.chance(0.8) ? high : l); }, west = pickOf(w.west, ['channel', 'terrace', 'tanks']), north = pickOf(w.north, ['alley', 'bank', 'rail']), south = pickOf(w.south, ['rise', 'park', 'parking']), f = flipper(s, west === 'terrace' ? false : null), { x: X, b: B } = f; w.yards ||= ['unload', 'camp', 'dig', 'oak'];
         const b = FACILITIES[w.facility || 'works'](s.c, w.site || {}), [fw, fd] = b.size; let fx = B(22, fw); if (fx + fw > W - 22 && f.on) fx = W - 22 - fw; const q = s.put(b, fx, FRONT - fd, 's', { id: 'objective' }), end = f.on ? W - q.x : q.x + q.w;
         s.road([[-4, Y], [W + 4, Y]]).road([[X(SIDE), -4], [X(SIDE), Y]]); junction(s, X(SIDE), Y, 'new'); s.ground({ x: B(end + 0.6, 78.4 - end), y: 24, w: R(78.4 - end), d: 16.4, surface: 'asphalt', h: 0.05 }); for (const y of [31]) s.lane(B(78.2, 2.8), y, 2.8, 5);
         const back = NORTH[north](s, w, f, q, b, west), side = WEST[west](s, w, f, q, b), low = SOUTH[south](s, w, f, q, b); void back;
