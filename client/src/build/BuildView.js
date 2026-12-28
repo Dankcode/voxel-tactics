@@ -3,7 +3,7 @@ import { resolveLooks, SKINS } from '../../../shared/build/Catalogue.js';
 import { hollowLook, lookAt, modelLook, repaintLook, themeOf } from '../../../shared/build/Surfaces.js';
 import { materialById } from '../../../shared/voxel/Materials.js';
 import { DEG, pointInArea, dist, lerp, planGap, offsetLine } from '../../../shared/build/Geometry.js';
-import { Looks, LightGrid, litByGrid, lightUniforms, nearCut, capMaterial } from './Looks.js';
+import { Looks, LightGrid, litByGrid, lightUniforms, nearCut, capMaterial, SIGHTS, STUB } from './Looks.js';
 import { Buffers, nearOf, PartPainter } from './PartMesh.js';
 import { modelMaterial, linear, surfaces } from './Sheets.js';
 import { Batch, SHOW } from './Batch.js';
@@ -92,6 +92,27 @@ export class BuildView {
         if (F && k) lightUniforms.uRoofs.value = this.roofs = shelter(this.store, this.compiled.base, this.roofs || null);
     }
     addTrace(id, x, y, h, r) { if (!this.blank) this.clutter.strike(this, id, x, y, h, r); }
+    lookFrom(points, camera, dt) {
+        const list = this.sights ||= new Map(), cam = camera.position, seen = new Set();
+        for (const p of points) {
+            seen.add(p.id); let s = list.get(p.id); if (!s) list.set(p.id, s = { id: p.id, on: 0, at: new THREE.Vector3(p.x, p.h, p.y) });
+            const far = Math.hypot(s.at.x - p.x, s.at.z - p.y) > 6 || Math.abs(s.at.y - p.h) > 1.6; if (far) s.at.set(p.x, p.h, p.y); else s.at.lerp(new THREE.Vector3(p.x, p.h, p.y), Math.min(1, dt * 12)); s.r = p.r; s.want = 1;
+        }
+        for (const s of list.values()) { if (!seen.has(s.id)) s.want = 0; s.on += (s.want - s.on) * Math.min(1, dt * 11); if (s.want && s.on > 0.985) s.on = 1; if (!s.want && s.on < 0.05) list.delete(s.id); }
+        let n = 0; for (const s of list.values()) {
+            if (n >= SIGHTS) break; const dx = cam.x - s.at.x, dz = cam.z - s.at.z, L = Math.hypot(dx, dz), up = cam.y - s.at.y; if (L < 0.5 || up < 1) continue; const u = [dx / L, dz / L];
+            uSight(n, s.at.x, s.at.y, s.at.z, s.r * s.on); lightUniforms.uSightTo.value[n].set(u[0], u[1], L / up, s.r * s.on - (1 - s.on) * 2); n++;
+        }
+        if (!this.earth) this.surveyEarth(); lightUniforms.uSights.value = n; lightUniforms.uEarthOn.value = this.buildingView?.under ? 0 : 1;
+    }
+    surveyEarth() {
+        const w = this.size[0] * 2, d = this.size[1] * 2, a = this.earth = new Uint8Array(w * d); for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) a[y * w + x] = Math.max(0, Math.min(255, Math.round(((this.groundTop(x / 2 + 0.25, y / 2 + 0.25) ?? 0) + 8) / 32 * 255)));
+        const m = this.earthMap = new THREE.DataTexture(a, w, d, THREE.RedFormat); m.unpackAlignment = 1; m.minFilter = m.magFilter = THREE.NearestFilter; m.needsUpdate = true; lightUniforms.uEarth.value = m;
+    }
+    earthAt(x, y) { const w = this.size[0] * 2, d = this.size[1] * 2; return this.earth[Math.max(0, Math.min(d - 1, Math.floor(y * 2))) * w + Math.max(0, Math.min(w - 1, Math.floor(x * 2)))] / 255 * 32 - 8; }
+    cutAway(x, y, h) {
+        const n = lightUniforms.uSights.value, cx = Math.floor(x) + 0.5, cy = Math.floor(y) + 0.5; for (let i = 0; i < n; i++) { const f = lightUniforms.uSight.value[i], to = lightUniforms.uSightTo.value[i], up = h - f.y; if (up < STUB || (x - f.x) * to.x + (y - f.z) * to.y < 0.3 || Math.abs((cy - f.z) * to.x - (cx - f.x) * to.y) > f.w) continue; if ((cx - f.x) * to.x + (cy - f.z) * to.y - up * to.z >= to.w || lightUniforms.uEarthOn.value && [up, up - STUB].some(k => this.earthAt(x - to.x * k * to.z, y - to.y * k * to.z) > f.y + 0.7)) continue; return true; } return false;
+    }
     addBite(spots) { if (!this.blank) this.clutter.bite(this, spots); }
     ownSkin(own) {
         const base = typeof this.map?.skin === 'string' ? this.map.skin : this.map?.skin?.extends;
@@ -345,11 +366,12 @@ export class BuildView {
     dispose() {
         this.gone = true; this.store.partListeners.delete(this.listener); for (const m of this.falling) { this.scrap(m.piece); m.done?.(); } this.falling = [];
         for (const g of this.groups.values()) for (const m of g.meshes) m.dispose(); this.batch.dispose();
-        this.clutter.dispose(); this.marks.dispose(); this.looks.dispose(); this.plain.dispose(); this.grid?.dispose(); this.parent.remove(this.group);
+        this.clutter.dispose(); this.marks.dispose(); this.earthMap?.dispose(); lightUniforms.uSights.value = 0; this.looks.dispose(); this.plain.dispose(); this.grid?.dispose(); this.parent.remove(this.group);
         for (const m of this.kitMats.values()) m.dispose();
         for (const g of [this.surround, this.colossi]) g?.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); this.weather?.userData.dispose?.();
     }
 }
+const uSight = (i, x, y, z, r) => lightUniforms.uSight.value[i].set(x, y, z, r);
 const SELF = { jersey: 'jersey', planter: 'planter', sandbags: 'sandbag', crate: 'crate', container: 'container', hedge: 'hedge', rock: 'rock', barrel: 'barrel_powder', bench: 'bench', bin: 'bin', dumpster: 'dumpster', pump: 'pump', pallet: 'pallet', drystone: 'drystone', table: 'desk' };
 
 class Marks {

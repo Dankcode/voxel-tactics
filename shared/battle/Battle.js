@@ -30,12 +30,13 @@ import { validateWreck, executeWreck, smashThrough } from './Wreckers.js';
 import { validateStrange, useStrange, onDeath, strangeRoundEnd } from './Strange.js';
 import { ABILITIES } from '../content/units.js';
 import { B } from '../content/balance.js';
-import { createUnit, alive, foes, hasStatus, addStatus, removeStatus, accuracyMult, mobilityPerAp, partArmor, facingToward, FACING_VEC, EYE, CHEST } from './Units.js';
+import { createUnit, standX, standY, alive, foes, hasStatus, addStatus, removeStatus, accuracyMult, mobilityPerAp, partArmor, facingToward, FACING_VEC, EYE, CHEST } from './Units.js';
 import { estimateShot, chooseMuzzle, chooseThrowOrigin, occupiedBy, sampleCone, sampleSalvoRay, recoilFrame, recoilStability, traceProjectile, traceCenterTrajectory, aimPointOf, partCentre, stepOutTiles, aimedUnit } from './Ballistics.js';
 import { Formations } from './Formations.js';
 import { validateDebug, applyDebug } from './DebugOps.js';
 import { createObjective, inZone, extractionOpen } from './Objectives.js';
 import { isPeekCell } from './Peek.js';
+import { fitStand } from './Stand.js';
 
 export const REJECT = Object.freeze(['not_your_turn', 'not_your_unit', 'unit_down', 'no_ap', 'unreachable', 'occupied', 'no_ammo', 'out_of_range',
     'no_item', 'no_target', 'bad_intent', 'no_will', 'battle_over', 'no_door', 'not_adjacent', 'formation_invalid', 'not_in_zone', 'formation_blocked', 'arms_disabled', 'legs_disabled',
@@ -157,8 +158,8 @@ export class Battle {
     get mixed() { return this.bands.length > 1; }
     occupant(x, y, z) { const near = this.store.build ? 0.9 : 1e-9; for (const u of this.units) if (u.footprint || WALKERS[u.type] ? alive(u) && occupiedCells(u).some(c => c.x === x && c.y === y && Math.abs(c.z - z) < near) : u.x === x && u.y === y && Math.abs(u.z - z) < near && alive(u)) return u; return null; }
     strayed(u, p) { return u.x !== p.x || u.y !== p.y || Math.abs(u.z - p.z) > 0.01; }
-    eye(u) { return { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + (WALKERS[u.type]?WALKERS[u.type].height+.2:EYE) }; }
-    chest(u) { return { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + (WALKERS[u.type]?.height??CHEST) }; }
+    eye(u) { return { x: standX(u), y: standY(u), h: u.z + 1 + (WALKERS[u.type]?WALKERS[u.type].height+.2:EYE) }; }
+    chest(u) { return { x: standX(u), y: standY(u), h: u.z + 1 + (WALKERS[u.type]?.height??CHEST) }; }
     roomOf(u) { return this.store.roomAt(u.x, u.y, u.z + 1); }
     distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 0.8); }
 
@@ -229,6 +230,13 @@ export class Battle {
             blocked: to => { const o = this.occupant(to.x, to.y, to.z); return (o && o.id !== u.id) || (u.side==='player' && (this.store.get(to.x,to.y,to.z+1)===MAT.door)); }
         });
     }
+    route(u, to, via = null) {
+        let from = u, cost = 0, path = null; for (const stop of [...(via || []), to]) {
+            const search = this.reach(from), k = nodeKey(stop), c = search.costs.get(k); if (c == null) return null;
+            const leg = pathTo(search, k); path = path ? [...path, ...leg.slice(1)] : leg; cost += c; from = { ...u, x: stop.x, y: stop.y, z: stop.z };
+        }
+        return { path, cost };
+    }
     hardLanding(u, fall) { return fall ? Math.min(u.hp - 1, Math.round((fall - 3) * B.fallDamagePerLevel * 0.8)) : 0; }
     landingDamage(u, path) { return Math.round((perksOf(u).fall ?? 1) * path.reduce((n, p, i) => n + (i && path[i - 1].z - p.z > 4 ? this.hardLanding(u, leapOf(this.store, path[i - 1], p, stepKind(this.store, path[i - 1], p))?.fall) : 0), 0)); }
     apForCost(u, cost) { return cost <= 0 ? 0 : Math.ceil(cost / this.mobility(u) - 1e-9); }
@@ -286,10 +294,7 @@ export class Battle {
         if (why) return { ok: false, reason: why };
         switch (intent.type) {
             case 'move': {
-                const search = this.reach(u);
-                const k = nodeKey(intent.to);
-                const cost = search.costs.get(k);
-                const path = pathTo(search, k), fall = this.landingDamage(u, path);
+                const { path, cost } = this.route(u, intent.to, intent.via), fall = this.landingDamage(u, path);
                 return { ok: true, path, cost, ap: this.apForCost(u, cost), cover: coverAgainstAll(this, intent.to, u), ...(fall ? { fall } : {}) };
             }
             case 'shoot': {
@@ -375,7 +380,8 @@ export class Battle {
                 if (group && group.leaderId === u.id && this.formations.blockedAt(group, t)) return 'formation_blocked';
                 const o = this.occupant(t.x, t.y, t.z); if (o && o.id !== u.id) return 'occupied';
                 if(WALKERS[u.type] && occupiedCells(u,t,this.store).some(c=>{const v=this.occupant(c.x,c.y,c.z);return v&&v.id!==u.id;}))return 'occupied';
-                const cost = this.reach(u).costs.get(nodeKey(t));
+                if (intent.via != null && (!Array.isArray(intent.via) || intent.via.length > 6 || intent.via.some(v => ![v?.x, v?.y, v?.z].every(Number.isFinite)))) return 'bad_intent';
+                const cost = intent.via?.length ? this.route(u, t, intent.via)?.cost : this.reach(u).costs.get(nodeKey(t));
                 if (cost == null) return this.reach(u, this.moveBudget(u) * 4 + 8).costs.has(nodeKey(t)) ? 'no_ap' : 'unreachable';
                 if (this.apForCost(u, cost) > u.ap + u.moveOnlyAp) return 'no_ap';
                 return null;
@@ -547,7 +553,7 @@ export class Battle {
             case 'endTurn': this.endTurn(intent.side); break;
             case 'debug': applyDebug(this, intent); break;
             case 'owners': Object.assign(this.supportChoices,intent.supports||{}); for (const [id, owner] of Object.entries(intent.owners)) { const x = this.unit(id); if (x && x.side === 'player') x.owner = owner; } this.emit({ t: 'owners', owners: intent.owners }); break;
-            case 'move': this.doMove(u, intent.to); if (intent.group) this.formations.follow(u); break;
+            case 'move': this.doMove(u, intent.to, intent.via, intent.at); if (intent.group) this.formations.follow(u); break;
             case 'shoot': this.doShoot(u, intent); break;
             case 'melee': this.doMelee(u, intent); break;
             case 'throw': this.doThrow(u, intent); break;
@@ -772,11 +778,9 @@ export class Battle {
         this.checkOutcome();
     }
 
-    doMove(u, to) {
-        const search = this.reach(u);
-        const k = nodeKey(to);
-        const cost = search.costs.get(k);
-        const path = pathTo(search, k);
+    doMove(u, to, via = null, at = null) {
+        u.at = null;
+        const { path, cost } = this.route(u, to, via);
         let ap = this.apForCost(u, cost);
         const fromMoveOnly = Math.min(u.moveOnlyAp, ap);
         u.moveOnlyAp -= fromMoveOnly; ap -= fromMoveOnly;
@@ -785,7 +789,7 @@ export class Battle {
         if (u.overwatch) { u.overwatch = null; this.emit({ t: 'overwatchCancel', unitId: u.id, reason: 'moved' }); }
         this.clearSuppression(u);
         const walked = [path[0]], kinds = [], windowVaults=[], reacted=new Set();
-        const movementEvent=this.emit({t:'move',unitId:u.id,path:walked,kinds,windowVaults,ap:ap+fromMoveOnly});
+        const movementEvent=this.emit({t:'move',unitId:u.id,path:walked,kinds,windowVaults,ap:ap+fromMoveOnly,...(via?.length?{via:via.map(v=>({x:v.x,y:v.y,z:v.z}))}:{})});
         let jumped = false; const leaps = [];
         for (let i = 1; i < path.length; i++) {
             const p = path[i];
@@ -816,6 +820,11 @@ export class Battle {
             if (u.statuses.some(s => s.id === 'frozen')) break;
         }
         movementEvent.kinds = kinds.slice(0,walked.length-1);
+        const last = walked.at(-1);
+        if (at && alive(u) && !WALKERS[u.type] && !u.drone && last.x === to.x && last.y === to.y && last.z === to.z && u.x === to.x && u.y === to.y && u.z === to.z) {
+            const spot = fitStand(this.store, last, +at.ox, +at.oy, this.units.filter(o => o !== u && alive(o) && Math.abs(o.x - u.x) < 2 && Math.abs(o.y - u.y) < 2));
+            if (spot.ox || spot.oy) { u.at = { x: u.x, y: u.y, z: u.z, ...spot }; movementEvent.stand = spot; } else u.at = null;
+        }
         if (leaps.some(Boolean)) movementEvent.leaps = leaps.slice(0, walked.length - 1);
         if (alive(u) && jumped) this.giveStatus(u, 'staggered', 1);
         if (alive(u)) {

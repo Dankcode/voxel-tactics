@@ -26,7 +26,7 @@ export class HelmetCam {
         const base = new THREE.Vector3(); head.updateWorldMatrix(true, false); head.getWorldPosition(base);
         const fwd = this.target.clone().sub(base), flat = new THREE.Vector3(fwd.x, 0, fwd.z); if (flat.lengthSq() < 1e-6) flat.set(0, 0, 1); flat.normalize();
         const right = new THREE.Vector3(-flat.z, 0, flat.x), scale = head.getWorldScale(new THREE.Vector3()).y;
-        const want = base.clone().addScaledVector(flat, -HELMET.back * scale).addScaledVector(right, HELMET.side * scale); want.y += HELMET.up * scale;
+        const want = base.clone().addScaledVector(flat, -HELMET.back * scale).addScaledVector(right, HELMET.side * scale * (this.director.gunSide || 1)); want.y += HELMET.up * scale;
         this.at = this.at && dt ? this.at.lerp(want, 1 - Math.exp(-22 * dt)) : want;
         const calm = Math.exp(-9 * dt); this.kickPitch *= calm; this.kickRoll *= Math.exp(-7 * dt);
         const t = this.time, sway = (a, b, c) => Math.sin(t * a) * 0.6 + Math.sin(t * b + c) * 0.4;

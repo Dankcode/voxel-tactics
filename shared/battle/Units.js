@@ -91,5 +91,8 @@ export function partArmor(u, part) { return u.parts[part].armor + (hasStatus(u, 
 export function weaponOf(u, id = u.weapon) { return WEAPONS[id]; }
 export function throwableOf(id) { return THROWABLES[id]; }
 
-export const feet = u => ({ x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 });
+const held = u => u.at && u.at.x === u.x && u.at.y === u.y && u.at.z === u.z ? u.at : null;
+export const standX = u => u.x + 0.5 + (held(u)?.ox || 0);
+export const standY = u => u.y + 0.5 + (held(u)?.oy || 0);
+export const feet = u => ({ x: standX(u), y: standY(u), h: u.z + 1 });
 export const EYE = 1.55, SHOULDER = 1.35, CHEST = 1.05;

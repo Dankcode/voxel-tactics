@@ -112,32 +112,3 @@ export class LaserBeam {
     }
     hide() { this.group.visible = false; }
 }
-
-export function blastRing(radius, color = 0xff8a3d, { scatter = 0 } = {}) {
-    const reach = radius + Math.max(0.9, scatter + 0.3);
-    const m = new THREE.ShaderMaterial({
-        uniforms: { uTime: CLOCK, uR: { value: radius }, uReach: { value: reach }, uScatter: { value: scatter > 0.2 ? radius + scatter : 0 }, uColor: { value: new THREE.Color(color) } },
-        vertexShader: 'uniform float uReach; varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform float uTime; uniform float uR; uniform float uScatter; uniform vec3 uColor; varying vec2 vP;
-            float line(float d, float w){ float f = fwidth(d) * 1.2; return 1.0 - smoothstep(w, w + f, abs(d)); }
-            float arc(float a, float n, float fill){ float k = abs(fract(a * n) - 0.5) * 2.0; float f = fwidth(a * n) * 2.0; return 1.0 - smoothstep(fill, fill + f, k); }
-            void main(){ float r = length(vP), a = atan(vP.y, vP.x) / 6.2831853 + 0.5, k = r / uR, inside = 1.0 - smoothstep(uR - 0.01, uR + 0.01, r), o = 0.0;
-            o += inside * (0.05 + 0.24 * pow(k, 5.0));
-            float wave = fract(uTime * 0.45); o += inside * exp(-pow((k - wave) * 11.0, 2.0)) * 0.32 * (1.0 - wave * 0.6);
-            o += line(r - uR, 0.022) * 0.95;
-            o += line(r - uR * 0.62, 0.008) * 0.35 * arc(a + uTime * 0.02, 24.0, 0.5);
-            float t = fract(a - uTime * 0.018); o += line(r - uR + 0.17, 0.055) * arc(t, 72.0, 0.22) * 0.6;
-            float q = fract(a + uTime * 0.035); o += line(r - uR - 0.26, 0.035) * arc(q, 4.0, 0.42) * 0.95;
-            o += line(r - uR - 0.42, 0.01) * arc(q + 0.125, 4.0, 0.2) * 0.8;
-            float spoke = min(abs(vP.x), abs(vP.y)); o += line(spoke, 0.008) * (step(uR * 0.8, r) * inside * 0.8 + (1.0 - smoothstep(0.26, 0.3, r)) * step(0.09, r) * 0.95);
-            float sweep = fract(a - uTime * 0.16); o += inside * pow(sweep, 9.0) * 0.2;
-            if (uScatter > 0.0) o += line(r - uScatter, 0.012) * arc(a - uTime * 0.01, 40.0, 0.45) * 0.45;
-            if (o < 0.004) discard;
-            gl_FragColor = vec4(mix(uColor, vec3(1.0), clamp(o - 0.75, 0.0, 0.4)), min(1.0, o));
-            #include <colorspace_fragment>
-            }`,
-        transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false
-    });
-    const mesh = own(new THREE.Mesh(new THREE.PlaneGeometry(reach * 2, reach * 2).rotateX(-Math.PI / 2), m)); mesh.renderOrder = 20; mesh.userData.blastRing = radius;
-    return mesh;
-}

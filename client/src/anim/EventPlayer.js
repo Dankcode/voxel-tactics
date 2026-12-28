@@ -1,8 +1,10 @@
+import { TINT, scheme } from '../ui/Palette.js';
 import { grenadeModel } from '../units/SoldierKit.js';
 import { impactFace } from '../../../shared/voxel/VoxelStore.js';
 import * as THREE from 'three';
 import { HELMET } from './HelmetCam.js';
 import { barrelPoint, stanceSpot } from './Barrel.js';
+import { easePath } from './Stride.js';
 import { EVENT_TO_CLIP, CLIP_HOLD } from './AnimationClips.js';
 import { WEAPONS, THROWABLES } from '../../../shared/content/weapons.js';
 import { ELEMENT_COLORS, STATUS_DEFS } from '../../../shared/elements/Elements.js';
@@ -395,15 +397,15 @@ export class EventPlayer {
                     });
                 }
                 if (path.length < 2) break;
-                const segs = [];
+                const segs = [], glide = e.t === 'move' && v.is3D && v.pos ? easePath(g.battle?.store, path, e.kinds, { stand: e.stand, keep: e.via, start: Math.hypot(v.pos.x - path[0].x - 0.5, v.pos.z - path[0].y - 0.5) < 0.6 ? { x: v.pos.x, y: v.pos.z } : null }) : null;
                 let totalLen = 0;
                 for (let i = 1; i < path.length; i++) {
-                    const a = path[i - 1], b = path[i];
+                    const a = glide ? { x: glide[i - 1].x - 0.5, y: glide[i - 1].y - 0.5, z: path[i - 1].z } : path[i - 1], b = glide ? { x: glide[i].x - 0.5, y: glide[i].y - 0.5, z: path[i].z } : path[i];
                     const dx = b.x - a.x, dy = b.y - a.y;
                     const kind = e.kinds?.[i - 1] || (Math.hypot(dx, dy) > 1.5 ? 'vault' : 'walk');
                     const windowVault = !!e.windowVaults?.[i - 1];
                     const len = Math.max(0.05, Math.hypot(dx, dy, b.z - a.z) * (kind === 'climb' ? 1.55 : 1));
-                    segs.push({ a, b, dx, dy, kind, windowVault, leap: e.leaps?.[i - 1] || null, start: totalLen, end: totalLen + len, len });
+                    segs.push({ a, b, cell: path[i], dx, dy, kind, windowVault, leap: e.leaps?.[i - 1] || null, start: totalLen, end: totalLen + len, len });
                     totalLen += len;
                 }
                 v.animator?.play(e.t === 'move' ? 'run' : 'hit');
@@ -430,23 +432,23 @@ export class EventPlayer {
                             const audibleMover = e.t === 'move' && (v.unit.side === 'player' || g.isVisible(v.unit)) && !['wall_strider', 'siege_weaver'].includes(v.unit.type) && !v.unit.drone;
                             const walking = audibleMover && enter.kind === 'walk';
 
-                            const step = walking ? this.stepCue(enter.b) : null;
+                            const step = walking ? this.stepCue(enter.cell) : null;
                             if (stopFootsteps && (!walking || step !== stepName)) { stopFootsteps(); stopFootsteps = null; }
                             if (audibleMover) {
-                                if (enter.kind === 'vault' || enter.windowVault) this.cue('vault', { at: enter.b });
-                                if (enter.kind === 'climb' && !stopClimb) stopClimb = this.cue('ladderClimb', { at: enter.b });
+                                if (enter.kind === 'vault' || enter.windowVault) this.cue('vault', { at: enter.cell });
+                                if (enter.kind === 'climb' && !stopClimb) stopClimb = this.cue('ladderClimb', { at: enter.cell });
                                 else if (enter.kind !== 'climb' && stopClimb) { stopClimb(); stopClimb = null; }
-                                if (enter.a.z - enter.b.z >= 2) this.cue('jumpLand', { at: enter.b });
+                                if (enter.a.z - enter.cell.z >= 2) this.cue('jumpLand', { at: enter.cell });
                             }
                             if (walking && !stopFootsteps) { stepName = step; stopFootsteps = g.audio.play(step, { loop: true, volume: 0.22, rate: this.speed * 1.25 }); }
                             if (v.unit.side === 'enemy' && g.fog && idx < curIdx) {
-                                const visible = (g.discoveryVisible?.has(v.id) ?? false) || (g.battle?.unitsOf?.('player')?.some(u => g.battle.sees?.(u, { ...v.unit, ...enter.b })) ?? false);
-                                v.setVisible?.(visible && !(g.voxelView?.interiorVisibility?.hiddenAt?.(enter.b.x, enter.b.y, enter.b.z + 1) ?? false));
+                                const visible = (g.discoveryVisible?.has(v.id) ?? false) || (g.battle?.unitsOf?.('player')?.some(u => g.battle.sees?.(u, { ...v.unit, ...enter.cell })) ?? false);
+                                v.setVisible?.(visible && !(g.voxelView?.interiorVisibility?.hiddenAt?.(enter.cell.x, enter.cell.y, enter.cell.z + 1) ?? false));
                             }
-                            const climbs = v.id === g.selected && g.battle?.store?.build && Math.abs(enter.b.z - (lastFloorZ ?? enter.a.z)) > 0.05;
-                            if ((climbs || v.unit.side === 'enemy' && enter.b.z !== lastFloorZ) && g.options?.followCamera && (g.isVisible ? g.isVisible(v.unit) : !hiddenEnemy(v))) {
-                                lastFloorZ = enter.b.z;
-                                g.focusFloor?.({ ...v.unit, x: enter.b.x, y: enter.b.y, z: enter.b.z });
+                            const climbs = v.id === g.selected && g.battle?.store?.build && Math.abs(enter.cell.z - (lastFloorZ ?? enter.a.z)) > 0.05;
+                            if ((climbs || v.unit.side === 'enemy' && enter.cell.z !== lastFloorZ) && g.options?.followCamera && (g.isVisible ? g.isVisible(v.unit) : !hiddenEnemy(v))) {
+                                lastFloorZ = enter.cell.z;
+                                g.focusFloor?.({ ...v.unit, x: enter.cell.x, y: enter.cell.y, z: enter.cell.z });
                             }
                         }
                         segIdx = curIdx;
@@ -517,7 +519,7 @@ export class EventPlayer {
                     v?.animator?.play('aim'); if (e.aim && v?.pos) await this.lookAlong(v, e.aim);
                     const ringPos = v.worldPosition?.() || new THREE.Vector3(shooter.x + 0.5, shooter.z + 1, shooter.y + 0.5);
                     this.focusEnemyOverview(shooter, ringPos, { distance: 18, pitchDeg: 68, speed: 6.8 });
-                    fx.calloutRing?.(ringPos, e.reaction ? 0xffb347 : 0xff5a4a);
+                    fx.calloutRing?.(ringPos, e.reaction ? TINT.watch.value.getHex() : 0xff5a4a);
                     if (this.speed < 50) await this.d(0.13);
                 } else if (isEnemyShooter && hiddenEnemy(v)) {
                     const hitUnits = new Set();
@@ -553,7 +555,7 @@ export class EventPlayer {
                 if (audible) g.audio.play(weaponSound(e.weaponId), { volume: e.weaponId === 'longrifle' ? 0.72 : 0.58 });
                 const tracerFrom = barrelPoint(v, e.muzzle, e.aim || e.projectiles?.[0]?.to || e.muzzle);
 
-                const color = w?.element ? new THREE.Color(ELEMENT_COLORS[w.element]).getHex() : e.reaction ? 0xffb347 : isEnemyShooter ? 0xff6a4a : 0xfff0c8;
+                const color = w?.element ? new THREE.Color(ELEMENT_COLORS[w.element]).getHex() : e.reaction ? TINT.watch.value.getHex() : isEnemyShooter ? 0xff6a4a : 0xfff0c8;
                 fx.flash(tracerFrom, color, isEnemyShooter ? 0.44 : 0.25, isEnemyShooter ? 0.18 : 0.12, e.aim || e.projectiles?.[0]?.to);
                 const tracerSpeed = (isEnemyShooter ? TRACER_SPEED * 0.65 : TRACER_SPEED) * this.speed;
                 if (enemyVisible && e.projectiles?.length) {
@@ -577,7 +579,7 @@ export class EventPlayer {
                         if (isEnemyShooter && p.kind !== 'unit' && i % perRound === 0) this.cue('miss', { at: { x: p.to.x, y: p.to.y } });
                         if (p.kind === 'unit') {
                             if (p.headshot) fx.float(new THREE.Vector3(p.to.x, p.to.h - 1.6, p.to.y), 'HEADSHOT', '#ffd34d', 20);
-                            else if (p.flanked && !flankFloatShown) { flankFloatShown = true; fx.float(new THREE.Vector3(p.to.x, p.to.h - 1.6, p.to.y), 'FLANK!', '#ff9f6b', 18); }
+                            else if (p.flanked && !flankFloatShown) { flankFloatShown = true; fx.float(new THREE.Vector3(p.to.x, p.to.h - 1.6, p.to.y), 'FLANK!', scheme.near, 18); }
                             if (g.scene && typeof g.scene.shake === 'number') g.scene.shake = Math.max(g.scene.shake, p.headshot ? 0.14 : (w?.pellets > 1 || e.weaponId === 'longrifle') ? 0.11 : 0.05);
                         }
                         for (const q of p.pierced || []) { const k = q.t / Math.max(d, 1e-6); fx.impact({ x: e.muzzle.x + (p.to.x - e.muzzle.x) * k, y: e.muzzle.y + (p.to.y - e.muzzle.y) * k, h: e.muzzle.h + (p.to.h - e.muzzle.h) * k }, 'stone', { exit: true }); }
@@ -627,7 +629,7 @@ export class EventPlayer {
                     if (pts.length) v.face?.(pts.at(-1).x - (v.unit.x + 0.5), pts.at(-1).y - (v.unit.y + 0.5));
                     const pos = v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5);
                     this.focusEnemyOverview(v.unit, pos, { distance: 18, pitchDeg: 68, speed: 6.8 });
-                    fx.calloutRing?.(pos, 0xffb347, 0.36);
+                    fx.calloutRing?.(pos, TINT.watch.value.getHex(), 0.36);
                     v.pulseAction?.('throw');
                 }
                 v?.animator?.play('throw', { restart: true });
@@ -709,10 +711,10 @@ export class EventPlayer {
                 if (this.queue[0]?.t !== 'voxels') g.voxelView?.flush?.({ maxMs: 16 });
                 if (e.fallen?.[0]) {
                     const f0 = e.fallen[0];
-                    fx.float(new THREE.Vector3(f0.x ?? 0, f0.to ?? 1, f0.y ?? 0), e.removed > 9 ? `COLLAPSE ×${e.removed}` : 'COLLAPSE', '#ffcc66', e.removed > 30 ? 30 : 22);
+                    fx.float(new THREE.Vector3(f0.x ?? 0, f0.to ?? 1, f0.y ?? 0), e.removed > 9 ? `COLLAPSE ×${e.removed}` : 'COLLAPSE', scheme.near, e.removed > 30 ? 30 : 22);
                     this.observeAt('alert', 'Structural collapse', { x: f0.x, y: f0.y, z: f0.to ?? 1 }, { dedupeKey: 'collapse' });
                 } else {
-                    fx.float(new THREE.Vector3(0, 1, 0), 'COLLAPSE', '#ffcc66', 22);
+                    fx.float(new THREE.Vector3(0, 1, 0), 'COLLAPSE', scheme.near, 22);
                 }
                 g.scene.shake = Math.min(1.4, 0.6 + e.removed * 0.01); this.run = 0;
                 if (e.fallen?.[0]) { const f = e.fallen[Math.floor(e.fallen.length / 2)], at = { x: f.x, y: f.y, h: (f.to ?? 1) + 1 }; this.shock(at, 6 + Math.min(12, e.removed * .2), .3); g.atmosphere?.collapse(at, e.removed); }
@@ -740,7 +742,7 @@ export class EventPlayer {
                         }
                     }
                 }
-                if(e.kicked){v?.animator?.play('vault',{restart:true});fx.float(v?.worldPosition()||new THREE.Vector3(),'KICK!','#ffd54f',22);g.scene.shake=.18;await this.d(.3);}
+                if(e.kicked){v?.animator?.play('vault',{restart:true});fx.float(v?.worldPosition()||new THREE.Vector3(),'KICK!',scheme.near,22);g.scene.shake=.18;await this.d(.3);}
                 g.voxelView.flush();
                 break;
             }
@@ -760,10 +762,10 @@ export class EventPlayer {
                 break;
             }
             case 'disabled': { const v = this.view(e.unitId); if (v) fx.float(v.worldPosition().add(new THREE.Vector3(0, 0.4, 0)), `${PART_LABEL[e.part] || e.part} DISABLED`, '#ffb74d', 14); break; }
-            case 'heal': { const v=this.view(e.unitId); if(hiddenEnemy(v)){v.drawBar();break;} if(v) {v.drawBar(); fx.float(v.worldPosition(),`+${e.amount} HP`,'#5ff2d6',20);if(v.unit.side==='player'||g.isVisible?.(v.unit))g.audio.play('heal',{volume:.4});} await this.d(0.2); break; }
+            case 'heal': { const v=this.view(e.unitId); if(hiddenEnemy(v)){v.drawBar();break;} if(v) {v.drawBar(); fx.float(v.worldPosition(),`+${e.amount} HP`,scheme.accent,20);if(v.unit.side==='player'||g.isVisible?.(v.unit))g.audio.play('heal',{volume:.4});} await this.d(0.2); break; }
             case 'death': { const v = this.view(e.unitId); if(hiddenEnemy(v)){v.animator?.play('down');v.drawBar();break;} if (v) { const p=v.worldPosition();v.animator?.play('down'); v.drawBar(); fx.defeat(p,v.unit.drone);g.audio?.play?.('death',{at:v.unit});fx.float(p, v.unit.side === 'player' ? 'KIA' : v.unit.drone ? 'DRONE DOWN' : 'KILLED', '#ff5252', 20); } await this.d(CLIP_HOLD.down); break; }
-            case 'extract': { const v = this.view(e.unitId); if (v) { fx.float(v.worldPosition(), e.item ? 'PACKAGE EXTRACTED' : 'EXTRACTED', '#5ff2d6', 18);g.audio.play('extract',{volume:.45}); await this.d(0.35); v.setVisible(false); } g.overlays.showObjective(g.battle); break; }
-            case 'recover': { const v = this.view(e.unitId); if (v) {fx.float(v.worldPosition(), `${(e.label || 'ITEM').toUpperCase()} RECOVERED`, '#5ff2d6', 18);g.audio.play('recover',{volume:.45});} g.overlays.showObjective(g.battle); await this.d(0.3); break; }
+            case 'extract': { const v = this.view(e.unitId); if (v) { fx.float(v.worldPosition(), e.item ? 'PACKAGE EXTRACTED' : 'EXTRACTED', scheme.accent, 18);g.audio.play('extract',{volume:.45}); await this.d(0.35); v.setVisible(false); } g.overlays.showObjective(g.battle); break; }
+            case 'recover': { const v = this.view(e.unitId); if (v) {fx.float(v.worldPosition(), `${(e.label || 'ITEM').toUpperCase()} RECOVERED`, scheme.accent, 18);g.audio.play('recover',{volume:.45});} g.overlays.showObjective(g.battle); await this.d(0.3); break; }
             case 'drop': {
                 const v = this.view(e.unitId);
                 if (v) fx.float(v.worldPosition(), `${(e.label || 'ITEM').toUpperCase()} DROPPED`, '#ffc845', 16);
@@ -781,7 +783,7 @@ export class EventPlayer {
             case 'stand': { const v = this.view(e.unitId); if (v?.model) v.model.floored = false; break; }
             case 'windup': case 'windbreak': {
                 const v = this.view(e.unitId); g.refreshHazards?.(); if (!v || hiddenEnemy(v)) break;
-                fx.float(v.worldPosition().add(new THREE.Vector3(0, 0.4, 0)), e.t === 'windbreak' ? 'INTERRUPTED' : e.abilityId === 'batter' ? 'LOWERS ITS HEAD' : 'DRAWS BREATH', e.t === 'windbreak' ? '#5ff2d6' : '#ffb347', 20);
+                fx.float(v.worldPosition().add(new THREE.Vector3(0, 0.4, 0)), e.t === 'windbreak' ? 'INTERRUPTED' : e.abilityId === 'batter' ? 'LOWERS ITS HEAD' : 'DRAWS BREATH', e.t === 'windbreak' ? scheme.accent : '#ffb347', 20);
                 if (e.t === 'windup') g.hud.log(`${v.unit.name}: ${ABILITIES[e.abilityId].name} next turn.`, '', { tactical: true, kind: 'alert' });
                 await this.d(0.45); break;
             }
@@ -792,9 +794,9 @@ export class EventPlayer {
                         this.setActiveEnemy(e.watcherId, `${v.unit.name || 'Hostile'} · overwatch!`, 'shoot');
                         const pos = v.worldPosition?.() || new THREE.Vector3(v.unit.x + 0.5, v.unit.z + 1, v.unit.y + 0.5);
                         this.focusEnemyOverview(v.unit, pos, { distance: 18, pitchDeg: 68, speed: 7.2 });
-                        fx.calloutRing?.(pos, 0xffb347, 0.38);
+                        fx.calloutRing?.(pos, TINT.watch.value.getHex(), 0.38);
                     }
-                    fx.float(v.worldPosition(), 'OVERWATCH!', '#ff9f6b', 18);
+                    fx.float(v.worldPosition(), 'OVERWATCH!', scheme.near, 18);
                     if (v.unit.side === 'player' || g.isVisible?.(v.unit)) g.audio.play('overwatch', { volume: 0.35 });
                 }
                 g.refreshOverwatch?.();
@@ -822,7 +824,7 @@ export class EventPlayer {
             case 'wait': this.view(e.unitId)?.animator?.play('idle');break;
             case 'alert': for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit)) fx.float(v.worldPosition(), '!', '#ff5252', 30); } break;
 
-            case 'heard': { let shown = 0; for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit) && !v.unit.alerted) { fx.float(v.worldPosition(), '?', '#ffd54f', 28); shown++; } } if (shown) g.hud.log(`${shown} hostile${shown > 1 ? 's' : ''} heard that and ${shown > 1 ? 'are' : 'is'} coming to look.`, '', { tactical: true, kind: 'intel' }); break; }
+            case 'heard': { let shown = 0; for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit) && !v.unit.alerted) { fx.float(v.worldPosition(), '?', scheme.near, 28); shown++; } } if (shown) g.hud.log(`${shown} hostile${shown > 1 ? 's' : ''} heard that and ${shown > 1 ? 'are' : 'is'} coming to look.`, '', { tactical: true, kind: 'intel' }); break; }
             case 'scan': {
                 g.sightings.showScan(e);
                 g.audio?.play?.('scanPing');
@@ -865,7 +867,7 @@ export class EventPlayer {
                 await this.d(0.16);
                 break;
             }
-            case 'breach': g.audio?.play?.('breachCharge'); fx.float(this.view(e.unitIds[0])?.worldPosition() || new THREE.Vector3(), 'BREACH!', '#ffd54f', 24); break;
+            case 'breach': g.audio?.play?.('breachCharge'); fx.float(this.view(e.unitIds[0])?.worldPosition() || new THREE.Vector3(), 'BREACH!', scheme.near, 24); break;
             case 'overwatch': {
                 const v = this.view(e.unitId);
                 if (v?.unit?.side === 'enemy' && !hiddenEnemy(v) && (g.isVisible ? g.isVisible(v.unit) : true)) {
@@ -950,11 +952,11 @@ export class EventPlayer {
                 break;
             }
             case 'splinters': for (const p of e.to) fx.tracer(new THREE.Vector3(e.from.x, e.from.h + 1, e.from.y), new THREE.Vector3(p.x, p.h, p.y), 0xd9d2c4); g.audio.play('glassShatter', { at: e.from, volume: 0.4 }); await this.d(0.18); break;
-            case 'fuse': fx.calloutRing({ x: e.x, y: e.y, h: e.h }, 0xffb347, 0.8, e.radius); g.refreshHazards?.(); await this.d(0.2); break;
-            case 'spoils': { const v = this.view(e.unitId); if (v) { v.drawBar(); fx.float(v.worldPosition(), [e.ap ? `+${e.ap} AP` : '', e.hp ? `+${e.hp} HP` : '', e.armor ? `+${e.armor} ARMOUR` : ''].filter(Boolean).join('  '), '#5ff2d6', 18); } g.hud?.refresh?.(); await this.d(0.2); break; }
+            case 'fuse': fx.calloutRing({ x: e.x, y: e.y, h: e.h }, TINT.watch.value.getHex(), 0.8, e.radius); g.refreshHazards?.(); await this.d(0.2); break;
+            case 'spoils': { const v = this.view(e.unitId); if (v) { v.drawBar(); fx.float(v.worldPosition(), [e.ap ? `+${e.ap} AP` : '', e.hp ? `+${e.hp} HP` : '', e.armor ? `+${e.armor} ARMOUR` : ''].filter(Boolean).join('  '), scheme.accent, 18); } g.hud?.refresh?.(); await this.d(0.2); break; }
             case 'pulse': if (hiddenEnemy(this.view(e.unitId))) break; if (e.howl) { g.scene.shake = .9; this.shock({ x: e.x + .5, y: e.y + .5 }, e.radius + 3, .5, e.unitId); g.atmosphere?.ring({ x: e.x + .5, y: e.y + .5, h: e.z + 1.6 }, e.radius); } if (e.lamp) g.atmosphere?.pull({ x: e.x + .5, y: e.y + .5, h: e.z + 1.8 }, e.radius); fx.calloutRing({ x: e.x + 0.5, y: e.y + 0.5, h: e.z + 1.1 }, e.lamp ? 0xffdf9a : 0xe8d9a8, 0.7, e.radius); await this.d(0.15); break;
-            case 'fixed': { const v = this.view(e.unitId); if (v) { v.drawBar(); fx.float(v.worldPosition(), ({ stim: '+1 AP', plate_patch: 'ARMOUR PATCHED', salts: 'STEADIED' })[e.itemId] || '', '#5ff2d6', 15); } g.hud?.refresh?.(); break; }
-            case 'mended': { const v = this.view(e.unitId); if (v) { v.drawBar(); fx.float(v.worldPosition(), `${PARTS_TEXT[e.part] || e.part} MENDED`, '#5ff2d6', 15); } break; }
+            case 'fixed': { const v = this.view(e.unitId); if (v) { v.drawBar(); fx.float(v.worldPosition(), ({ stim: '+1 AP', plate_patch: 'ARMOUR PATCHED', salts: 'STEADIED' })[e.itemId] || '', scheme.accent, 15); } g.hud?.refresh?.(); break; }
+            case 'mended': { const v = this.view(e.unitId); if (v) { v.drawBar(); fx.float(v.worldPosition(), `${PARTS_TEXT[e.part] || e.part} MENDED`, scheme.accent, 15); } break; }
             case 'blink': {
                 const v = this.view(e.unitId);
                 if (v && !hiddenEnemy(v)) {

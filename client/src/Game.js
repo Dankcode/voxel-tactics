@@ -1,3 +1,4 @@
+import { applyScheme, TINT } from './ui/Palette.js';
 import { Pace } from './render/Pace.js';
 import { squareInfo } from '../../shared/battle/SquareInfo.js';
 import { stairDirection } from './render/kit/KitView.js';
@@ -60,6 +61,9 @@ import { DebugTools } from './debug/DebugTools.js';
 import { reasonText } from './ui/Reasons.js';
 import { castRay } from '../../shared/voxel/Raycast.js';
 import { barrelPoint, stanceSpot } from './anim/Barrel.js';
+import { easePath } from './anim/Stride.js';
+import { pickStand } from '../../shared/battle/Stand.js';
+import { standX, standY } from '../../shared/battle/Units.js';
 import { surfaceHeightAt } from './render/Ground.js';
 import { PROPS } from '../../shared/build/Catalogue.js';
 import { MAT, AIR, materialById } from '../../shared/voxel/Materials.js';
@@ -106,6 +110,7 @@ export class Game {
         let savedOptions={};try{savedOptions=JSON.parse(localStorage.getItem('tactics-settings')||'{}');}catch{}
         savedOptions=migrateSettings(savedOptions);
         this.options = { atmosphere:true,helmetCam:true,soundVolume:0.65,turnSpeed:1,rotateSpeed:1,aimSensitivity:0.5,aimSway:false,unitTags:'selected',showEnemyBars:true,confirmMoves:false,autoEndTurn: true, autoNext: true, followCamera: true, openingShot: true, edgeScroll: true, buildingView:'auto', ...savedOptions, ...options, characterMode:'3d' };
+        applyScheme(this.options.scheme);
         this.audio = new SoundPlayer({ volume: this.options.soundVolume });
         this.ambience = new AmbienceDirector(this.audio);
         this.scene = new Scene(canvas);
@@ -385,7 +390,7 @@ export class Game {
         if(this.peekGlide){const g=this.peekGlide;g.t=Math.min(1,g.t+dt/g.dur);const p=g.from.clone().lerp(g.to,g.t*g.t*(3-2*g.t));g.view.setWorld(p.x,p.z,p.y);if(g.t>=1){this.peekGlide=null;if(g.home)g.view.snap();}}
         this.refreshBuildingView();
         const yaw = this.scene.yaw;
-        this.stepAim(dt);
+        this.stepAim(dt); if (this.mode?.kind === 'shoot' && this.cameraDirector?.gunSide) this.views.get(this.selected)?.setGunSide?.(this.cameraDirector.gunSide);
         this.cameraDirector.update(dt);
         this.returnFromEnemyFocus?.(dt);
         this.scene.rig.rotationSpeed=this.options.rotateSpeed;
@@ -445,6 +450,7 @@ export class Game {
         this.overlays.pulse?.(this.time, dt);
         this.fx.update(dt);
         if (this.battle && this.atmosphere) { this.atmosphere.on = this.options.atmosphere !== false; this.atmosphere.update(dt, { cine, camera: this.scene.camera, target: this.scene.target, ground: cine && sel ? Math.min(this.views.get(sel.id)?.pos.y ?? 1, aimWorld?.y ?? Infinity) : null, cut: this.renderCut ? this.renderCut() : this.cutLevel, views: this.views.values() }); }
+        if (this.battle) this.voxelView?.lookFrom?.(this.groundPoints(cine), this.scene.camera, dt);
         this.voxelView?.tick?.(6); soldierSheets.upload(this.scene.renderer);
         this.library.update(dt);
         this.lanterns.update(dt, this.scene.target, this.renderCut ? this.renderCut() : this.cutLevel);
@@ -689,6 +695,7 @@ export class Game {
         this.focusLocation({ ...center, buildingId: b.id, tag: b.tag, phrase: b.tag, estimated: true }, { ping: true });
     }
     get logEntries() { return this.hud?.chatlog?.entries || []; }
+    recolour() { for (const v of this.views?.values?.() || []) { v.drawBar(); v.beacon?.material.color.copy(TINT.accent.value); } this.refreshRange(); this.refreshOverwatch(); }
     setMode(m) {
         if(m.kind!=='move'&&(this.mode?.kind!==m.kind||this.mode?.weaponId!==m.weaponId||this.mode?.itemId!==m.itemId))this.audio.play('uiConfirm',{volume:.2});
         if (m.kind === 'shoot' && m.weaponId === 'handcannon' && (this.mode.kind !== 'shoot' || this.mode.weaponId !== m.weaponId)) this.audio.play('handgunClick', { volume: 0.5 });
@@ -759,6 +766,15 @@ export class Game {
         this.hud.refresh();
         this.hud?.tutorial?.onUiAction?.('mode', m);
     }
+    viaOf(u) { const v = this.via; return v && v.unitId === u.id && v.key === `${u.x},${u.y},${u.z}` && v.cells.length ? v.cells : null; }
+    addVia(u, c) { const cells = [...(this.viaOf(u) || []), { x: c.x, y: c.y, z: c.z }]; if (cells.length > 6) return; if (!this.battle.preview({ type: 'move', unitId: u.id, to: c, by: '*', via: cells.slice(0, -1) }).ok) { this.hud.toast?.('Too far for this soldier', 'warn'); return; } this.via = { unitId: u.id, key: `${u.x},${u.y},${u.z}`, cells }; this.overlays.showPath(this.battle.route(u, c, cells.slice(0, -1)).path, false, null, { store: this.battle.store, via: cells }); }
+    groundPoints(cine = false) {
+        const k = this.mode?.kind, u = this.selectedUnit(), out = []; if (cine || k === 'shoot' || this.helmet?.on || this.opening || this.options.buildingView === 'exterior' || this.hud?.equipment?.open) return out;
+        const add = (id, x, y, h, r) => { if (out.length < 8) out.push({ id, x, y, h, r }); }, on = p => this.views?.get(p.id)?.group?.visible !== false; if (u && alive(u)) add(`u${u.id}`, u.x + 0.5, u.y + 0.5, u.z + 1, 2.6);
+        const c = ['move', 'throw', 'gadget', 'ability'].includes(k) && this.hoverCell; if (c) add('hover', c.x + 0.5, c.y + 0.5, c.z + 1, 1.6);
+        const rig = this.scene.rig, t = rig?.target; if (t && rig.distance < ROOF_CUT_DIST && Number.isFinite(this.cutLevel)) { const s = this.battle.store.surfaces(Math.floor(t.x), Math.floor(t.z)).filter(q => q.headroom >= 2 && q.z + 1 <= t.y + 0.8).at(-1); if (s) add('view', t.x, t.z, s.z + 1, 3); }
+        for (const p of this.battle.units) if (p !== u && alive(p) && on(p) && (p.side === 'player' || this.isVisible(p)) && t && Math.hypot(p.x - t.x, p.y - t.z) < 22) add(`u${p.id}`, p.x + 0.5, p.y + 0.5, p.z + 1, 1.6); return out;
+    }
     refreshRange() {
         const u = this.selectedUnit();
         if (!u || this.mode.kind !== 'move' || !this.controllable(u) || (this.session.local && !this.player.idle()) || this.battle.outcome) { this.overlays.clearRange(); this.search = null; this.zones = null; return; }
@@ -774,7 +790,7 @@ export class Game {
         }
         const inBuilding = (x, y) => !!this.buildingView?.buildingAt(x, y);
         const uInBld = inBuilding(u.x, u.y);
-        const multiFloor = Number.isFinite(this.cutLevel) || uInBld || this.battle.mission?.buildings?.length > 0;
+        const multiFloor = !store.build && (Number.isFinite(this.cutLevel) || uInBld || this.battle.mission?.buildings?.length > 0);
         const stairKeys = new Set(['stairs_stone', 'stairs_wood', 'steel_stair', 'sidewalk_stair']);
         const visibleStair = (x, y, z) => {
             if (!stairKeys.has(store.material(x, y, z).key) || z >= renderTop + STAIR_REACH) return false;
@@ -789,7 +805,7 @@ export class Game {
             if (!store.build && !store.isSolid(x, y, z)) return false;
             return store.surfaces(x, y).some(s => s.z === z && s.headroom >= 2 && s.info?.walkable !== false);
         };
-        const minAct = this.minActionAp(u), zones = new Map(), portals = [], portalSeen = new Set(), ghost = new Map();
+        const minAct = this.minActionAp(u), zones = new Map(), inside = new Map(), portals = [], portalSeen = new Set(), ghost = new Map();
         const addPortal = (cell, dir) => {
             if (!cell) return;
             const pk = `${cell.x},${cell.y},${cell.z}:${dir}`;
@@ -807,6 +823,7 @@ export class Game {
             const spentAp = Math.max(0, ap - u.moveOnlyAp);
             const zoneOf = u.ap - spentAp >= minAct ? 'blue' : 'yellow';
             const offFloor = () => { if (!this.buildingView?.hiddenAt?.(n.x, n.y, n.z) && (store.build || store.isSolid(n.x, n.y, n.z))) ghost.set(k, zoneOf); };
+            if (store.build && !isPlayableVisibleCell(n.x, n.y, n.z)) { if (!this.buildingView?.hiddenAt?.(n.x, n.y, n.z)) inside.set(k, zoneOf); continue; }
             if (!isPlayableVisibleCell(n.x, n.y, n.z)) {
                 if (p && isPlayableVisibleCell(p.x, p.y, p.z) && (Math.abs(n.z - p.z) >= 2 || store.build && this.buildingView?.hiddenAt?.(n.x, n.y, n.z))) {
                     addPortal(p, n.z > p.z ? 1 : -1);
@@ -829,7 +846,7 @@ export class Game {
             zones.set(k, zoneOf);
         }
         const inclines = inclineDirections(store, this.search.nodes, zones, new Set([...stairKeys, 'road_slope', 'cobble_slope']), this.voxelView?.kitView?.hints);
-        this.zones = zones;
+        this.zones = new Map([...zones, ...inside]);
         this.overlays.showZones(this.search.nodes, zones, portals, { inclines, ghost, from: u.z, store, taken: this.battle.unitsOf('player').filter(alive) });
     }
 
@@ -905,9 +922,9 @@ export class Game {
     }
     refreshBuildingView({rebuild=true}={}) {
         if(!this.battle||!this.buildingView||this.aiRunning)return;
-        const u=this.selectedUnit(),units=this.battle.unitsOf('player'),key=`${u?.id}:${units.map(p=>`${p.id}:${p.x},${p.y},${p.z}`).join(';')}:${u?.x},${u?.y},${u?.z}:${this.cutLevel}:${this.options.buildingView}:${this.lookedUnder(units)}`;
+        const u=this.selectedUnit(),units=this.battle.unitsOf('player'),key=`${u?.id}:${units.map(p=>`${p.id}:${p.x},${p.y},${p.z}`).join(';')}:${u?.x},${u?.y},${u?.z}:${this.cutLevel}:${this.levelSource==='manual'}:${this.options.buildingView}:${this.lookedUnder(units)}`;
         if(key===this.buildingViewKey)return;this.buildingViewKey=key;const peeled=!!this.buildingView.lift?.(this.underDecks);
-        const changed=this.buildingView.update({unit:u,units,cutZ:this.cutLevel,mode:this.options.buildingView,zoomFloor:Number.isFinite(this.cutLevel)?Math.max(1,Math.round((this.cutLevel-(this.battle.mission.meta.streetDatum??1))/3)):0});
+        const changed=this.buildingView.update({unit:u,units,cutZ:this.cutLevel,manual:this.levelSource==='manual',mode:this.options.buildingView,zoomFloor:Number.isFinite(this.cutLevel)?Math.max(1,Math.round((this.cutLevel-(this.battle.mission.meta.streetDatum??1))/3)):0});
         const below=this.buildingView.under,buried=this.buildingView.buildings.find(b=>b.buried);this.scene.setBelow?.(!!below);if(below)this.lanterns?.setLayer(-Infinity,below.ceiling+0.4);else if(buried)this.lanterns?.setLayer(buried.floors.at(-1)-0.6);else this.lanterns?.setLayer();
         const ovHidden=!!this.buildingView.isOverpassHidden?.();
         const mtHidden=!!this.buildingView.isMetroHidden?.();
@@ -1555,6 +1572,7 @@ export class Game {
     }
     cancel() {
         this.aimDrag=null;
+        { const u = this.selectedUnit(), via = this.mode?.kind === 'move' && u && this.viaOf(u); if (via) { via.pop(); this.overlays.clearPath(); if (via.length) this.overlays.showPath(this.battle.route(u, via.at(-1), via.slice(0, -1))?.path, false, null, { store: this.battle.store, via }); return; } }
         if (this.mode?.kind && this.mode.kind !== 'move') this.audio?.play?.('uiCancel');
         if(this.cancelAutoEnd())return;
         if(this.aimPointer.locked){this.aimPointer.release();return;}
@@ -1618,11 +1636,10 @@ export class Game {
                 return;
             }
             if (['w', 's', 'arrowup', 'arrowdown'].includes(key)) { e.preventDefault(); return; }
-            if (['z', 'x', 'pageup', 'pagedown', 'v'].includes(key)) { e.preventDefault(); return; }
+            if (['pageup', 'pagedown', 'v'].includes(key)) { e.preventDefault(); return; }
             if (key === 'q' || key === 'e') { e.preventDefault(); if (this.canAct()) this.turnAimCamera(key === 'q' ? -90 : 90); return; }
             if (key === 'tab') { e.preventDefault(); this.cycleTarget(e.shiftKey ? -1 : 1); return; }
         }
-        if ((key === 'z' || key === 'x') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) this.changeLevel(key === 'z' ? 1 : -1); return; }
         if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) { e.preventDefault(); this.keys.add(key); return; }
         const u = this.selectedUnit();
         switch (key) {
@@ -1659,7 +1676,7 @@ export class Game {
         const origin = this.selectedUnit();
         const preferredFloor = this.levelSource === 'manual' ? top - 3 : origin?.z;
         const hit = pickVisibleTile(store, from, to, {
-            cutZ: renderTop, buildingView: this.buildingView, origin,
+            cutZ: renderTop, buildingView: this.buildingView, origin, away: store.build && this.voxelView?.cutAway ? (x, y, h) => this.voxelView.cutAway(x, y, h) : null,
             preferredFloor: freePick || !Number.isFinite(renderTop) ? null : preferredFloor,
             reachable: freePick ? null : this.search?.costs
         });
@@ -1667,7 +1684,7 @@ export class Game {
 
         if (!freePick && this.zones?.size && !(visibleHit?.cell && this.zones.has(nodeKey(visibleHit.cell)))) {
             const c = visibleHit?.cell;
-            const occupant = c && this.battle.occupant?.(c.x, c.y, c.z);
+            if (visibleHit?.firm) return visibleHit; const occupant = c && this.battle.occupant?.(c.x, c.y, c.z);
             if (occupant?.side === 'player' && this.views?.get(occupant.id)?.group.visible) return visibleHit;
             const through = pickReachableAlongRay(store, from, to, this.zones, { cutZ: renderTop, buildingView: this.buildingView });
             if (through) return through;
@@ -1753,8 +1770,14 @@ export class Game {
         const hit = ray.intersectObjects?.(meshes, true)?.[0];
         return hit ? this.battle.unit(hit.object.userData.unitId) : null;
     }
-    floorSignAt(x, y) { return this.mode.kind === 'move' && this.battle?.store?.build ? this.overlays.signAt?.(x, y) || null : null; }
+    spotAt(u, p) {
+        const cell = p?.cell, store = this.battle?.store; if (!cell || !store?.surfaces || !p.point || !this.zones?.has(nodeKey(cell))) return null;
+        const near = (x, y, z) => { for (const s of store.surfaces(x, y)) if (Math.abs(s.z - z) < 0.5) { const c = { x, y, z: s.z }; if (this.zones.has(nodeKey(c))) return c; } return null; };
+        const inside = Math.floor(p.point.x) === cell.x && Math.floor(p.point.y) === cell.y, point = inside ? p.point : { x: cell.x + 0.5, y: cell.y + 0.5 };
+        return pickStand(store, cell, point, { allowed: near, snap: !this.loose, others: this.battle.units.filter(o => o !== u && alive(o) && Math.abs(o.x - cell.x) < 3 && Math.abs(o.y - cell.y) < 3) });
+    }
     onHover(e) {
+        this.loose = !!e.altKey;
         if (this.battle?.outcome || this.opening) return;
         if(this.mode.kind==='shoot'){
             if(this.canAct()&&!this.hud.equipment.open){
@@ -1766,8 +1789,6 @@ export class Game {
         if (this.dragging) return;
         if (!this.battle) return;
         this.mouse = { x: e.clientX, y: e.clientY };
-        const sign = this.floorSignAt?.(e.clientX, e.clientY);
-        if (sign) { this.hoverCell = this.hoverUnit = null; this.overlays.setHover(null); this.overlays.clearPath(); this.hud.cursorTip(e.clientX, e.clientY, sign.dir > 0 ? 'The way goes on upstairs · click or Z to look' : 'The way goes on below · click or X to look'); return; }
         if (this.areaMarks?.signAt(e.clientX, e.clientY)) { this.hoverCell = this.hoverUnit = null; this.overlays.setHover(null); this.overlays.clearPath(); this.hud.cursorTip(e.clientX, e.clientY, 'Click to take this mark off'); return; }
         const p = this.pick(e.clientX, e.clientY);
         const unit = this.unitAt(e.clientX, e.clientY, p);
@@ -1779,9 +1800,10 @@ export class Game {
         const u = this.selectedUnit();
         const selecting = !this.debug.tool && canSelectFromMap(this, unit, u);
         if (selecting) this.hoverCell = null;
+        this.hoverSpot = this.mode.kind === 'move' && !selecting && u ? this.spotAt(u, p) : null; if (this.hoverSpot) this.hoverCell = this.hoverSpot.cell;
         const hoverZone = this.mode.kind === 'move' && this.hoverCell && this.zones?.get?.(nodeKey(this.hoverCell));
-        const hoverCol = hoverZone === 'blue' ? 0x7ee2ff : hoverZone === 'yellow' ? 0xffdc78 : 0xffffff;
-        this.overlays.setHover(this.mode.kind === 'move' && !hoverZone ? null : this.hoverCell, hoverCol);
+        const hoverCol = 0xffffff;
+        this.overlays.setHover(this.mode.kind === 'move' && !hoverZone ? null : this.hoverCell, hoverCol, this.hoverSpot);
         this.debug.onHover(p, unit);
         if (this.debug.tool) { this.hud.cursorTip(null); return; }
         const hoverId = selecting && unit.id !== u?.id ? unit.id : null;
@@ -1804,14 +1826,15 @@ export class Game {
                 const canMoveHere = !!(c && this.zones?.has(k));
                 if (canMoveHere) {
                     const zone = this.zones.get(k);
-                    const pv = this.battle.preview({ type: 'move', unitId: u.id, to: c, by: '*' });
-                    const path = pathTo(this.search, k);
-                    this.overlays.showPath(path, zone === 'yellow');
+                    const via = this.via ? this.viaOf(u) : null, pv = this.battle.preview({ type: 'move', unitId: u.id, to: c, by: '*', ...(via ? { via } : {}) });
+                    const path = via ? pv.path || pathTo(this.search, k) : pathTo(this.search, k);
+                    this.overlays.showPath(path, zone === 'yellow' || via && pv.ok && u.ap - Math.max(0, pv.ap - u.moveOnlyAp) < this.minActionAp(u), this.battle.store.links ? easePath(this.battle.store, path, null, { stand: this.hoverSpot, start: { x: standX(u), y: standY(u) }, keep: via }) : null, { store: this.battle.store, via });
+                    if (via && !pv.ok) { this.overlays.showAlerts([]); this.hud.cursorTip(e.clientX, e.clientY, '<b class="flank">Too far over these points</b><br><span>Esc takes the last point off</span>'); return; }
 
                     const threats = this.battle.overwatchThreats(u, path);
                     this.overlays.showAlerts(threats);
                     const flanked = pv.ok && pv.cover === COVER.NONE && this.battle.enemiesOf(u).some(t => this.battle.visible?.has(t.id));
-                    this.overlays.showCover(this.battle.store, c, { flanked, dark:this.battle.mission.meta.imageGenerated&&this.battle.light.dark(c.x,c.y,c.z) });
+                    this.overlays.showCover(this.battle.store, c, { flanked, spot: this.hoverSpot, dark:this.battle.mission.meta.imageGenerated&&this.battle.light.dark(c.x,c.y,c.z) });
                     const coverText = pv.ok ? ['No cover', 'Half cover', 'Full cover'][Math.max(0, Math.min(2, pv.cover))] : '';
                     const q = this.squareInfo(u, c), dz = Math.round((c.z - u.z) * 10) / 10, plural = n => `${n} ${n === 1 ? 'enemy' : 'enemies'}`;
                     this.overlays.showViews(q.views);
@@ -1827,7 +1850,7 @@ export class Game {
                     ].filter(Boolean);
                     this.hud.cursorTip(e.clientX, e.clientY, `<b>${q.name}</b> · <b class="${zone}">${pv.ap ?? '?'} AP</b>${zone === 'yellow' ? ' · Dash' : ''}${dz >= 0.5 ? ` · <b class="up">▲ ${dz} m</b>` : dz <= -0.5 ? ` · <b class="down">▼ ${-dz} m</b>` : ''}${threats.length ? ' · <b class="flank">! Overwatch</b>' : ''}<br>${lines.map(l => `<span>${l}</span>`).join('<br>')}`);
                 } else {
-                    this.overlays.clearPath(); this.overlays.showCover(this.battle.store, c);
+                    this.overlays.clearPath(); this.overlays.showCover(this.battle.store, null);
                     if (unit && unit.side !== u.side && alive(unit) && this.isVisible(unit)) {
                         const bw = WEAPONS[u.weapon]?.kind === 'ballistic' ? WEAPONS[u.weapon] : u.weapons.map(id => WEAPONS[id]).find(w => w?.kind === 'ballistic');
                         const mw = u.weapons.map(id => WEAPONS[id]).find(w => w?.kind === 'melee');
@@ -1854,7 +1877,7 @@ export class Game {
                 const key = `${u.id}:${t.id}:${c.x},${c.y},${c.z}:${this.battle.seq}`;
                 if (this.throwPv?.key !== key) this.throwPv = { key, pv: this.battle.throwPreview(u, t.id, c) };
                 const pv = this.throwPv.pv;
-                this.overlays.showThrowPreview(pv, { inRange, unitPos: id => { const v = this.views.get(id); return v && (v.unit.side === 'player' || this.isVisible(v.unit)) ? v.pos.clone() : null; } });
+                this.overlays.showThrowPreview(pv, { inRange, store: this.battle.store, unitPos: id => { const v = this.views.get(id); return v && (v.unit.side === 'player' || this.isVisible(v.unit)) ? v.pos.clone() : null; } });
                 const seen = (pv?.units || []).filter(h => h.side === 'player' || this.isVisible(this.battle.unit(h.id)));
                 const foes = seen.filter(h => h.side !== u.side).length, friends = seen.filter(h => h.side === u.side).length;
                 this.hud.cursorTip(e.clientX, e.clientY, !inRange ? '<i class="flank">Out of range</i>'
@@ -1879,7 +1902,7 @@ export class Game {
                 const sector = watchSector(u, toward, watchWeapon(u));
                 this.overlays.setHover(null);
                 this.overlays.showWatchPreview(this.battle,u,sector,{hidden:(x,y,z)=>this.voxelView.interiorVisibility.hiddenAt(x,y,z)||!!this.buildingView?.hiddenAt(x,y,z),cutZ:this.renderCut ? this.renderCut() : this.cutLevel});
-                this.hud.cursorTip(e.clientX, e.clientY, sector ? `Click to watch · ${Math.round(sector.halfAngle*360/Math.PI)}° wedge · ${Math.round(sector.range)} tiles<br><span style="color:#5ff2d6">Teal ≥65%</span> · <span style="color:#ffb347">Amber &lt;65%</span> · estimated standing-target hit<br>Filled surfaces show aim quality; cover still blocks shots` : 'Choose a direction away from this soldier');
+                this.hud.cursorTip(e.clientX, e.clientY, sector ? `Watch here · ${Math.round(sector.halfAngle*360/Math.PI)}° · ${Math.round(sector.range)} m` : 'Choose a direction away from this soldier');
                 break;
             }
             default: this.overlays.clearPath(); this.hud.cursorTip(null);
@@ -2089,7 +2112,7 @@ export class Game {
     }
 
     stepHome(v){
-        const u=v.unit,to=v.pos&&new THREE.Vector3(u.x+.5,surfaceHeightAt(u.x+.5,u.y+.5,u.z),u.y+.5),far=to?Math.hypot(to.x-v.pos.x,to.z-v.pos.z):0;
+        const u=v.unit,sx=standX(u),sy=standY(u),to=v.pos&&new THREE.Vector3(sx,surfaceHeightAt(sx,sy,u.z),sy),far=to?Math.hypot(to.x-v.pos.x,to.z-v.pos.z):0;
         if(typeof v.setWorld==='function'&&far>.05&&far<2.6)this.peekGlide={view:v,from:v.pos.clone(),to,t:0,dur:.22,home:true};
         else v.snap?.();
     }
@@ -2122,8 +2145,6 @@ export class Game {
             if(!this.aimPointer.locked){if(!this.aimPointer.unavailable)this.captureAim();return;}
             this.confirmFire();return;
         }
-        const sign = !this.debug.tool && this.floorSignAt?.(e.clientX, e.clientY);
-        if (sign) { this.changeLevel(sign.dir); return; }
         const area = !this.debug.tool && this.areaMarks?.signAt(e.clientX, e.clientY);
         if (area) { this.areaMarks.drop(area.id); this.hud.cursorTip(null); return; }
         const p = this.pick(e.clientX, e.clientY);
@@ -2145,7 +2166,7 @@ export class Game {
             const asg = this.battle.formations.assignmentsOf(this.battle.formations.of(u));
             this.intent({ type: 'formation_swap', slot: asg[unit.id] }); return;
         }
-        const c = p?.cell;
+        const spot = this.mode.kind === 'move' && u ? this.spotAt(u, p) : null, c = spot?.cell || p?.cell;
         const canMoveHere = !!(this.mode.kind === 'move' && u && this.canAct() && this.controllable(u) && c && this.zones?.has(nodeKey(c)));
         if (canSelectFromMap(this, unit, u)) { this.select(unit.id); return; }
         if (!u || !this.canAct() || !this.controllable(u)) return;
@@ -2169,7 +2190,7 @@ export class Game {
                     break;
                 }
                 { const slot = this.formationSlotAt(u, c); if (slot >= 0) { this.intent({ type: 'formation_swap', slot }); break; } }
-                if(canMoveHere){if(this.hud?.tutorial?.isRestricted?.()&&!this.hud.tutorial.allowsMoveTarget(c)){this.hud.toast?.('Move to the highlighted gold marker!','warn');break;}const key=nodeKey(c);if(this.options.confirmMoves&&this.moveConfirmation!==key){this.moveConfirmation=key;this.hud.toast('Click the destination again to move');break;}const f=this.battle.formations.of(u);this.intent({type:'move',to:c,group:!!f&&!f.assembling&&f.leaderId===u.id});}
+                if(canMoveHere){if(this.hud?.tutorial?.isRestricted?.()&&!this.hud.tutorial.allowsMoveTarget(c)){this.hud.toast?.('Move to the highlighted gold marker!','warn');break;}const key=nodeKey(c);if(this.options.confirmMoves&&this.moveConfirmation!==key){this.moveConfirmation=key;this.hud.toast('Click the destination again to move');break;}const f=this.battle.formations.of(u);if (e.shiftKey) { this.addVia(u, c); break; } const via = this.via ? this.viaOf(u) : null; this.via = null; this.intent({type:'move',to:c,...(spot&&(spot.ox||spot.oy)?{at:{ox:spot.ox,oy:spot.oy}}:{}),group:!!f&&!f.assembling&&f.leaderId===u.id,...(via?{via}:{})});}
                 break;
             }
             case 'melee': if (unit && unit.side !== u.side) this.intent({ type: 'melee', weaponId: this.mode.weaponId, targetId: unit.id, part: 'torso' }); break;

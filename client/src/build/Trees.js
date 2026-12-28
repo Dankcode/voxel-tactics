@@ -69,7 +69,7 @@ export function crownMaterial() {
             vec4 lf = texture2D(uSheet, vLeaf); diffuseColor.a = lf.a * 1.25; diffuseColor.rgb *= mix(vA, vB, lf.g) * (0.35 + lf.r * 1.05);`)
             .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')}`;
     };
-    crown.customProgramCacheKey = () => 'layered-crown'; crown.userData.shared = true; return litByGrid(crown);
+    crown.customProgramCacheKey = () => 'layered-crown'; crown.userData.shared = true; crown.userData.stub = 0.3; return litByGrid(crown);
 }
 export function mergedCrown(near) {
     if (MERGED[near]) return MERGED[near]; const map = sheet('foliage.webp', false), m = MERGED[near] = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42 });
@@ -80,7 +80,7 @@ export function mergedCrown(near) {
             vec4 lf = texture2D(uSheet, vLeaf); diffuseColor.a = lf.a * 1.25; diffuseColor.rgb *= mix(vA, vB, lf.g) * (0.35 + lf.r * 1.05);`)
             .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')}`;
     };
-    m.customProgramCacheKey = () => 'merged-crown'; return litByGrid(m, near);
+    m.customProgramCacheKey = () => 'merged-crown'; m.userData.stub = 0.3; return litByGrid(m, near);
 }
 export function crownShadow() {
     if (shade) return shade; const map = sheet('foliage.webp', false); shade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.42, side: THREE.DoubleSide });

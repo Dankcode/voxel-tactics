@@ -1,15 +1,17 @@
-import { buildWatchPreview, WATCH_COLORS } from '../../../shared/battle/WatchPreview.js';
+import { watcherEyes } from '../../../shared/battle/WatchPreview.js';
+import { watchWedge, blastDisc, lookout } from './Fan.js';
 
 import * as THREE from 'three';
 import { overlayDropAt as dropAt, overlayHeightAt, onShapes } from './Ground.js';
-import { squareZone } from '../build/SquareZone.js';
+import { flowZone } from '../build/FlowZone.js';
+import { TINT, scheme } from '../ui/Palette.js';
 import { zoneMaterial } from './ZoneMaterial.js';
-import { flowLine, softenPath, dotMaterial, LaserBeam, blastRing, tickHolo } from './Holo.js';
+import { flowLine, softenPath, dotMaterial, LaserBeam, tickHolo } from './Holo.js';
 import { coverAt, softAt } from '../../../shared/voxel/Cover.js';
 import { STRIKES } from '../../../shared/content/hazards.js';
 
-const strikeOf = p => STRIKES[p.kind] || { color: '#ffb347' };
-export const ZONE = { blue: 0x46c8ff, yellow: 0xffc845, red: 0xff5a4a, white: 0xffffff, teal: 0x5ff2d6 };
+const strikeOf = p => STRIKES[p.kind] || { color: '#ff4f6d' };
+export const ZONE = { white: 0xffffff, get blue() { return TINT.near.value.getHex(); }, get yellow() { return TINT.far.value.getHex(); }, get red() { return TINT.danger.value.getHex(); }, get teal() { return TINT.accent.value.getHex(); } };
 const DIRS = [[0, -1, 'n'], [1, 0, 'e'], [0, 1, 's'], [-1, 0, 'w']];
 
 function glowMaterial(color, opacity = 0.95, clipping = null) {
@@ -48,7 +50,7 @@ function softDiscTexture() {
     const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 function viewTexture(edge) {
-    const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'), col = edge > 0 ? '#8dffe0' : edge < 0 ? '#ffb347' : '#dfeaf0';
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'), col = edge > 0 ? scheme.accent : edge < 0 ? scheme.danger : '#dfeaf0';
     g.fillStyle = 'rgba(11,22,34,0.86)'; g.beginPath(); g.roundRect(edge ? 4 : 30, 8, edge ? 120 : 68, 48, 12); g.fill();
     const x = edge ? 40 : 64; g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(x - 24, 32); g.quadraticCurveTo(x, 8, x + 24, 32); g.quadraticCurveTo(x, 56, x - 24, 32); g.stroke();
     g.fillStyle = col; g.beginPath(); g.arc(x, 32, 7, 0, 7); g.fill();
@@ -76,7 +78,7 @@ function shieldTexture(kind, soft = false) {
     const g = c.getContext('2d');
     if(kind==='dark'){g.fillStyle='#b9ceff';g.font='56px sans-serif';g.fillText('☾',5,57);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
     const path = () => { g.beginPath(); g.moveTo(32, 4); g.lineTo(58, 14); g.lineTo(56, 40); g.quadraticCurveTo(50, 60, 32, 68); g.quadraticCurveTo(14, 60, 8, 40); g.lineTo(6, 14); g.closePath(); };
-    const col = kind === 'flank' ? '#ff5a4a' : '#46c8ff';
+    const col = kind === 'flank' ? scheme.danger : scheme.near;
     g.lineWidth = 5; g.strokeStyle = '#0b1622'; path(); g.stroke();
     g.lineWidth = 3; g.strokeStyle = col; path(); g.stroke();
     g.save(); path(); g.clip();
@@ -91,12 +93,27 @@ function shieldTexture(kind, soft = false) {
     return t;
 }
 
+const snugMaterial = flanked => new THREE.ShaderMaterial({
+    uniforms: { uColor: flanked ? TINT.danger : TINT.near },
+    vertexShader: 'varying vec2 vP; void main(){ vP = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 uColor; varying vec2 vP; void main(){ float side = 1.0 - pow(abs(vP.x * 2.0 - 1.0), 3.0), a = side * (pow(1.0 - vP.y, 1.6) * 0.6 + (1.0 - smoothstep(0.03, 0.1, vP.y)) * 0.4); gl_FragColor = vec4(uColor, a);
+        #include <colorspace_fragment>
+        }`, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false
+});
+function drape(way) {
+    const out = []; for (let i = 0; i < way.length; i++) {
+        const p = way[i], q = way[i + 1], n = q ? Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 0.34)) : 1;
+        for (let k = 0; k < n; k++) { const t = k / n, x = q ? p.x + (q.x - p.x) * t : p.x, y = q ? p.y + (q.y - p.y) * t : p.y, z = t < 0.5 || !q ? p.z : q.z; out.push(new THREE.Vector3(x, overlayHeightAt(x, y, z) + ZONE_HOVER + 0.04, y)); }
+    }
+    return out;
+}
+
 export class Overlays {
     constructor(scene) {
         this.scene = scene;
         const clip = scene.clipping;
         this.group = new THREE.Group(); this.group.userData.noAO = true; scene.scene.add(this.group);
-        this.rangeGroup = new THREE.Group(); this.group.add(this.rangeGroup); this.signs = [];
+        this.rangeGroup = new THREE.Group(); this.group.add(this.rangeGroup);
         this.pathGroup = new THREE.Group(); this.group.add(this.pathGroup);
         this.shields = new THREE.Group(); this.group.add(this.shields);
         this.alerts = new THREE.Group(); this.group.add(this.alerts);
@@ -108,18 +125,17 @@ export class Overlays {
         this.hazardGroup = new THREE.Group(); this.group.add(this.hazardGroup);
         const hoverTex = softDiscTexture();
         this.mats = {
-            blueLine: borderMaterial(0x5fd2ff, 0.85, clip), yellowLine: borderMaterial(0xf0c050, 0.8, clip),
+            blueLine: borderMaterial(TINT.near.value.getHex(), 0.85, clip), yellowLine: borderMaterial(TINT.far.value.getHex(), 0.8, clip),
             blueGlow: innerGlowMaterial(ZONE.blue, 0.9, clip), yellowGlow: innerGlowMaterial(ZONE.yellow, 0.8, clip),
             blueFill: new THREE.MeshBasicMaterial({ color: ZONE.blue, transparent: true, opacity: ZONE_FILL_OPACITY, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
             yellowFill: new THREE.MeshBasicMaterial({ color: ZONE.yellow, transparent: true, opacity: ZONE_FILL_OPACITY * 0.8, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
                         hover: new THREE.MeshBasicMaterial({ map: hoverTex, color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
-            objLine: borderMaterial(ZONE.teal, 0.88, clip),
+            objLine: borderMaterial(ZONE.teal, 0.42, clip),
             blueRamp: new THREE.MeshBasicMaterial({ color: ZONE.blue, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
             yellowRamp: new THREE.MeshBasicMaterial({ color: ZONE.yellow, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
             chevron: borderMaterial(0xffffff, 0.85, clip),
             squares: zoneMaterial({ clipping: clip }), squaresGhost: zoneMaterial({ ghost: true }),
-            blueGhost: ghostMaterial(0x5fd2ff, 0.5), yellowGhost: ghostMaterial(0xf0c050, 0.42),
-            objFill: new THREE.MeshBasicMaterial({ color: ZONE.teal, transparent: true, opacity: 0.1, depthWrite: false, clippingPlanes: clip, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+            blueGhost: ghostMaterial(TINT.near.value.getHex(), 0.5), yellowGhost: ghostMaterial(TINT.far.value.getHex(), 0.42),
             objBeam: glowMaterial(ZONE.teal, 0.5, clip),
             objCase: new THREE.MeshStandardMaterial({ color: 0xd08a2c, roughness: 0.5, metalness: 0.2 })
         };
@@ -136,19 +152,19 @@ export class Overlays {
         const g = new THREE.Group();
         const ring = new THREE.Mesh(
             new THREE.RingGeometry(0.36, 0.56, 32).rotateX(-Math.PI / 2),
-            new THREE.MeshBasicMaterial({ color: 0xffd859, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+            new THREE.MeshBasicMaterial({ color: TINT.accent.value.getHex(), transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
         );
         const pad = new THREE.Mesh(
             new THREE.PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2),
-            new THREE.MeshBasicMaterial({ color: 0xffd859, transparent: true, opacity: 0.24, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+            new THREE.MeshBasicMaterial({ color: TINT.accent.value.getHex(), transparent: true, opacity: 0.24, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
         );
         const beam = new THREE.Mesh(
             new THREE.CylinderGeometry(0.03, 0.03, 1.4, 8).translate(0, 0.7, 0),
-            new THREE.MeshBasicMaterial({ color: 0xffd859, transparent: true, opacity: 0.45, depthTest: false, depthWrite: false, toneMapped: false })
+            new THREE.MeshBasicMaterial({ color: TINT.accent.value.getHex(), transparent: true, opacity: 0.45, depthTest: false, depthWrite: false, toneMapped: false })
         );
         const cone = new THREE.Mesh(
             new THREE.ConeGeometry(0.28, 0.58, 4),
-            new THREE.MeshBasicMaterial({ color: 0xffd859, transparent: true, opacity: 0.96, depthTest: false, depthWrite: false, toneMapped: false })
+            new THREE.MeshBasicMaterial({ color: TINT.accent.value.getHex(), transparent: true, opacity: 0.96, depthTest: false, depthWrite: false, toneMapped: false })
         );
         cone.rotation.x = Math.PI;
         cone.position.y = 1.65;
@@ -211,21 +227,8 @@ export class Overlays {
         }
         Overlays.flag(this.views);
     }
-    floorSigns(portals) {
-        this.signMaps ||= { 1: damageTag('▲ Z', '#8fe3ff'), '-1': damageTag('▼ X', '#ffd27a') };
-        for (const p of portals || []) {
-            if (this.signs.some(s => s.dir === p.dir && Math.hypot(s.x - p.x, s.y - p.y) < 3.5)) continue;
-            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.signMaps[p.dir], depthTest: false, transparent: true, toneMapped: false }));
-            sprite.position.set(p.x + 0.5, overlayHeightAt(p.x + 0.5, p.y + 0.5, p.z) + 1.5, p.y + 0.5); sprite.scale.set(1.15, 0.575, 1); sprite.renderOrder = 62; sprite.userData.ownedMaterial = true;
-            this.rangeGroup.add(sprite); this.signs.push({ ...p, sprite });
-        }
-    }
-    signAt(px, py) {
-        const scale = this.scene.renderer?.domElement?.clientHeight || 800;
-        return this.signs.find(s => { const at = this.scene.project(s.sprite.position), r = Math.max(16, scale * 0.55 / (this.scene.rig?.distance || 27)); return at.visible && Math.abs(at.x - px) < r * 1.35 && Math.abs(at.y - py) < r * 0.8; }) || null;
-    }
     clearRange() {
-        this.signs = []; this.zoneCells = null; this.zoneMesh = false; this.lit = null;
+        this.zoneCells = null; this.zoneMesh = false; this.lit = null;
         for (const c of [...this.rangeGroup.children]) {
             this.rangeGroup.remove(c);
             c.geometry?.dispose?.();
@@ -237,13 +240,12 @@ export class Overlays {
 
     showZones(nodes, zones, portals = null, { inclines = null, ghost = null, from = null, store = null, taken = [] } = {}) {
         this.clearRange();
-        if (onShapes()) {
+        if (store || onShapes()) {
             this.zoneCells = new Set([...zones.keys()].map(k => nodes.get(k)).filter(Boolean).map(n => `${n.x},${n.y},${Math.round(n.z * 10)}`)); this.zoneMesh = zones.size > 0;
             for (const [set, mat, order] of [[zones, this.mats.squares, 44], [ghost, this.mats.squaresGhost, 46]]) {
-                const g = set?.size && squareZone(nodes, set, { from, store, taken, ghost: set === ghost });
+                const g = set?.size && flowZone(nodes, set, { taken });
                 if (g) { const m = new THREE.Mesh(g, mat); m.renderOrder = order; m.userData.ghostFloor = set === ghost; this.rangeGroup.add(m); }
             }
-            this.floorSigns(portals);
             Overlays.flag(this.rangeGroup);
             return;
         }
@@ -294,20 +296,27 @@ export class Overlays {
     }
     clearPath() { this.showAlerts([]); this.showViews([]); for (const c of [...this.pathGroup.children]) { this.pathGroup.remove(c); c.geometry?.dispose(); c.material?.dispose?.(); } this.marker.visible = false; }
 
-    showPath(path, dash = false) {
+    showPath(path, dash = false, eased = null, { store = null, via = null } = {}) {
         this.clearPath();
         if (!path || path.length < 2) return;
-        const pts = path.map(p => new THREE.Vector3(p.x + 0.5, overlayHeightAt(p.x + 0.5, p.y + 0.5, p.z) + ZONE_HOVER + 0.04, p.y + 0.5));
-        const color = dash ? ZONE.yellow : ZONE.blue, line = flowLine(softenPath(pts), { color, clipping: this.scene.clipping });
+        const way = eased || path.map(p => ({ x: p.x + 0.5, y: p.y + 0.5, z: p.z })), pts = way.map(p => new THREE.Vector3(p.x, overlayHeightAt(p.x, p.y, p.z) + ZONE_HOVER + 0.04, p.y));
+        const color = dash ? ZONE.yellow : ZONE.blue, line = flowLine(eased ? drape(way) : softenPath(pts), { color, clipping: this.scene.clipping });
         line.renderOrder = 48; this.pathGroup.add(line);
-        const end = path[path.length - 1];
+        this.pathSteps(path, pts, eased ? drape(way) : softenPath(pts), color, store, via);
         this.marker.visible = true;
-        this.marker.position.set(end.x + 0.5, overlayHeightAt(end.x + 0.5, end.y + 0.5, end.z) + ZONE_HOVER + 0.045, end.y + 0.5);
+        this.marker.position.copy(pts.at(-1)).y += 0.005;
         this.marker.material.uniforms.uColor.value.setHex(color);
     }
-    setHover(cell, color = 0xffffff) {
+    pathSteps(path, pts, line, color, store, via) {
+        const hidden = flowLine(line, { color, half: 0.028, see: true, strong: 0.5 }); hidden.renderOrder = 47; this.pathGroup.add(hidden);
+        const tags = this.stepTags ||= new Map(), tag = (text, tone, at, wide = 1.2) => { const k = `${text}|${tone}`; if (!tags.has(k)) tags.set(k, damageTag(text, tone)); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tags.get(k), depthTest: false, transparent: true, toneMapped: false })); s.scale.set(wide, wide * 0.36, 1); s.position.copy(at).add(new THREE.Vector3(0, 0.95, 0)); s.renderOrder = 63; this.pathGroup.add(s); };
+        for (const s of climbsOf(path, store)) tag(s.kind === 'vault' ? '⤼ over' : `${s.up > 0 ? '▲' : '▼'} ${Math.abs(s.up).toFixed(1)} m`, s.kind === 'vault' ? '#dfe7ea' : s.up > 0 ? scheme.near : scheme.accent, pts[s.from].clone().lerp(pts[s.to], 0.5), s.kind === 'vault' ? 0.95 : 1.2);
+        for (const v of via || []) { const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.3, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, toneMapped: false })); ring.position.set(v.x + 0.5, overlayHeightAt(v.x + 0.5, v.y + 0.5, v.z) + ZONE_HOVER + 0.06, v.y + 0.5); ring.renderOrder = 50; this.pathGroup.add(ring); }
+        Overlays.flag(this.pathGroup);
+    }
+    setHover(cell, color = 0xffffff, spot = null) {
         if (!cell) { this.hover.visible = false; this._hoverTarget = null; this.lit = null; return; }
-        const target = new THREE.Vector3(cell.x + 0.5, overlayHeightAt(cell.x + 0.5, cell.y + 0.5, cell.z) + ZONE_HOVER + 0.03, cell.y + 0.5);
+        const tx = cell.x + 0.5 + (spot?.ox || 0), ty = cell.y + 0.5 + (spot?.oy || 0), target = new THREE.Vector3(tx, overlayHeightAt(tx, ty, cell.z) + ZONE_HOVER + 0.03, ty);
         this.lit = this.zoneMesh && this.zoneCells?.has(`${cell.x},${cell.y},${Math.round(cell.z * 10)}`) ? target : null;
         if (this.lit) { this.hover.visible = false; this._hoverTarget = null; const h = this.mats.squares.uniforms.uHover.value; if (h.w < 0.05 || Math.hypot(h.x - target.x, h.y - target.z) > 3.5) h.set(target.x, target.z, target.y, h.w); return; }
         const wasHidden = !this.hover.visible;
@@ -319,68 +328,58 @@ export class Overlays {
         this._hoverTarget = target;
     }
 
-    showCover(store, cell, { flanked = false, dark=false } = {}) {
-        for (const c of [...this.shields.children]) { this.shields.remove(c); c.material.dispose(); }
+    showCover(store, cell, { flanked = false, dark = false, spot = null } = {}) {
+        for (const c of [...this.shields.children]) { this.shields.remove(c); if (c.userData.edge) c.geometry.dispose(); c.material.dispose(); }
         if (!cell) return;
-        const cov = coverAt(store, cell.x, cell.y, cell.z), soft = softAt(store, cell.x, cell.y, cell.z);
-        for (const [dx, dy, dir] of DIRS) {
-            if (!cov[dir]) continue;
-            const map = soft[dir] ? (cov[dir] === 2 ? this.shieldTex.softFull : this.shieldTex.softHalf) : (cov[dir] === 2 ? this.shieldTex.full : this.shieldTex.half);
-            const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false }));
-            s.scale.set(0.42, 0.47, 1);
-            s.position.set(cell.x + 0.5 + dx * 0.5, cell.z + 1.55, cell.y + 0.5 + dy * 0.5);
-            s.renderOrder = 30;
-            this.shields.add(s);
+        const cov = coverAt(store, cell.x, cell.y, cell.z), soft = softAt(store, cell.x, cell.y, cell.z), sides = DIRS.filter(([, , dir]) => cov[dir]), snug = spot?.cover ? [spot.cover.side, spot.cover.corner] : [];
+        const px = cell.x + 0.5 + (spot?.ox || 0), py = cell.y + 0.5 + (spot?.oy || 0);
+        for (const [dx, dy, dir] of sides) {
+            const close = !spot || snug.includes(dir), map = soft[dir] ? (cov[dir] === 2 ? this.shieldTex.softFull : this.shieldTex.softHalf) : (cov[dir] === 2 ? this.shieldTex.full : this.shieldTex.half);
+            if (spot && !close) continue;
+            const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: flanked ? 0xff9aa8 : 0xffffff, depthTest: false, transparent: true, toneMapped: false }));
+            s.scale.set(0.42, 0.47, 1); s.position.set(px + dx * 0.36, cell.z + (cov[dir] === 2 ? 2.15 : 1.65), py + dy * 0.36); s.renderOrder = 30; this.shields.add(s);
+            const g = new THREE.BufferGeometry(), wx = cell.x + 0.5 + dx * 0.47, wy = cell.y + 0.5 + dy * 0.47, h = overlayHeightAt(cell.x + 0.5, cell.y + 0.5, cell.z) + 0.06, L = 0.85, tall = cov[dir] === 2 ? 0.62 : 0.34;
+            const ax = wx - dy * L, ay = wy - dx * L, bx = wx + dy * L, by = wy + dx * L;
+            g.setAttribute('position', new THREE.Float32BufferAttribute([ax, h, ay, bx, h, by, bx, h + tall, by, ax, h + tall, ay], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
+            const m = new THREE.Mesh(g, snugMaterial(flanked)); m.userData.edge = true; m.renderOrder = 29; this.shields.add(m);
         }
-        if(dark){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:this.shieldTex.dark,depthTest:false,transparent:true,toneMapped:false}));s.scale.set(.55,.6,1);s.position.set(cell.x+.5,cell.z+2.2,cell.y+.5);s.renderOrder=31;this.shields.add(s);}
-        if (flanked) {
-            const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.shieldTex.flank, depthTest: false, transparent: true, toneMapped: false }));
-            s.scale.set(0.5, 0.56, 1); s.position.set(cell.x + 0.5, cell.z + 2.75, cell.y + 0.5); s.renderOrder = 31;
-            this.shields.add(s);
-        }
+        if(dark){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:this.shieldTex.dark,depthTest:false,transparent:true,toneMapped:false}));s.scale.set(.55,.6,1);s.position.set(px,cell.z+2.2,py);s.renderOrder=31;this.shields.add(s);}
+        Overlays.flag(this.shields);
     }
-    clearAim() { const owned=new Set();for (const c of [...this.aim.children]) { this.aim.remove(c); c.geometry?.dispose?.();if(c.userData.watch || c.userData.ownedMaterial)owned.add(c.material); }for(const m of owned){m.map?.dispose?.();m.dispose();}this.watchPreview=null; }
+    clearAim() { const owned=new Set();for (const c of [...this.aim.children]) { this.aim.remove(c); c.geometry?.dispose?.();if(c.userData.watch || c.userData.ownedMaterial)owned.add(c.material); }for(const m of owned){m.map?.dispose?.();m.dispose();}}
 
     showLaser(from, to, { dim = 1 } = {}) {
         if (!this.laser) { this.laser = new LaserBeam(); this.group.add(this.laser.group); }
         this.laser.set(from, to, { dim });
     }
     hideLaser() { this.laser?.hide(); }
-    showThrowPreview(pv, { unitPos = () => null, inRange = true } = {}) {
+    showThrowPreview(pv, { unitPos = () => null, inRange = true, store = null } = {}) {
         this.clearAim();
         if (!pv) return;
         const own = m => { m.userData.ownedMaterial = true; return m; };
-        const col = !inRange ? ZONE.red : pv.smoke ? 0xb9c4cc : 0xff8a3d;
+        const col = !inRange ? ZONE.red : pv.smoke ? 0xb9c4cc : ZONE.red;
         if (pv.arc?.points?.length && inRange) {
             const pts = pv.arc.points.map(p => new THREE.Vector3(p.x, p.h, p.y));
-            const m = flowLine(pts, { color: 0xffb347, half: 0.045, upright: true, see: true, strong: 1.35 }); m.renderOrder = 20; this.aim.add(m);
+            const m = flowLine(pts, { color: ZONE.blue, half: 0.04, upright: true, see: true, strong: 1.35 }); m.renderOrder = 20; this.aim.add(m);
         }
         if (!inRange) return;
         const c = pv.centre, at = new THREE.Vector3(c.x, c.h, c.y);
-        if (pv.cells?.length) {
-            const tiles = tileMesh(pv.cells, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.13, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-            tiles.renderOrder = 18; this.aim.add(own(tiles));
-        }
-        const ringCol = pv.blocked ? ZONE.red : col;
-        if (pv.radius > 0) { const sphere = blastSphere(pv.radius, ringCol, !!pv.smoke); sphere.position.copy(at); this.aim.add(sphere); }
-        if (pv.radius > 0) { const ring = blastRing(pv.radius, ringCol, { scatter: pv.scatter }); ring.position.copy(at).setY(c.h - 0.08); this.aim.add(ring); }
-        for (const q of pv.spots || []) { const r = blastRing(q.r, ringCol); r.position.set(q.x, q.h - 0.08, q.y); r.renderOrder = 19; this.aim.add(r); }
-
-        const pillar = new THREE.Line(new THREE.BufferGeometry().setFromPoints([at.clone().setY(c.h - 0.1), at.clone().setY(c.h + 1.8)]), new THREE.LineBasicMaterial({ color: ringCol, transparent: true, opacity: 0.8, depthTest: false, toneMapped: false }));
-        pillar.renderOrder = 20; this.aim.add(own(pillar));
+        const tone = new THREE.Color(pv.blocked ? ZONE.red : col);
+        if (pv.radius > 0 && store) this.aim.add(blastDisc(store, c, pv.radius, tone));
+        if (store) for (const q of pv.spots || []) this.aim.add(blastDisc(store, q, q.r, tone, { fill: 0.16 }));
         if (pv.blocked) {
             for (const a of [Math.PI / 4, -Math.PI / 4]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.08), new THREE.MeshBasicMaterial({ color: ZONE.red, depthTest: false, toneMapped: false })); bar.position.copy(at); bar.rotation.set(0, 0, a); bar.renderOrder = 22; this.aim.add(own(bar)); }
         }
         if (pv.falling?.length) {
             const pos = [], uv = [], idx = []; for (const { box: [x0, y0, x1, y1], h } of pv.falling) { const n = pos.length / 3; pos.push(x0, h + 0.05, y0, x1, h + 0.05, y0, x1, h + 0.05, y1, x0, h + 0.05, y1); uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(n, n + 2, n + 1, n, n + 3, n + 2); }
             const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-            const slab = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: stripeTexture(), color: 0xffcf6a, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); slab.renderOrder = 19; this.aim.add(own(slab));
-            const q = pv.falling[0], spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag('Falls', '#ffcf6a'), depthTest: false, transparent: true, toneMapped: false })); spr.scale.set(1.25, 0.45, 1); spr.position.set((q.box[0] + q.box[2]) / 2, q.h + 0.9, (q.box[1] + q.box[3]) / 2); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
+            const slab = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: stripeTexture(), color: ZONE.yellow, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); slab.renderOrder = 19; this.aim.add(own(slab));
+            const q = pv.falling[0], spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag('Falls', scheme.accent), depthTest: false, transparent: true, toneMapped: false })); spr.scale.set(1.25, 0.45, 1); spr.position.set((q.box[0] + q.box[2]) / 2, q.h + 0.9, (q.box[1] + q.box[3]) / 2); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
         }
         for (const hit of pv.units || []) {
             const p = unitPos(hit.id); if (!p) continue;
             const label = hit.hp != null ? `${hit.hp} HP (-${hit.dmg})` : `-${hit.dmg}`;
-            const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag(label, hit.side === 'player' ? '#ffcf5a' : '#ff5a4a'), depthTest: false, transparent: true, toneMapped: false }));
+            const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag(label, hit.side === 'player' ? scheme.near : scheme.danger), depthTest: false, transparent: true, toneMapped: false }));
             spr.scale.set(1.25, 0.45, 1); spr.position.copy(p).add(new THREE.Vector3(0, 2.75, 0)); spr.renderOrder = 23; spr.userData.ownedMaterial = true; this.aim.add(spr);
         }
     }
@@ -428,7 +427,7 @@ export class Overlays {
     showStrikeArea(cells, valid, y, meta = null) {
         this.clearAim();
         if (!cells.length) return;
-        const col = valid ? ZONE.teal : ZONE.red;
+        const col = ZONE.red;
         if (meta?.to && meta?.axis && meta?.strike) {
             const cx = meta.to.x + 0.5, cz = meta.to.y + 0.5;
             const { ax, ay } = meta.axis, px = -ay, py = ax;
@@ -447,19 +446,7 @@ export class Overlays {
             const pts = [...corners, corners[0]].map(([a, b]) => new THREE.Vector3(a, y + 0.06, b));
             const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
             edge.renderOrder = 19; edge.userData.ownedMaterial = true;
-            const posts = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(corners.flatMap(([a, b]) => [new THREE.Vector3(a, y, b), new THREE.Vector3(a, y + 2.5, b)])),
-                new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.5, depthTest: false, toneMapped: false }));
-            posts.renderOrder = 19; posts.userData.ownedMaterial = true;
-            const arrowPts = [
-                new THREE.Vector3(cx - ax * (hl * 0.6), y + 0.08, cz - ay * (hl * 0.6)),
-                new THREE.Vector3(cx + ax * (hl * 0.6), y + 0.08, cz + ay * (hl * 0.6)),
-                new THREE.Vector3(cx + ax * (hl * 0.42) - px * 0.9, y + 0.08, cz + ay * (hl * 0.42) - py * 0.9),
-                new THREE.Vector3(cx + ax * (hl * 0.6), y + 0.08, cz + ay * (hl * 0.6)),
-                new THREE.Vector3(cx + ax * (hl * 0.42) + px * 0.9, y + 0.08, cz + ay * (hl * 0.42) + py * 0.9)
-            ];
-            const dirLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(arrowPts), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.75, depthTest: false, toneMapped: false }));
-            dirLine.renderOrder = 19; dirLine.userData.ownedMaterial = true;
-            this.aim.add(fill, edge, posts, dirLine);
+            this.aim.add(fill, edge);
             return;
         }
         const x0 = Math.min(...cells.map(c => c.x)), x1 = Math.max(...cells.map(c => c.x)) + 1, z0 = Math.min(...cells.map(c => c.y)), z1 = Math.max(...cells.map(c => c.y)) + 1;
@@ -468,10 +455,7 @@ export class Overlays {
         const pts = [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]].map(([a, b]) => new THREE.Vector3(a, y + 0.06, b));
         const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
         edge.renderOrder = 19; edge.userData.ownedMaterial = true;
-        const posts = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([[x0, z0], [x1, z0], [x1, z1], [x0, z1]].flatMap(([a, b]) => [new THREE.Vector3(a, y, b), new THREE.Vector3(a, y + 2.5, b)])),
-            new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.5, depthTest: false, toneMapped: false }));
-        posts.renderOrder = 19; posts.userData.ownedMaterial = true;
-        this.aim.add(fill, edge, posts);
+        this.aim.add(fill, edge);
     }
     showSupportArea(cells,valid) {
         this.clearAim();
@@ -486,47 +470,15 @@ export class Overlays {
     showWatchPreview(battle, unit, sector, {hidden,cutZ=Infinity} = {}) {
         this.clearAim();
         if(!sector)return;
-        const key=`${battle.seq}:${JSON.stringify(unit)}:${sector.weaponId}`;
-        if(this.watchBattle!==battle || this.watchCacheKey!==key) {
-            this.watchBattle=battle;this.watchCacheKey=key;this.watchCache=new Map();
-        }
-        const data=buildWatchPreview(battle,unit,sector,{hidden,cutZ,cache:this.watchCache});
-        this.watchPreview=data;
-        for(const mesh of this.watchMeshes(data, 0.36, { side: unit.side }))this.aim.add(mesh);
-        Overlays.flag(this.aim);
-        return data;
+        const mesh = this.wedgeOf(battle, unit, sector, { cut: cutZ });
+        this.aim.add(mesh); Overlays.flag(this.aim);
+        return mesh;
     }
-    watchMeshes(data, opacity = .38, { side = 'player' } = {}) {
-        const meshes = [];
-        const palette = side === 'enemy'
-            ? { high: 0xff4a3d, low: 0xff8c38, line: 0xff5a4a }
-            : { high: WATCH_COLORS.high, low: WATCH_COLORS.low, line: 0x5ff2d6 };
-        if (data.tiles.length) {
-            const byKey = new Set(data.tiles.map(c => `${c.x},${c.y},${c.z}`));
-            const levels = [...new Set(data.tiles.map(c => c.z))].sort((a, b) => a - b);
-            const datum = this.scene?.mission?.store?.datum ?? this.datum ?? null;
-            for (const z of levels) {
-                const edges = [];
-                for (const c of data.tiles) {
-                    if (c.z !== z) continue;
-                    for (const [dx, dy] of DIRS) if (!byKey.has(`${c.x + dx},${c.y + dy},${c.z}`)) edges.push([c, dx, dy]);
-                }
-                if (!edges.length) continue;
-                const lineMat = glowMaterial(palette.line, Math.min(0.95, opacity * 2.4), this.scene.clipping);
-                const contour = edgeMesh(edges, lineMat, 0.12);
-                contour.userData.ownedMaterial = true; contour.userData.watchFloor = z;
-                meshes.push(contour);
-                const floor = datum != null ? Math.max(1, Math.round((z - datum) / 3) + 1) : levels.indexOf(z) + 1;
-                if (levels.length > 1 && typeof document !== 'undefined') {
-                    const at = data.tiles.filter(c => c.z === z).reduce((a, c) => (c.y < a.y || (c.y === a.y && c.x < a.x) ? c : a));
-                    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: damageTag(`F${floor}`, side === 'enemy' ? '#ff6a5a' : '#5ff2d6'), depthTest: false, transparent: true, toneMapped: false }));
-                    tag.scale.set(0.7, 0.32, 1); tag.position.set(at.x + 0.5, z + 1.6, at.y + 0.5); tag.renderOrder = 22; tag.userData.ownedMaterial = true; tag.userData.watchFloorTag = `F${floor}`;
-                    meshes.push(tag);
-                }
-            }
-        }
-        for (const mesh of meshes) mesh.userData.watch = true;
-        return meshes;
+    wedgeOf(battle, unit, sector, { cut = Infinity, strong = 1 } = {}) {
+        const eyes = watcherEyes(battle, unit, sector), key = `${unit.id}:${battle.seq}:${eyes.map(e => `${e.x.toFixed(2)},${e.y.toFixed(2)},${e.h.toFixed(2)}`)}`;
+        if (this.watchBattle !== battle || !this.looks || this.looks.size > 24) { this.watchBattle = battle; this.looks = new Map(); }
+        if (!this.looks.has(key)) this.looks.set(key, lookout(battle, eyes, unit.z));
+        const mesh = watchWedge(battle, unit, sector, { seen: this.looks.get(key), cut, strong, clipping: this.scene.clipping }); mesh.userData.watch = true; return mesh;
     }
 
     showOverwatch(battle, units, options = {}) {
@@ -537,11 +489,8 @@ export class Overlays {
         for (const material of materials) material.dispose();
         for (const u of units) {
             if (!u.overwatch) continue;
-            const data = buildWatchPreview(battle, u, u.overwatch, options);
-            for (const mesh of this.watchMeshes(data, 0.24, { side: u.side })) {
-                mesh.userData.ow = true;
-                this.debug.add(mesh);
-            }
+            const mesh = this.wedgeOf(battle, u, u.overwatch, { cut: options.cutZ ?? Infinity, strong: 0.6 });
+            mesh.userData.ow = true; this.debug.add(mesh);
         }
         Overlays.flag(this.debug);
     }
@@ -556,14 +505,13 @@ export class Overlays {
         for (const c of [...this.objectiveGroup.children]) { this.objectiveGroup.remove(c); c.geometry?.dispose(); }
         const o = battle?.objective; if (!o) return;
         if (o.zone) {
-            const cells = [], inside = new Set();
-            for (let y = o.zone.y0; y <= o.zone.y1; y++) for (let x = o.zone.x0; x <= o.zone.x1; x++) {
-                const s = battle.store.surfaceNear(x, y, o.zone.z ?? Infinity);
-                if (s && (!this.visibleCell || this.visibleCell(s)) && (o.zone.z == null || Math.abs(s.z - o.zone.z) <= (o.zone.dz ?? 1))) { cells.push(s); inside.add(`${x},${y}`); }
+            const x0 = Math.ceil(o.zone.x0), y0 = Math.ceil(o.zone.y0), x1 = Math.floor(o.zone.x1), y1 = Math.floor(o.zone.y1), edges = [];
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+                if (x > x0 && x < x1 && y > y0 && y < y1) continue; const s = battle.store.surfaceNear(x, y, o.zone.z ?? Infinity);
+                if (!s || this.visibleCell && !this.visibleCell(s) || o.zone.z != null && Math.abs(s.z - o.zone.z) > (o.zone.dz ?? 1)) continue;
+                for (const [dx, dy] of DIRS) if (x + dx < x0 || x + dx > x1 || y + dy < y0 || y + dy > y1) edges.push([s, dx, dy]);
             }
-            const edges = [];
-            for (const n of cells) for (const [dx, dy] of DIRS) if (!inside.has(`${n.x + dx},${n.y + dy}`)) edges.push([n, dx, dy]);
-            if (cells.length) this.objectiveGroup.add(tileMesh(cells, this.mats.objFill), edgeMesh(edges, this.mats.objLine));
+            if (edges.length) this.objectiveGroup.add(edgeMesh(edges, this.mats.objLine));
         }
         const it = o.item;
         if (it && !it.carrier && !it.secured && (!this.visibleCell || this.visibleCell(it))) {
@@ -685,19 +633,6 @@ function tileMesh(cells, material, yOffset = 1.024, flat = false) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     const m = new THREE.Mesh(g, material); m.renderOrder = 5;
-    return m;
-}
-
-export function blastSphere(radius, color = 0xff8a3d, smoke = false) {
-    const c = new THREE.Color(color);
-    const mat = new THREE.ShaderMaterial({
-        uniforms: { uColor: { value: c }, uFill: { value: smoke ? 0.06 : 0.03 }, uRim: { value: smoke ? 0.3 : 0.42 } },
-        vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vH; void main(){ vH = position.y; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-        fragmentShader: 'uniform vec3 uColor; uniform float uFill; uniform float uRim; varying vec3 vN; varying vec3 vV; varying float vH; void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float a = (uFill + uRim * pow(f, 2.6)) * (0.8 + 0.2 * sin(vH * 26.0)); gl_FragColor = vec4(uColor, a); }',
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false
-    });
-    const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 40, 24), mat);
-    m.renderOrder = 17; m.userData.ownedMaterial = true; m.userData.blastSphere = radius;
     return m;
 }
 
@@ -897,16 +832,11 @@ export function edgeMesh(edges, material, w = 0.09) {
     return m;
 }
 
-function watchFaceMesh(faces,material) {
-    const positions=[],indices=[];
-    for(const face of faces) {
-        const base=positions.length/3;
-        for(const [x,y,z] of face.points)positions.push(x,z,y);
-        if(face.points.every(p=>Math.abs(p[2]-face.points[0][2])<.0001)) {
-            const triangles=THREE.ShapeUtils.triangulateShape(face.points.map(p=>new THREE.Vector2(p[0],p[1])),[]);
-            for(const triangle of triangles)indices.push(...triangle.map(i=>base+i));
-        } else for(let i=1;i<face.points.length-1;i++)indices.push(base,base+i,base+i+1);
+export function climbsOf(path, store = null) {
+    const out = []; let run = null; const close = () => { if (run && Math.abs(run.up) >= 0.75) out.push(run); run = null; };
+    for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1], b = path[i], up = b.z - a.z, flat = Math.abs(up) < 0.12; if (store?.stepKind?.(a, b) === 'vault' && Math.abs(up) < 0.75) { close(); out.push({ kind: 'vault', from: i - 1, to: i, up: 0 }); continue; }
+        if (flat) { close(); continue; } if (run && Math.sign(run.up) !== Math.sign(up)) close(); if (run) { run.to = i; run.up += up; } else run = { kind: up > 0 ? 'up' : 'down', from: i - 1, to: i, up };
     }
-    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setIndex(indices);
-    const mesh=new THREE.Mesh(geometry,material);mesh.renderOrder=6;return mesh;
+    close(); return out;
 }

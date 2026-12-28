@@ -25,6 +25,8 @@ import { armOf } from '../../../shared/battle/FireControl.js';
 import { skillOf } from '../../../shared/battle/Perks.js';
 import { TERRAIN_CUES } from '../render/MaterialLibrary.js';
 import { QUALITY, setQuality } from '../render/Quality.js';
+import { RoundMenu } from './RoundMenu.js';
+import { SCHEMES, applyScheme } from './Palette.js';
 import { TacticalLog } from './TacticalLog.js';
 import { TutorialCoach } from './TutorialCoach.js';
 import { buildingDirectory } from '../../../shared/mission/BuildingTags.js';
@@ -92,16 +94,16 @@ export class Hud {
         root.addEventListener?.('pointerover', e => { const b = e.target?.closest?.('button'); if (b && !b.disabled && !b.contains(e.relatedTarget)) game?.audio?.play?.('uiHover'); });
         root.innerHTML = `
             <div class="topbar">
-                <div class="map-marks" aria-label="Map markers">${['red','blue','green'].map(c=>`<button data-act="mark" data-arg="${c}" aria-label="Mark ${c} block" title="Mark ${c} block · click again on the same block to clear" style="--mark:${c==='red'?'#ff4949':c==='blue'?'#4c9cff':'#56ef93'}">!</button>`).join('')}</div>
+                <div class="map-marks" aria-label="Map markers">${['red','blue','green'].map(c=>`<button data-act="mark" data-arg="${c}" aria-label="Mark ${c==='green'?'white':c} block" title="Mark a place · click again on the same block to clear" style="--mark:${c==='red'?'#ff4949':c==='blue'?'#4c9cff':'#e6e9ee'}">!</button>`).join('')}</div>
                 <div class="turnbox"><div class="round"></div><div class="phase"></div><div class="objstat"></div><div class="turntimer hidden"></div><div class="conditions hidden" aria-label="Weather and hazards"></div></div>
-                <div class="tools"><button class="tool-btn" data-act="tutManual" title="Field Manual: recon, destruction, ballistics, and squad skills" aria-label="Field Manual"><span>Guide</span></button><button class="tool-btn" data-act="inventory" title="Open soldier inventory & body status (I)" aria-label="Inventory">${ICONS.backpack}<span>Inventory</span><kbd>I</kbd></button><button class="tool-btn speed-toggle" data-act="cycleSpeed" title="Turn & animation speed (Space during enemy turn)">1×</button><button class="tool-btn" data-act="options" title="Settings & controls" aria-label="Settings">${ICONS.gear}<span>Settings</span></button><button class="tool-btn" data-act="menu" title="Return to main menu" aria-label="Main Menu"><span>Menu</span></button><button data-act="endTurn" class="endturn" title="Finish Turn (Enter)">Finish Turn</button></div>
+                <div class="tools"><button class="tool-btn" data-act="tutManual" title="Field Manual" aria-label="Field Manual"><span class="glyph">?</span></button><button class="tool-btn speed-toggle" data-act="cycleSpeed" title="Turn & animation speed (Space during enemy turn)">1×</button><button class="tool-btn" data-act="options" title="Settings & controls" aria-label="Settings">${ICONS.gear}</button><button class="tool-btn" data-act="menu" title="Return to main menu" aria-label="Main Menu">${ICONS.menu}</button></div>
             </div>
             <div class="camera-nav" aria-label="Camera controls">
-                <button data-act="lvlUp" class="nav-up" title="Upper floor · Z / Page Up" aria-label="Upper floor">${ICONS.up}</button>
+                <button data-act="lvlUp" class="nav-up" title="Look at the upper floor · Page Up" aria-label="Upper floor">${ICONS.up}</button>
                 <button data-act="rotL" class="nav-left" title="Rotate left · Q" aria-label="Rotate left">${ICONS.rotL}</button>
                 <span class="nav-cube" aria-hidden="true">${ICONS.cube}</span>
                 <button data-act="rotR" class="nav-right" title="Rotate right · E" aria-label="Rotate right">${ICONS.rotR}</button>
-                <button data-act="lvlDown" class="nav-down" title="Lower floor · X / Page Down" aria-label="Lower floor">${ICONS.down}</button>
+                <button data-act="lvlDown" class="nav-down" title="Look at the lower floor · Page Down" aria-label="Lower floor">${ICONS.down}</button>
                 <span class="floor-label">Roof</span>
             </div>
             <div class="squad"></div>
@@ -110,7 +112,8 @@ export class Hud {
             <button class="autoend hidden" data-act="cancelAutoEnd" title="Cancel (Esc)"><b>All AP spent — ending turn</b><i></i><small>click or Esc to stay</small></button>
             <div class="unitpanel hidden"></div><div class="equipment-overlay hidden"></div><div class="aim-reticle hidden" aria-label="Weapon accuracy reticle"><i class="reticle-ring outer"><em class="rt n"></em><em class="rt e"></em><em class="rt s"></em><em class="rt w"></em></i><i class="reticle-ring inner"></i><i class="reticle-core"></i><i class="recoil-climb"></i><span class="read"></span></div><div class="aim-cover-mark hidden" aria-hidden="true">✕</div>
             <div class="targets"></div>
-            <div class="actionbar"><div class="slotname"></div><div class="bar-controls"><button class="mode-switch hidden" data-act="fireMode" aria-label="Change fire mode"></button></div><div class="slots"></div></div>
+            <div class="actionbar"><svg class="round-lines" aria-hidden="true"></svg><button class="round-bag" data-ring="bag" data-act="inventory" aria-label="Inventory" title="Open the inventory (I)"><span class="slot-icon">${ICONS.backpack}</span><span class="slot-label">Bag</span></button><div class="round-items"></div><button class="round-more" data-ring="waist" data-act="abilities" aria-label="Abilities"><span class="slot-icon">${ICONS.ability}</span><span class="slot-label">Skills</span></button><div class="slots"></div><button class="mode-switch hidden" data-ring="gun" data-act="fireMode" aria-label="Change fire mode"></button><div class="slotname"></div></div>
+            <button data-act="endTurn" class="endturn" title="Finish Turn (Enter)">Finish Turn</button>
             <div class="target hidden"></div>
             <div class="panel hidden"></div>
             <div class="options hidden"></div>
@@ -154,6 +157,7 @@ export class Hud {
         this.chatlog = new TacticalLog(this.el('.feed'));
         this.tutorial = new TutorialCoach(this.el('.tutorial-coach'), this.el('.tutorial-manual'), game, root);
         this.equipment=new EquipmentPanel(this.el('.equipment-overlay'),game);
+        const ring=this.el('.actionbar');if(ring?.querySelector&&globalThis.document?.createElementNS)this.round=new RoundMenu(ring,game,this);
 
         const panel=this.el('.panel'),sync=()=>root.classList.toggle('panel-open',!panel.classList.contains('hidden'));
         if(globalThis.MutationObserver)new MutationObserver(sync).observe(panel,{attributes:true,attributeFilter:['class']});
@@ -206,6 +210,8 @@ export class Hud {
             case 'aimTarget': g.aimAtTarget?.(arg); return;
             case 'aimPart': g.aimAtPart?.(arg); this.tutorial?.onUiAction('aimPart', arg); return;
             case 'aimMode': g.setAimFireMode?.(arg); return;
+            case 'abilities': this.round?.pin('waist'); return;
+            case 'scheme': g.options.scheme=arg;applyScheme(arg);g.recolour?.();localStorage.setItem('tactics-settings',JSON.stringify(g.options));this.renderOptions();this.refresh();return;
             case 'fireMode': {const u=g.selectedUnit(),w=WEAPONS[u.weapon],modes=fireModes(w);g.intent({type:'setFireMode',mode:modes[(modes.indexOf(fireMode(u,w))+1)%modes.length]});return;}
             case 'equipmentTab': this.equipmentTab=arg;return;
             case 'view': g.cameraDirector.end();g.scene.rig.setPreset(arg); return;
@@ -213,7 +219,7 @@ export class Hud {
             case 'home': g.focusUnit(g.selectedUnit());return;
             case 'weapon': this.chooseWeapon(arg);return;
             case 'reloadWeapon': g.intent({type:'reload',weaponId:arg});return;
-            case 'item': this.hidePanel();g.setMode({kind:THROWABLES[arg].kind==='gadget'?'gadget':THROWABLES[arg].placed?'breach':'throw',itemId:arg});if(THROWABLES[arg].placed)this.showBreachPanel();return;
+            case 'item': this.hidePanel();this.round?.close();g.setMode({kind:THROWABLES[arg].kind==='gadget'?'gadget':THROWABLES[arg].placed?'breach':'throw',itemId:arg});if(THROWABLES[arg].placed)this.showBreachPanel();return;
             case 'equip': g.intent({type:'switchWeapon',weaponId:arg}); return;
             case 'rotL': g.cameraDirector.end();g.scene.rotate(-1); this.tutorial?.onUiAction('rotateCamera'); return; case 'rotR': g.cameraDirector.end();g.scene.rotate(1); this.tutorial?.onUiAction('rotateCamera'); return;
             case 'lvlUp': g.changeLevel(1); return; case 'lvlDown': g.changeLevel(-1); return;
@@ -281,7 +287,7 @@ export class Hud {
         if(u.weapon!==id){const result=await g.intent({type:'switchWeapon',weaponId:id});if(!result.ok)return;}
         if(g.selected===u.id&&g.canAct())g.setMode({kind:WEAPONS[id].kind==='melee'?'melee':'shoot',weaponId:id});
     }
-    hidePanel() { this.openPanelKind = null; this.el('.panel').classList.add('hidden'); this.tutorial?.onUiAction?.('closePanel'); }
+    hidePanel() { this.openPanelKind = null; if (this.round) this.round.pinned = null; this.el('.panel').classList.add('hidden'); this.tutorial?.onUiAction?.('closePanel'); }
     toggleOptions() {
         const el = this.el('.options');
         el.classList.toggle('hidden');
@@ -294,9 +300,10 @@ export class Hud {
         const row = (k, label) => `<button data-act="opt" data-arg="${k}" class="${o[k] ? 'on' : ''}">${o[k] ? '☑' : '☐'} ${label}</button>`;
         const sites = g.battle?.mission ? buildingDirectory(g.battle.mission) : [];
         const html = `<h3>Settings <button data-act="options">✕</button></h3><h4>Gameplay</h4><label>Turn / animation speed<select data-setting="turnSpeed">${[.5,1,1.5,2,3].map(n=>`<option value="${n}" ${Number(o.turnSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label><label>Camera rotation<select data-setting="rotateSpeed">${[.5,1,1.5,2].map(n=>`<option value="${n}" ${Number(o.rotateSpeed||1)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('confirmMoves','Confirm movement destinations')}${row('showEnemyBars','Show enemy health')}<label>Aim sensitivity<select data-setting="aimSensitivity">${[.25,.5,.75,1].map(n=>`<option value="${n}" ${Number(o.aimSensitivity??.5)===n?'selected':''}>${n}×</option>`).join('')}</select></label>${row('helmetCam','Helmet camera when a soldier shoots')}${row('aimSway','Reticle breathing')}${row('atmosphere','Drifting fog and dust')}<label>Soldier name and AP tags<select data-setting="unitTags" data-type="string">${[['selected','Selected soldier'],['always','Whole squad'],['flash','Only briefly']].map(([v,l])=>`<option value="${v}" ${(o.unitTags||'selected')===v?'selected':''}>${l}</option>`).join('')}</select></label><button data-act="debug">Test / debug tools (F1)</button><button data-act="inventory">Equipment and body status (I)</button><button data-act="menu">Return to menu</button>${row('autoEndTurn', 'Auto end turn when the squad is spent')}${row('autoNext', 'Auto-select the next ready soldier')}${row('followCamera', 'Camera follows actions')}${row('openingShot', 'Show the place before the first round')}
+            <h4>Highlight colour</h4><div class="row">${Object.entries(SCHEMES).map(([id,c])=>`<button data-act="scheme" data-arg="${id}" class="${(o.scheme||'violet')===id?'on':''}"><i class="swatch" style="background:linear-gradient(90deg,${c.near} 50%,${c.far} 50%)"></i>${c.name}</button>`).join('')}</div>
             <h4>Audio</h4><label>Sound effects volume<input type="range" data-setting="soundVolume" min="0" max="1" step="0.05" value="${o.soundVolume ?? 0.65}" aria-label="Sound effects volume"></label>
             <h4>Camera</h4>${row('edgeScroll', 'Screen-edge scrolling')}<button data-act="proj" class="${g.scene.projection === 'ortho' ? 'on' : ''}">${g.scene.projection === 'ortho' ? '☑' : '☐'} Isometric (orthographic) view (V)</button>
-            <div class="camhint" style="font-size:11px;opacity:.7;line-height:1.5;margin:4px 0 2px">Wheel zooms and changes floor · Z / X floor up / down · WASD, arrows, screen edge pan · left or right-drag pan · fixed camera angles · wheel zoom-to-cursor cuts building interiors (max zoom shows 1st floor) · Q/E rotate · H / Home centre on soldier · V isometric · while aiming: mouse aims · A/D, ← → or Q/E turn · wheel zoom · Tab next target · click/Space fire · Esc back</div>
+            <div class="camhint" style="font-size:11px;opacity:.7;line-height:1.5;margin:4px 0 2px">Wheel zooms and changes floor · click any visible spot at any height to move there · Shift-click sets points on the way · WASD, arrows, screen edge pan · left or right-drag pan · fixed camera angles · wheel zoom-to-cursor cuts building interiors (max zoom shows 1st floor) · Q/E rotate · H / Home centre on soldier · V isometric · while aiming: mouse aims · A/D, ← → or Q/E turn · wheel zoom · Tab next target · click/Space fire · Esc back</div>
             <h4>Buildings</h4><div class="row"><button data-act="buildingCycle" class="${o.buildingView==='exterior'?'on':''}" aria-pressed="${o.buildingView==='exterior'}">Show outside only</button></div><small>Wheel zoom: roof → upper floors → ground floor (disregards manual floor buttons; max zoom always keeps the 1st floor & walls visible). Use Shift+Wheel or the cube arrows for direct floor steps. I opens equipment.</small>
             ${sites.length ? `<h4>Sites</h4><div class="row sites">${sites.map(q => `<button data-act="focusBuilding" data-arg="${esc(q.id)}" class="${q.objective ? 'on' : ''}">${esc(q.tag)}</button>`).join('')}</div>` : ''}
             <h4>Graphics</h4><button data-act="quality" data-arg="mobile" class="${QUALITY.name === 'mobile' ? 'on' : ''}">${QUALITY.name === 'mobile' ? '◉' : '○'} Mobile (light textures, fast)</button><button data-act="quality" data-arg="high" class="${QUALITY.name === 'high' ? 'on' : ''}">${QUALITY.name === 'high' ? '◉' : '○'} High (full textures, AO) — reloads</button>
@@ -370,14 +377,14 @@ export class Hud {
         const b = this.game.battle, mode = this.game.mode, s = [];
         const ap = u.ap, w = armOf(u, u.weapon);
         const armsOut = !!u.parts?.armL?.disabled && !!u.parts?.armR?.disabled && w.ap > 1 && w.id !== 'handcannon';
-        s.push({ key: `weapon:${w.id}`, act: w.kind === 'melee' ? 'melee' : 'weapon', arg: w.id, group: 'weapon', icon: weaponIcon(w), name: w.kind === 'melee' ? 'Melee' : 'Shoot', cost: String(b.shotAp(u, w)), sub: w.ammo ? `${u.ammo[w.id] || 0} − ${reserveAmmo(u, w)} · ${fireMode(u, w)}` : '', on: mode.kind === 'shoot' || mode.kind === 'melee', disabled: armsOut || ap < b.shotAp(u, w) || (w.ammo && u.ammo[w.id] < 1), tip: armsOut ? 'Both arms disabled — switch to sidearm' : `${w.name} · put the reticle on an enemy's body part · Space fires` });
+        s.push({ key: `weapon:${w.id}`, act: w.kind === 'melee' ? 'melee' : 'weapon', arg: w.id, group: 'weapon', icon: weaponIcon(w), name: w.kind === 'melee' ? 'Melee' : 'Shoot', cost: String(b.shotAp(u, w)), sub: w.ammo ? `${u.ammo[w.id] || 0}/${reserveAmmo(u, w)}` : '', on: mode.kind === 'shoot' || mode.kind === 'melee', disabled: armsOut || ap < b.shotAp(u, w) || (w.ammo && u.ammo[w.id] < 1), tip: armsOut ? 'Both arms disabled — switch to sidearm' : `${w.name} · put the reticle on an enemy's body part · Space fires` });
         const owId = watchWeapon(u), ow = armOf(u, owId);
-        s.push({ key: 'overwatch:', group: 'weapon', act: 'overwatch', icon: ICONS.overwatch, name: 'Overwatch', cost: 'all', disabled: !ow || ap < ow.ap || (u.ammo[ow.id] ?? 0) < (ow.perShot || 1), on: mode.kind === 'overwatch', tip: ow ? '<b>Overwatch</b> · choose direction · all AP · <span style="color:#5ff2d6">Teal ≥65%</span> / <span style="color:#ffb347">Amber &lt;65%</span> estimated hit' : 'Overwatch · requires a ranged weapon' });
+        s.push({ key: 'overwatch:', group: 'weapon', act: 'overwatch', icon: ICONS.overwatch, name: 'Overwatch', cost: 'all', disabled: !ow || ap < ow.ap || (u.ammo[ow.id] ?? 0) < (ow.perShot || 1), on: mode.kind === 'overwatch', tip: ow ? '<b>Overwatch</b> · choose direction · all AP' : 'Overwatch · requires a ranged weapon' });
         s.push({ key: 'reload:', act: 'reload', icon: ICONS.reload, name: 'Reload', group: 'weapon', cost: String(w.reloadAp ?? 1), disabled: w.boltAction || !w.ammo || ap < w.reloadAp || u.ammo[w.id] >= w.ammo || reserveAmmo(u, w) < 1, tip: w.boltAction ? 'Bolt cycles loose rounds automatically' : 'Reload from carried loose rounds' });
 
         for (const id of u.weapons.filter(id => id !== u.weapon).slice(0, 2)) {
             const o = armOf(u, id), empty = !!o.ammo && !(u.ammo[id] > 0);
-            s.push({ key: `other:${id}`, act: 'swapTo', arg: id, group: 'weapon', icon: weaponIcon(o), name: o.name, cost: '0', sub: o.ammo ? `${u.ammo[id] || 0} − ${reserveAmmo(u, o)}` : '', disabled: false, tip: `<b>${esc(o.name)}</b> · take it in hand, free${empty ? ' · empty' : ''}` });
+            s.push({ key: `other:${id}`, act: 'swapTo', arg: id, group: 'weapon', icon: weaponIcon(o), name: o.name, cost: '0', sub: o.ammo ? `${u.ammo[id] || 0} / ${reserveAmmo(u, o)}` : '', disabled: false, tip: `<b>${esc(o.name)}</b> · take it in hand, free${empty ? ' · empty' : ''}` });
         }
         const itemCount = Object.values(u.items || {}).reduce((sum, n) => sum + (n > 0 ? n : 0), 0);
         const hasItems = itemCount > 0;
@@ -438,7 +445,7 @@ export class Hud {
         const s = this.slots[i], g = this.game; if (!s || s.disabled || !g.canAct()) return;
         const u = g.selectedUnit(); if (!u) return;
         switch (s.act) {
-            case 'grenades': if (g.mode.kind === 'shoot') g.setMode({ kind: 'move' }); this.showGearPanel(); break;
+            case 'grenades': if (g.mode.kind !== 'move') g.setMode({ kind: 'move' }); this.showGearPanel(); break;
             case 'weapon': g.setMode(g.mode.kind === 'shoot' && g.mode.weaponId === s.arg ? { kind: 'move' } : { kind: 'shoot', weaponId: s.arg }); break;
             case 'melee': g.setMode({ kind: 'melee', weaponId: s.arg }); break;
             case 'swapTo': this.chooseWeapon(s.arg); break;
@@ -459,8 +466,8 @@ export class Hud {
     triggerSlot(n) { this.runSlot(n - 1); }
 
     pickPanelItem(n) {
-        const p = this.el('.panel'); if (p.classList.contains('hidden')) return false;
-        const items = [...p.querySelectorAll('.gear-quick [data-act="item"]')]; if (!items.length) return false;
+        if (this.openPanelKind !== 'gear') return false;
+        const items = [...(this.el('.round-items')?.querySelectorAll('[data-act="item"]') || [])]; if (!items.length) return false;
         items[n - 1]?.click(); return true;
     }
 
@@ -483,22 +490,17 @@ export class Hud {
         el.classList.remove('hidden'); el.classList.toggle('compact', g.mode.kind === 'shoot');
         const w = armOf(u, u.weapon), max = Math.max(u.maxAp ?? 4, u.ap + (u.moveOnlyAp || 0));
         const pipsHtml = Array.from({ length: max }, (_, i) => `<i class="${i < u.ap ? 'ap' : i < u.ap + (u.moveOnlyAp || 0) ? 'move' : ''}"></i>`).join('');
-        const frac = u.hp / Math.max(1, u.maxHp), hpCls = frac > 0.6 ? 'ok' : frac > 0.3 ? 'mid' : 'low';
-        const ammo = w?.ammo ? `${u.ammo[w.id] ?? 0}/${w.ammo}<small> +${(() => { try { return reserveAmmo(u, w); } catch { return 0; } })()}</small>` : '';
-        const gadgets = Object.entries(u.items || {}).filter(([id, n]) => n > 0 && THROWABLES[id]).map(([id, n]) => `<span title="${esc(THROWABLES[id].name)}">${ICONS.grenade}${n}</span>`).join('');
         const statuses = (u.statuses || []).map(s => `<em>${esc(s.id)}</em>`).join('');
         const state = u.overwatch ? 'On watch' : (u.ap + (u.moveOnlyAp || 0)) <= 0 ? 'No AP left' : canAct ? '' : 'Waiting';
         const stress = Math.round(u.stress || 0);
         const will = `${u.will ?? 0}/${u.maxWill ?? u.will ?? 0}`;
-        const stressCls = stress >= 75 ? 'high' : stress >= 40 ? 'mid' : '';
-        const html = `<img src="${portraitSrc(u)}" alt=""><div class="uc-main"><div class="uc-name"><b>${esc(u.name)}</b><span>${esc(displayName(u.type, b.intelMode))}</span>${state ? `<strong>${state}</strong>` : ''}</div>
-            <div class="uc-ap" title="Blue: AP that can still act · yellow: move only">${pipsHtml}<span>${u.ap}${u.moveOnlyAp ? `+${u.moveOnlyAp}` : ''} AP</span><span class="uc-wp" title="Will Points">${will} WP</span><span class="uc-stress ${stressCls}" title="Stress (${stress}%)">${stress}% stress</span></div>
-            <div class="uc-hp ${hpCls}"><div class="segbar">${segs(u.hp, u.maxHp)}</div><span>${u.hp}/${u.maxHp} HP</span></div>
-            <div class="uc-stressbar" title="Stress ${stress}%"><i style="width:${Math.min(100, stress)}%"></i></div>
-            <div class="uc-kit">${w ? `<span class="uc-gun">${esc(w.name)} ${ammo}</span>` : ''}${gadgets}${statuses}</div></div>`;
+        const html = `<div class="uc-main"><div class="uc-name"><b>${esc(u.name)}</b><span>${esc(displayName(u.type, b.intelMode))}</span>${state ? `<strong>${state}</strong>` : ''}</div>
+            <div class="uc-ap" title="Full: points for anything · ring: points for moving only">${pipsHtml}<span>${u.ap}${u.moveOnlyAp ? `+${u.moveOnlyAp}` : ''} AP</span></div>
+            <div class="uc-line">${u.hp}/${u.maxHp} HP · ${will} Will${stress ? ` · ${stress}% stress` : ''}${statuses}</div></div>`;
         setHtml(el, html);
     }
     tick() {
+        this.round?.update();
         const now = performance.now();
         if (this._lastTimerTick && now - this._lastTimerTick < 200) return;
         this._lastTimerTick = now;
@@ -552,8 +554,6 @@ export class Hud {
             const ownerTag = !g.session.local && /^P\d+$/i.test(u.owner || '') ? `<span class="owner-tag">${esc(u.owner)}</span>` : '';
             return { key: u.id, html: `<button class="squad-head ${u.id===g.selected?'sel':''} ${u.dead?'dead':''} ${squadBadge(u).cls}" data-key="${esc(u.id)}" data-act="select" data-arg="${u.id}" aria-label="Select ${esc(u.name)}" title="${esc(u.name)} (${!g.session.local ? playerLabel(u.owner) : 'Squad'}) · ${u.hp}/${u.maxHp} HP · ${u.ap} AP"><img src="${portraitSrc(u)}" alt="${esc(u.name)}">${ownerTag}<b>${u.hp}<small>/${u.maxHp}</small></b><span class="badge ${squadBadge(u).cls}">${squadBadge(u).text}</span><span class="pips">${Array.from({length:Math.max(u.maxAp??4,u.ap)},(_,i)=>`<i class="${i<u.ap?'on':''}"></i>`).join('')}</span>${!u.dead&&b.flankedBy(u).some(e=>e.alerted!==false&&(g.isVisible?.(e)??true))?'<i class="flank-alert" title="Flanked by a visible enemy"></i>':''}</button>` };
         });
-        if (b.activeSide==='player'&&!b.outcome) squadItems.push({ key: '_next', html: `<button class="next-ready" data-key="_next" data-act="nextReady" title="Next ready soldier (Tab)">Next ▸</button>` });
-        squadItems.push({ key: '_inv', html: `<button class="inventory-toggle" data-key="_inv" data-act="inventory" aria-label="Open inventory">${ICONS.backpack}<span>Bag</span><kbd>I</kbd></button>` });
         patchList(this.el('.squad'), squadItems);
         const u=g.selectedUnit();this.equipment.render(u);
         this.root?.querySelector?.('[data-act="inventory"]')?.classList?.toggle?.('on', !!this.equipment?.open);
@@ -570,12 +570,13 @@ export class Hud {
         if (ms && ms.classList) {
             ms.classList.toggle('hidden', !hasModes);
             if (hasModes) {
-                const label = `${fireMode(u, WEAPONS[u.weapon])} ↻`;
-                if (ms.textContent !== label) ms.textContent = label;
+                const label = fireMode(u, WEAPONS[u.weapon]);
+                setHtml(ms, `<span class="slot-label">${label}</span><span class="cost">fire mode</span>`);
                 ms.disabled = !canAct;
             }
         }
         this.renderSlots(this.el('.slots'), this.slots);
+        this.round?.render(showSlots ? u : null, canAct);
         const active = this.slots.find(s => s.on);
         this.activeSlotName = active ? active.tip : '';
         const hoveredSlot = this._hoveredSlotIdx != null ? this.slots[+this._hoveredSlotIdx] : null;
@@ -594,7 +595,7 @@ export class Hud {
         if (!container) return;
         if (typeof document === 'undefined' || !container.appendChild) {
             const html = slots.map((s, i) => `<button class="slot ${s.on ? 'on' : ''} ${i > 0 && s.group !== slots[i - 1].group ? 'group-start' : ''}" aria-label="${esc(s.name)}" data-act="slot" data-arg="${i}" data-slot-key="${esc(s.key)}" ${s.disabled ? 'disabled' : ''} data-tip="${esc(s.tip || s.name)}">
-                <kbd>${i < 9 ? i + 1 : ''}</kbd><span class="slot-icon">${s.icon}</span><span class="slot-label">${esc(s.name)}</span><span class="cost">${s.cost}</span>${s.sub ? `<span class="sub">${s.sub}</span>` : ''}</button>`).join('');
+                <kbd>${i < 9 ? i + 1 : ''}</kbd><span class="slot-icon">${s.icon}</span><span class="slot-label">${esc(s.name)}</span><span class="cost">${slotPrice(s)}</span>${s.sub ? `<span class="sub">${s.sub}</span>` : ''}</button>`).join('');
             setHtml(container, html);
             return;
         }
@@ -629,7 +630,7 @@ export class Hud {
             if (st.tip !== tip) { btn.dataset.tip = tip; st.tip = tip; }
             if (st.kbd !== kbdStr) { p.kbd.textContent = kbdStr; st.kbd = kbdStr; }
             if (st.icon !== s.icon) { p.icon.innerHTML = s.icon || ''; st.icon = s.icon; }
-            if (st.cost !== s.cost) { p.cost.textContent = s.cost ?? ''; st.cost = s.cost; }
+            const price = slotPrice(s); if (st.cost !== price) { p.cost.textContent = price; st.cost = price; }
             if (st.sub !== subStr) { p.sub.textContent = subStr; st.sub = subStr; }
         }
     }
@@ -734,12 +735,8 @@ export class Hud {
         setHtml(el, html, { preserveScroll: true });
     }
     showGearPanel(){
-        const p=this.el('.panel');
-        if(this.openPanelKind==='gear'&&!p.classList.contains('hidden')){this.hidePanel();return;}
-        this.openPanelKind='gear';
-        const u=this.game.selectedUnit(),b=this.game.battle;p.classList.remove('hidden');
-        const tag=t=>t.text?t.text:t.heal?`Heal ${t.heal} HP`:t.smoke?'Smoke cover':t.element?`${t.damage||0} ${t.element}`:t.damage?`${t.damage} dmg`:'';
-        setHtml(p,`<h3>Equipment <button data-act="closePanel">✕</button></h3><div class="gear-quick">${Object.entries(u.items).filter(([id,n])=>n>0&&THROWABLES[id]).map(([id,n],i)=>{const t=THROWABLES[id],sub=tag(t);return `<button data-act="item" data-arg="${id}" ${u.ap<b.throwAp(u,t)?'disabled':''}><kbd>${i+1}</kbd>${ICONS.grenade}<b>${esc(t.name)}</b><small>${n} carried · ${b.throwAp(u,t)} AP${sub?` · ${esc(sub)}`:''}</small></button>`;}).join('')}</div>`,{preserveScroll:true});
+        if(this.openPanelKind==='gear'){this.hidePanel();return;}
+        this.hidePanel();this.openPanelKind='gear';if(this.round)this.round.pinned='bag';
         this.tutorial?.onUiAction?.('openGear');
     }
     showFormationPanel() {
@@ -786,6 +783,10 @@ export class Hud {
     }
 }
 
+export function slotPrice(s) {
+    const c = String(s.cost ?? ''), base = c === '0' ? (s.sub?.endsWith('WP') ? '' : 'free') : /^\d+$/.test(c) || c === 'all' ? `${c} AP` : c;
+    return [base, s.sub?.endsWith('WP') ? s.sub : ''].filter(Boolean).join(' · ');
+}
 export function squadBadge(u) {
     if (u.dead) return { text: 'Kia', cls: 'kia' };
     if (u.overwatch) return { text: 'Watch', cls: 'watch' };

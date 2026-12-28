@@ -4,7 +4,8 @@ export const MAX_YAW = 35 * Math.PI / 180;
 
 export const SHOULDER = Object.freeze({ back: 3.4, side: 0.95, up: 0.45 });
 
-export const SHOULDER_3D = Object.freeze({ back: 2.45, side: 0.72, up: 0.34 });
+export const SHOULDER_3D = Object.freeze({ back: 1.7, side: 0.6, up: 0.2 });
+export const SWAP_TURN = 11 * Math.PI / 180;
 export const TPS_DEFAULT_FOV = 50;
 export const TPS_MIN_FOV = 14;
 export const TPS_MAX_FOV = 58;
@@ -94,8 +95,8 @@ export class CameraDirector {
     prepareAim(shooter,target,{side='right',preserveDirection=false,tps3d=this.tps3d}={}){
         this.tps3d=!!tps3d;
 
-        if(this.active&&this.phase==='prepare'&&this.following){this.side=side;this.fixedDir=preserveDirection?this.cam.getWorldDirection(new THREE.Vector3()):null;this.shooter=shooter.clone();this.head={x:shooter.x,y:shooter.z,h:shooter.y+1.7};return;}
-        this.side=side;this.fixedDir=null;this.following=false;this._armFrac=null;this._sideSign=null;this._smoothPivot=null;
+        if(this.active&&this.phase==='prepare'&&this.following){this.fixedDir=preserveDirection?this.cam.getWorldDirection(new THREE.Vector3()):null;this.shooter=shooter.clone();this.head={x:shooter.x,y:shooter.z,h:shooter.y+1.7};return;}
+        this.side=side;this._turn=0;this._dodge=false;this.fixedDir=null;this.following=false;this._armFrac=null;this._sideSign=null;this._smoothPivot=null;
         if(!this.begin(shooter,target.clone().add(new THREE.Vector3(0,-1.1,0)),'prepare',{side,tps3d:this.tps3d}))return;
         this.look.copy(target);this.shooter=shooter.clone();this.aimDir=this.flatDir(shooter,target);this.apply(0);
         if(this.tps3d)this.track(target,0);
@@ -124,10 +125,18 @@ export class CameraDirector {
         if(this.fixedDir)dir.copy(this.fixedDir);
         const flat=new THREE.Vector3(dir.x,0,dir.z);if(flat.lengthSq()<1e-6)flat.set(0,0,1);flat.normalize();
         const cfg=this.tps3d?SHOULDER_3D:SHOULDER;
-        const targetSign=this.side==='left'?-1:1;
+        const right=new THREE.Vector3(-flat.z,0,flat.x);
+        if(this.tps3d&&this.following&&this.aimDir){
+            const was=this.aimDir,turned=Math.atan2(flat.x*-was.z+flat.z*was.x,flat.dot(was));
+            this._turn=THREE.MathUtils.clamp((this._turn||0)+turned,-SWAP_TURN,SWAP_TURN);
+            if(this._turn<=-SWAP_TURN)this.side='left';else if(this._turn>=SWAP_TURN)this.side='right';
+        }
+        const wish=this.side==='left'?-1:1,boom=sign=>this.springArmFraction(pivot,pivot.clone().addScaledVector(dir,-cfg.back).addScaledVector(right,sign*cfg.side).add(new THREE.Vector3(0,cfg.up,0)));
+        if(this.tps3d&&this.store){const open=boom(wish);if(this._dodge?open<0.85:open<0.55&&boom(-wish)>open+0.25)this._dodge=true;else this._dodge=false;}
+        const targetSign=this._dodge?-wish:wish;this.gunSide=targetSign;
         if(!dt||!this.following||this._sideSign==null)this._sideSign=targetSign;
-        else this._sideSign+=(targetSign-this._sideSign)*(1-Math.exp(-10*dt));
-        const right=new THREE.Vector3(-flat.z,0,flat.x),side=this._sideSign*cfg.side;
+        else this._sideSign+=(targetSign-this._sideSign)*(1-Math.exp(-7*dt));
+        const side=this._sideSign*cfg.side;
         const desired=pivot.clone().addScaledVector(dir,-cfg.back).addScaledVector(right,side).add(new THREE.Vector3(0,cfg.up,0));
         const targetFrac=this.springArmFraction(pivot,desired);
         if(!dt||!this.following||this._armFrac==null)this._armFrac=targetFrac;

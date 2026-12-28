@@ -112,6 +112,10 @@ export function compileMap(doc, memo = null) {
     });
     for (const p of pits) p.a = G.subtract(p.a, ...pits.filter(q => q.h < p.h - 1 && q.a.length).map(q => q.a));
     for (const p of pits) if (p.a.length) add({ kind: 'ground', mat: 'soil', look: p.under, walk: true, whole: false, ref: 'ground/under', slope: false, solids: p.a.flatMap(poly => G.convexPieces(poly)).map(ring => G.solid(ring, 0, H(p.h - 0.75))), outline: [], top: H(p.h - 0.75) });
+    for (const b of doc.buildings || []) if (b.buried && buildingLevels(b).length > 1) {
+        const F = levelHeights(b); let held = levelArea(b, 0);
+        for (let l = 1; l < buildingLevels(b).length; l++) { const own = levelArea(b, l), bare = G.subtract(own, held), floor = Math.min(F[l], ...(b.decks || []).map(k => num(k.h, F[l])).filter(h => h > F[l - 1] + 1.5)); held = G.union([held, own]); if (bare.length) add({ kind: 'ground', mat: 'soil', look: 'soil', walk: true, whole: false, ref: 'ground/under', slope: false, solids: bare.flatMap(poly => G.convexPieces(poly)).map(ring => G.solid(ring, 0, H(floor - 0.6))), outline: [], top: H(floor - 0.6) }); }
+    }
     function groundAt(x, y) { let top = 0.12; for (const l of layers) if (l.a.length && G.pointInArea(l.a, x, y)) top = l.heightAt ? l.heightAt([x, y]) : l.h; return top; }
     for (const s of steps) {
         const height = p => s.h0 + (s.h1 - s.h0) * ((p[0] - s.at[0]) * s.d[0] + (p[1] - s.at[1]) * s.d[1]) / s.run;
@@ -403,14 +407,16 @@ export function compileMap(doc, memo = null) {
         return out;
     }
 
+    function blockAt(at, size, rot) { if (!size) return at; const turned = Math.abs(Math.round(rot / 90)) % 2, [w, d] = turned ? [size[1], size[0]] : size, snap = (v, n) => (Math.round(n) % 2 ? Math.floor(v) + 0.5 : Math.round(v)); return [snap(at[0], w), snap(at[1], d)]; }
+    function pier(at, [w, d], rot, h0, h1) { const ring = m => G.place([[-w / 2 - m, -d / 2 - m], [w / 2 + m, -d / 2 - m], [w / 2 + m, d / 2 + m], [-w / 2 - m, d / 2 + m]], { x: at[0], y: at[1], rot }), cap = h1 - h0 > 2.4 && Math.min(w, d) > 0.8; return cap ? [G.solid(ring(0), h0, h1 - 0.34), G.solid(ring(0.12), h1 - 0.34, h1)] : [G.solid(ring(0), h0, h1)]; }
     function prop(p, frame, h, ref, building = null, level = 0, skin = null) {
         const def = p.kind === 'piece' ? { size: [num(p.w, 0), num(p.d, 0), num(p.tall, 0)], mat: p.mat || null, pieces: p.pieces || [[p.piece, 0, 0, 0]], round: p.round } : PROPS[p.kind];
         if (!def) { warn(ref, `Unknown prop "${p.kind}".`); return; }
-        const at = G.place([[p.x, p.y]], frame)[0], rot = num(p.yaw, 0) + (frame.rot || 0), k = num(p.scale, 1), [w, d, tall] = def.size.map(v => v * k);
+        const rot = num(p.yaw, 0) + (frame.rot || 0), k = num(p.scale, 1), [w, d, tall] = def.size.map(v => v * k), block = def.block && k >= 0.55 && Math.abs(rot % 90) < 0.5 ? [p.w || 1, p.d || 1] : null, at = blockAt(G.place([[p.x, p.y]], frame)[0], block, rot);
         const model = { pieces: def.pieces, at: [at[0], at[1], H(h)], rot, scale: k, tint: p.tint || def.tint || null, ...(p.art || def.art ? { art: p.art || def.art } : {}), wreck: def.wreck || null, ...(def.boxes ? { boxes: def.boxes } : {}) };
         if (def.light) { const q = G.place([[def.light[0], def.light[1]]], { x: at[0], y: at[1], rot })[0]; lights.push({ x: q[0], y: q[1], h: H(h) + def.light[2] - (def.ceiling || 0), color: p.color || def.color || '#ffd9a0' }); lamps.push({ kind: { ceiling_pendant: 'pendant_lamp', w_tube_light: 'metro_strip', w_highbay: 'hall_lamp' }[def.pieces[0][0]] || def.pieces[0][0], x: at[0] - 0.5, y: at[1] - 0.5, z: H(h) - (def.ceiling || 0), yaw: -rot * G.DEG, ...(p.color || def.lit ? { color: parseInt((p.color || def.lit).slice(1), 16) } : {}), ...(def.ceiling || def.hang ? { hang: true } : {}), ...(def.drop ? { drop: def.drop, level: 15 } : {}) }); }
         if (def.lamp || !def.light && LAMPS.has(def.pieces[0]?.[0])) lamps.push({ kind: def.pieces[0][0], x: at[0] - 0.5, y: at[1] - 0.5, z: H(h), yaw: -rot * G.DEG });
-        if (def.pillar) { const top = num(p.tall, tall); add({ kind: 'post', mat: def.mat, look: p.look || 'trim', skin, ref, building, level, solids: [G.solid(G.place(p.square ? [[-w / 2, -w / 2], [w / 2, -w / 2], [w / 2, w / 2], [-w / 2, w / 2]] : G.shapeRing({ shape: 'round', r: w / 2 }), { x: at[0], y: at[1], rot: p.square ? rot : 0 }), H(h), H(h + top))] }); return; }
+        if (def.pillar) { const top = num(p.tall, tall); add({ kind: 'post', mat: def.mat, look: p.look || (block ? 'slab' : 'trim'), skin, ref, building, level, solids: pier(at, block ? block.map(v => v - 0.06) : [w, w], rot, H(h), H(h + top)) }); return; }
         if (def.rubble) {
             const chunks = [[-0.62, -0.1, 0.42, 0.5, 0.7, 12], [0.02, 0.12, 0.5, 0.46, 0.92, -24], [0.62, -0.08, 0.4, 0.44, 0.62, 38], [-0.3, 0.45, 0.32, 0.2, 0.34, 60], [0.42, 0.48, 0.3, 0.2, 0.28, -15], [0.3, -0.5, 0.34, 0.18, 0.36, 20]];
             const solids = chunks.map(([u, v, a, b, top, turn], i) => { const r = G.place(G.place([[-a, -b * 0.8], [a * 0.7, -b], [a, b * 0.6], [-a * 0.5, b]], { x: u, y: v, rot: turn }), { x: at[0], y: at[1], rot }).map(G.roundPt), c = G.place([[u, v]], { x: at[0], y: at[1], rot })[0], d = G.rotatePt([1, 0], (turn * 3 + i * 70 + rot) * G.DEG); return G.solid(r, H(h) - 0.1, q => H(h) + top * (0.86 + 0.32 * ((q[0] - c[0]) * d[0] + (q[1] - c[1]) * d[1]))); });

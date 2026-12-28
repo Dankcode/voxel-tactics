@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CLOCK } from './Holo.js';
 import { overlayHeightAt } from './Ground.js';
 
-const COLORS = { noise: 0xffc24d, contact: 0xff5a4a, alert: 0xff8a3d, intel: 0x6cc8e8 };
+const COLORS = { noise: 0xcfe3ff, contact: 0xff4f6d, alert: 0xffffff, intel: 0xb9a9ff };
 const MOST = 14, FONT = '"Barlow Semi Condensed", "Barlow Semi", "Segoe UI", system-ui, sans-serif';
 
 function frameMesh(half, color, rough) {

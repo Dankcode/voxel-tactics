@@ -3,7 +3,7 @@ import * as G from './Geometry.js';
 import { groundGrid } from './Roads.js';
 import { levelOf, R } from './Sites.js';
 import { shift } from './Outskirts.js';
-import { DEFAULTS } from './FrameKinds.js';
+import { DEFAULTS, FRAMES } from './FrameKinds.js';
 
 const WET = /water|acid|(?<!s)oil|molten|spring|sewage/, SIDES = ['n', 'e', 's', 'w'];
 
@@ -11,7 +11,8 @@ export function trim(s, cut) {
     const m = s.map, W = m.width, D = m.depth, at = b => ({ x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }), foot = b => (b.blocks?.length && !b.buried && !b.within ? b.blocks.flatMap(k => G.place(G.place(G.shapeRing(k), { x: k.x || 0, y: k.y || 0, rot: k.rot || 0 }), at(b))) : []);
     const c = { n: 0, e: 0, s: 0, w: 0, ...cut }, feet = m.buildings.map(foot).filter(q => q.length).map(q => [Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))]);
     const steps = m.steps.map(q => { const run = q.run || (q.h1 - q.h0) / 0.8, w = (q.width || 2) / 2, p = G.place([[-1.5, -w], [run + 1.5, w], [-1.5, w], [run + 1.5, -w]], { x: q.x, y: q.y, rot: q.yaw || 0 }); return [Math.min(...p.map(v => v[0])), Math.min(...p.map(v => v[1])), Math.max(...p.map(v => v[0])), Math.max(...p.map(v => v[1]))]; });
-    const split = (side, v) => [...feet, ...steps].some(([x0, y0, x1, y1]) => { const [a, b] = side === 'w' || side === 'e' ? [x0, x1] : [y0, y1], line = side === 'w' || side === 'n' ? v : (side === 'e' ? W : D) - v; return side === 'w' || side === 'n' ? a < line + 2.4 && b > line - 0.4 && b > line : b > line - 2.4 && a < line + 0.4 && a < line; });
+    const spans = m.buildings.filter(b => b.structure && !b.rot).flatMap(b => (b.decks || []).filter(k => k.shape === 'box' && k.h > 1.5 && k.look !== 'road' && Math.min(k.w, k.d) < 4 && Math.max(k.w, k.d) > 5).map(k => { const x = (b.x || 0) + k.x, y = (b.y || 0) + k.y; return k.w > k.d ? [x - 5, y, x + k.w + 5, y + k.d] : [x, y - 5, x + k.w, y + k.d + 5]; }));
+    const split = (side, v) => [...feet, ...steps, ...spans].some(([x0, y0, x1, y1]) => { const [a, b] = side === 'w' || side === 'e' ? [x0, x1] : [y0, y1], line = side === 'w' || side === 'n' ? v : (side === 'e' ? W : D) - v; return side === 'w' || side === 'n' ? a < line + 2.4 && b > line - 0.4 && b > line : b > line - 2.4 && a < line + 0.4 && a < line; });
     const o = m.objective, held = [...m.spawns.player.map(p => [p[0], p[1], 2.4]), ...(o?.zone ? [[o.zone.x0, o.zone.y0, 1.6], [o.zone.x1, o.zone.y1, 1.6]] : []), ...(o?.item ? [[o.item.x, o.item.y, 2]] : []), ...m.props.filter(p => p.main).map(p => [p.x, p.y, 2.4])];
     for (const [x, y, r] of held) { c.w = Math.min(c.w, Math.floor(x - r)); c.n = Math.min(c.n, Math.floor(y - r)); c.e = Math.min(c.e, Math.floor(W - x - r)); c.s = Math.min(c.s, Math.floor(D - y - r)); }
     for (const k of SIDES) while (c[k] > 0 && split(k, c[k])) c[k]--; if (!SIDES.some(k => c[k] > 0)) return s;
@@ -42,6 +43,7 @@ function survey(s, clear) {
         for (const q of b.stairs || []) for (let t = -2.4; t <= (q.run || 4) + 2.4; t += 0.8) { const [x, y] = G.place(G.place([[t, 0]], { x: q.x, y: q.y, rot: q.yaw || 0 }), at)[0]; shut([x - 1.8, y - 1.8, x + 1.8, y + 1.8]); }
         for (const q of b.ladders || []) { const [[x, y], u, v] = G.place([[q.x, q.y], [q.x + Math.cos((q.yaw || 0) * G.DEG), q.y + Math.sin((q.yaw || 0) * G.DEG)], [q.x - Math.cos((q.yaw || 0) * G.DEG), q.y - Math.sin((q.yaw || 0) * G.DEG)]], at); shut([x - 2, y - 2, x + 2, y + 2]); joins.push([u, v]); }
     }
+    const often = new Map(); for (const v of level) { const k = Math.round(v * 2); often.set(k, (often.get(k) || 0) + 1); } const usual = [...often].sort((a, b) => b[1] - a[1])[0][0] / 2; for (let y = 0; y < D; y++) for (let x = 0; x < W; x++) if (level[y * W + x] < usual - 0.6) shut([x - 2, y - 2, x + 3, y + 3]);
     for (const p of m.props) if (p.main || /^w_/.test(p.kind)) shut([p.x - 3, p.y - 3, p.x + 3, p.y + 3]); for (const p of m.spawns.player) shut([p[0] - 5, p[1] - 5, p[0] + 5, p[1] + 5]); for (const p of m.spawns.enemy) shut([p.x - 2, p.y - 2, p.x + 2, p.y + 2]);
     const o = m.objective; if (o?.zone) shut([o.zone.x0 - 2.4, o.zone.y0 - 2.4, o.zone.x1 + 2.4, o.zone.y1 + 2.4]); if (o?.item) shut([o.item.x - 2, o.item.y - 2, o.item.x + 2, o.item.y + 2]);
     for (const v of m.voids || []) { const q = G.shapeArea(v).flat(2); if (q.length) { const box = [Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))]; paint(box, wall, 1); shut(box); } }
@@ -75,6 +77,12 @@ function closed(s, { x, y, w, d }) {
 export function sidesFor(s, sides) {
     const m = s.map, list = Array.isArray(sides) ? sides : DEFAULTS[m.outside] || DEFAULTS.plain, out = {}; SIDES.forEach((k, i) => { out[k] = list[i % list.length]; });
     m.frame = { bites: [], ...m.frame, sides: out }; return s;
+}
+export function dams(s) {
+    const m = s.map, flood = k => /^(water|river)$/.test(FRAMES[k]?.shape || ''), f = m.frame; if (!f || !(Object.values(f.sides || {}).some(flood) || (f.bites || []).some(b => flood(b.kind)))) return s;
+    const g = groundGrid(m), { N } = g, W = m.width, D = m.depth, low = (x, y) => { const i = g.cell(Math.floor(x * N), Math.floor(y * N)); return g.high[i] < -1.6; };
+    for (const side of SIDES) { const flat = side === 'n' || side === 's', L = flat ? W : D; let from = null; for (let a = 0; a <= L; a++) { const deep = a < L && (flat ? low(a + 0.5, side === 'n' ? 0.5 : D - 0.5) : low(side === 'w' ? 0.5 : W - 0.5, a + 0.5)); if (deep && from == null) from = a; if (!deep && from != null) { m.ground.push({ id: `dam${m.ground.length}`, shape: 'box', x: flat ? from : side === 'w' ? 0 : W - 0.5, y: flat ? (side === 'n' ? 0 : D - 0.5) : from, w: flat ? a - from : 0.5, d: flat ? 0.5 : a - from, h: 0.12, surface: 'concrete', rail: true }); from = null; } } }
+    return s;
 }
 export function shape(s, form) {
     const m = s.map; if (!form || ['dark', 'roofs'].includes(m.outside)) return s; if (form.cut) trim(s, form.cut); if (m.outside !== 'void') sidesFor(s, form.sides);

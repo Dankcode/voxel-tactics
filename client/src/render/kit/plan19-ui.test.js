@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { zoneGlowMesh, blastSphere, glowRampTexture, Overlays } from '../Overlays.js';
+import { zoneGlowMesh, glowRampTexture, Overlays } from '../Overlays.js';
+import { blastDisc, watchWedge } from '../Fan.js';
 import { buildWorldRing, ringRoadAt } from '../WorldRing.js';
 import { roundPileMask } from '../DamageDecals.js';
 import { MODERN_PIECES } from './ModernPieces.js';
@@ -26,24 +27,22 @@ test('movement zones get an inward glow band on outside edges only, opaque at th
     assert.ok(ramp.image.data[3] > 250 && ramp.image.data[ramp.image.data.length - 1] < 5, 'ramp fades from opaque to clear');
 });
 
-test('explosives draw a transparent sphere with the real blast radius', () => {
-    const s = blastSphere(2.5);
-    assert.equal(s.userData.blastSphere, 2.5);
-    s.geometry.computeBoundingSphere();
-    assert.ok(Math.abs(s.geometry.boundingSphere.radius - 2.5) < 1e-6);
-    assert.equal(s.material.transparent, true);
-    assert.equal(s.material.depthWrite, false);
+const flat = () => ({ width: 40, depth: 40, surfaces: () => [{ z: 0, headroom: 6 }] });
+test('explosives draw one plain disc with the real blast radius', () => {
+    const d = blastDisc(flat(), { x: 20, y: 20, h: 1.1 }, 2.5, new THREE.Color(0xff4f6d));
+    assert.equal(d.userData.blastDisc, 2.5);
+    d.geometry.computeBoundingBox(); const b = d.geometry.boundingBox;
+    assert.ok(Math.abs(b.max.x - 22.5) < 0.03 && Math.abs(b.min.z - 17.5) < 0.03);
+    assert.equal(d.material.depthWrite, false);
 });
 
-test('overwatch is drawn as one contour per floor, with no filled tiles', () => {
-    const ov = Object.create(Overlays.prototype);
-    ov.scene = { clipping: [], mission: { store: { datum: 4 } } };
-    const tiles = [];
-    for (let x = 0; x < 4; x++) tiles.push({ x, y: 0, z: 4, band: 'high' }, { x, y: 0, z: 7, band: 'low' });
-    const meshes = ov.watchMeshes({ tiles, faces: [{ band: 'high', points: [[0, 0, 4], [1, 0, 4], [1, 1, 4]] }] }, 0.36, { side: 'player' });
-    const contours = meshes.filter(m => m.userData.watchFloor != null);
-    assert.deepEqual(contours.map(m => m.userData.watchFloor).sort(), [4, 7]);
-    assert.ok(!meshes.some(m => m.isMesh && m.material?.map == null && m.userData.watchFloor == null && m.geometry.getAttribute('position').count > 8), 'no tile fills');
+test('overwatch is one wedge that stops where the sight does', () => {
+    const battle = { store: flat(), eye: u => ({ x: u.x + 0.5, y: u.y + 0.5, h: u.z + 2.55 }) };
+    const w = watchWedge(battle, { x: 10, y: 20, z: 0, side: 'player' }, { dx: 1, dy: 0, halfAngle: 0.7, range: 12 }, { seen: x => x < 16 });
+    assert.equal(w.userData.watchWedge, 12);
+    const p = w.geometry.getAttribute('position'), used = new Set(w.geometry.index.array); let far = 0;
+    for (const i of used) { const x = p.getX(i) - 10.5, z = p.getZ(i) - 20.5; assert.ok(Math.abs(Math.atan2(z, x)) < 0.701 || Math.hypot(x, z) < 1e-6); far = Math.max(far, x); }
+    assert.ok(far > 5 && far < 7.5, `drawn up to the wall, not behind it (${far})`);
 });
 
 test('the camera cannot be orbited or tilted by input (fixed angles)', () => {

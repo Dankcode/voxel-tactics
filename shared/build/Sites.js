@@ -9,8 +9,9 @@ import { clearOutside, fronts, inFront, openWays, zones } from './Ways.js';
 import { groundGrid, layDrives, settle, spread, WHEELS } from './Roads.js';
 import { outskirts, wingsFor } from './Outskirts.js';
 import { declutter, infill } from './Blocks.js';
+import { landings } from './Landings.js';
 import { FORMS } from './Forms.js';
-import { shape } from './Frames.js';
+import { dams, shape } from './Frames.js';
 import { relief } from './Relief.js';
 import { maker } from './LayoutKit.js';
 import * as G from './Geometry.js';
@@ -194,7 +195,7 @@ function furnish(map, s, no, kept, areas, blocked) {
 function tidy(map, keepOut, s = null) {
     const no = [...keepOut], kept = [], bad = new Set(), low = map.ground.filter(g => g.rail && g.h > 1).map(g => [g.x, g.y, g.x + g.w, g.y + g.d]);
     const areas = map.buildings.filter(b => b.blocks.length && !b.buried && !b.within).map(b => { const F = b.h < -1 && !(levelOf(map, b.x, b.y) < -1) ? levelHeights(b).slice(0, -1) : [0]; return { b, a: levelArea(b, F.reduce((n, h, i) => (Math.abs(h - 0.12) < Math.abs(F[n] - 0.12) ? i : n), 0)), h: b.h }; });
-    for (const s of map.steps) { const a = s.yaw * G.DEG, run = s.run || (s.h1 - s.h0) / 0.8, p = [[-1.6, 1], [run + 1.6, -1]].map(([k, m]) => [s.x + Math.cos(a) * k - Math.sin(a) * (s.width / 2 + 0.1) * m, s.y + Math.sin(a) * k + Math.cos(a) * (s.width / 2 + 0.1) * m]); no.push([Math.min(p[0][0], p[1][0]), Math.min(p[0][1], p[1][1]), Math.max(p[0][0], p[1][0]), Math.max(p[0][1], p[1][1])]); }
+    for (const s of map.steps) { const a = s.yaw * G.DEG, run = s.run || (s.h1 - s.h0) / 0.8, p = [[-2.6, 1], [run + 2.6, -1]].map(([k, m]) => [s.x + Math.cos(a) * k - Math.sin(a) * (s.width / 2 + 0.1) * m, s.y + Math.sin(a) * k + Math.cos(a) * (s.width / 2 + 0.1) * m]); no.push([Math.min(p[0][0], p[1][0]), Math.min(p[0][1], p[1][1]), Math.max(p[0][0], p[1][0]), Math.max(p[0][1], p[1][1])]); }
     for (const b of map.buildings) {
         for (const o of b.openings || []) if (!b.buried && !b.within && /door|roller|arch/.test(o.kind)) { const k = b.blocks.find(q => q.id === o.block), p = openingAnchor(b, k, o), r = (o.w || OPENINGS[o.kind].w) / 2 + 0.2; if (o.level > 0 && levelHeights(b)[o.level] - levelOf(map, p[0], p[1]) > 1.2) continue; no.push([p[0] - r, p[1] - r - 0.5, p[0] + r, p[1] + r + 0.5]); }
         for (const l of b.ladders || []) { const p = G.place([[l.x, l.y]], b)[0]; if (b.buried ? l.h1 > -1 : l.h0 < b.h + 0.5) no.push(Object.assign([p[0] - 1.1, p[1] - 1.1, p[0] + 1.1, p[1] + 1.1], { lean: !b.blocks.length })); }
@@ -253,7 +254,7 @@ function shaky(map, w) {
 export function composeSite(family, seed, recipe) {
     let best = null; const form = FORMS[`site-${family}`];
     for (let turn = 0; turn < 6; turn++) {
-        const s = new Site(family, seed, turn, recipe.size); recipe.make(s); if (recipe.grow) outskirts(s, wingsFor(s.W, s.D, { ...recipe.grow.keep, ...form?.keep }, form?.size), { ...recipe.grow, build: recipe.grow.build?.map(b => (typeof b === 'function' ? b : maker(b))) }); if (form && !recipe.shaped) shape(s, form); if (roomyMap(s, recipe)) infill(s, { kits: (recipe.grow?.build || []).map(b => (typeof b === 'function' ? b : maker(b))), ...(recipe.infill || {}) }); if (roomyMap(s, recipe) && recipe.relief !== false) relief(s, recipe.relief); recipe.after?.(s); if (recipe.loose) loosen(s); declutter(s, PROPS);
+        const s = new Site(family, seed, turn, recipe.size); recipe.make(s); if (recipe.grow) outskirts(s, wingsFor(s.W, s.D, { ...recipe.grow.keep, ...form?.keep }, form?.size), { ...recipe.grow, build: recipe.grow.build?.map(b => (typeof b === 'function' ? b : maker(b))) }); if (form && !recipe.shaped) shape(s, form); if (roomyMap(s, recipe)) infill(s, { kits: (recipe.grow?.build || []).map(b => (typeof b === 'function' ? b : maker(b))), ...(recipe.infill || {}) }); if (roomyMap(s, recipe) && recipe.relief !== false) relief(s, recipe.relief); recipe.after?.(s); dams(s); landings(s); if (recipe.loose) loosen(s); declutter(s, PROPS);
         const p = s.map.spawns.player[0], drives = layDrives(s); tidy(s.map, [...(s.free || []), ...drives, ...(p[2] === undefined || Math.abs(p[2] - 0.12) < 0.2 ? [[p[0] - 1.6, p[1] - 1.6, p[0] + 1.6, p[1] + 1.6]] : [])], s); settle(s.map); clearOutside(s.map, (x, y) => levelOf(s.map, x, y), (p, f) => p.main || WHEELS.has(p.kind) && f.shut);
         const memo = new Map(); let notes, mission;
         for (let pass = 0; pass < 6; pass++) {

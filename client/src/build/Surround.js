@@ -58,7 +58,8 @@ export function buildSurround(map, compiled, looks, painter) {
         if (pool != null && lo < pool) painter.out(bufs, poolLook(kind), looks, [0, 0, 1], pts.map(p => [p[0], p[1], base + pool]), flatUv, bright);
     }
     skirts(); for (const c of lanes) strip(c, 0.02); for (const c of streams) strip(c, 0);
-    const site = { map, W, D, base, bufs, looks, painter, trees, bites, kinds, reach, ground, gap, bright, sideAt, biteAt, kindAt, lanes, streams, edge, rims: rims(), soft: lookOf(soft), over, drowned, level: k => levels[k] ?? map.frame?.level ?? Object.values(levels).find(v => v != null) ?? SEA, colossi: map.colossi || [] };
+    const spans = overheads(); for (const c of spans) carry(c);
+    const site = { map, W, D, base, bufs, looks, painter, trees, bites, kinds, reach, ground, gap, bright, sideAt, biteAt, kindAt, lanes, streams: [...streams, ...spans], edge, rims: rims(), soft: lookOf(soft), over, drowned, level: k => levels[k] ?? map.frame?.level ?? Object.values(levels).find(v => v != null) ?? SEA, colossi: map.colossi || [] };
     for (const k of SIDES) furnishSide(site, k); bites.forEach(b => furnishSide(site, null, b)); return group;
 
     function depthShade(p) { return p[2] - base < -1.5 ? clamp(1 + (p[2] - base + 1.5) / 14, 0.12, 1) : 1; }
@@ -69,6 +70,13 @@ export function buildSurround(map, compiled, looks, painter) {
             const flat = side === 'n' || side === 's', L = flat ? W : D; let run = null; const end = a => { if (!run) return; run.half = (a - run.a) / 2; const mid = (a + run.a) / 2; run.p = side === 'n' ? [mid, 0] : side === 's' ? [mid, D] : side === 'w' ? [0, mid] : [W, mid]; run.u = OUT[side]; if (run.half > 0.9 && (run.wet || run.half < 6)) out.push(run); run = null; };
             for (let a = 0.25; a < L; a += 0.5) { const x = flat ? a : side === 'w' ? 0.15 : W - 0.15, y = flat ? (side === 'n' ? 0.15 : D - 0.15) : a, ok = play(Math.floor(x), Math.floor(y)), q = ok ? edge(x, y) : null, wet = q && WET.test(q.surface), key = q && (q.way || wet) ? `${q.surface}|${q.h.toFixed(2)}` : null; if (run && run.key !== key) end(a - 0.25); if (key && !run) run = { side, a: a - 0.25, key, h: q.h, look: q.look, surface: q.surface, wet }; } end(L);
         } return out;
+    }
+    function overheads() {
+        return (map.buildings || []).filter(b => b.structure && !b.rot).flatMap(b => (b.decks || []).filter(k => k.look === 'road' && k.shape === 'box' && k.h > 2).flatMap(k => { const x = (b.x || 0) + k.x, y = (b.y || 0) + k.y, along = k.w > k.d; return [['w', along && x < 0.3], ['e', along && x + k.w > W - 0.3], ['n', !along && y < 0.3], ['s', !along && y + k.d > D - 0.3]].filter(v => v[1]).map(([side]) => ({ side, over: true, h: k.h, half: (along ? k.d : k.w) / 2, u: OUT[side], p: side === 'w' ? [0, y + k.d / 2] : side === 'e' ? [W, y + k.d / 2] : side === 'n' ? [x + k.w / 2, 0] : [x + k.w / 2, D], wall: b.skin })); }));
+    }
+    function carry(c) {
+        const R = reach[c.side], v = [-c.u[1], c.u[0]], ring = (t0, t1, w0, w1) => { const q = [[t0, w0], [t1, w0], [t1, w1], [t0, w1]].map(([t, w]) => [c.p[0] + c.u[0] * t + v[0] * w, c.p[1] + c.u[1] * t + v[1] * w]), xs = q.map(p => p[0]), ys = q.map(p => p[1]); return G.rectRing([Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]); }, box = (slot, r, z0, z1) => painter.prism(bufs, slot, looks, r, z0, z1, { top: true, shade: bright }), top = base + c.h;
+        for (let t = 0; t < R; t += 4) { const e = Math.min(R, t + 4); box('road', ring(t, e, -c.half, c.half), top - 0.5, top); for (const w of [-c.half, -0.15, c.half - 0.3]) box('concrete_panel:grey', ring(t, e, w, w + 0.3), top, top + 0.95); } for (let t = 4.5; t < R; t += 8) for (const w of [-c.half + 1, c.half - 3]) box('concrete_panel:grey', ring(t - 0.5, t + 0.5, w, w + 2), base - 1, top - 0.5);
     }
     function strip(c, lift) {
         const R = reach[c.side], v = [-c.u[1], c.u[0]]; for (let t = 0; t < R; t += 2) { const e = Math.min(R, t + 2), at = (d, w) => [c.p[0] + c.u[0] * d + v[0] * w, c.p[1] + c.u[1] * d + v[1] * w], q = [at(t, -c.half), at(e, -c.half), at(e, c.half), at(t, c.half)]; painter.out(bufs, c.look, looks, [0, 0, 1], q.map(p => [...p, base + (c.fall ? Math.min(c.h, ground(...p) + 0.16) : c.h) + lift]), flatUv, bright); if (!c.wet) for (const s of [-1, 1]) { const n = [v[0] * s, v[1] * s, 0], a = at(t, c.half * s), b = at(e, c.half * s), w = s > 0 ? [b, a] : [a, b]; painter.out(bufs, 'kerb', looks, n, [[...w[0], base + c.h - 0.9], [...w[1], base + c.h - 0.9], [...w[1], base + c.h + lift], [...w[0], base + c.h + lift]], null, bright); } }

@@ -6,7 +6,7 @@ import { castRay, fitArc, traceArc } from '../voxel/Raycast.js';
 import { materialById, MAT } from '../voxel/Materials.js';
 import { coverAgainst, COVER } from '../voxel/Cover.js';
 import { createRng, hashString } from '../util/Rng.js';
-import { foes, FACING_VEC, alive, hasStatus, partArmor, SHOULDER } from './Units.js';
+import { foes, standX, standY, FACING_VEC, alive, hasStatus, partArmor, SHOULDER } from './Units.js';
 import { traceDistance, projectileDamage, bulletDamageSummary, roundsFor, weaponBuild, fireMode as resolveFireMode } from './FireControl.js';
 import { B } from '../content/balance.js';
 
@@ -21,13 +21,13 @@ const DEG = Math.PI / 180;
 
 export const DRONE_BODY = Object.freeze({ h0: 1.6, h1: 2.0, r: 0.45 });
 export function partCentre(u, part) {
-    if (u.drone) return { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + (DRONE_BODY.h0 + DRONE_BODY.h1) / 2 };
+    if (u.drone) return { x: standX(u), y: standY(u), h: u.z + 1 + (DRONE_BODY.h0 + DRONE_BODY.h1) / 2 };
     if(WALKERS[u.type]){const spec=WALKERS[u.type];return {x:u.x+.5+(part==='armR'?.4:part==='armL'?-.4:part==='legs'?spec.legs[0][0]:0),y:u.y+.5+(part==='legs'?spec.legs[0][1]:part==='head'?-.55:part==='armR'?-.7:part==='armL'?-.2:0),h:u.z+1+(part==='legs'?.5:spec.height+(part==='head'?.25:0))};}
     const hb = HITBOX[part];
     const [fx, fy] = FACING_VEC[u.facing] || [0, 1];
     const len = Math.hypot(fx, fy) || 1;
     const rx = -fy / len, ry = fx / len;
-    return { x: u.x + 0.5 + rx * hb.off, y: u.y + 0.5 + ry * hb.off, h: u.z + 1 + (hb.h0 + hb.h1) / 2 };
+    return { x: standX(u) + rx * hb.off, y: standY(u) + ry * hb.off, h: u.z + 1 + (hb.h0 + hb.h1) / 2 };
 }
 
 function rayCylinder(o, d, cx, cy, r, h0, h1) {
@@ -66,7 +66,7 @@ export function rayUnit(o, d, u, maxT, store=null) {
         return best;
     }
 
-    const cx = u.x + 0.5, cy = u.y + 0.5;
+    const cx = standX(u), cy = standY(u);
     const ox = cx - o.x, oy = cy - o.y;
     const along = ox * d[0] + oy * d[1];
     if (along < -1) return null;
@@ -85,7 +85,7 @@ const STEP_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [
 
 export function stepOutTiles(store, u, aimPoint, { occupied = null } = {}) {
     if (WALKERS[u.type]) return [];
-    const cx = u.x + 0.5, cy = u.y + 0.5, dx = aimPoint.x - cx, dy = aimPoint.y - cy, len = Math.hypot(dx, dy);
+    const cx = standX(u), cy = standY(u), dx = aimPoint.x - cx, dy = aimPoint.y - cy, len = Math.hypot(dx, dy);
     if (len < 1e-6) return [];
     const fx = dx / len, fy = dy / len, rx = -fy, ry = fx;
     const open = (x, y, z) => !materialById(store.get(x, y, z)).solid;
@@ -145,7 +145,7 @@ export const UNDERHAND_H = 1.05;
 export const UNDERHAND_APEXES = Object.freeze([0.9, 0.6, 0.4, 0.25, 0.12]);
 
 export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOut = true, requestedApex = 2.8 } = {}) {
-    const base = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + 1.6 };
+    const base = { x: standX(u), y: standY(u), h: u.z + 1 + 1.6 };
     const blocks = (s, x, y, z) => materialById(s.get(x, y, z)).projectile !== 'pass';
     const dx = land.x - base.x, dy = land.y - base.y, len = Math.hypot(dx, dy) || 1;
     const fx = dx / len, fy = dy / len, rx = -fy, ry = fx;
@@ -196,7 +196,7 @@ export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOu
         const isWin = materialById(store.get(nx, ny, u.z + 1)).solid || store.get(nx, ny, u.z + 2) === MAT.glass || !!store.windowOpenings?.has(`${nx},${ny},${u.z}`);
         if (!isWin || occupied?.(nx, ny, u.z)) continue;
         const side = (cdx * rx + cdy * ry) < -0.1 ? 'left' : 'right';
-        for (const fwd of [0.65, 0.95, 1.25]) overCands.push({ x: u.x + 0.5 + cdx * fwd, y: u.y + 0.5 + cdy * fwd, h: hiH - 0.1, lean: 'over', side });
+        for (const fwd of [0.65, 0.95, 1.25]) overCands.push({ x: standX(u) + cdx * fwd, y: standY(u) + cdy * fwd, h: hiH - 0.1, lean: 'over', side });
     }
     const rOver = tryCands(base, overCands);
     if (rOver) return rOver;
@@ -236,7 +236,7 @@ export function chooseThrowOrigin(store, u, land, { occupied = null, allowStepOu
 }
 
 export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut = true } = {}) {
-    const base = { x: u.x + 0.5, y: u.y + 0.5, h: u.z + 1 + SHOULDER };
+    const base = { x: standX(u), y: standY(u), h: u.z + 1 + SHOULDER };
     const highH = u.z + 1 + 1.58;
     const blocks = (s, x, y, z) => materialById(s.get(x, y, z)).projectile !== 'pass';
     const dx = aimPoint.x - base.x, dy = aimPoint.y - base.y, len = Math.hypot(dx, dy) || 1;
@@ -322,12 +322,12 @@ export function chooseMuzzle(store, u, aimPoint, { occupied = null, allowStepOut
         const px = -dy, py = dx;
         for (const h of [u.z + 1 + 1.52, u.z + 1 + 1.62, base.h]) {
             for (const fwd of [0.65, 0.92, 1.18, 1.32]) {
-                const c = { x: u.x + 0.5 + dx * fwd, y: u.y + 0.5 + dy * fwd, h, lean: 'over', side };
+                const c = { x: standX(u) + dx * fwd, y: standY(u) + dy * fwd, h, lean: 'over', side };
                 if (evalCand(base, c, 1.5)?.clear) return c;
             }
             for (const lat of [0.28, -0.28]) {
                 for (const fwd of [0.92, 1.18]) {
-                    const c = { x: u.x + 0.5 + dx * fwd + px * lat, y: u.y + 0.5 + dy * fwd + py * lat, h, lean: 'over', side };
+                    const c = { x: standX(u) + dx * fwd + px * lat, y: standY(u) + dy * fwd + py * lat, h, lean: 'over', side };
                     if (evalCand(base, c, 1.5)?.clear) return c;
                 }
             }
@@ -677,7 +677,7 @@ export function estimateShot(battle, shooter, aim, { weapon, spread, rounds = nu
             const ranked = [...byUnit.values()].sort((a, b) =>
                 (b.hits - a.hits)
                 || ((b.unit.id === centerTrace?.unit?.id ? 1 : 0) - (a.unit.id === centerTrace?.unit?.id ? 1 : 0))
-                || (Math.hypot(a.unit.x + 0.5 - o.x, a.unit.y + 0.5 - o.y) - Math.hypot(b.unit.x + 0.5 - o.x, b.unit.y + 0.5 - o.y))
+                || (Math.hypot(standX(a.unit) - o.x, standY(a.unit) - o.y) - Math.hypot(standX(b.unit) - o.x, standY(b.unit) - o.y))
             );
             focusUnit = ranked[0].unit;
         } else if (centerTrace?.kind === 'unit' && foes(centerTrace.unit, shooter)) {

@@ -30,7 +30,7 @@ export function watchAccuracy(battle, unit, cell, weaponId, { terrain = false } 
     return hits / 32;
 }
 
-function watcherEyes(battle, unit, sector) {
+export function watcherEyes(battle, unit, sector) {
     const eye = battle.eye(unit);
     const eyes = [eye];
     const store = battle.store;

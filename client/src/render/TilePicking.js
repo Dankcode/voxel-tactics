@@ -26,25 +26,25 @@ function alongBuilt(store, from, to, can, { cutZ, buildingView }, after = 0) {
     } });
     return found;
 }
-function pickBuilt(store, from, to, { cutZ, buildingView, reachable }) {
+function pickBuilt(store, from, to, { cutZ, buildingView, reachable, away }) {
     const hidden = (x, y, z) => (buildingView?.pickHiddenAt?.(x, y, z) ?? buildingView?.hiddenAt(x, y, z)) || false;
-    const r = castRay(store, from, to, { skipStart: false, blocks: (s, x, y, z) => { const m = s.get(x, y, z); return z < cutZ && m !== AIR && m !== MAT.glass && materialById(m).render !== 'none' && !hidden(x, y, z); } });
+    const r = castRay(store, from, to, { skipStart: false, blocks: (s, x, y, z) => { const m = s.get(x, y, z); return z < cutZ && m !== AIR && m !== MAT.glass && materialById(m).render !== 'none' && !hidden(x, y, z) && !away?.(x + 0.5, y + 0.5, z + 0.5); } });
     if (!r.hit) return null;
     const p = r.point, n = r.normal || UP, part = r.part, top = n[2] > 0.3, can = s => !reachable || reachable.has(keyOf(s)), seen = s => s.headroom >= 2 && s.z < cutZ && !buildingView?.hiddenAt?.(s.x, s.y, s.z);
     const below = k => store.surfaces(Math.floor(p.x + n[0] * k), Math.floor(p.y + n[1] * k)).filter(s => s.z + 1 <= p.h + 0.2 && seen(s)).at(-1) || null;
     const done = s => ({ cell: s ? cellOf(s) : null, voxel: r.hit, point: p, normal: n }), foot = top ? footing(store, p, part) : null;
-    if (foot && seen(foot) && can(foot)) return done(foot);
+    if (foot && seen(foot)) { if (can(foot)) return done(foot); if (part.kind !== 'prop' && part.kind !== 'ground') return { ...done(foot), firm: true }; }
     const edge = top && store.surfaces(Math.floor(p.x), Math.floor(p.y)).filter(s => seen(s) && can(s) && Math.abs(s.z + 1 - p.h) < 1.4).sort((a, b) => Math.abs(a.z + 1 - p.h) - Math.abs(b.z + 1 - p.h))[0];
-    const own = below(-0.05), front = top ? null : below(0.35), past = () => reachable && alongBuilt(store, from, to, can, { cutZ, buildingView }, r.t);
-    for (const q of part.kind === 'railing' || part.kind === 'ladder' ? [past, front, own] : top ? [own, edge, past] : [front, own, past]) {
+    const own = below(-0.05), front = top ? null : below(0.35), past = () => alongBuilt(store, from, to, can, { cutZ, buildingView }, r.t), low = front && p.h - front.z - 1 < 0.6 || part.kind === 'prop' && Math.max(...part.solids.map(s => s.z1)) - (front?.z ?? p.h) - 1 < 1.3;
+    for (const q of part.kind === 'railing' || part.kind === 'ladder' ? [past, front, own] : top ? [own, edge, past] : low ? [front, own, past] : [past, front, own]) {
         const hit = typeof q === 'function' ? q() : q && can(q) ? done(q) : null;
         if (hit) return hit;
     }
     return done(foot || front || own);
 }
 
-export function pickVisibleTile(store,from,to,{cutZ=Infinity,buildingView=null,preferredFloor=null,reachable=null,origin=null}={}) {
-    if(store.build)return pickBuilt(store,from,to,{cutZ,buildingView,reachable});
+export function pickVisibleTile(store,from,to,{cutZ=Infinity,buildingView=null,preferredFloor=null,reachable=null,origin=null,away=null}={}) {
+    if(store.build)return pickBuilt(store,from,to,{cutZ,buildingView,reachable,away});
     const hidden=(x,y,z)=>(buildingView?.pickHiddenAt?.(x,y,z)??buildingView?.hiddenAt(x,y,z))||false;
     const r=castRay(store,from,to,{skipStart:false,blocks:(s,x,y,z)=>belowCut(s,x,y,z,cutZ)&&!hidden(x,y,z)&&s.get(x,y,z)!==AIR&&s.get(x,y,z)!==MAT.glass&&materialById(s.get(x,y,z)).render!=='none'});
 

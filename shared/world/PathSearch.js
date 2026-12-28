@@ -100,15 +100,15 @@ export function leapOf(world, a, b, kind) {
 
 export const nodeKey = p => `${p.x},${p.y},${p.z}`;
 function walkLinks(world, start, budget, options, { costs, parents, nodes }) {
-    const heap = new MinHeap(), W = world.width, D = world.depth, ids = new Map(), at = [], cost = [], from = [], shut = [], { blocked, vault, jump, ladders, hard, glass, goal } = options;
-    const idOf = (x, y, z) => { const k = (Math.round(z * 1000) + 4096) * W * D + y * W + x; let i = ids.get(k); if (i === undefined) { ids.set(k, i = at.length); at.push(null); cost.push(Infinity); from.push(-1); shut.push(-1); } return i; };
-    const root = idOf(start.x, start.y, start.z), order = [root]; at[root] = start; cost[root] = 0; heap.push(root, 0);
+    const heap = new MinHeap(), W = world.width, D = world.depth, ids = new Map(), at = [], cost = [], rank = [], from = [], shut = [], { blocked, vault, jump, ladders, hard, glass, goal } = options;
+    const idOf = (x, y, z) => { const k = (Math.round(z * 1000) + 4096) * W * D + y * W + x; let i = ids.get(k); if (i === undefined) { ids.set(k, i = at.length); at.push(null); cost.push(Infinity); rank.push(Infinity); from.push(-1); shut.push(-1); } return i; };
+    const root = idOf(start.x, start.y, start.z), order = [root]; at[root] = start; cost[root] = 0; rank[root] = 0; heap.push(root, 0);
     while (heap.size) {
-        const { value: i, priority } = heap.pop(); if (priority !== cost[i]) continue; if (goal?.(at[i])) break;
+        const { value: i, priority } = heap.pop(); if (priority !== rank[i]) continue; if (goal?.(at[i])) break;
         for (const to of world.links(at[i])) {
-            const next = priority + to.cost; if (next > budget || to.kind === 'vault' && vault === false || to.kind === 'jump' && jump === false || to.kind === 'climb' && ladders === false || to.fall && hard === false || to.glass != null && glass === false) continue;
-            const j = idOf(to.x, to.y, to.z); if (next >= cost[j]) continue; if (blocked) { if (shut[j] < 0) shut[j] = blocked(to) ? 1 : 0; if (shut[j]) continue; }
-            if (cost[j] === Infinity) order.push(j); at[j] ||= { x: to.x, y: to.y, z: to.z }; cost[j] = next; from[j] = i; heap.push(j, next);
+            const next = cost[i] + to.cost, place = priority + to.cost + (to.last || 0); if (next > budget || to.kind === 'vault' && vault === false || to.kind === 'jump' && jump === false || to.kind === 'climb' && ladders === false || to.fall && hard === false || to.glass != null && glass === false) continue;
+            const j = idOf(to.x, to.y, to.z); if (place >= rank[j]) continue; if (blocked) { if (shut[j] < 0) shut[j] = blocked(to) ? 1 : 0; if (shut[j]) continue; }
+            if (cost[j] === Infinity) order.push(j); at[j] ||= { x: to.x, y: to.y, z: to.z }; cost[j] = next; rank[j] = place; from[j] = i; heap.push(j, place);
         }
     }
     const keys = []; for (const i of order) { const k = keys[i] = nodeKey(at[i]); costs.set(k, cost[i]); nodes.set(k, at[i]); } for (const i of order) if (from[i] >= 0) parents.set(keys[i], keys[from[i]]);

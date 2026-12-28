@@ -92,8 +92,8 @@ test('TutorialCoach renders button arrows, resolves 3D + 2D world spots, enforce
         mockBtn({ act: 'rotR', sel: '.camera-nav [data-act="rotR"]' }),
         mockBtn({ act: 'slot', arg: '0', slotKey: 'weapon:repeater', sel: '.slots .slot[data-slot-key^="weapon:"]' }),
         mockBtn({ act: 'slot', arg: '4', slotKey: 'ability:recon_scan', sel: '.slots .slot[data-slot-key="ability:recon_scan"]' }),
-        mockBtn({ act: 'slot', arg: '5', slotKey: 'grenades:', sel: '.slots .slot[data-slot-key="grenades:"]' }),
-        mockBtn({ act: 'endTurn', sel: '.turnbox [data-act="endTurn"]' }),
+        mockBtn({ act: "item", arg: "frag", sel: ".round-items [data-act=\"item\"]" }),
+        mockBtn({ act: 'endTurn', sel: '.endturn' }),
         mockBtn({ act: 'menu', sel: '[data-act="menu"]' }),
         mockBtn({ act: 'tutManual', sel: '[data-act="tutManual"]' })
     ];

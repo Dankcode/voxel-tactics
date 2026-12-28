@@ -3,7 +3,7 @@ export const TUTORIAL_STEPS = Object.freeze([
         id: 'move_cover',
         num: 1,
         title: 'Move Into Cover',
-        summary: 'Blue tiles keep AP to shoot. Shields show the cover you will have.',
+        summary: 'Inside the pale line you keep AP to shoot. The soldier leans into cover near the pointer.',
         action: 'Click the glowing tile behind the sandbags.',
         arrowLabel: 'MOVE',
         ensure: 'assault_move',
@@ -71,7 +71,7 @@ export const TUTORIAL_STEPS = Object.freeze([
         focusCell: { x: 11, y: 14, z: 1, phrase: 'Shoot House', estimated: true, radius: 6 },
         highlight: () => ['.camera-nav [data-act="lvlDown"]', '.camera-nav [data-act="rotL"]', '.camera-nav [data-act="rotR"]'],
         allowActs: ['lvlDown', 'lvlUp', 'rotL', 'rotR', 'chooseFloor'],
-        allowKeys: ['z', 'x', 'q', 'e', 'pageup', 'pagedown'],
+        allowKeys: ['q', 'e', 'pageup', 'pagedown'],
         allowCanvas: []
     },
     {
@@ -168,15 +168,14 @@ export const TUTORIAL_STEPS = Object.freeze([
         num: 12,
         title: 'Blow the Fuel Pit',
         summary: 'Explosions break cover, strip armour and chain through red fuel drums.',
-        action: 'Click Gear, pick a grenade, then throw at the drums.',
-        arrowLabel: 'GEAR',
+        action: 'Pick a grenade in the ring, then throw at the drums.',
+        arrowLabel: 'GRENADE',
         ensure: 'throw',
         spot: { x: 30, y: 21, z: 1, label: 'THROW', kind: 'throw' },
         focusCell: { x: 30, y: 21, z: 1, phrase: 'Fuel Pit', estimated: false, radius: 4 },
         highlight: (g, hud) => {
-            if (hud?.el?.('.panel')?.classList?.contains?.('hidden') === false) return ['.panel [data-act="item"]'];
             if (['throw', 'gadget', 'breach'].includes(g?.mode?.kind)) return [];
-            return ['.slots .slot[data-slot-key="grenades:"]'];
+            return ['.round-items [data-act="item"]'];
         },
         allowSlotKeys: ['grenades:'],
         allowActs: ['grenades', 'item', 'closePanel'],
@@ -236,11 +235,11 @@ export const TUTORIAL_STEPS = Object.freeze([
         num: 16,
         title: 'Inventory',
         summary: 'Check limb health, armour, ammo and gear.',
-        action: 'Click Inventory.',
-        arrowLabel: 'INVENTORY',
+        action: 'Click Bag in the ring around the soldier.',
+        arrowLabel: 'BAG',
         focusCell: { x: 16, y: 26, z: 1, phrase: 'Squad', estimated: false, radius: 3 },
         allowEquipment: true,
-        highlight: () => ['.topbar .tools [data-act="inventory"]', '.squad [data-act="inventory"]'],
+        highlight: () => ['.round-bag'],
         allowActs: ['inventory'],
         allowKeys: ['i', 'escape'],
         allowCanvas: []
@@ -254,7 +253,7 @@ export const TUTORIAL_STEPS = Object.freeze([
         arrowLabel: 'END TURN',
         focusCell: { x: 16, y: 18, z: 1, phrase: 'Shoot House Yard', estimated: false, radius: 7 },
         allowEquipment: true,
-        highlight: (g, hud) => hud?.equipment?.open ? ['.equipment-overlay .close-loadout'] : ['.turnbox [data-act="endTurn"]'],
+        highlight: (g, hud) => hud?.equipment?.open ? ['.equipment-overlay .close-loadout'] : ['.endturn'],
         allowActs: ['endTurn', 'inventory', 'cycleSpeed'],
         allowKeys: ['enter', 'i', 'escape', ' '],
         allowCanvas: []
@@ -320,7 +319,7 @@ export const MANUAL_SECTIONS = Object.freeze([
             },
             {
                 title: 'Demolition Grenades & Utility Flasks',
-                keys: ['Gear Panel'],
+                keys: ['Backpack'],
                 body: 'Carry all 6 tactical throwables: Frag Grenade (shreds armor & walls), Fire Grenade (burning zone + panic), Freeze Grenade (chills targets & freezes water into walkable ice), Water Grenade (douses fires), Stun Grenade (knockback & stun through cover), Smoke Grenade (blocks sightlines), plus Medkit.'
             },
             {
@@ -349,12 +348,12 @@ export const MANUAL_SECTIONS = Object.freeze([
             {
                 title: 'AP Budget: Blue vs Yellow Zones',
                 keys: ['4 AP', 'Tab Next Soldier'],
-                body: 'Moving into blue tiles keeps AP available for shooting, reloading, scanning, throwing grenades, or Overwatch. Yellow tiles spend full AP to dash. Climb stairs, ladders, or vault low barriers and window sills to flank.'
+                body: 'Moving inside the pale line keeps AP available for shooting, reloading, scanning, throwing grenades, or Overwatch. The outer area spends full AP to dash. Stand anywhere inside; near a wall or crate the soldier snaps to it (hold Alt to stop that). Climb stairs, ladders, or vault low barriers and window sills to flank.'
             },
             {
                 title: 'Half Cover, Full Cover & Flanking',
                 keys: ['Shield Icons', 'Red !'],
-                body: 'Hover tiles to check cover shields against known threats (half shield = waist-high barriers; full shield = full-height walls/pillars). Shooting from outside a wall’s cover arc scores a Flank bonus.'
+                body: 'Hover the ground to check cover shields against known threats (half shield = waist-high barriers; full shield = full-height walls/pillars). Shooting from outside a wall’s cover arc scores a Flank bonus.'
             },
             {
                 title: 'Over-the-Shoulder Free-Aim & Side Steps',
@@ -364,7 +363,7 @@ export const MANUAL_SECTIONS = Object.freeze([
             {
                 title: 'Fire Modes, Accuracy Cones & Recoil',
                 keys: ['Single / Burst / Auto', 'Mouse Wheel Zoom'],
-                body: 'Toggle fire modes above the bar: Single saves ammo and stays tight; Burst/Auto pours multiple rounds downrange for higher damage and suppression at the cost of recoil climb and ammo. Reload (1 AP) draws from carried loose rounds.'
+                body: 'Change fire mode beside the gun: Single saves ammo and stays tight; Burst/Auto pours multiple rounds downrange for higher damage and suppression at the cost of recoil climb and ammo. Reload (1 AP) draws from carried loose rounds.'
             },
             {
                 title: 'Targeted Body Parts & Limb Disabling',
@@ -373,8 +372,8 @@ export const MANUAL_SECTIONS = Object.freeze([
             },
             {
                 title: 'Camera Navigation & Interior Floor Slicing',
-                keys: ['WASD', 'Q / E', 'Z / X', 'V Iso'],
-                body: 'Pan with WASD/arrows or mouse drag, rotate with Q/E, slice ceilings with Z/X or wheel zoom (zooming in auto-cuts roofs to reveal interiors cleanly), H centers on active soldier, and V toggles perspective vs isometric camera.'
+                keys: ['WASD', 'Q / E', 'Shift-click', 'V Iso'],
+                body: 'Pan with WASD/arrows or mouse drag, rotate with Q/E, and zoom with the wheel. Walls, windows and floors between the camera and your soldiers are cut away by themselves. Click any spot you can see, at any height, to move there; Shift-click sets points on the way, H centers on active soldier, and V toggles perspective vs isometric camera.'
             }
         ]
     },
@@ -396,8 +395,8 @@ export const MANUAL_SECTIONS = Object.freeze([
             },
             {
                 title: 'Overwatch Ambush Cones',
-                keys: ['Teal >=65%', 'Amber <65%'],
-                body: 'Commit remaining AP to guard a chosen firing lane. The ground cone previews estimated reaction accuracy in teal (strong) or amber (long/obstructed). The first hostile moving or firing inside that cone triggers a live reaction shot.'
+                keys: ['Overwatch'],
+                body: 'Commit remaining AP to guard a chosen firing lane. The wedge on the ground shows exactly what is watched and stops at walls. The first hostile moving or firing inside it triggers a live reaction shot.'
             },
             {
                 title: 'All 6 Squad Formations',

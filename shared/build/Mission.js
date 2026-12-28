@@ -81,6 +81,7 @@ function sectors(posts, count, start) {
 export function reviewMap(map, opts) {
     const m = missionFromMap(map, opts), s = m.store, notes = s.build.warnings.map(w => ({ ref: w.ref, level: 'warning', text: w.text })), start = m.spawns.player[0];
     for (const p of m.problems) notes.push({ ref: 'spawns', level: 'error', text: p });
+    if (start) s.seal(m.spawns.player);
     const seen = start ? searchOf(s, start).nodes : new Map();
     for (const r of m.rooms) if (!r.cells.some(([x, y]) => s.surfaces(x, y).some(q => Math.abs(q.z - r.floorZ) < 0.3 && seen.has(`${x},${y},${q.z}`)))) notes.push({ ref: `buildings/${r.buildingId}/levels/${r.storey}`, level: r.cells.length < 6 ? 'warning' : 'error', text: `A room of ${r.cells.length} m² on level ${r.storey} cannot be reached. Add a door, a stair or a ladder.` });
     for (const l of s.ladders()) if (!l.foot || !l.head) notes.push({ ref: s.parts[l.part].ref, level: 'error', text: `This ladder has no standing room at its ${l.foot ? 'top' : 'bottom'}.` });

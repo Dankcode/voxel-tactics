@@ -196,6 +196,7 @@ export function createBattle(desc, mission = null) {
 
     const enemies = desc.test ? applyTestGround(mission, sanitizeTest(desc.test), desc.seed ?? 1) : null;
     takeToll(mission, desc.seed ?? 1);
+    mission.store.seal?.(mission.spawns.player);
     const b = new Battle({ mission, squad, seed: desc.seed ?? 1, debug: !!desc.debug, enemies, intel: !!desc.intel, tutorial: !!desc.tutorial, asyncCoop: !!desc.asyncCoop, support: desc.support, testArsenal:!!desc.test&&desc.test.arsenal!==false, aiProfile: desc.aiProfile || null, biomeMemory: desc.aiProfile?.biomeMemory || null }), rules = sanitizeTest(desc.test);
     if (rules?.god) for (const u of b.units) if (u.side === 'player') u.god = true;
     if (rules?.rubble) b.ruinSpent = -rules.rubble;

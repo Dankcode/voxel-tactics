@@ -68,6 +68,8 @@ export class HumanoidModel {
         this.aimPitch = 0;
         this.coverLevel = 0;
         this.leanSide = null;
+        this.gunSide = 1;
+        this.gunSwing = 1;
         this.aimingActive = false;
         this.crouchAmt = 0;
         this.leanAmt = 0;
@@ -321,6 +323,7 @@ export class HumanoidModel {
         const rate = r => (dt > 0 ? 1 - Math.exp(-r * dt) : 1), L1 = .39, L2 = .365, ankleY = .085;
         if (kick > .05) this.aimHold = .55; else if (dt > 0) this.aimHold = Math.max(0, this.aimHold - dt);
         const raised = this.aimingActive || this.unit.overwatch || this.aimHold > 0;
+        this.gunSwing += ((this.aimingActive && !this.shield ? this.gunSide : 1) - this.gunSwing) * rate(9);
         this.aimAmt += ((raised && !dead ? 1 : 0) - this.aimAmt) * rate(13);
         const aim = this.aimAmt, crouch = this.crouchAmt, f = this.field;
 
@@ -353,6 +356,8 @@ export class HumanoidModel {
             m.position.set(mix(-.135, -.115), mix(-.225, -.105), mix(.185, .225) - kick * .035);
             m.rotation.set(mix(.50, 0) - kick * .09, mix(.62, .02), mix(-.18, 0));
         }
+        const swap = 1 + (this.gunSwing - 1) * aim;
+        if (!f.melee) { m.position.x *= swap; m.rotation.y *= swap; m.rotation.z *= swap; m.position.z += (1 - swap * swap) * .05; }
         if (throwing) { m.position.set(.06, -.30, .22); m.rotation.set(.6, .7, 0); }
         if (climbing) { m.position.set(-.02, -.16, -.27); m.rotation.set(1.2, .5, 0); }
         if (dead) { m.position.set(-.34, -.42, -.10); m.rotation.set(0, .5, 1.4); }
@@ -360,9 +365,13 @@ export class HumanoidModel {
         m.updateMatrix();
 
         const [right, left] = this.arms;
+        const cross = f.melee ? 0 : THREE.MathUtils.smoothstep((1 - swap) / 2, .15, .85);
         right.hand.fromArray(f.grip).applyMatrix4(m.matrix);
         if (this.shield && !climbing) left.hand.set(.17, -.24, .33);
-        else if (f.support) left.hand.fromArray(f.support).applyMatrix4(m.matrix);
+        else if (f.support) {
+            left.hand.fromArray(f.support).applyMatrix4(m.matrix);
+            if (cross) { _tip.copy(right.hand); right.hand.lerp(left.hand, cross); left.hand.lerp(_tip, cross); }
+        }
         else left.hand.set(.24, -.34 - crouch * .2, .20 + (moving ? Math.sin(this.stridePhase) * .12 : 0));
         if (throwing) {
             const k = THREE.MathUtils.smoothstep(throwP, .25, .7);

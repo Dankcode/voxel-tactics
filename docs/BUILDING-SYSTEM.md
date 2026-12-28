@@ -183,6 +183,8 @@ The look is an ordinary 1990s American town with nobody in it: familiar rooms, r
   crystal, forklift, hospital trolley, containment core). Remove a line to go back to the kit shape; the last three have no kit shape.
 - **Showroom:** Skirmish > More generated maps > Room showroom has every set side by side; another seed gives other sizes, scenes and themes.
 - **Lights:** `strip_light` and `ceiling_lamp` hang at the ceiling and disappear when that floor is cut open; their light stays.
+- **Stairs outdoors:** both ends need 2.6 m of flat, free ground as wide as the stair and no other stair in it (`Landings.js`).
+- **Pillars** are square and stand on the tile grid; `w` and `d` give their size in tiles.
 - **Stairs:** `reviewMap` reports an error if the top or foot of an outside stair, or a stair to a roof or terrace, has no door,
   room or street within 6 steps. An indoor stair must land inside its own building.
 
@@ -207,10 +209,13 @@ The look is an ordinary 1990s American town with nobody in it: familiar rooms, r
 - **Cut walls:** on a floor that is open to the camera, outer walls facing the camera end at one metre with a dark edge, windows, doors,
   pictures and stains with them. Turning the camera raises and lowers them. It is a shader rule (`nearCut` in `Looks.js`): each wall
   carries its outward direction and floor height (`nearOf` in `PartMesh.js`), and `BuildView.openUp` switches it on per floor.
-- **Floors above the open one** are out of sight: no squares, no soldiers. Where a way goes on up or down there is a small sign
-  (`▲ Z`, `▼ X`); a click on it opens that floor. A soldier who climbs takes the view with him.
-- **Clicks** go to the square the mouse really touches: floors and stairs by height, a wall gives the square in front of it, furniture the
-  square behind it (`pickBuilt` in `TilePicking.js`).
+- **Lines to the camera:** from the soldiers, the tile under the mouse and the middle of the view a line runs to the camera. Whatever stands
+  on it (wall, window, roof, floor, tree) is cut to 1 m, on every height and while the camera turns (`offSight` in `Looks.js`, `lookFrom` in
+  `BuildView.js`). Solid ground is cut only where open ground lies behind it.
+- **Floors above the open one** are out of sight: no squares, no soldiers. Everything else in reach is lit and can be clicked at any height,
+  no key needed. A soldier who climbs takes the view with him.
+- **Clicks** go to the square the mouse really touches and pass through what is cut away: floors and stairs by height, a wall gives the square
+  behind it, near its foot the one in front (`pickBuilt` in `TilePicking.js`).
 - **Bridges:** the deck above the selected soldier, with all that stands on it, is left out while he is under it (`BuildWorld.deckOver`, `peel`).
 - **Rain, snow and dust** stay outside: a small height map of the roofs hides particles below them, and lets them in through holes.
 - Markings on the floor lie on top of liquids; feet are under them.

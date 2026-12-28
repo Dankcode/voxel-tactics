@@ -81,6 +81,7 @@ test('Bug #1: clicking a reachable move tile near an ally moves instead of selec
             ['p1', { group: { visible: true }, unit: u1, setHovered: v => hoveredArgs.push(['p1', v]) }]
         ]),
         overlays: { setHover() {}, clearPath() {}, showPath() {}, showAlerts() {}, showViews() {}, showCover() {}, clearRange() {} },
+        spotAt() { return null; },
         squareInfo: () => ({ name: 'A1', views: [], full: [], half: [], above: 0, below: 0, seenBy: 0, height: 0, range: 24, extra: 0, aim: 15 }),
         scene: {
             rayAt: () => {
@@ -438,6 +439,7 @@ test('UX flow: clicking a visible enemy in move mode aims directly or warns when
         formationSlotAt: () => -1,
         setMode(m) { this.mode = m; },
         aimAtTarget(id) { aimed.push(id); },
+        spotAt() { return null; },
         intent() {}
     };
 

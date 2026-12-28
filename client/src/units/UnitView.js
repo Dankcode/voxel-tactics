@@ -1,3 +1,5 @@
+import { TINT, scheme } from '../ui/Palette.js';
+import { standX, standY } from '../../../shared/battle/Units.js';
 import {installBillboardDepth,billboardDepthSlope} from './BillboardDepth.js';
 import { WalkerModel } from './WalkerModel.js';
 import { DroneModel, DRONE_HOVER } from './DroneModel.js';
@@ -89,10 +91,10 @@ export class UnitView {
             this.animator = this.model;
         }
         this.xray = new THREE.Group(); this.xray.userData.xray = true; this.xray.userData.noAO = true;
-        this.xray.material = silhouetteMaterial(unit.side === 'player' ? 0x7fd8c4 : 0xe8604f, scene.clipping);
+        this.xray.material = silhouetteMaterial(unit.side === 'player' ? TINT.accent.value.getHex() : TINT.danger.value.getHex(), scene.clipping);
         this.group.add(this.xray);
         this.traced = 0; this.traceBody();
-        this.beacon = new THREE.Mesh(BEACON, new THREE.MeshBasicMaterial({ color: 0x5ff2d6, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
+        this.beacon = new THREE.Mesh(BEACON, new THREE.MeshBasicMaterial({ color: TINT.accent.value.getHex(), transparent: true, opacity: 0.95, depthTest: false, toneMapped: false }));
         this.beacon.renderOrder = 11; this.beacon.visible = false; this.group.add(this.beacon);
         this.barCanvas = document.createElement('canvas'); this.barCanvas.width = 256; this.barCanvas.height = 128;
         this.barTex = new THREE.CanvasTexture(this.barCanvas);
@@ -131,7 +133,7 @@ export class UnitView {
         }
     }
     snap() {
-        this.setCell(this.unit.x, this.unit.y, this.unit.z);
+        this.setCell(standX(this.unit) - 0.5, standY(this.unit) - 0.5, this.unit.z);
         const f = FACING_VEC[this.unit.facing] || [0, 1], v = this.facingVec || f;
         if ((f[0] * v[0] + f[1] * v[1]) / (Math.hypot(...f) * Math.hypot(...v) || 1) < 0.9) this.facingVec = [...f];
     }
@@ -153,7 +155,7 @@ export class UnitView {
 
     drawBar() {
         const u=this.unit,c=this.barCanvas.getContext('2d'),W=this.barCanvas.width,H=this.barCanvas.height;c.clearRect(0,0,W,H);
-        const frac=Math.max(0,Math.min(1,u.hp/Math.max(1,u.maxHp))),hpColor=u.side!=='player'?'#ff6a5c':frac>0.6?'#7ee08a':frac>0.3?'#ffcf5a':'#ff6a5c';
+        const frac=Math.max(0,Math.min(1,u.hp/Math.max(1,u.maxHp))),hpColor=u.side!=='player'?scheme.danger:frac>0.3?scheme.near:scheme.danger;
         const segs=Math.max(1,Math.round(u.maxHp/5)),bw=150,bx=(W-bw)/2,by=H-16,sw=bw/segs;
         c.fillStyle='rgba(8,10,14,0.72)';c.fillRect(bx-3,by-3,bw+6,12);
         for(let i=0;i<segs;i++){const filled=(i+1)/segs<=frac+1e-6||(i/segs<frac);c.fillStyle=filled?hpColor:'rgba(255,255,255,0.12)';c.fillRect(bx+i*sw+1,by,sw-2,6);}
@@ -164,7 +166,7 @@ export class UnitView {
         const enemyTag=u.side==='enemy'&&!u.dead&&!!this.activeActor;
         if(enemyTag){
             const label=(this.activeActionLabel||u.name||'Hostile').slice(0,22);
-            const accent=(this.activeActor==='shoot'||this.activeActor==='attack')?'#ff6a5c':'#ffb347';
+            const accent=(this.activeActor==='shoot'||this.activeActor==='attack')?scheme.danger:scheme.accent;
             c.fillStyle='rgba(22,10,12,0.86)';c.fillRect(bx-6,by-32,bw+12,26);
             c.strokeStyle=accent;c.lineWidth=2;c.strokeRect(bx-5,by-31,bw+10,24);
             c.shadowColor='#000';c.shadowBlur=3;c.textAlign='center';c.font='700 13px "Barlow Semi", "Segoe UI", system-ui, sans-serif';c.fillStyle=accent;
@@ -174,10 +176,10 @@ export class UnitView {
         if(tag||card){
             c.shadowColor='#000';c.shadowBlur=3;
             c.fillStyle='rgba(8,10,14,0.66)';c.fillRect(bx-3,by-30,bw+6,26);
-            c.textAlign='left';c.font='700 15px "Barlow Semi", "Segoe UI", system-ui, sans-serif';c.fillStyle=this.selected?'#5ff2d6':'#e5e5e9';c.fillText((u.name||'').slice(0,14),bx+3,by-11);
+            c.textAlign='left';c.font='700 15px "Barlow Semi", "Segoe UI", system-ui, sans-serif';c.fillStyle=this.selected?'#ffffff':'#e5e5e9';c.fillText((u.name||'').slice(0,14),bx+3,by-11);
             const max=Math.max(u.maxAp??4,u.ap+(u.moveOnlyAp||0),1);
             for(let i=0;i<max;i++){const x=bx+bw-10-(max-1-i)*15,y=by-17;c.beginPath();c.arc(x,y,5.5,0,Math.PI*2);
-                const on=i<u.ap,move=!on&&i<u.ap+(u.moveOnlyAp||0);c.fillStyle=on?'#4fd3ff':move?'#ffcf5a':'rgba(255,255,255,0.12)';c.fill();}
+                const on=i<u.ap,move=!on&&i<u.ap+(u.moveOnlyAp||0);c.fillStyle=on?scheme.accent:move?scheme.near:'rgba(255,255,255,0.12)';c.fill();}
             c.shadowBlur=0;
         }
         if(card){
@@ -256,8 +258,8 @@ export class UnitView {
         this.activeActionLabel = mode ? (label || null) : null;
         if (this.unit.side === 'enemy') {
             const active = !!this.activeActor && !this.unit.dead;
-            const col = this.activeActor === 'shoot' || this.activeActor === 'attack' ? 0xff5a4a : 0xffb347;
-            this.beacon.material.color.setHex(active ? col : 0x5ff2d6);
+            const col = this.activeActor === 'shoot' || this.activeActor === 'attack' ? TINT.danger.value.getHex() : TINT.accent.value.getHex();
+            this.beacon.material.color.setHex(active ? col : TINT.accent.value.getHex());
             this.beacon.visible = active || (!!this.selected && !this.unit.dead);
         }
         this.drawBar();
@@ -280,6 +282,7 @@ export class UnitView {
         this.actionPulse = { kind, t: 0, dur: kind === 'fire' ? 0.24 : kind === 'hit' ? 0.22 : 0.26 };
     }
     setAimTarget(pt) { this.model?.setAimTarget?.(pt); }
+    setGunSide(side) { if (this.model) this.model.gunSide = side; }
     setCoverStance(level, leanSide, aiming) { this.model?.setCoverStance?.(level, leanSide, aiming); }
     setOpacity(alpha) { this.model?.setOpacity?.(alpha); }
     pointGun(at) { this.model?.pointGun?.(at); }

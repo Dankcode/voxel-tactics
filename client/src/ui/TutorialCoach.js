@@ -388,7 +388,8 @@ export class TutorialCoach {
             el.classList.add('dir-down');
             return;
         }
-        const r = target.getBoundingClientRect();
+        const box = target.getBoundingClientRect(), seg = target.segment, mid = seg && { x: box.left + box.width / 2 + seg.x, y: box.top + box.height / 2 + seg.y };
+        const r = seg ? { left: mid.x - 28, right: mid.x + 28, top: mid.y - 32, bottom: mid.y + 32, width: 56, height: 64 } : box;
         if (!r || (r.width === 0 && r.height === 0)) { this.hideArrow(); return; }
         const vw = window.innerWidth || 1280, vh = window.innerHeight || 720;
         const cx = Math.max(66, Math.min(vw - 66, r.left + r.width / 2));

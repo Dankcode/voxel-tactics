@@ -3,7 +3,8 @@ import '../render/LightCull.js';
 import { layered, sheetsReady, surfaces } from './Sheets.js';
 import { liquid } from './Liquids.js';
 
-const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 }, uFilm: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoofs: { value: null } };
+export const SIGHTS = 8, STUB = 1.02;
+const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 }, uFilm: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoofs: { value: null }, uSight: { value: Array.from({ length: SIGHTS }, () => new THREE.Vector4()) }, uSightTo: { value: Array.from({ length: SIGHTS }, () => new THREE.Vector4()) }, uSights: { value: 0 }, uEarth: { value: null }, uEarthOn: { value: 0 } };
 export const lightUniforms = uniforms;
 
 const TONES = [[/asphalt|road|roof|shingle|tar|pitched/, '#a9acad'], [/lawn|soil|moss|sand|gravel|ash/, '#c3c6c4']];
@@ -95,26 +96,54 @@ const INDOORS = `${THREE.ShaderChunk.lights_fragment_begin.replace('getDirection
 #endif
 `;
 
+export const SIGHT_HEAD = `uniform vec4 uSight[${SIGHTS}];\nuniform vec4 uSightTo[${SIGHTS}];\nuniform int uSights;
+uniform sampler2D uEarth;
+uniform float uEarthOn;
+bool offSight(vec3 p, vec3 n, float stub) {
+    if (uSights == 0) return false; vec2 cell = mix(floor(p.xz) + 0.5, p.xz, step(0.5, abs(n.xz)));
+    for (int i = 0; i < ${SIGHTS}; i++) {
+        if (i >= uSights) break; vec4 f = uSight[i], to = uSightTo[i]; float up = p.y - f.y; if (up < stub) continue; vec2 d = p.xz - f.xz, c = cell - f.xz; float t = dot(d, to.xy);
+        if (t < 0.3 || abs(c.y * to.x - c.x * to.y) > f.w) continue; if (dot(c, to.xy) - up * to.z >= to.w) continue;
+        if (uEarthOn > 0.5 && texelFetch(uEarth, ivec2(clamp((p.xz - to.xy * up * to.z) * 2.0, vec2(0.0), vec2(textureSize(uEarth, 0)) - 1.0)), 0).r * 32.0 - 8.0 > f.y + 0.7) continue;
+        if (uEarthOn > 0.5 && texelFetch(uEarth, ivec2(clamp((p.xz - to.xy * (up - stub) * to.z) * 2.0, vec2(0.0), vec2(textureSize(uEarth, 0)) - 1.0)), 0).r * 32.0 - 8.0 > f.y + 0.7) continue;
+        return true;
+    }
+    return false;
+}
+`;
+export function sightCut(m) {
+    const before = m.onBeforeCompile, own = m.customProgramCacheKey(); m.onBeforeCompile = (shader, renderer) => {
+        before?.call(m, shader, renderer); for (const k of ['uSight', 'uSightTo', 'uSights', 'uEarth', 'uEarthOn']) shader.uniforms[k] = uniforms[k];
+        shader.vertexShader = `varying vec3 vSeenP;\nvarying vec3 vSeenN;\n${shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+            { vec4 seenP = vec4(transformed, 1.0); vec3 seenN = normal;
+            #ifdef USE_INSTANCING
+                seenP = instanceMatrix * seenP; seenN = mat3(instanceMatrix) * seenN;
+            #endif
+            vSeenP = (modelMatrix * seenP).xyz; vSeenN = normalize(mat3(modelMatrix) * seenN); }`)}`;
+        shader.fragmentShader = `varying vec3 vSeenP;\nvarying vec3 vSeenN;\n${SIGHT_HEAD}\n${shader.fragmentShader.replace('void main() {', 'void main() {\n    if (offSight(vSeenP, vSeenN, ${STUB.toFixed(2)})) discard;')}`;
+    };
+    m.customProgramCacheKey = () => `sight-${own}`; return m;
+}
 export function litByGrid(m, near = true) {
     const before = m.onBeforeCompile;
     m.onBeforeCompile = (shader, renderer) => {
         before?.call(m, shader, renderer);
         Object.assign(shader.uniforms, uniforms);
-        shader.vertexShader = 'varying vec3 vGridPos;\nvarying vec2 vRise;\nuniform vec3 uLightSize;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        shader.vertexShader = 'varying vec3 vGridPos;\nvarying vec4 vRise;\nvarying vec2 vRiseN;\nuniform vec3 uLightSize;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
             vec4 gridP = vec4(transformed, 1.0); vec3 gridN = objectNormal;
             #ifdef USE_INSTANCING
                 gridP = instanceMatrix * gridP; gridN = mat3(instanceMatrix) * gridN;
             #endif
-            vec3 riseN = normalize(mat3(modelMatrix) * gridN); vRise = vec2((modelMatrix * gridP).y, riseN.y);
+            vec3 riseN = normalize(mat3(modelMatrix) * gridN); vec4 riseP = modelMatrix * gridP; vRise = vec4(riseP.y, riseN.y, riseP.xz); vRiseN = riseN.xz;
             vGridPos = ((modelMatrix * gridP).xyz + normalize(mat3(modelMatrix) * gridN) * 0.35) / uLightSize;`);
-        shader.fragmentShader = 'precision highp sampler3D;\nvarying vec3 vGridPos;\nvarying vec2 vRise;\nuniform float uStreet;\nuniform sampler3D uLight;\nuniform float uLightOn;\nuniform vec4 uFilm;\nuniform sampler2D uRoofs;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        shader.fragmentShader = 'precision highp sampler3D;\nvarying vec3 vGridPos;\nvarying vec4 vRise;\nuniform float uStreet;\nuniform sampler3D uLight;\nuniform float uLightOn;\nuniform vec4 uFilm;\nuniform sampler2D uRoofs;\nvarying vec2 vRiseN;\n' + SIGHT_HEAD + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             float skyOpen = 1.0; vec3 gridTone = vec3(1.0); if (uLightOn > 0.5) { vec4 gridL = texture(uLight, vGridPos); gridTone = gridL.rgb * 2.0; skyOpen = gridL.a; }
             diffuseColor.rgb *= gridTone;
             float rise = clamp((vRise.x - uStreet) / 3.4, -1.0, 2.0) * smoothstep(0.7, 0.95, vRise.y);
-            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>${m.userData.unfilmed ? '' : `\n    if (uFilm.a > 0.0${m.userData.filmIf ? ` && ${m.userData.filmIf}` : ''}) diffuseColor.rgb = mix(diffuseColor.rgb, uFilm.rgb * gridTone, uFilm.a * smoothstep(0.35, 0.9, vRise.y) * step(texture2D(uRoofs, vGridPos.xz).r * 31.875 + uStreet, vRise.x + 0.45));`}`).replace('#include <lights_fragment_begin>', INDOORS).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\n    iblIrradiance *= mix( 0.35, 1.0, skyOpen );\n#endif');
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n    if (offSight(vec3(vRise.z, vRise.x, vRise.w), vec3(vRiseN.x, vRise.y, vRiseN.y), ${(m.userData.stub ?? STUB).toFixed(2)})) discard;${m.userData.unfilmed ? '' : `\n    if (uFilm.a > 0.0${m.userData.filmIf ? ` && ${m.userData.filmIf}` : ''}) diffuseColor.rgb = mix(diffuseColor.rgb, uFilm.rgb * gridTone, uFilm.a * smoothstep(0.35, 0.9, vRise.y) * step(texture2D(uRoofs, vGridPos.xz).r * 31.875 + uStreet, vRise.x + 0.45));`}`).replace('#include <lights_fragment_begin>', INDOORS).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\n    iblIrradiance *= mix( 0.35, 1.0, skyOpen );\n#endif');
     };
     const own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : '';
-    m.customProgramCacheKey = () => `grid-lit-4${m.userData.unfilmed ? 'u' : ''}${own}`;
+    m.customProgramCacheKey = () => `grid-lit-6${m.userData.unfilmed ? 'u' : ''}${m.userData.stub ?? ''}${own}`;
     return near ? nearCut(m) : m;
 }
 

@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { share, segment, rings, HUBS, groupOf } from './RoundMenu.js';
+import { slotPrice } from './Hud.js';
+import { CameraDirector } from '../anim/CameraDirector.js';
+import { flowZone } from '../build/FlowZone.js';
+import { SCHEMES, TINT, applyScheme } from './Palette.js';
+
+test('segments never overlap, stay wide enough to hit and keep to their own side', () => {
+    for (const tall of [20, 45, 90, 240]) {
+        const q = rings(tall), r = (q.r2 + q.r3) / 2; assert.ok(q.r0 < q.r1 && q.r1 < q.r2 && q.r2 < q.r3 && q.r0 >= 64);
+        for (const [k, h] of Object.entries(HUBS)) for (let n = 1; n <= 8; n++) {
+            const cut = share(h.at, n, r).sort((a, b) => a[0] - b[0]); assert.ok(cut.every(([a, b]) => (b - a) * Math.PI / 180 * r >= 40), `${k} ${n}`);
+            for (let i = 1; i < n; i++) assert.ok(cut[i][0] >= cut[i - 1][1] - 1e-6); assert.ok(Math.abs((cut[0][0] + cut.at(-1)[1]) / 2 - h.at) < 1e-6);
+        }
+    }
+    assert.ok(share(0, 3, 150)[0][0] < share(0, 3, 150)[2][0], 'top to bottom beside the gun'); assert.ok(share(90, 3, 150)[0][0] > share(90, 3, 150)[2][0], 'left to right below');
+    assert.match(segment(100, 70, 116, -34, 34), /^M[\d. ]+L[\d. ]+A116 116 0 0 1 [\d. ]+L[\d. ]+A70 70 0 0 0 [\d. ]+Z$/);
+});
+test('weapons sit by the gun, skills under the waist, doors beside it', () => {
+    assert.deepEqual([{ key: 'weapon:carbine', group: 'weapon' }, { key: 'overwatch:', group: 'weapon' }, { key: 'ability:rally', group: 'commander' }, { key: 'door:', group: 'tactical' }, { key: 'grenades:', group: 'equipment' }].map(groupOf), ['hub', 'gun', 'waist', 'near', 'none']);
+});
+test('every action still shows what it costs', () => {
+    assert.equal(slotPrice({ cost: '2' }), '2 AP'); assert.equal(slotPrice({ cost: 'all' }), 'all AP'); assert.equal(slotPrice({ cost: '1', sub: '2 WP' }), '1 AP · 2 WP'); assert.equal(slotPrice({ cost: '0', sub: '2 WP' }), '2 WP'); assert.equal(slotPrice({ cost: '0' }), 'free'); assert.equal(slotPrice({ cost: 'in 2' }), 'in 2');
+});
+test('turning the view left puts the gun on the left shoulder, turning right brings it back', () => {
+    const d = new CameraDirector({ aspect: 16 / 9 }), at = new THREE.Vector3(10.5, 1, 10.5), look = a => new THREE.Vector3(10.5 + Math.sin(a) * 12, 2.4, 10.5 - Math.cos(a) * 12);
+    d.prepareAim(at, look(0), { side: 'right', tps3d: true }); d.track(look(0), 0.03); assert.equal(d.gunSide, 1);
+    for (let i = 1; i <= 10; i++) d.track(look(-i * 0.04), 0.05); assert.equal(d.gunSide, -1); for (let i = 0; i < 40; i++) d.track(look(-0.4), 0.05); assert.ok(d._sideSign < -0.95);
+    d.track(look(-0.36), 0.05); assert.equal(d.gunSide, -1, 'a small correction does not swap it');
+    for (let i = 1; i <= 12; i++) d.track(look(-0.4 + i * 0.05), 0.05); assert.equal(d.gunSide, 1);
+});
+test('the movement area is one closed shape over a step and round a teammate', () => {
+    const nodes = new Map(), zones = new Map(); for (let y = 0; y < 5; y++) for (let x = 0; x < 6; x++) { if (x === 2 && y === 2) continue; const k = `${x},${y}`; nodes.set(k, { x, y, z: x < 3 ? 1 : 1.5 }); zones.set(k, x < 4 ? 'blue' : 'yellow'); }
+    const g = flowZone(nodes, zones, { taken: [{ x: 2, y: 2, z: 1 }] }); assert.equal(g.userData.sheets, 1);
+    const p = g.getAttribute('position'), used = g.index.array; let covered = false; for (let i = 0; i < used.length; i += 3) { const cx = (p.getX(used[i]) + p.getX(used[i + 1]) + p.getX(used[i + 2])) / 3, cz = (p.getZ(used[i]) + p.getZ(used[i + 1]) + p.getZ(used[i + 2])) / 3; if (cx > 2.2 && cx < 2.8 && cz > 2.2 && cz < 2.8) covered = true; } assert.ok(covered, 'no hole under the teammate');
+});
+test('a colour choice changes every highlight', () => { for (const id of Object.keys(SCHEMES)) { applyScheme(id); assert.equal(`#${TINT.far.value.getHexString()}`, SCHEMES[id].far); } applyScheme('violet'); });

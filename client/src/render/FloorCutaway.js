@@ -1,6 +1,6 @@
 export const ROOF_CUT_DIST = 31;
 export const MIN_CUT_DIST = 9;
-export const STAIR_REACH = 3;
+export const STAIR_REACH = 3, CLEAR_HEAD = 1.3;
 
 const JOIN = 1.5, APART = 2.3, MINOR = 0.07, stopMemo = new WeakMap();
 const round = v => Math.round(v * 100) / 100;
@@ -19,7 +19,7 @@ export function floorStops(mission) {
     const zero = Math.max(0, up.findIndex(m => Math.abs(m.h - street) < 1.7));
     const stops = all.map((m, i) => {
         const next = all[i + 1], lid = next ? next.lo - 0.3 : Infinity, cut = Number.isFinite(lid) && lid > m.hi + 0.6 ? lid : m.hi + (next ? 0.6 : 2.9), deep = i < down.length;
-        return { cut: round(deep && !down[i + 1] ? Math.min(cut, Math.min(...open.filter(b => b.buried).map(b => b.floors.at(-1)))) : cut), floor: m.h, label: deep ? `Basement ${down.length > 1 ? down.length - i : ''}`.trim() : i - down.length < zero ? 'Lower level' : i - down.length === zero ? 'Ground floor' : `Floor ${i - down.length - zero + 1}` };
+        return { deep, cut: round(deep && !down[i + 1] ? Math.min(cut, Math.min(...open.filter(b => b.buried).map(b => b.floors.at(-1)))) : cut), floor: m.h, label: deep ? `Basement ${down.length > 1 ? down.length - i : ''}`.trim() : i - down.length < zero ? 'Lower level' : i - down.length === zero ? 'Ground floor' : `Floor ${i - down.length - zero + 1}` };
     });
     const list = stops.filter((s, i) => !i || s.cut > stops[i - 1].cut + 0.05); list.push({ cut: Infinity, floor: null, label: 'Roofs' });
     stopMemo.set(mission, list);
@@ -29,7 +29,7 @@ const levelIn = (b, cut) => { if (!Number.isFinite(cut)) return b.storeys; let l
 const lookOf = (near, c) => near.map(b => b.buried && c > b.floors.at(-1) + 0.05 ? 'shut' : levelIn(b, c)).join();
 export function sameStop(mission, cut, near = []) {
     if (!near.length || !Number.isFinite(cut)) return cut;
-    return floorStops(mission).find(s => s.cut <= cut && lookOf(near, s.cut) === lookOf(near, cut))?.cut ?? cut;
+    const stops = floorStops(mission), low = stops.find(s => s.cut === cut)?.deep ?? stops.filter(s => s.deep).some(s => cut <= s.cut); return stops.find(s => !!s.deep === low && s.cut <= cut && lookOf(near, s.cut) === lookOf(near, cut))?.cut ?? cut;
 }
 export function nextStop(mission, cut, dir, near = []) {
     const list = floorStops(mission), way = dir < 0 ? list.filter(s => s.cut < cut).reverse() : list.filter(s => s.cut > cut); if (!way.length) return null;
@@ -71,6 +71,7 @@ export function unitCutLevel(mission,{x,y,z}) {
     if (mission.meta?.lab) return levels.find(l => l > z + 1) ?? Infinity;
     const inside=(mission.buildings||[]).some(b=>x>=b.x0&&x<b.x0+b.w&&y>=b.y0&&y<b.y0+b.d);
     if (mission.meta?.build && !inside) return null;
+    if (mission.meta?.build) return levels.find(l => l > z + 1 + CLEAR_HEAD) ?? Infinity;
     const isUnderground = z <= 1 || !!mission.meta?.underground?.cells?.some(c => c.x === x && c.y === y);
     if(z<base && isUnderground)return levels.includes(base)?base:levels.find(l=>l>z+1)??Infinity;
     if(!inside&&z<=base)return null;

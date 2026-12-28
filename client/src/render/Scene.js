@@ -1,4 +1,4 @@
-import { nearCut } from '../build/Looks.js';
+import { nearCut, sightCut } from '../build/Looks.js';
 import * as THREE from 'three';
 import { QUALITY } from './Quality.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -216,7 +216,7 @@ export class Scene {
         this.renderPass = new RenderPass(this.scene, this.camera);
         this.composer.addPass(this.renderPass);
         const gtao = new GTAOPass(this.scene, this.camera, w, h, undefined, { radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
-        gtao.blendIntensity = 0.65; nearCut(gtao.normalMaterial);
+        gtao.blendIntensity = 0.65; sightCut(nearCut(gtao.normalMaterial));
         const base = gtao._overrideVisibility.bind(gtao);
         gtao._overrideVisibility = () => {
             base();

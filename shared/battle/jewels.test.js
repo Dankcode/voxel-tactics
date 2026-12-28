@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createBattle, sanitizeDesc } from '../session/Scenarios.js';
 import { trialsWon } from '../session/Trials.js';
 import { JEWELS, KEYSTONES, LINES, WRECKING, jewelsFor } from '../content/jewels.js';
@@ -12,6 +13,7 @@ import { armOf } from './FireControl.js';
 import { skillOf } from './Perks.js';
 import { hasStatus } from './Units.js';
 
+const YARD = JSON.parse(readFileSync(new URL('./fixtures/yard.json', import.meta.url), 'utf8'));
 function face(b) {
     const w = b.store, size = q => (q.box[2] - q.box[0]) * (q.box[3] - q.box[1]), head = b.mission.buildings.find(q => q.name === 'Strip mall')?.id, home = w.build.buildings.find(q => q.id === head) || [...w.build.buildings].sort((p, q) => size(q) - size(p))[0], mid = [(home.box[0] + home.box[2]) / 2, (home.box[1] + home.box[3]) / 2];
     const walls = w.parts.filter(p => p.building === home.id && p.kind === 'wall' && p.outer && p.level === 0 && !p.low && !p.parapet).map(p => { const q = w.boxOf(p); return { c: [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2], flat: q[2] - q[0] > q[3] - q[1] }; }).sort((p, q) => Math.hypot(p.c[0] - mid[0], p.c[1] - mid[1]) - Math.hypot(q.c[0] - mid[0], q.c[1] - mid[1]));
@@ -23,8 +25,8 @@ function face(b) {
     }
     throw Error('no wall to stand at');
 }
-function yard(kit, { type = 'grenadier', primary = null, items = { powder_bomb: 3 }, squad = [type], place = ['highway_overpass', 1] } = {}) {
-    const b = createBattle(sanitizeDesc({ scenario: 'operation', operation: { plot: place[0] }, seed: place[1], squad, kits: [kit], ...(primary ? { primaries: [primary] } : {}) })), u = b.unit('p0'), F = face(b);
+function yard(kit, { type = 'grenadier', primary = null, items = { powder_bomb: 3 }, squad = [type], place = null } = {}) {
+    const b = createBattle(sanitizeDesc({ ...(place ? { scenario: 'operation', operation: { plot: place[0] }, seed: place[1] } : { scenario: 'builder', map: YARD, seed: 1 }), squad, kits: [kit], ...(primary ? { primaries: [primary] } : {}) })), u = b.unit('p0'), F = face(b);
     let i = 0; for (const e of b.unitsOf('enemy')) { e.scattered = true; e.hp = e.maxHp = e.parts.torso.hp = e.parts.torso.max = 400; e.inventory = []; e.items = {}; if (i++) { const s = b.store.surfaces(1 + i * 2, 1).find(q => q.headroom >= 2); if (s) Object.assign(e, { x: s.x, y: s.y, z: s.z }); } }
     b.updateVisibility(); Object.assign(u, F.out); const foe = b.unitsOf('enemy')[0]; Object.assign(foe, F.inside);
     u.inventory = Object.entries(items).flatMap(([id, n]) => Array.from({ length: n }, (_, k) => ({ id: `${id}${k}`, itemId: id, x: (k % 3) * 2, y: Math.floor(k / 3) * 2, rotated: false })));
