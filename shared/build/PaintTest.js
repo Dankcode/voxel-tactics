@@ -1,8 +1,11 @@
 import * as K from './BuildingKit.js';
 import { composeSite, R } from './Sites.js';
+import { FROST_STOP_MAP } from './FrostStopMap.js';
 import { WARM_HOUSE } from './WarmHouseMap.js';
 
 export const PAINT_TEST = Object.freeze({ id: 'warm-house', name: 'The Warm House', theme: 'Paint test', text: 'One perfect home in a dead street. The test map for painted worlds: seed 1 has the paintings.' });
+export const FROST_STOP = Object.freeze({ id: 'frost-stop', name: 'Frost Stop', theme: 'Splat world', text: FROST_STOP_MAP.text });
+export const makeFrostStop = () => ({ ...structuredClone(FROST_STOP_MAP), paint: FROST_STOP.id, weather: 'snow', palette: { lawn: ['#dfe5ee', '#ccd6e2', '#b9c6d6'] } });
 
 function warmHouse() {
     const b = K.shell('The Warm House', 12, 10, 2, { skin: 'timber', material: 'timber' }); b.roof = { kind: 'gable', along: 'x', edge: 'rail', look: 'boards' };

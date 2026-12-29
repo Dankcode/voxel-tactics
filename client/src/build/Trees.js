@@ -57,8 +57,8 @@ export function treeParts(id, variant = 0, bare = false) {
     const parts = [...(wood.idx.length ? [{ slot: 'bark', geometry: geo(wood) }] : []), { slot: 'leaves', crown: true, geometry: geo(leaf, true) }]; cache.set(key, parts); return parts;
 }
 
-let crown = null, shade = null;
 const MERGED = {};
+let crown = null, shade = null;
 export function crownMaterial() {
     if (crown) return crown; const map = sheet('foliage.webp', false);
     crown = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, vertexColors: true, alphaTest: 0.42 });
@@ -71,8 +71,8 @@ export function crownMaterial() {
     };
     crown.customProgramCacheKey = () => 'layered-crown'; crown.userData.shared = true; crown.userData.stub = 0.3; return litByGrid(crown);
 }
-export function mergedCrown(near) {
-    if (MERGED[near]) return MERGED[near]; const map = sheet('foliage.webp', false), m = MERGED[near] = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42 });
+export function mergedCrown(open) {
+    if (MERGED[open]) return MERGED[open]; const map = sheet('foliage.webp', false), m = MERGED[open] = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42 });
     m.onBeforeCompile = shader => {
         shader.uniforms.uSheet = map;
         shader.vertexShader = `attribute vec4 aA, aB; varying vec3 vA, vB; varying vec2 vLeaf;\n${DECODE}\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = unpackInk(aA); vB = unpackInk(aB); vLeaf = uv;')}`;
@@ -80,7 +80,7 @@ export function mergedCrown(near) {
             vec4 lf = texture2D(uSheet, vLeaf); diffuseColor.a = lf.a * 1.25; diffuseColor.rgb *= mix(vA, vB, lf.g) * (0.35 + lf.r * 1.05);`)
             .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')}`;
     };
-    m.customProgramCacheKey = () => 'merged-crown'; m.userData.stub = 0.3; return litByGrid(m, near);
+    m.customProgramCacheKey = () => 'merged-crown'; m.userData.whole = !open; m.userData.stub = 0.3; return litByGrid(m);
 }
 export function crownShadow() {
     if (shade) return shade; const map = sheet('foliage.webp', false); shade = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaTest: 0.42, side: THREE.DoubleSide });

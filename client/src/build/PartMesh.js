@@ -3,25 +3,27 @@ import { DEG, rotatePt, lerp, dist } from '../../../shared/build/Geometry.js';
 
 export class Buffers {
     constructor() { this.map = new Map(); }
-    get(slot) { let b = this.map.get(slot); if (!b) this.map.set(slot, b = { pos: [], nor: [], uv: [], col: [], idx: [], near: [] }); return b; }
+    get(slot) { let b = this.map.get(slot); if (!b) this.map.set(slot, b = { pos: [], nor: [], uv: [], col: [], idx: [], cut: [] }); return b; }
 }
 const hash = (a, b = 0, c = 0) => { let h = (Math.round(a * 97) * 374761393 + Math.round(b * 97) * 668265263 + Math.round(c * 97) * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-const FAR = [0, 0, 0, 0], NEAR_MARK = 7;
-export function nearOf(p) {
-    if (p.near !== undefined) return p.near;
-    const outer = p.building && !p.parapet && !p.low && !p.plain && p.line?.length && (p.kind === 'wall' ? p.outer : (p.kind === 'window' || p.kind === 'door') && /\/openings\//.test(p.ref || ''));
-    if (!outer) return p.near = null;
-    const a = p.line[0][0], b = p.line.at(-1)[1], L = dist(a, b), o = p.opening;
-    return p.near = L < 1e-3 ? null : [(b[1] - a[1]) / L, -(b[0] - a[0]) / L, o ? o.h0 - (o.sill || 0) : p.h0, NEAR_MARK];
+export const NEVER = [300, 0], ANYHOW = [0, 0];
+export const fromFloor = h => [200, Math.round(h * 100)];
+const half = deg => ((Math.round(deg) % 180) + 180) % 180 || 180;
+export const ladderCut = (p, floor) => (floor == null ? NEVER : [half(p.ladder.yaw), Math.round(floor * 100)]);
+export function cutOf(p) {
+    if (p.cut) return p.cut; if (p.kind === 'prop') return p.cut = ANYHOW;
+    if (!['wall', 'window', 'door'].includes(p.kind) || p.parapet || !p.line?.length || p.kind === 'door' && !p.opening?.sectional) return p.cut = NEVER;
+    const a = p.line[0][0], b = p.line.at(-1)[1], o = p.opening;
+    return p.cut = dist(a, b) < 1e-3 ? NEVER : [half(Math.atan2(-(b[0] - a[0]), b[1] - a[1]) / DEG), Math.round((o ? o.h0 - (o.sill || 0) : p.h0) * 100)];
 }
-function face(b, pts, n, uv, scale, shade, normals = null, near = null) {
+function face(b, pts, n, uv, scale, shade, normals = null, cut = NEVER) {
     const s = b.pos.length / 3;
     pts.forEach((p, i) => {
         const m = normals?.[i] || n;
         b.pos.push(p[0], p[2], p[1]); b.nor.push(m[0], m[2], m[1]);
         const t = uv(p, i); b.uv.push(t[0] / scale, t[1] / scale);
-        const k = shade(p); b.col.push(k, k, k); b.near.push(...(near || FAR));
+        const k = shade(p); b.col.push(k, k, k); b.cut.push(cut[0], cut[1]);
     });
     for (let i = 1; i < pts.length - 1; i++) b.idx.push(s, s + i + 1, s + i);
 }
@@ -29,11 +31,11 @@ const flatUv = p => [p[0], p[1]];
 const one = () => 1;
 
 export class PartPainter {
-    constructor(looksOf, index) { this.looksOf = looksOf; this.index = index; this.near = null; }
+    constructor(looksOf, index) { this.looksOf = looksOf; this.index = index; this.cut = NEVER; }
     out(bufs, slot, looks, n, pts, uv = null, shade = one, normals = null) {
         const look = lookAt(looks, slot);
         const along = Math.hypot(n[0], n[1]) > 0.3 ? [-n[1], n[0]] : null;
-        face(bufs.get(slot), pts, n, uv || (along ? p => [p[0] * along[0] + p[1] * along[1], p[2]] : flatUv), look.scale || 1, shade, normals, this.near);
+        face(bufs.get(slot), pts, n, uv || (along ? p => [p[0] * along[0] + p[1] * along[1], p[2]] : flatUv), look.scale || 1, shade, normals, this.cut);
     }
     prism(bufs, slot, looks, q, z0, z1, { skip = [], top = true, bottom = false, shade = one, smooth = false } = {}) {
         const n = q.length;
@@ -50,9 +52,9 @@ export class PartPainter {
         for (const q of line) this.prism(bufs, slot, looks, shift(q, out, inn), z0, z1, { bottom: true, smooth: true, ...opts });
     }
     paint(bufs, part) {
-        if (part.broken) return this.ruin(bufs, part);
+        this.cut = cutOf(part); if (part.broken) { this.ruin(bufs, part); this.cut = NEVER; return; }
         const fn = this[`draw_${part.kind}`];
-        this.near = nearOf(part); if (fn) fn.call(this, bufs, part, this.looksOf(part)); this.near = null;
+        if (fn) fn.call(this, bufs, part, this.looksOf(part)); this.cut = NEVER;
     }
 
     stretches(p, ring) {
@@ -171,17 +173,17 @@ export class PartPainter {
     frame(bufs, p, o, L) {
         if (o.torn) return;
         const slot = p.outer ? 'frame' : 'trim', w = 0.07, first = p.line[0], last = p.line.at(-1), z0 = Math.max(o.h0, p.h0), z1 = o.h1;
-        const reveal = 0.03;
+        const reveal = 0.03, cut = this.cut; this.cut = NEVER;
         for (const [q, t0, t1] of [[first, 0, Math.min(0.5, w / dist(first[0], first[1]))], [last, 1 - Math.min(0.5, w / dist(last[0], last[1])), 1]]) this.prism(bufs, slot, L, shift(slice(q, t0, t1), reveal, null, reveal), z0, z1);
         for (const q of p.line) {
             this.prism(bufs, slot, L, shift(q, reveal, null, reveal), z1 - w, z1, { bottom: true });
             if (o.sill > 0.03 && p.outer) this.prism(bufs, 'trim', L, shift(q, 0.09, null, 0.04), z0 - 0.05, z0 + 0.03, { bottom: true });
         }
-        if (o.shutter) for (const q of p.line) this.prism(bufs, 'metal', L, shift(q, 0.12, null, 0.02), z1 - 0.3, z1 + 0.05, { bottom: true });
+        this.cut = cut; if (o.shutter) for (const q of p.line) this.prism(bufs, 'metal', L, shift(q, 0.12, null, 0.02), z1 - 0.3, z1 + 0.05, { bottom: true });
     }
     draw_window(bufs, p, L) {
         const o = p.opening, total = p.line.reduce((s, q) => s + dist(q[0], q[1]), 0);
-        for (const q of p.line) this.prism(bufs, 'glass', L, shift(q, -0.02, null, -0.02), p.h0 + 0.02, p.h1 - 0.02, { skip: [1, 3], top: false });
+        for (const q of p.line) this.prism(bufs, 'glass', L, shift(q, -0.02, null, -0.02), p.h0 + 0.02, p.h1 - 0.02, { skip: [1, 3], top: false }); this.cut = NEVER;
         const bar = (s) => { let at = s; for (const q of p.line) { const len = dist(q[0], q[1]); if (at <= len + 1e-6) { const t = at / len, w = 0.03 / len; this.prism(bufs, 'frame', L, shift(slice(q, Math.max(0, t - w), Math.min(1, t + w)), 0.012, null, 0.012), p.h0, p.h1, { top: false }); return; } at -= len; } };
         const panes = o.panes || 1;
         for (let i = 1; i < panes; i++) bar(total * i / panes);

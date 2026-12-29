@@ -76,8 +76,8 @@ export const ENEMIES = Object.freeze({
 
 export const ABILITIES = Object.freeze({
     killstreak_strike:{id:'killstreak_strike',name:'Airstrike',commander:true,targeting:'tile',wp:0,ap:1,text:'Unlocks Round 2 and recharges 10 rounds after each use. Three bombs fall inside the marked 15 × 9 rectangle anywhere on the map (press R to rotate direction). Damages allies too.'},
-    seismic_sense: {id:'seismic_sense',reach:14,name:'Seismic Sense',intel:true,wp:1,ap:1,text:'Share grounded enemy contacts within 14 tiles and two levels, through walls. Contacts are snapshots.'},
-    water_sense: {id:'water_sense',reach:14,name:'Water Sense',intel:true,wp:1,ap:1,text:'Share contacts within 14 tiles near water, through walls. Contacts are snapshots.'},
+    seismic_sense: {id:'seismic_sense',reach:14,name:'Seismic Sense',intel:true,wp:1,ap:1,text:'Shows every enemy standing on the ground within 14 tiles and two levels, through walls: a copy of the body where it stands now. The copy does not move with it.'},
+    water_sense: {id:'water_sense',reach:14,name:'Water Sense',intel:true,wp:1,ap:1,text:'Shows every enemy within 14 tiles that is near water, through walls: a copy of the body where it stands now. The copy does not move with it.'},
     scout_drone: {id:'scout_drone',name:'Scout Drone',intel:true,targeting:'tile',range:18,wp:1,ap:1,text:'Scout from a tile within 18. Drone sees 10 tiles through clear sight. Enemies detect within 2; Drone Hunters within 8. Recast to reposition.'},
     quiet_cut: {id:'quiet_cut',name:'Quiet Cut',intel:true,targeting:'tile',range:3,wp:1,ap:1,text:'Remove two wall voxels within 3 without noise. Enemy sight can still expose you.'},
     carpet_bomb: {id:'carpet_bomb',name:'Airstrike',intel:true,support:true,targeting:'tile',wp:0,ap:1,text:'Three heavy bombs fall together inside the marked 15 x 9 rectangle anywhere on the map (press R to rotate direction; each blast stays inside it). Craters stay one level deep on open ground; buildings lose up to two storeys. Damages allies too. Recharges after 10 of your turns.'},

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PROPS } from '../../../shared/build/Catalogue.js';
 import { QUALITY } from '../render/Quality.js';
-import { litByGrid, nearCut } from './Looks.js';
+import { litByGrid, sightCut } from './Looks.js';
 import { PAINTED } from './Painted.js';
 
 const object = (file, scale, o = {}) => ({ file: `/assets/objects/${file}`, scale, lite: true, ...o });
@@ -30,7 +30,7 @@ export function loadSolid(solid) {
     const entry = { parts: null, ready: null }; cache.set(file, entry);
     entry.ready = typeof document === 'undefined' ? Promise.resolve(null) : new GLTFLoader().loadAsync(file).then(({ scene }) => {
         const parts = []; scene.updateMatrixWorld(true);
-        scene.traverse(o => { if (!o.isMesh) return; const material = o.material.clone(); material.metalness = 0; litByGrid(solid.glow ? glowing(material, solid.glow) : material); let lamp = null; if (o.userData.slot) { lamp = o.material.clone(); Object.assign(lamp, { metalness: 0, emissive: new THREE.Color(0xffffff), emissiveMap: lamp.map, emissiveIntensity: 0.9 }); nearCut(lamp); } const geometry = o.geometry.clone().applyMatrix4(o.matrixWorld); geometry.computeBoundingSphere(); parts.push({ slot: o.userData.slot || 'solid', mean: o.userData.mean || null, geometry, material, lamp }); });
+        scene.traverse(o => { if (!o.isMesh) return; const material = o.material.clone(); material.metalness = 0; litByGrid(solid.glow ? glowing(material, solid.glow) : material); let lamp = null; if (o.userData.slot) { lamp = o.material.clone(); Object.assign(lamp, { metalness: 0, emissive: new THREE.Color(0xffffff), emissiveMap: lamp.map, emissiveIntensity: 0.9 }); sightCut(lamp); } const geometry = o.geometry.clone().applyMatrix4(o.matrixWorld); geometry.computeBoundingSphere(); parts.push({ slot: o.userData.slot || 'solid', mean: o.userData.mean || null, geometry, material, lamp }); });
         entry.parts = parts; return parts;
     }).catch(() => null);
     return entry.ready;

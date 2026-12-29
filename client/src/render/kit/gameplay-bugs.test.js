@@ -80,8 +80,9 @@ test('Bug #1: clicking a reachable move tile near an ally moves instead of selec
             ['p0', { group: { visible: true }, unit: u0, setHovered: v => hoveredArgs.push(['p0', v]) }],
             ['p1', { group: { visible: true }, unit: u1, setHovered: v => hoveredArgs.push(['p1', v]) }]
         ]),
-        overlays: { setHover() {}, clearPath() {}, showPath() {}, showAlerts() {}, showViews() {}, showCover() {}, clearRange() {} },
+        overlays: { setHover() {}, clearPath() {}, showPath() {}, showAlerts() {}, showViews() {}, showSight() {}, showCover() {}, clearRange() {} },
         spotAt() { return null; },
+        sightFrom: () => [],
         squareInfo: () => ({ name: 'A1', views: [], full: [], half: [], above: 0, below: 0, seenBy: 0, height: 0, range: 24, extra: 0, aim: 15 }),
         scene: {
             rayAt: () => {
@@ -962,7 +963,7 @@ test('bottom action bar keeps a static slot list across item/door/breach/formati
     }
 });
 
-test('THROWABLES use simple names, Fx.float staggers overlapping labels, and SightingMarks uses noisy pixel outlines instead of solid red circles', () => {
+test('THROWABLES use simple names, Fx.float staggers overlapping labels, and sensing marks an exact body or a rough area', () => {
     assert.equal(THROWABLES.fire_flask.name, 'Fire Grenade');
     assert.equal(THROWABLES.frost_flask.name, 'Freeze Grenade');
     assert.equal(THROWABLES.water_flask.name, 'Water Grenade');
@@ -990,21 +991,18 @@ test('THROWABLES use simple names, Fx.float staggers overlapping labels, and Sig
         globalThis.document = prevDoc;
     }
 
-    const sm = new SightingMarks({ scene: new THREE.Scene() });
-    sm.showScan({ until: 5, contacts: [{ x: 8, y: 8, z: 1, r: 4, drone: false }, { x: 10, y: 10, z: 1, r: 4, drone: true }] });
-    sm.flash({ x: 4, y: 4, z: 1 });
-    sm.ghost('e1', { x: 6, y: 6, z: 1, round: 1 }, 1);
-    const meshes = [], silhouettes = [];
-    sm.group.traverse(o => {
-        if (o.isMesh) meshes.push(o);
-        if (o.isSprite && o.userData.characterOutline) silhouettes.push(o);
-    });
-    assert.equal(meshes.length, 0, 'removes floor circle/plane meshes from SightingMarks');
-    assert.equal(silhouettes.length, 4, 'uses compact upright character/drone noise silhouette sprites');
-    for (const s of silhouettes) {
-        assert.equal(s.userData.noisyOutline, true);
-        assert.ok(s.scale.x <= 1.2 && s.scale.y <= 2.0, 'keeps character outline compact (never scaled by huge scan radius)');
-    }
+    const sm = new SightingMarks({ scene: new THREE.Scene() }), count = () => { let bodies = 0; const areas = []; sm.group.traverse(o => { if (o.userData.traceBody) bodies++; if (o.userData.guess) areas.push(o.userData.guess); }); return { bodies, areas }; };
+    sm.showScan({ sense: 'guess', until: 5, contacts: [{ x: 8, y: 8, z: 1, r: 3, drone: false }, { x: 10, y: 10, z: 1, r: 2.2, drone: true }] });
+    assert.deepEqual(count(), { bodies: 0, areas: [3, 2.2] }, 'a rough scan never shows a body');
+    sm.clearScan(); assert.deepEqual(count(), { bodies: 0, areas: [] });
+    const battle = { round: 1, seq: 1, units: [], store: null }, game = { battle, views: new Map(), isVisible: () => false };
+    sm.showScan({ sense: 'trace', until: 2, contacts: [{ enemyId: 'e1', x: 6, y: 6, z: 1 }, { enemyId: 'e2', x: 9, y: 6, z: 1 }] }, game);
+    assert.deepEqual(count(), { bodies: 2, areas: [] }, 'an exact sense shows the bodies');
+    sm.showSense([{ enemyId: 'e3', x: 2, y: 2, z: 1 }], game);
+    assert.equal(count().bodies, 1, 'only the last one sensed keeps its body'); assert.equal(count().areas.length, 2, 'the older ones turn into areas');
+    battle.units = ['e1', 'e2', 'e3'].map(id => ({ id, side: 'enemy', hp: 5, x: 0, y: 0, z: 1 })); battle.round = 3; sm.refresh(game);
+    assert.equal(count().bodies, 0, 'a body goes stale'); assert.ok(count().areas.every(r => r > 3), 'and the area grows with time');
+    battle.round = 4; sm.refresh(game); assert.deepEqual(count(), { bodies: 0, areas: [] });
 
     const ov = new Overlays({ scene: new THREE.Scene(), clipping: [] });
     const nodes = new Map([

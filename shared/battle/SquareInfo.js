@@ -27,3 +27,8 @@ export function squareInfo(battle, unit, c, visible) {
         aim: Math.round((1 - B.heightAccuracyBonus) * 100)
     };
 }
+
+export function sightBeams(battle, unit, c, visible, spot = null) {
+    const at = { ...unit, x: c.x, y: c.y, z: c.z, at: spot ? { x: c.x, y: c.y, z: c.z, ox: spot.ox || 0, oy: spot.oy || 0 } : null };
+    return battle.enemiesOf(unit).filter(e => !e.dead && (e.hp ?? 1) > 0 && visible?.has(e.id)).map(e => battle.sightBeam(at, e));
+}

@@ -17,6 +17,7 @@ import { OPERATION_OBJECTIVES, OPERATION_TIMES, OPERATION_FLOWS } from '../../sh
 import { FLOW_LABELS } from '../../shared/mapgen/TerrainFeatures.js';
 import { decodeSetup } from './ui/TestGroundStore.js';
 import { loading } from './ui/LoadingScreen.js';
+import { isGraphicsFault, showGraphicsStop, watchGraphics } from './ui/GraphicsStop.js';
 import { ensureMap, prefetchOperation } from './net/MapGeneration.js';
 
 const $ = s => document.querySelector(s);
@@ -70,14 +71,15 @@ function nextWorld(from) {
 }
 function ensureGame() {
     if (!game) {
-        game = new Game({
+        try { game = new Game({
             canvas: $('#view'),
             hudRoot: $('#hud'),
             cutinRoot: $('#cutin-layer'),
             floatRoot: $('#float-layer'),
             onExit: exitHandler,
             onNextWorld: nextWorld
-        });
+        }); } catch (err) { if (isGraphicsFault(err)) showGraphicsStop('blocked'); throw err; }
+        watchGraphics($('#view'));
     }
     return game;
 }

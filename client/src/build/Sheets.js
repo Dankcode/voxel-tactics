@@ -79,7 +79,7 @@ export function modelMaterial(look, { twoSided = false, glow = false } = {}) {
     m.customProgramCacheKey = () => `layered-model${glow ? `-glow${glow}` : ''}`; return litByGrid(m);
 }
 export const DECODE = 'vec3 unpackInk(vec4 v) { return v.rgb * v.rgb * 2.0; }';
-export function surfaceMaterial({ twoSided = false, near = false } = {}) {
+export function surfaceMaterial({ twoSided = false, open = true } = {}) {
     if (!surfaces.uniform.value) surfaces.uniform.value = surfaces.make(surfaces.room);
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: twoSided ? THREE.DoubleSide : THREE.FrontSide });
     m.onBeforeCompile = shader => {
@@ -102,7 +102,7 @@ export function surfaceMaterial({ twoSided = false, near = false } = {}) {
             if (vKind.y > 0.75) { float close = 1.0 - smoothstep(0.004, 0.02, max(length(atX.xy), length(atY.xy)));
               if (close > 0.0) { float h0 = sh.r, hx = textureGrad(uSheets, vec3(vAt.xy + atX.xy, page), atX.xy, atY.xy).r - h0, hy = textureGrad(uSheets, vec3(vAt.xy + atY.xy, page), atX.xy, atY.xy).r - h0; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec3 g = sign(det) * (hx * r1 + hy * r2); normal = normalize(abs(det) * normal - g * 0.035 * close); } }`)}`;
     };
-    m.userData.filmIf = 'vKind.y < 0.75'; m.customProgramCacheKey = () => 'surface-sheets'; return litByGrid(m, near);
+    m.userData.whole = !open; m.userData.filmIf = 'vKind.y < 0.75'; m.customProgramCacheKey = () => 'surface-sheets'; return litByGrid(m);
 }
 export function decalMaterial() {
     const map = sheet('decals.webp', false), m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });

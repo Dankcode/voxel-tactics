@@ -159,7 +159,7 @@ export function executeWorldSkill(b, u, a, intent) {
             break;
         }
         case 'visitors_ear':
-            b.emit({ t: 'scan', unitId: u.id, contacts: near(b, u, b.enemiesOf(u), a.range).map(e => ({ x: e.x, y: e.y, z: e.z, r: 0.8, drone: !!e.drone })), range: a.range, round: b.round, until: b.round + 1 });
+            b.emit({ t: 'scan', sense: 'trace', unitId: u.id, contacts: near(b, u, b.enemiesOf(u), a.range).map(e => ({ enemyId: e.id, x: e.x, y: e.y, z: e.z, r: 0.8, drone: !!e.drone })), range: a.range, round: b.round, until: b.round + 1 });
             break;
     }
 }

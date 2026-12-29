@@ -5,7 +5,6 @@ import { dist, lerp, pointInArea, areaBounds } from '../../../shared/build/Geome
 import { LIQUIDS, WEATHERS } from '../../../shared/content/hazards.js';
 import { LIQUID_TOLL, STRIKE_TOLL, TOLL_SHARE, WEATHER_TOLL, tollLevel } from '../../../shared/content/toll.js';
 import { decalMaterial, linear } from './Sheets.js';
-import { nearOf } from './PartMesh.js';
 
 const CELL = Object.fromEntries(DECALS.map((id, i) => [id, i]));
 const INK = {
@@ -14,7 +13,6 @@ const INK = {
     drips: ['#6a6152', '#7d5233'], grime: ['#5f584b', '#66693f'], poster: ['#d3cbb2', '#9c4334'], scrawl: ['#8e2f2a', '#8e2f2a'], arrow: ['#c9c8ba', '#c9c8ba'], holes: ['#8a857a', '#8a857a'], glass: ['#c3d6d8', '#c3d6d8'], dust: ['#a29a86', '#a29a86'], footprints: ['#6a5a48', '#6a5a48'],
     tendrils: ['#5a353c', '#b0454a'], growth: ['#8a4248', '#d08a5a'], eye: ['#c9bda4', '#b0342c'], sigil: ['#a53038', '#a53038'], rift: ['#7a1c26', '#ff6a4a']
 };
-const FLAT = [0, 0, 0, 0];
 const SPARE = 260, SIDES = [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]];
 const GROW = ['tendrils_a', 'tendrils_b', 'growth_a', 'growth_b', 'eye', 'rift_crack'];
 
@@ -118,7 +116,7 @@ export class Clutter {
         this.clear(); this.fixed = this.list.length; const n = this.room = this.fixed + SPARE, geo = new THREE.PlaneGeometry(1, 1);
         this.geo = geo; this.mesh = new THREE.InstancedMesh(geo, this.material, Math.max(1, n)); Object.assign(this.mesh, { frustumCulled: false, renderOrder: 1, receiveShadow: true });
         for (const d of this.list) this.set(d);
-        const at = (k, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); geo.setAttribute(k, a); return a; }; this.at = { aA: at('aA', 3), aB: at('aB', 3), aCell: at('aCell', 2), aNear: at('aNear', 4) };
+        const at = (k, size) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); geo.setAttribute(k, a); return a; }; this.at = { aA: at('aA', 3), aB: at('aB', 3), aCell: at('aCell', 2) };
         this.parent.add(this.mesh); this.apply(view); return this;
     }
     set(d) {
@@ -128,7 +126,7 @@ export class Clutter {
     }
     apply(view) {
         if (!this.mesh) return; let i = 0;
-        for (const d of this.list) { if (d.part?.broken || !view.whole && view.buildingView?.peeled?.(d.p[0], d.p[1], d.p[2] - 1) || d.group && !view.shows({ building: d.group.building, level: d.group.level, bottom: d.p[2] - 0.05 }) || !d.group && (d.p[2] > view.cutZ || view.buildingView?.under)) continue; this.mesh.setMatrixAt(i, d.m); this.at.aA.setXYZ(i, d.ink[0].x, d.ink[0].y, d.ink[0].z); this.at.aB.setXYZ(i, d.ink[1].x, d.ink[1].y, d.ink[1].z); this.at.aCell.setXY(i, d.cell, d.strength); this.at.aNear.setXYZW(i, ...(d.part && view.isOpen({ building: d.part.building, level: d.part.level }) && nearOf(d.part) || FLAT)); i++; }
+        for (const d of this.list) { if (d.part?.broken || !view.whole && view.buildingView?.peeled?.(d.p[0], d.p[1], d.p[2] - 1) || d.group && !view.shows({ building: d.group.building, level: d.group.level, bottom: d.p[2] - 0.05 }) || !d.group && (d.p[2] > view.cutZ || view.buildingView?.under)) continue; this.mesh.setMatrixAt(i, d.m); this.at.aA.setXYZ(i, d.ink[0].x, d.ink[0].y, d.ink[0].z); this.at.aB.setXYZ(i, d.ink[1].x, d.ink[1].y, d.ink[1].z); this.at.aCell.setXY(i, d.cell, d.strength); i++; }
         this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; for (const a of Object.values(this.at)) a.needsUpdate = true;
     }
     clear() { if (this.mesh) { this.parent.remove(this.mesh); this.geo.dispose(); this.mesh.dispose(); this.mesh = null; } }

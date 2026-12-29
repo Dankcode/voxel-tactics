@@ -6,7 +6,7 @@ import { overlayDropAt as dropAt, overlayHeightAt, onShapes } from './Ground.js'
 import { flowZone } from '../build/FlowZone.js';
 import { TINT, scheme } from '../ui/Palette.js';
 import { zoneMaterial } from './ZoneMaterial.js';
-import { flowLine, softenPath, dotMaterial, LaserBeam, tickHolo } from './Holo.js';
+import { flowLine, softenPath, dotMaterial, LaserBeam, SightBeams, tickHolo } from './Holo.js';
 import { coverAt, softAt } from '../../../shared/voxel/Cover.js';
 import { STRIKES } from '../../../shared/content/hazards.js';
 
@@ -294,7 +294,13 @@ export class Overlays {
         }
         Overlays.flag(this.rangeGroup);
     }
-    clearPath() { this.showAlerts([]); this.showViews([]); for (const c of [...this.pathGroup.children]) { this.pathGroup.remove(c); c.geometry?.dispose(); c.material?.dispose?.(); } this.marker.visible = false; }
+    showSight(beams = [], floor = 0) {
+        if (!beams.length) { this.sight?.hide(); return; }
+        if (!this.sight) { this.sight = new SightBeams(); this.group.add(this.sight.group); }
+        const eye = beams[0].points[0], foot = { ...eye, h: overlayHeightAt(eye.x, eye.y, floor) + ZONE_HOVER + 0.04 };
+        this.sight.set([{ open: true, points: [foot, eye] }, ...beams], TINT.near.value, TINT.danger.value);
+    }
+    clearPath() { this.showAlerts([]); this.showViews([]); this.showSight([]); for (const c of [...this.pathGroup.children]) { this.pathGroup.remove(c); c.geometry?.dispose(); c.material?.dispose?.(); } this.marker.visible = false; }
 
     showPath(path, dash = false, eased = null, { store = null, via = null } = {}) {
         this.clearPath();
@@ -420,7 +426,6 @@ export class Overlays {
             m.material.depthTest=false;m.renderOrder=100;
             m.position.set(c.x+.5,c.z+(drone?2.5:1.08),c.y+.5);this.intelGroup.add(m);
         };
-        for(const c of Object.values(battle.contacts))if(!battle.visibleTo('player').has(c.enemyId))add(c,false);
         for(const d of Object.values(battle.drones))if(d.active)add(d,true);
     }
 

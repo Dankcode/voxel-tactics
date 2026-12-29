@@ -30,7 +30,7 @@ export function lookout(battle, eyes, ground) {
     });
 }
 
-function polar(store, { x, y, z, radius, a0, a1, cut = Infinity, seen = null }) {
+export function polar(store, { x, y, z, radius, a0, a1, cut = Infinity, seen = null }) {
     const span = a1 - a0, n = Math.max(24, Math.min(220, Math.ceil(span * radius / 0.3))), m = Math.max(4, Math.ceil(radius / STEP)), W = m + 1;
     const h = new Float32Array((n + 1) * W), f = new Float32Array((n + 1) * W), end = new Float32Array(n + 1);
     for (let i = 0; i <= n; i++) {

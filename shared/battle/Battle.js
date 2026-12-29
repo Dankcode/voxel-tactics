@@ -175,6 +175,17 @@ export class Battle {
         const look = e => this.sightLine(e, head) || this.sightLine(e, chest);
         return look(this.eye(a)) || this.peekEyes(a, b).some(look);
     }
+    sightBeam(a, b) {
+        const eye = this.eye(a), chest = this.chest(b), head = { x: b.x + 0.5, y: b.y + 0.5, h: b.z + 1 + 1.5 }, line = pts => ({ id: b.id, open: true, points: pts });
+        const far = this.distance(a, b) / this.sightRange(a, b);
+        if (far <= 1) {
+            for (const t of [chest, head]) if (this.sightLine(eye, t)) return line([eye, t]);
+            for (const e of this.peekEyes(a, b)) for (const t of [chest, head]) if (this.sightLine(e, t)) return line([eye, e, t]);
+        }
+        const r = castRay(this.store, eye, chest, { blocks: (s, x, y, z) => blocksSight(s, x, y, z) || this.field.isSmoke(x, y, z) }), k = Math.min(1, 1 / far);
+        const span = Math.hypot(chest.x - eye.x, chest.y - eye.y, chest.h - eye.h) || 1, t = r.hit ? Math.min(k, Math.hypot(r.point.x - eye.x, r.point.y - eye.y, r.point.h - eye.h) / span) : far > 1 ? k : 0.5;
+        return { id: b.id, open: false, points: [eye, { x: eye.x + (chest.x - eye.x) * t, y: eye.y + (chest.y - eye.y) * t, h: eye.h + (chest.h - eye.h) * t }] };
+    }
 
     peekEyes(a, b) {
         if (WALKERS[a.type] || !alive(a)) return [];
@@ -1986,20 +1997,23 @@ export class Battle {
     }
 
     senseAround(at, by, { id, detects: range }) {
-        const contacts = this.units.filter(e => alive(e) && e.side !== by.side && Math.hypot(e.x + 0.5 - at.x, e.y + 0.5 - at.y) <= range).map(e => ({ x: e.x, y: e.y, z: e.z, r: 1, drone: !!e.drone }));
+        const contacts = this.units.filter(e => alive(e) && e.side !== by.side && Math.hypot(e.x + 0.5 - at.x, e.y + 0.5 - at.y) <= range).map(e => this.roughly(e, 2.2, `${id}:${this.round}`));
         contacts.sort((p, q) => p.x - q.x || p.y - q.y || p.z - q.z);
-        this.emit({ t: 'scan', unitId: by.id, itemId: id, contacts, range, round: this.round, until: this.round + 1 });
+        this.emit({ t: 'scan', sense: 'guess', unitId: by.id, itemId: id, contacts, range, round: this.round, until: this.round + 1 });
+    }
+    roughly(e, r, salt) {
+        const h = hashString(`${e.id}:${salt}`) >>> 0, ang = (h % 3600) / 3600 * Math.PI * 2, off = ((h >>> 12) % 1000) / 1000 * (r - 0.8);
+        return { x: Math.round(e.x + Math.cos(ang) * off), y: Math.round(e.y + Math.sin(ang) * off), z: e.z, r, drone: !!e.drone };
     }
     reconScan(u, a) {
         this.scanReadyAt = this.round + Math.max(1, (a.cooldown ?? 3) + perksOf(u).scan);
         const contacts = [];
         for (const e of this.enemiesOf(u)) {
             if (this.distance(u, e) > a.range) continue;
-            const h = hashString(`${e.id}:scan:${this.round}:${u.id}`) >>> 0, ang = (h % 3600) / 3600 * Math.PI * 2, off = ((h >>> 12) % 1000) / 1000 * (a.radius - 0.8);
-            contacts.push({ x: Math.round(e.x + Math.cos(ang) * off), y: Math.round(e.y + Math.sin(ang) * off), z: e.z, r: a.radius, drone: !!e.drone });
+            contacts.push(this.roughly(e, a.radius, `scan:${this.round}:${u.id}`));
         }
         contacts.sort((p, q) => p.x - q.x || p.y - q.y || p.z - q.z);
-        this.emit({ t: 'scan', unitId: u.id, contacts, range: a.range, round: this.round, until: this.round + 2 });
+        this.emit({ t: 'scan', sense: 'guess', unitId: u.id, contacts, range: a.range, round: this.round, until: this.round + 2 });
     }
     alertGroup(groups, why) {
         const set = new Set(groups);

@@ -822,3 +822,7 @@ body.cutin-active #hud{visibility:hidden}
 #menu .tb-bar button{flex:none;margin:0}
 #menu [data-tb][hidden]{display:none}
 @media (max-width:600px){#menu .tb-tabs{gap:14px;overflow-x:auto}#menu .tb-tabs button{white-space:nowrap}#menu .tb-line label{max-width:none}#menu .tb-bar input{flex:1 1 100%}}
+#graphics-stop{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0c0d0e;color:#edf0eb;font-family:var(--font)}
+#graphics-stop div{max-width:460px;padding:24px;line-height:1.5}
+#graphics-stop h2{margin:0 0 8px;font-size:24px}
+#graphics-stop p{margin:0 0 18px;color:#a9bfca}

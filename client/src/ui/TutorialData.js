@@ -78,7 +78,7 @@ export const TUTORIAL_STEPS = Object.freeze([
         id: 'recon_scan',
         num: 6,
         title: 'Recon Scan',
-        summary: 'Hidden hostiles show up as fuzzy silhouettes inside a search circle.',
+        summary: 'Hidden hostiles show up as red areas. Each one is somewhere inside.',
         action: 'Click Recon Scan.',
         arrowLabel: 'SCAN',
         focusCell: { x: 11, y: 14, z: 1, phrase: 'Shoot House', estimated: true, radius: 6 },
@@ -363,7 +363,7 @@ export const MANUAL_SECTIONS = Object.freeze([
             {
                 title: 'Fire Modes, Accuracy Cones & Recoil',
                 keys: ['Single / Burst / Auto', 'Mouse Wheel Zoom'],
-                body: 'Change fire mode beside the gun: Single saves ammo and stays tight; Burst/Auto pours multiple rounds downrange for higher damage and suppression at the cost of recoil climb and ammo. Reload (1 AP) draws from carried loose rounds.'
+                body: 'Change fire mode in the aim view: Single saves ammo and stays tight; Burst/Auto pours multiple rounds downrange for higher damage and suppression at the cost of recoil climb and ammo. Reload (1 AP) draws from carried loose rounds.'
             },
             {
                 title: 'Targeted Body Parts & Limb Disabling',

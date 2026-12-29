@@ -8,12 +8,12 @@ The bar at the bottom is gone. A thin circle surrounds the selected soldier. Lin
 
 | Segment on the inner ring | Dot | Click | Folds out on the outer ring |
 |---|---|---|---|
-| Bag, left | Backpack | Opens the inventory | Grenades and medical items, with number left and price |
-| Shoot, right | Gun | Aim | Overwatch, reload, sidearm, knife, fire mode |
+| Bag, left | Backpack | Opens the inventory | Sidearm, knife, grenades and medical items, with number left and price |
+| Shoot, right | Gun | Aim | Nothing. Overwatch lies directly above it, Reload directly below it |
 | Skills, below | Waist | Keeps the menu open | Skills, scan, strike, formation, skip action |
 
 - Doors, breaching, picking up and extracting take the top of the inner ring, only when they can be used.
-- Pointing at a segment folds out its items. Keys 1 to 9 work as before. The circle follows the zoom, fades when the pointer is far away and disappears while a soldier walks or aims.
+- Pointing at Bag or Skills folds out its items. The circle has a radius of 108 to 188 pixels, depending on zoom (`rings`). Fire mode is changed in the aim view. Keys 1 to 9 work as before. The circle follows the zoom, fades when the pointer is far away and disappears while a soldier walks or aims.
 - The ground inside the circle and between the segments stays clickable.
 - While you choose a target, only the menu you came from stays.
 - `Finish Turn` is a circle at the bottom right. Settings, speed, manual and menu are small circles at the top right.
@@ -31,6 +31,13 @@ Green, teal, amber and orange are gone from the battle interface and the ground 
 - He walks in straight lines instead of from square to square (`anim/Stride.js`).
 - Still squares underneath: action points, reach and cover are counted per square, two soldiers cannot share one, and enemies stand in the middle of theirs. A move costs the same wherever you click inside the square.
 
+### Sight beams (29 December)
+
+- While you point at a spot, a soft beam runs from there to every enemy the squad can see now. It looks like the movement line, with the same pulses, but thinner and with faded edges (`SightBeams` in `render/Holo.js`).
+- Pale blue and all the way to the enemy: the soldier can see him from that spot. Faint red and cut short: no line of sight. It ends at the object in the way, or where his sight range ends.
+- It starts at eye height on the exact spot, not the middle of the square. If he would have to lean out of cover, the beam bends around the edge.
+- Same rule as in the fight (`sightBeam` next to `sees` in `Battle.js`), checked by a test.
+
 ## Overwatch and blasts
 
 - Overwatch is one wide wedge on the ground. It stops at walls and leaves out what the soldier cannot see. Violet for the squad, red for enemies (`render/Fan.js`). Range and width follow the gun as before.
@@ -45,3 +52,16 @@ Green, teal, amber and orange are gone from the battle interface and the ground 
 ## Numbers to try out
 
 `SWAP_TURN` 11 degrees, `SHOULDER_3D`, `SNAP` 0.8 m and `REACH` 0.42 in `battle/Stand.js`, `ZONE_EDGE` 0.11.
+
+## Sensing enemies: two kinds (29 December)
+
+| Kind | What you see | Used by |
+|---|---|---|
+| Exact (`sense: 'trace'`) | A 3D copy of the enemy, in the pose he had, where he stood at that moment. It lies over everything between him and the camera, so it shows through walls. Grain, scan rows and slipping bands move over it. | Seismic Sense, Water Sense, scout drone, Visitor's Ear, coming into view (2.4 seconds), dropping out of view |
+| Rough (`sense: 'guess'`) | A soft red area on the ground with a "?". He is somewhere inside. No body. | Recon Scan (3 m), Motion Sensor (2.2 m), older sightings |
+
+- Only the enemies of the latest scan or sighting have a copy. A newer one turns the older copies into areas.
+- A copy does not move with the enemy. After 2 rounds it turns into an area as well, which grows by 1.4 m per round up to 5 m. After 3 rounds it is gone.
+- Both are hidden in the aim view, as before.
+- The Motion Sensor used to give the exact square, against its own description. Now it really is rough.
+- Files: `render/Trace.js` (copy and area), `render/SightingMarks.js` (which enemy gets what).

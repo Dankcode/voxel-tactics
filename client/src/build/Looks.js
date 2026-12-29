@@ -3,17 +3,17 @@ import '../render/LightCull.js';
 import { layered, sheetsReady, surfaces } from './Sheets.js';
 import { liquid } from './Liquids.js';
 
-export const SIGHTS = 8, STUB = 1.02;
-const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 }, uFilm: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoofs: { value: null }, uSight: { value: Array.from({ length: SIGHTS }, () => new THREE.Vector4()) }, uSightTo: { value: Array.from({ length: SIGHTS }, () => new THREE.Vector4()) }, uSights: { value: 0 }, uEarth: { value: null }, uEarthOn: { value: 0 } };
+export const STUB = 1.02, SLOPE = 2;
+const uniforms = { uLight: { value: null }, uLightSize: { value: new THREE.Vector3(1, 1, 1) }, uLightOn: { value: 0 }, uStreet: { value: 1 }, uFilm: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoofs: { value: null }, uSight: { value: new THREE.Vector4() }, uSightTo: { value: new THREE.Vector4() }, uSights: { value: 0 } };
 export const lightUniforms = uniforms;
 
 const TONES = [[/asphalt|road|roof|shingle|tar|pitched/, '#a9acad'], [/lawn|soil|moss|sand|gravel|ash/, '#c3c6c4']];
 export class Looks {
     constructor(library, { bare = false } = {}) { this.bare = bare; this.library = library; this.cache = new Map(); this.waiting = new Set(); }
     key(look, extra = '') { return `${JSON.stringify(look)}|${extra}`; }
-    get(look, { glass = false, instanced = false, wet = 0, ghost = null, near = true } = {}) {
-        if (this.bare && !glass && !look.liquid) return this.clay(look, near);
-        const key = this.key(look, `${glass}${instanced}${wet}${ghost || ''}${near}`);
+    get(look, { glass = false, instanced = false, wet = 0, ghost = null, open = true } = {}) {
+        if (this.bare && !glass && !look.liquid) return this.clay(look, open);
+        const key = this.key(look, `${glass}${instanced}${wet}${ghost || ''}${open}`);
         let m = this.cache.get(key);
         if (m) return m;
         const opacity = look.opacity ?? 1;
@@ -32,7 +32,7 @@ export class Looks {
             }
             m.normalScale.set(0.55, 0.55);
         }
-        litByGrid(m, near); if (ghost) ghosted(m);
+        m.userData.whole = !open; litByGrid(m); if (ghost) ghosted(m);
         this.cache.set(key, m);
         return m;
     }
@@ -40,9 +40,9 @@ export class Looks {
         const name = `${slot} ${look?.slot || ''} ${look?.sheet || ''} ${look?.tex || ''}`;
         return TONES.find(([test]) => test.test(name))?.[1] || '#e2e4e2';
     }
-    clay(look, near = true, slot = '') {
-        const color = this.clayColor(look, slot), key = `clay${color}|${near}`; let m = this.cache.get(key);
-        if (!m) this.cache.set(key, m = litByGrid(new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0 }), near)); return m;
+    clay(look, open = true, slot = '') {
+        const color = this.clayColor(look, slot), key = `clay${color}${open}`; let m = this.cache.get(key);
+        if (!m) this.cache.set(key, m = litByGrid(Object.assign(new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0 }), { userData: { whole: !open } }))); return m;
     }
     ready() { return Promise.all([...this.waiting, sheetsReady()]).then(() => { surfaces.upload(this.library?.renderer); }); }
     dispose() { for (const m of this.cache.values()) m.dispose(); this.cache.clear(); }
@@ -56,39 +56,12 @@ export function ghosted(m) {
     };
     m.customProgramCacheKey = () => `ghost${own}`; return m;
 }
-const NEAR = {
-    head: 'attribute vec4 aNear;\nvarying float vNear;\n',
-    vertex: cap => `#include <project_vertex>
-            vNear = -1.0; float nearK = 0.0; vec4 nearP = vec4(transformed, 1.0);
-            #ifdef USE_INSTANCING
-                nearP = instanceMatrix * nearP;
-            #endif
-            float nearY = (modelMatrix * nearP).y;
-            if (aNear.w > 6.5) {
-                vec2 back = vec2(viewMatrix[0][2], viewMatrix[2][2]); float lean = length(back);
-                nearK = smoothstep(0.1, 0.42, dot(aNear.xy, back / max(lean, 0.001)) * smoothstep(0.16, 0.4, lean));
-                vNear = nearY - aNear.z - mix(6.5, 1.02, nearK);
-            }
-            ${cap ? 'if (nearK <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);' : ''}`,
-    fragment: 'void main() {\n    if (vNear > 0.0) discard;'
-};
-const UNCUT = new WeakMap(), VARIANTS = new WeakMap();
-export function merged(m, near) {
-    let made = VARIANTS.get(m); if (!made) VARIANTS.set(m, made = {}); if (made[near]) return made[near];
-    const c = made[near] = m.clone(), own = UNCUT.get(m), compile = near || !own ? m.onBeforeCompile : own.compile, key = near || !own ? m.customProgramCacheKey() : own.key;
-    c.vertexColors = true; c.onBeforeCompile = compile; c.customProgramCacheKey = () => `merged-${key}`; m.addEventListener('dispose', () => c.dispose()); return c;
+const MERGED = new WeakMap();
+export function merged(m, open) {
+    let made = MERGED.get(m); if (!made) MERGED.set(m, made = {}); if (made[open]) return made[open];
+    const c = made[open] = m.clone(); c.vertexColors = true; c.userData.whole = !open; if (!open && m.userData.filled) { c.side = THREE.FrontSide; c.shadowSide = null; }
+    c.onBeforeCompile = m.onBeforeCompile; const key = m.customProgramCacheKey; c.customProgramCacheKey = function () { return `merged-${key.call(this)}`; }; m.addEventListener('dispose', () => c.dispose()); return c;
 }
-export function nearCut(m, { cap = false } = {}) {
-    const before = m.onBeforeCompile, own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : ''; UNCUT.set(m, { compile: before, key: own });
-    m.onBeforeCompile = (shader, renderer) => {
-        before?.call(m, shader, renderer);
-        shader.vertexShader = NEAR.head + shader.vertexShader.replace('#include <project_vertex>', NEAR.vertex(cap));
-        shader.fragmentShader = `varying float vNear;\n${shader.fragmentShader.replace('void main() {', NEAR.fragment)}`;
-    };
-    m.customProgramCacheKey = () => `near-${cap}${own}`;
-    return m;
-}
-export const capMaterial = () => nearCut(new THREE.MeshBasicMaterial({ color: '#2b2f33', side: THREE.BackSide }), { cap: true });
 
 const INDOORS = `${THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= skyOpen;')}
 #if defined( RE_IndirectDiffuse )
@@ -96,55 +69,53 @@ const INDOORS = `${THREE.ShaderChunk.lights_fragment_begin.replace('getDirection
 #endif
 `;
 
-export const SIGHT_HEAD = `uniform vec4 uSight[${SIGHTS}];\nuniform vec4 uSightTo[${SIGHTS}];\nuniform int uSights;
-uniform sampler2D uEarth;
-uniform float uEarthOn;
-bool offSight(vec3 p, vec3 n, float stub) {
-    if (uSights == 0) return false; vec2 cell = mix(floor(p.xz) + 0.5, p.xz, step(0.5, abs(n.xz)));
-    for (int i = 0; i < ${SIGHTS}; i++) {
-        if (i >= uSights) break; vec4 f = uSight[i], to = uSightTo[i]; float up = p.y - f.y; if (up < stub) continue; vec2 d = p.xz - f.xz, c = cell - f.xz; float t = dot(d, to.xy);
-        if (t < 0.3 || abs(c.y * to.x - c.x * to.y) > f.w) continue; if (dot(c, to.xy) - up * to.z >= to.w) continue;
-        if (uEarthOn > 0.5 && texelFetch(uEarth, ivec2(clamp((p.xz - to.xy * up * to.z) * 2.0, vec2(0.0), vec2(textureSize(uEarth, 0)) - 1.0)), 0).r * 32.0 - 8.0 > f.y + 0.7) continue;
-        if (uEarthOn > 0.5 && texelFetch(uEarth, ivec2(clamp((p.xz - to.xy * (up - stub) * to.z) * 2.0, vec2(0.0), vec2(textureSize(uEarth, 0)) - 1.0)), 0).r * 32.0 - 8.0 > f.y + 0.7) continue;
-        return true;
-    }
-    return false;
+export const SIGHT_HEAD = `uniform vec4 uSight;\nuniform vec4 uSightTo;\nuniform int uSights;
+bool offSight(vec3 p, vec2 cut) {
+    if (uSights == 0 || cut.y <= 0.0) return false; vec2 c = p.xz - uSight.xz; float run = dot(c, uSightTo.xy), side = abs(c.y * uSightTo.x - c.x * uSightTo.y);
+    return run > 0.3 && uSight.w > 0.0 && run - (p.y - uSight.y) * uSightTo.z < uSightTo.w && p.y > cut.x + max(0.0, side - uSight.w) * ${SLOPE.toFixed(1)} + (1.0 - cut.y) * 4.0;
+}
+bool besideCut(vec3 p, vec2 cut) { vec2 c = p.xz - uSight.xz; return uSights > 0 && cut.y > 0.0 && dot(c, uSightTo.xy) > 0.0 && abs(c.y * uSightTo.x - c.x * uSightTo.y) < uSight.w + 1.4; }
+`;
+export const CUT_VERTEX = `attribute vec2 aCut;\nuniform vec4 uSight;\nuniform vec4 uSightTo;
+vec2 cutOf(float stub) {
+    float k = aCut.x, a = radians(k); if (k > 299.0) return vec2(0.0);
+    return vec2((k < 0.5 ? uSight.y : aCut.y * 0.01) + stub, k > 0.5 && k < 181.0 ? smoothstep(0.15, 0.45, abs(dot(vec2(cos(a), sin(a)), uSightTo.xy))) : 1.0);
 }
 `;
 export function sightCut(m) {
-    const before = m.onBeforeCompile, own = m.customProgramCacheKey(); m.onBeforeCompile = (shader, renderer) => {
-        before?.call(m, shader, renderer); for (const k of ['uSight', 'uSightTo', 'uSights', 'uEarth', 'uEarthOn']) shader.uniforms[k] = uniforms[k];
-        shader.vertexShader = `varying vec3 vSeenP;\nvarying vec3 vSeenN;\n${shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-            { vec4 seenP = vec4(transformed, 1.0); vec3 seenN = normal;
+    const before = m.onBeforeCompile, own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : ''; m.onBeforeCompile = function (shader, renderer) {
+        before?.call(m, shader, renderer); if (this.userData.whole) return; for (const k of ['uSight', 'uSightTo', 'uSights']) shader.uniforms[k] = uniforms[k];
+        shader.vertexShader = `${CUT_VERTEX}varying vec3 vSeen;\nvarying vec2 vCut;\n${shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+            { vec4 seenP = vec4(transformed, 1.0);
             #ifdef USE_INSTANCING
-                seenP = instanceMatrix * seenP; seenN = mat3(instanceMatrix) * seenN;
+                seenP = instanceMatrix * seenP;
             #endif
-            vSeenP = (modelMatrix * seenP).xyz; vSeenN = normalize(mat3(modelMatrix) * seenN); }`)}`;
-        shader.fragmentShader = `varying vec3 vSeenP;\nvarying vec3 vSeenN;\n${SIGHT_HEAD}\n${shader.fragmentShader.replace('void main() {', 'void main() {\n    if (offSight(vSeenP, vSeenN, ${STUB.toFixed(2)})) discard;')}`;
+            vSeen = (modelMatrix * seenP).xyz; vCut = cutOf(${STUB.toFixed(2)}); }`)}`;
+        shader.fragmentShader = `varying vec3 vSeen;\nvarying vec2 vCut;\n${SIGHT_HEAD}\n${shader.fragmentShader.replace('void main() {', 'void main() {\n    if (offSight(vSeen, vCut)) discard;')}`;
     };
-    m.customProgramCacheKey = () => `sight-${own}`; return m;
+    m.customProgramCacheKey = function () { return `sight-2${this.userData.whole ? 'w' : ''}${own}`; }; return m;
 }
-export function litByGrid(m, near = true) {
-    const before = m.onBeforeCompile;
-    m.onBeforeCompile = (shader, renderer) => {
-        before?.call(m, shader, renderer);
+export function litByGrid(m) {
+    const before = m.onBeforeCompile, filled = m.userData.filled = m.side === THREE.FrontSide && !m.transparent && !m.userData.whole; if (filled) { m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; }
+    m.onBeforeCompile = function (shader, renderer) {
+        const whole = !!this.userData.whole; before?.call(m, shader, renderer);
         Object.assign(shader.uniforms, uniforms);
-        shader.vertexShader = 'varying vec3 vGridPos;\nvarying vec4 vRise;\nvarying vec2 vRiseN;\nuniform vec3 uLightSize;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        shader.vertexShader = `${whole ? '' : `${CUT_VERTEX}varying vec2 vCut;\n`}` + 'varying vec3 vGridPos;\nvarying vec4 vRise;\nuniform vec3 uLightSize;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
             vec4 gridP = vec4(transformed, 1.0); vec3 gridN = objectNormal;
             #ifdef USE_INSTANCING
                 gridP = instanceMatrix * gridP; gridN = mat3(instanceMatrix) * gridN;
             #endif
-            vec3 riseN = normalize(mat3(modelMatrix) * gridN); vec4 riseP = modelMatrix * gridP; vRise = vec4(riseP.y, riseN.y, riseP.xz); vRiseN = riseN.xz;
+            vec3 riseN = normalize(mat3(modelMatrix) * gridN); vec4 riseP = modelMatrix * gridP; vRise = vec4(riseP.y, riseN.y, riseP.xz); ${whole ? '' : `vCut = cutOf(${(m.userData.stub ?? STUB).toFixed(2)});`}
             vGridPos = ((modelMatrix * gridP).xyz + normalize(mat3(modelMatrix) * gridN) * 0.35) / uLightSize;`);
-        shader.fragmentShader = 'precision highp sampler3D;\nvarying vec3 vGridPos;\nvarying vec4 vRise;\nuniform float uStreet;\nuniform sampler3D uLight;\nuniform float uLightOn;\nuniform vec4 uFilm;\nuniform sampler2D uRoofs;\nvarying vec2 vRiseN;\n' + SIGHT_HEAD + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        shader.fragmentShader = 'precision highp sampler3D;\nvarying vec3 vGridPos;\nvarying vec4 vRise;\nuniform float uStreet;\nuniform sampler3D uLight;\nuniform float uLightOn;\nuniform vec4 uFilm;\nuniform sampler2D uRoofs;\n' + (whole ? '' : `varying vec2 vCut;\n${SIGHT_HEAD}`) + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             float skyOpen = 1.0; vec3 gridTone = vec3(1.0); if (uLightOn > 0.5) { vec4 gridL = texture(uLight, vGridPos); gridTone = gridL.rgb * 2.0; skyOpen = gridL.a; }
             diffuseColor.rgb *= gridTone;
             float rise = clamp((vRise.x - uStreet) / 3.4, -1.0, 2.0) * smoothstep(0.7, 0.95, vRise.y);
-            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n    if (offSight(vec3(vRise.z, vRise.x, vRise.w), vec3(vRiseN.x, vRise.y, vRiseN.y), ${(m.userData.stub ?? STUB).toFixed(2)})) discard;${m.userData.unfilmed ? '' : `\n    if (uFilm.a > 0.0${m.userData.filmIf ? ` && ${m.userData.filmIf}` : ''}) diffuseColor.rgb = mix(diffuseColor.rgb, uFilm.rgb * gridTone, uFilm.a * smoothstep(0.35, 0.9, vRise.y) * step(texture2D(uRoofs, vGridPos.xz).r * 31.875 + uStreet, vRise.x + 0.45));`}`).replace('#include <lights_fragment_begin>', INDOORS).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\n    iblIrradiance *= mix( 0.35, 1.0, skyOpen );\n#endif');
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.17, 1.13, 1.04), rise);`).replace('#include <alphatest_fragment>', `#include <alphatest_fragment>${whole ? '' : `\n    if (offSight(vec3(vRise.z, vRise.x, vRise.w), vCut)) discard;${filled ? '\n    if (!gl_FrontFacing) { if (!besideCut(vec3(vRise.z, vRise.x, vRise.w), vCut)) discard; float lit = uLightOn > 0.5 ? dot(texture(uLight, vGridPos).rgb, vec3(0.67)) : 1.0; gl_FragColor = vec4(vec3(0.15, 0.155, 0.165) * clamp(lit, 0.25, 1.1), 1.0); return; }' : ''}`}${m.userData.unfilmed ? '' : `\n    if (uFilm.a > 0.0${m.userData.filmIf ? ` && ${m.userData.filmIf}` : ''}) diffuseColor.rgb = mix(diffuseColor.rgb, uFilm.rgb * gridTone, uFilm.a * smoothstep(0.35, 0.9, vRise.y) * step(texture2D(uRoofs, vGridPos.xz).r * 31.875 + uStreet, vRise.x + 0.45));`}`).replace('#include <lights_fragment_begin>', INDOORS).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\n    iblIrradiance *= mix( 0.35, 1.0, skyOpen );\n#endif');
     };
     const own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : '';
-    m.customProgramCacheKey = () => `grid-lit-6${m.userData.unfilmed ? 'u' : ''}${m.userData.stub ?? ''}${own}`;
-    return near ? nearCut(m) : m;
+    m.customProgramCacheKey = function () { return `grid-lit-8${this.userData.whole ? 'w' : filled ? 'f' : ''}${m.userData.unfilmed ? 'u' : ''}${m.userData.stub ?? ''}${own}`; };
+    return m;
 }
 
 export class LightGrid {

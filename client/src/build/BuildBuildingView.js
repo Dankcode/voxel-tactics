@@ -42,8 +42,8 @@ export class BuildBuildingView extends BuildingView {
     hiddenAt(x, y, z) { return !!this.under && z + 0.9 >= this.under.ceiling || this.peeled(x, y, z) || this.above(x, y, z + 0.9); }
     pickHiddenAt(x, y, z) {
         if (this.under && z + 0.5 >= this.under.ceiling || this.peeled(x + 0.5, y + 0.5, z) || this.above(x + 0.5, y + 0.5, z + 0.5)) return true;
+        const p = this.store.partAt(x, y, z); if (p && (p.kind === 'roof' || p.roof) && (p.level || 0) > (this.levels.get(p.building) ?? Infinity)) return true;
         const b = this.buildingAt(x + 0.5, y + 0.5); if (!b || !this.levels.has(b.id)) return false;
-        const p = this.store.partAt(x, y, z);
         return !!p && (p.kind === 'wall' || p.kind === 'window') && p.building === b.id;
     }
 }

@@ -9,7 +9,7 @@ import { SCHEMES, TINT, applyScheme } from './Palette.js';
 
 test('segments never overlap, stay wide enough to hit and keep to their own side', () => {
     for (const tall of [20, 45, 90, 240]) {
-        const q = rings(tall), r = (q.r2 + q.r3) / 2; assert.ok(q.r0 < q.r1 && q.r1 < q.r2 && q.r2 < q.r3 && q.r0 >= 64);
+        const q = rings(tall), r = (q.r2 + q.r3) / 2; assert.ok(q.r0 < q.r1 && q.r1 < q.r2 && q.r2 < q.r3 && q.r0 >= 100);
         for (const [k, h] of Object.entries(HUBS)) for (let n = 1; n <= 8; n++) {
             const cut = share(h.at, n, r).sort((a, b) => a[0] - b[0]); assert.ok(cut.every(([a, b]) => (b - a) * Math.PI / 180 * r >= 40), `${k} ${n}`);
             for (let i = 1; i < n; i++) assert.ok(cut[i][0] >= cut[i - 1][1] - 1e-6); assert.ok(Math.abs((cut[0][0] + cut.at(-1)[1]) / 2 - h.at) < 1e-6);
@@ -18,8 +18,8 @@ test('segments never overlap, stay wide enough to hit and keep to their own side
     assert.ok(share(0, 3, 150)[0][0] < share(0, 3, 150)[2][0], 'top to bottom beside the gun'); assert.ok(share(90, 3, 150)[0][0] > share(90, 3, 150)[2][0], 'left to right below');
     assert.match(segment(100, 70, 116, -34, 34), /^M[\d. ]+L[\d. ]+A116 116 0 0 1 [\d. ]+L[\d. ]+A70 70 0 0 0 [\d. ]+Z$/);
 });
-test('weapons sit by the gun, skills under the waist, doors beside it', () => {
-    assert.deepEqual([{ key: 'weapon:carbine', group: 'weapon' }, { key: 'overwatch:', group: 'weapon' }, { key: 'ability:rally', group: 'commander' }, { key: 'door:', group: 'tactical' }, { key: 'grenades:', group: 'equipment' }].map(groupOf), ['hub', 'gun', 'waist', 'near', 'none']);
+test('shooting has no fold-out: watch and reload lie beside it, other weapons are in the bag', () => {
+    assert.deepEqual([{ key: 'weapon:carbine', group: 'weapon' }, { key: 'overwatch:', group: 'weapon' }, { key: 'reload:', group: 'weapon' }, { key: 'other:knife', group: 'weapon' }, { key: 'ability:rally', group: 'commander' }, { key: 'door:', group: 'tactical' }, { key: 'grenades:', group: 'equipment' }].map(groupOf), ['hub', 'side', 'side', 'bag', 'waist', 'near', 'none']);
 });
 test('every action still shows what it costs', () => {
     assert.equal(slotPrice({ cost: '2' }), '2 AP'); assert.equal(slotPrice({ cost: 'all' }), 'all AP'); assert.equal(slotPrice({ cost: '1', sub: '2 WP' }), '1 AP · 2 WP'); assert.equal(slotPrice({ cost: '0', sub: '2 WP' }), '2 WP'); assert.equal(slotPrice({ cost: '0' }), 'free'); assert.equal(slotPrice({ cost: 'in 2' }), 'in 2');

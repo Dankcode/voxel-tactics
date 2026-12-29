@@ -112,3 +112,47 @@ export class LaserBeam {
     }
     hide() { this.group.visible = false; }
 }
+
+export class SightBeams {
+    constructor() {
+        this.group = new THREE.Group(); this.group.userData.noAO = true; this.group.visible = false;
+        this.near = { value: new THREE.Color() }; this.shut = { value: new THREE.Color() };
+        const make = (see, strong, order) => {
+            const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+                uniforms: { uTime: CLOCK, uView: VIEW, uOpen: this.near, uShut: this.shut, uStrong: { value: strong } },
+                vertexShader: `attribute vec3 aDir; attribute vec3 aRun; attribute float aOpen; uniform vec2 uView; varying vec3 vRun; varying float vSide; varying float vOpen;
+                    void main(){ vRun = aRun; vOpen = aOpen; vSide = aDir.z; vec4 v = modelViewMatrix * vec4(position, 1.0);
+                    vec3 d = normalize((modelViewMatrix * vec4(position + vec3(cos(aDir.x) * cos(aDir.y), sin(aDir.y), sin(aDir.x) * cos(aDir.y)), 1.0)).xyz - v.xyz), w = cross(d, normalize(v.xyz));
+                    float pixel = -v.z * 2.0 / (projectionMatrix[1][1] * uView.y); v.xyz += w / max(0.05, length(w)) * vSide * max(0.07, pixel * 3.2); gl_Position = projectionMatrix * v; }`,
+                fragmentShader: `uniform float uTime; uniform vec3 uOpen; uniform vec3 uShut; uniform float uStrong; varying vec3 vRun; varying float vSide; varying float vOpen;
+                    void main(){ float s = vRun.x, len = vRun.y, run = fract(s / 3.0 - uTime * 0.85 + vRun.z), comet = pow(run, 3.5) * (1.0 - smoothstep(0.97, 1.0, run));
+                    float w = abs(vSide), core = exp(-w * w * 16.0), halo = pow(1.0 - w, 2.0) * 0.4, ends = smoothstep(-0.2, 0.5, s) * (1.0 - smoothstep(len - mix(1.6, 0.35, vOpen), len + 0.1, s));
+                    float a = (core + halo) * ends * mix(0.24 + comet * 0.16, 0.42 + comet * 0.5, vOpen) * uStrong; if (a < 0.004) discard;
+                    gl_FragColor = vec4(mix(mix(uShut, uOpen, vOpen), vec3(1.0), core * comet * 0.5 * vOpen), a);
+                    #include <colorspace_fragment>
+                    }`,
+                transparent: true, depthWrite: false, depthTest: !see, side: THREE.DoubleSide, toneMapped: false
+            }));
+            m.frustumCulled = false; m.renderOrder = order; m.userData.noAO = true; this.group.add(m); return m;
+        };
+        this.meshes = [make(true, 0.3, 46), make(false, 0.75, 49)];
+    }
+    set(beams, near, shut) {
+        const key = beams.map(b => `${b.open}${b.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.h.toFixed(2)}`).join(';')}`).join('|');
+        this.near.value.copy(near); this.shut.value.copy(shut); this.group.visible = beams.length > 0;
+        if (key === this.key) return; this.key = key;
+        const pos = [], dir = [], run = [], open = [], idx = [];
+        beams.forEach((b, n) => {
+            const pts = b.points, cut = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y, p.h - pts[i].h)), len = cut.reduce((a, c) => a + c, 0); let s = 0;
+            cut.forEach((l, i) => {
+                if (l < 1e-4) return; const p = pts[i], q = pts[i + 1], yaw = Math.atan2(q.y - p.y, q.x - p.x), tilt = Math.asin(Math.max(-1, Math.min(1, (q.h - p.h) / l))), v = pos.length / 3, m = Math.max(1, Math.ceil(l / 4));
+                for (let k = 0; k <= m; k++) { const t = k / m; for (const e of [1, -1]) { pos.push(p.x + (q.x - p.x) * t, p.h + (q.h - p.h) * t, p.y + (q.y - p.y) * t); dir.push(yaw, tilt, e); run.push(s + l * t, len, n * 0.37); open.push(b.open ? 1 : 0); } if (k) { const o = v + (k - 1) * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
+                s += l;
+            });
+        });
+        const g = new THREE.BufferGeometry();
+        for (const [name, list, size] of [['position', pos, 3], ['aDir', dir, 3], ['aRun', run, 3], ['aOpen', open, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+        g.setIndex(idx); this.meshes[0].geometry.dispose(); for (const m of this.meshes) m.geometry = g;
+    }
+    hide() { this.group.visible = false; }
+}

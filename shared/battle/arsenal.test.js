@@ -138,7 +138,7 @@ test('modern carried items', () => {
     const lure = lob('noise_maker', [{ x: 22, y: 12 }]); lure.unit('e0').alerted = false; go(lure, { type: 'throw', itemId: 'noise_maker', to: { x: 14, y: 14, z: 1 } });
     const went = lure.unit('e0').investigate; assert.ok(went && Math.hypot(went.x - 14, went.y - 14) < 3); assert.notEqual(lure.enemyIntel.p0?.source, 'heard');
     const ping = lob('motion_sensor', [{ x: 16, y: 16 }, { x: 2, y: 2 }]); go(ping, { type: 'throw', itemId: 'motion_sensor', to: { x: 16, y: 14, z: 1 } });
-    assert.deepEqual(ping.log.filter(e => e.t === 'scan').at(-1).contacts.map(c => [c.x, c.y]), [[16, 16]]);
+    { const seen = ping.log.filter(e => e.t === 'scan').at(-1); assert.equal(seen.sense, 'guess'); assert.equal(seen.contacts.length, 1); assert.ok(seen.contacts.every(c => Math.hypot(c.x - 16, c.y - 16) <= c.r && !c.enemyId)); }
     const aid = (id, prepare) => { const b = field([kitted('vanguard')]), u = b.unit('p0'); load(b, id); const use = { type: 'gadget', unitId: 'p0', itemId: id, targetId: 'p0' }; assert.equal(b.apply(use).ok, id === 'stim', `${id} wasted`); if (id !== 'stim') { prepare(b, u); go(b, use); } return u; };
     const tied = aid('tourniquet', (b, u) => { b.giveStatus(u, 'bleeding'); u.hp = 10; }); assert.equal(tied.hp, 12); assert.ok(!hasStatus(tied, 'bleeding'));
     const awake = aid('salts', (b, u) => { b.giveStatus(u, 'suppressed'); u.stress = 20; }); assert.equal(awake.stress, 5); assert.ok(!hasStatus(awake, 'suppressed'));

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { emptyMap } from './Edit.js';
 import { createBattle, sanitizeDesc } from '../session/Scenarios.js';
 import { fitStand, pickStand, coverStands } from '../battle/Stand.js';
+import { sightBeams } from '../battle/SquareInfo.js';
 import { feet, standX, standY } from '../battle/Units.js';
 
 const hut = { id: 'b1', x: 10, y: 10, h: 0.2, levels: [{ height: 3.2 }], blocks: [{ id: 'a', shape: 'box', x: 0, y: 0, w: 10, d: 8 }], openings: [] };
@@ -33,4 +34,16 @@ test('near a wall the pointer snaps the soldier against it, and never into it', 
 test('two soldiers never stand in each other', () => {
     const b = fight(), [u, v] = b.unitsOf('player'); if (!v) return; place(b, u, 24, 26); place(b, v, 25, 26); v.at = { x: 25, y: 26, z: v.z, ox: -0.4, oy: 0 };
     const s = fitStand(b.store, u, 0.4, 0, [v]); assert.ok(Math.hypot(24.5 + s.ox - standX(v), s.oy) >= 0.58);
+});
+test('the sight beam reaches an enemy exactly when the soldier would see him from there', () => {
+    const b = fight(), u = b.unitsOf('player')[0], e = b.unitsOf('enemy')[0]; place(b, e, 15, 24); let open = 0, shut = 0;
+    for (let y = 4; y < 34; y += 3) for (let x = 4; x < 36; x += 3) {
+        const s = b.store.surfaces(x, y)[0]; if (!s || s.headroom < 2 || b.occupant(x, y, s.z)) continue;
+        for (const spot of [null, { ox: 0.3, oy: -0.3 }]) {
+            const c = { x, y, z: s.z }, at = { ...u, ...c, at: spot && { ...c, ...spot } }, [beam] = sightBeams(b, u, c, new Set([e.id]), spot); assert.equal(beam.open, b.sees(at, e), `${x},${y}`); beam.open ? open++ : shut++;
+            const from = beam.points[0], to = beam.points.at(-1); assert.ok(Math.abs(from.x - x - 0.5 - (spot?.ox || 0)) < 1e-9);
+            if (!beam.open) assert.ok(Math.hypot(to.x - from.x, to.y - from.y) < Math.hypot(15.5 - from.x, 24.5 - from.y) + 1e-6); assert.ok(beam.points.every(p => [p.x, p.y, p.h].every(Number.isFinite)));
+        }
+    }
+    assert.ok(open > 10 && shut > 10, `${open} open, ${shut} blocked`); assert.deepEqual(sightBeams(b, u, { x: 20, y: 26, z: 1 }, new Set()), []);
 });

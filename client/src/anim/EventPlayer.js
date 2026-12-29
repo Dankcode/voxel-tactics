@@ -293,7 +293,7 @@ export class EventPlayer {
         const hiddenEnemy = v => !!(g.fog && v?.unit?.side === 'enemy' && g.isVisible && !g.isVisible(v.unit));
         const anyVisible = ids => (ids || []).some(id => { const un = g.battle?.unit?.(id); return un && (un.side === 'player' || g.isVisible?.(un)); });
         switch (e.t) {
-            case 'intel': g.hud.log(`${e.source}: ${e.contacts.length} shared contact(s)`, '', { tactical: true, kind: 'intel' }); break;
+            case 'intel': g.sightings?.showSense?.(e.contacts.map(c => ({ ...c, drone: !!g.battle?.unit(c.enemyId)?.drone })), g); g.audio?.play?.('scanPing'); g.hud.log(`${e.source}: ${e.contacts.length} shared contact(s)`, '', { tactical: true, kind: 'intel' }); break;
             case 'drone': { const stop = this.cue('droneLoop', { at: e }); if (stop) setTimeout(stop, 2500 / Math.max(1, this.speed)); }
                 g.hud.log(e.detected?'Scout drone detected and lost':`Drone scouting ${e.x}, ${e.y}`, '', { tactical: true, kind: 'intel' }); break;
             case 'cutin': {
@@ -826,18 +826,18 @@ export class EventPlayer {
 
             case 'heard': { let shown = 0; for (const id of e.unitIds) { const v = this.view(id); if (v && g.isVisible(v.unit) && !v.unit.alerted) { fx.float(v.worldPosition(), '?', scheme.near, 28); shown++; } } if (shown) g.hud.log(`${shown} hostile${shown > 1 ? 's' : ''} heard that and ${shown > 1 ? 'are' : 'is'} coming to look.`, '', { tactical: true, kind: 'intel' }); break; }
             case 'scan': {
-                g.sightings.showScan(e);
+                g.sightings.showScan(e, g);
                 g.audio?.play?.('scanPing');
                 if (e.contacts.length && g.hud?.observe) {
                     for (const c of e.contacts) {
                         this.observeAt('intel', c.drone ? 'Recon scan: drone' : 'Recon scan: contact', c, {
-                            estimated: true,
-                            suffix: ' (~est)',
+                            estimated: e.sense !== 'trace',
+                            suffix: e.sense === 'trace' ? '' : ' (~est)',
                             dedupeKey: `scan:${c.x},${c.y},${c.z}`
                         });
                     }
                 } else {
-                    g.hud.log(e.contacts.length ? `${THROWABLES[e.itemId]?.name || 'Recon Scan'}: ${e.contacts.length} contact${e.contacts.length > 1 ? 's' : ''} within ${e.range} tiles (approximate positions).` : `${THROWABLES[e.itemId]?.name || 'Recon Scan'}: no contacts within ${e.range} tiles.`, '', { tactical: true, kind: 'intel' });
+                    g.hud.log(e.contacts.length ? `${THROWABLES[e.itemId]?.name || 'Recon Scan'}: ${e.contacts.length} contact${e.contacts.length > 1 ? 's' : ''} within ${e.range} tiles ${e.sense === 'trace' ? '' : '(approximate positions)'}.` : `${THROWABLES[e.itemId]?.name || 'Recon Scan'}: no contacts within ${e.range} tiles.`, '', { tactical: true, kind: 'intel' });
                 }
                 await this.d(0.3);
                 break;

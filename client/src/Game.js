@@ -1,6 +1,7 @@
+import { plainView } from './ui/GraphicsStop.js';
 import { applyScheme, TINT } from './ui/Palette.js';
 import { Pace } from './render/Pace.js';
-import { squareInfo } from '../../shared/battle/SquareInfo.js';
+import { squareInfo, sightBeams } from '../../shared/battle/SquareInfo.js';
 import { stairDirection } from './render/kit/KitView.js';
 import { FORMATIONS } from '../../shared/content/formations.js';
 import { VineView } from './build/Vines.js';
@@ -105,6 +106,7 @@ function canSelectFromMap(game, unit, current) {
 const WHEEL_FLOOR = 0.4;
 
 const QUIET = new Set(['inventoryMove', 'equipCargo', 'setFireMode', 'switchWeapon', 'mark', 'formation_plan', 'formation_swap']);
+const PLAIN = plainView();
 export class Game {
     constructor({ canvas, hudRoot, cutinRoot, floatRoot, onExit, onNextWorld, options = {} }) {
         let savedOptions={};try{savedOptions=JSON.parse(localStorage.getItem('tactics-settings')||'{}');}catch{}
@@ -450,7 +452,7 @@ export class Game {
         this.overlays.pulse?.(this.time, dt);
         this.fx.update(dt);
         if (this.battle && this.atmosphere) { this.atmosphere.on = this.options.atmosphere !== false; this.atmosphere.update(dt, { cine, camera: this.scene.camera, target: this.scene.target, ground: cine && sel ? Math.min(this.views.get(sel.id)?.pos.y ?? 1, aimWorld?.y ?? Infinity) : null, cut: this.renderCut ? this.renderCut() : this.cutLevel, views: this.views.values() }); }
-        if (this.battle) this.voxelView?.lookFrom?.(this.groundPoints(cine), this.scene.camera, dt);
+        if (this.battle) this.voxelView?.lookFrom?.(PLAIN ? null : this.groundPoint(cine), this.scene.camera, dt);
         this.voxelView?.tick?.(6); soldierSheets.upload(this.scene.renderer);
         this.library.update(dt);
         this.lanterns.update(dt, this.scene.target, this.renderCut ? this.renderCut() : this.cutLevel);
@@ -768,12 +770,12 @@ export class Game {
     }
     viaOf(u) { const v = this.via; return v && v.unitId === u.id && v.key === `${u.x},${u.y},${u.z}` && v.cells.length ? v.cells : null; }
     addVia(u, c) { const cells = [...(this.viaOf(u) || []), { x: c.x, y: c.y, z: c.z }]; if (cells.length > 6) return; if (!this.battle.preview({ type: 'move', unitId: u.id, to: c, by: '*', via: cells.slice(0, -1) }).ok) { this.hud.toast?.('Too far for this soldier', 'warn'); return; } this.via = { unitId: u.id, key: `${u.x},${u.y},${u.z}`, cells }; this.overlays.showPath(this.battle.route(u, c, cells.slice(0, -1)).path, false, null, { store: this.battle.store, via: cells }); }
-    groundPoints(cine = false) {
-        const k = this.mode?.kind, u = this.selectedUnit(), out = []; if (cine || k === 'shoot' || this.helmet?.on || this.opening || this.options.buildingView === 'exterior' || this.hud?.equipment?.open) return out;
-        const add = (id, x, y, h, r) => { if (out.length < 8) out.push({ id, x, y, h, r }); }, on = p => this.views?.get(p.id)?.group?.visible !== false; if (u && alive(u)) add(`u${u.id}`, u.x + 0.5, u.y + 0.5, u.z + 1, 2.6);
-        const c = ['move', 'throw', 'gadget', 'ability'].includes(k) && this.hoverCell; if (c) add('hover', c.x + 0.5, c.y + 0.5, c.z + 1, 1.6);
-        const rig = this.scene.rig, t = rig?.target; if (t && rig.distance < ROOF_CUT_DIST && Number.isFinite(this.cutLevel)) { const s = this.battle.store.surfaces(Math.floor(t.x), Math.floor(t.z)).filter(q => q.headroom >= 2 && q.z + 1 <= t.y + 0.8).at(-1); if (s) add('view', t.x, t.z, s.z + 1, 3); }
-        for (const p of this.battle.units) if (p !== u && alive(p) && on(p) && (p.side === 'player' || this.isVisible(p)) && t && Math.hypot(p.x - t.x, p.y - t.z) < 22) add(`u${p.id}`, p.x + 0.5, p.y + 0.5, p.z + 1, 1.6); return out;
+    groundPoint(cine = false) {
+        const rig = this.scene.rig, t = rig?.target; if (!t || cine || this.mode?.kind === 'shoot' || this.helmet?.on || this.opening || this.options.buildingView === 'exterior' || this.hud?.equipment?.open || rig.distance >= ROOF_CUT_DIST || !Number.isFinite(this.cutLevel)) return null;
+        const view = this.buildingView, under = view?.under, b = under ? view.byId.get(under.id) : view?.buildingAt?.(t.x, t.z), level = b && (under ? under.level : view.levels?.get(b.id)); if (b && level === undefined) return null;
+        const s = b ? null : this.battle.store.surfaces(Math.floor(t.x), Math.floor(t.z)).filter(q => q.headroom >= 2 && q.z + 1 <= t.y + 0.8 && q.z + 1 > (this.voxelView?.groundTop?.(t.x, t.z) ?? -Infinity) - 1).at(-1);
+        if (b) this.groundH = b.floors[level]; else if (s) this.groundH = s.z + 1; else if (!(Math.abs((this.groundH ?? Infinity) - t.y) < 4)) return null;
+        return { x: t.x, y: t.z, h: this.groundH, r: Math.max(4, Math.min(8, rig.distance * 0.2)) };
     }
     refreshRange() {
         const u = this.selectedUnit();
@@ -1587,6 +1589,11 @@ export class Game {
         if (this._square?.key !== key) this._square = { key, info: squareInfo(b, u, c, b.visible) };
         return this._square.info;
     }
+    sightFrom(u, c, spot) {
+        const b = this.battle, near = v => Math.round((v || 0) * 20) / 20, key = `${u.id}|${nodeKey(c)}|${near(spot?.ox)},${near(spot?.oy)}|${b.seq}|${b.store.version}|${[...(b.visible || [])].join()}`;
+        if (this._sight?.key !== key) this._sight = { key, beams: sightBeams(b, u, c, b.visible, spot) };
+        return this._sight.beams;
+    }
     handleKeysHeld(dt) {
         if (this.battle?.outcome) { this.scene?.rig?.setPanIntent?.(0, 0); return; }
         const k = this.keys;
@@ -1838,6 +1845,7 @@ export class Game {
                     const coverText = pv.ok ? ['No cover', 'Half cover', 'Full cover'][Math.max(0, Math.min(2, pv.cover))] : '';
                     const q = this.squareInfo(u, c), dz = Math.round((c.z - u.z) * 10) / 10, plural = n => `${n} ${n === 1 ? 'enemy' : 'enemies'}`;
                     this.overlays.showViews(q.views);
+                    this.overlays.showSight(this.sightFrom(u, c, this.hoverSpot), c.z);
                     const lines = [
                         q.full.length || q.half.length ? [q.full.length && `Full cover ${q.full.join(', ')}`, q.half.length && `Half cover ${q.half.join(', ')}`].filter(Boolean).join(' · ') : 'No cover here',
                         ...(q.hazards || []).map(h => `<b class="${h.kind === 'strike' ? 'flank' : 'down'}">${h.name}</b> ${h.text}`),

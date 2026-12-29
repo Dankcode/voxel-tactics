@@ -25,6 +25,8 @@ what stands between camera and ground, and choosing a spot at any height without
 
 ## View
 
+The cutaway described here was replaced by one line through the middle of the view, see plan 46.
+
 - Up to eight lines run from the ground to the camera: selected soldier, tile under the mouse, middle of the view, squad, enemies in
   sight. Walls, windows, roofs, floors and trees on such a line are cut to 1 m, on every height, and follow the camera as it turns.
   Solid ground is only cut where open ground lies behind it. (`Looks.js` `offSight`, `BuildView.js` `lookFrom`, `cutAway`)

@@ -206,12 +206,14 @@ The look is an ordinary 1990s American town with nobody in it: familiar rooms, r
   conditions, then flies to the squad (`client/src/render/OpeningShot.js`). A click shortens it, a key ends it, Settings can switch it off,
   and the same map does not show it twice in a row.
 - **Opening view:** the match starts on the squad's floor, looking along the way to the goal (`Game.wayAhead`, `CameraRig.lookAlong`).
-- **Cut walls:** on a floor that is open to the camera, outer walls facing the camera end at one metre with a dark edge, windows, doors,
-  pictures and stains with them. Turning the camera raises and lowers them. It is a shader rule (`nearCut` in `Looks.js`): each wall
-  carries its outward direction and floor height (`nearOf` in `PartMesh.js`), and `BuildView.openUp` switches it on per floor.
-- **Lines to the camera:** from the soldiers, the tile under the mouse and the middle of the view a line runs to the camera. Whatever stands
-  on it (wall, window, roof, floor, tree) is cut to 1 m, on every height and while the camera turns (`offSight` in `Looks.js`, `lookFrom` in
-  `BuildView.js`). Solid ground is cut only where open ground lies behind it.
+- **Line to the camera:** one line runs from the ground in the middle of the view to the camera. Only walls that stand across it and face the
+  camera are lowered, to 1 m above their own floor, with a dark top edge. Away from the line the cut rises back to full height. Side walls,
+  back walls, floors, roofs, bridges and the ground are never cut. Walls are cut only on the open floor of a building, or outdoors.
+  (`Game.groundPoint`, `BuildView.lookFrom`, `offSight` in `Looks.js`)
+- **What goes with the wall:** ladders, wall lamps, signs, pictures, tall furniture. **What stays:** doors, window frames, lamp posts, cars and
+  furniture under 2.2 m. Garage doors are cut like the wall. Each vertex carries the direction and floor height of its wall
+  (`cutOf` in `PartMesh.js`, attribute `aCut`).
+- The shader has no loop and no direct texel read: with them Apple graphics cards reset and the screen went white (`sight-shader.test.js`).
 - **Floors above the open one** are out of sight: no squares, no soldiers. Everything else in reach is lit and can be clicked at any height,
   no key needed. A soldier who climbs takes the view with him.
 - **Clicks** go to the square the mouse really touches and pass through what is cut away: floors and stairs by height, a wall gives the square

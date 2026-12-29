@@ -29,13 +29,11 @@
 #hud .actionbar .slot[data-place="hub"]>.slot-label{margin-top:-6px}
 #hud .actionbar .slot[data-place="hub"]>.cost{margin-top:9px}
 #hud .actionbar .slot[data-place="hub"]>.sub{display:block;margin-top:24px;font-size:12px;font-weight:500;color:#d3dae0}
-#hud .actionbar .slot[data-place="hub"]>kbd{margin:-46px 0 0}
+#hud .actionbar .slot[data-place="hub"]>kbd{margin:-27px 0 0 -23px}
 #hud .actionbar :is(.round-bag,.round-more,.slot[data-place="near"])>.slot-icon{margin-top:-9px}
 #hud .actionbar :is(.round-bag,.round-more,.slot[data-place="near"])>.slot-label{margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #hud .actionbar .slot[data-place="near"]>:is(.cost,kbd){display:none}
-#hud .actionbar .mode-switch>.slot-label{margin-top:-6px;font-size:14px}
-#hud .actionbar .mode-switch>.cost{margin-top:11px}
-#hud .actionbar .mode-switch.hidden{display:none}
+#hud .actionbar .mode-switch{display:none}
 #hud .actionbar .slotname{all:unset;position:absolute;left:50%;bottom:16px;transform:translateX(-50%);max-width:min(60vw,640px);text-align:center;font-size:13px;line-height:1.35;color:#e6ebee;text-shadow:var(--ink-shadow);pointer-events:none}
 #hud .actionbar .slotname.hidden{display:none}
 #hud .actionbar .slotname b{color:#fff}
