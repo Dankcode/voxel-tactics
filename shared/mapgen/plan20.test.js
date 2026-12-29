@@ -66,9 +66,10 @@ test('six open-world shooter style families generate, and pass every gate', () =
 });
 
 test('the camera stays close; edges fade dark; containment walls only on containment maps', async () => {
-    const { MAX_DIST, edgePad } = await import('../../client/src/render/CameraRig.js');
+    const { CameraRig, EDGE_DIST, edgePad } = await import('../../client/src/render/CameraRig.js');
     const { buildWorldRing, FADE_TILES } = await import('../../client/src/render/WorldRing.js');
-    assert.ok(MAX_DIST <= 32);
+    const rig = new CameraRig(1.6); rig.setBounds(80, 80); rig.target.set(9, 0, 9); rig.distance = rig.distanceTarget = 20; rig.zoom(4);
+    assert.ok(EDGE_DIST <= 32 && rig.distanceTarget <= EDGE_DIST, 'near the edge of the map the camera does not see the end of the world');
     assert.ok(edgePad(56) >= 6, 'the camera target keeps away from the outermost tiles');
     const edges = {};
     for (const plot of ['downtown', 'suburb', 'military_outpost', 'mountain_village']) {

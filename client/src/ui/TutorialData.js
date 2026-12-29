@@ -71,7 +71,7 @@ export const TUTORIAL_STEPS = Object.freeze([
         focusCell: { x: 11, y: 14, z: 1, phrase: 'Shoot House', estimated: true, radius: 6 },
         highlight: () => ['.camera-nav [data-act="lvlDown"]', '.camera-nav [data-act="rotL"]', '.camera-nav [data-act="rotR"]'],
         allowActs: ['lvlDown', 'lvlUp', 'rotL', 'rotR', 'chooseFloor'],
-        allowKeys: ['q', 'e', 'pageup', 'pagedown'],
+        allowKeys: ['q', 'e', 'z', 'x', 'pageup', 'pagedown'],
         allowCanvas: []
     },
     {

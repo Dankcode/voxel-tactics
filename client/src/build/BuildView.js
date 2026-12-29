@@ -279,7 +279,7 @@ export class BuildView {
     plainFloor(p) { return this.blank && !p.roof && !p.deck && this.indoors(p); }
     indoors(p) { return !!p.building && (p.level || 0) < (this.storeys.get(p.building) || 0); }
     held(d) {
-        const [x, y, h] = d.model.at; if (!d.ceiling) return true; const top = h + (d.model.pieces[0]?.[3] || 0);
+        const [x, y, h] = d.model.at; if (!d.ceiling) return !d.building || d.hang || !d.level && !this.store.build.scars || this.store.bucket(x, y).some(({ p, s }) => !p.broken && Math.abs(s.z1 - h) < 0.5 && planGap(s, x, y) < 0.05) || this.store.surfaces(Math.floor(x), Math.floor(y)).some(q => Math.abs(q.z + 1 - h) < 0.5) || !!this.hungOn(d); const top = h + (d.model.pieces[0]?.[3] || 0);
         return this.store.bucket(x, y).some(({ p, s }) => !p.broken && (p.kind === 'floor' || p.kind === 'roof') && s.z1 > top - 0.4 && planGap(s, x, y) < 1e-3);
     }
     dropDecor() { const up = this.compiled.decor.filter(d => this.held(d)).length; if (up !== this.decorUp) { this.placeDecor(); this.applyVisibility(); } }

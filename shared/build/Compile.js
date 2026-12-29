@@ -1,7 +1,7 @@
 import * as G from './Geometry.js';
 import { themeOf } from './Surfaces.js';
 import { OPENINGS, PROPS, ROOM_STYLES, SURFACES, WALL_MATERIALS } from './Catalogue.js';
-import { layoutRoom, ROOM_SETS } from './RoomSets.js';
+import { layoutRoom, overGap, ROOM_SETS } from './RoomSets.js';
 import { materialByKey } from '../voxel/Materials.js';
 import { ruin } from './Ruin.js';
 
@@ -349,13 +349,20 @@ export function compileMap(doc, memo = null) {
             const p = toMap([l.x, l.y]), yaw = num(l.yaw, 0) + (b.rot || 0), h0 = num(l.h0, num(l.level, null) != null ? F[l.level] : 0.12), h1 = num(l.h1, F[n]);
             add({ kind: 'ladder', mat: 'ladder', look: 'metal', skin: b.skin, ref: `${ref}/ladders/${l.id}`, building: b.id, level: 0, ladder: { at: p, yaw, h0: H(h0), h1: H(h1) }, solids: [G.solid(G.place([[-0.08, -0.25], [0.08, -0.25], [0.08, 0.25], [-0.08, 0.25]], { x: p[0], y: p[1], rot: yaw }), H(h0), H(h1 + 1))] });
         }
-        const local = { x: 0, y: 0, rot: 0 }, plan = new Map(), areaAt = l => { if (!plan.has(l)) plan.set(l, levelArea({ ...b, ...local }, l, n)); return plan.get(l); };
+        const local = { x: 0, y: 0, rot: 0 }, plan = new Map(), areaAt = l => { if (!plan.has(l)) plan.set(l, levelArea({ ...b, ...local }, l, n)); return plan.get(l); }, gapAt = l => (x, y) => { const p = toMap([x, y]); return holes[l].some(a => G.pointInArea(a, p[0], p[1])); }, decks = (b.decks || []).map(k => ({ a: G.shapeArea(k), h: num(k.h, F[num(k.level, 1)]) })), bareAt = l => (x, y) => gapAt(l)(x, y) || !(l < n && G.pointInArea(areaAt(l), x, y)) && !G.pointInArea(areaAt(l - 1), x, y) && !decks.some(k => Math.abs(k.h - F[l]) < 0.3 && G.pointInArea(k.a, x, y));
         for (const q of sets) {
             const l = num(q.level, 0), set = ROOM_SETS[q.set], nx = Math.max(1, Math.round(q.w / 5)), ny = Math.max(1, Math.round(q.d / 5));
-            for (const p of layoutRoom(b, q, F, areaAt, (k, o) => openingAnchor(local, k, o))) prop(p, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }, F[l], `${ref}/rooms/${q.id}/items/${p.id}`, b.id, l, b.skin);
+            for (const p of layoutRoom(b, q, F, areaAt, (k, o) => openingAnchor(local, k, o), [], gapAt(l))) prop(p, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }, F[l], `${ref}/rooms/${q.id}/items/${p.id}`, b.id, l, b.skin);
             if (q.lamps !== false) for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) prop({ kind: set.lamp || 'strip_light', x: q.x + (i + 0.5) * q.w / nx, y: q.y + (j + 0.5) * q.d / ny }, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }, F[l + 1] - 0.29, `${ref}/rooms/${q.id}/lamp`, b.id, l, b.skin);
         }
-        for (const p of b.props || []) prop(p, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }, num(p.h, F[num(p.level, 0)]), `${ref}/props/${p.id}`, b.id, p.storey ?? (p.h == null ? num(p.level, 0) : Math.max(0, F.findLastIndex(f => f <= p.h + 0.05))), b.skin);
+        for (const given of b.props || []) {
+            let p = given; const on = p.h == null ? num(p.level, 0) : F.findIndex(f => Math.abs(f - p.h) < 0.05), what = PROPS[p.kind];
+            if (on > 0 && what && !what.pillar && !what.ceiling && !what.hang && overGap(p, bareAt(on)) > 1) {
+                p = [0.5, 1, 1.5].flatMap(k => [[k, 0], [-k, 0], [0, k], [0, -k]]).map(([dx, dy]) => ({ ...given, x: given.x + dx, y: given.y + dy })).find(q => !overGap(q, bareAt(on)));
+                if (!p) { warn(`${ref}/props/${given.id}`, `${given.kind} stands over an opening in the floor and was left out.`); continue; }
+            }
+            prop(p, { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 }, num(p.h, F[num(p.level, 0)]), `${ref}/props/${p.id}`, b.id, p.storey ?? (p.h == null ? num(p.level, 0) : Math.max(0, F.findLastIndex(f => f <= p.h + 0.05))), b.skin);
+        }
     }
 
     function wall(line, closed, spans, o) {

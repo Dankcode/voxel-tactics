@@ -15,7 +15,7 @@ import { RoadMarkings } from './render/RoadMarkings.js';
 import { updateReticle } from './ui/AimReticle.js';
 import { AimController, aimTau, swayDegrees, aimDelta } from './ui/AimController.js';
 import { AimPointer } from './ui/AimPointer.js';
-import { ROOF_CUT_DIST, floorCutLevels, floorStops, nextStop, sameStop, zoomCutLevel, unitCutLevel, STAIR_REACH } from './render/FloorCutaway.js';
+import { floorCutLevels, floorStops, nextStop, sameStop, zoomCutLevel, unitCutLevel, STAIR_REACH } from './render/FloorCutaway.js';
 import { BuildingView, BUILDING_VIEWS } from './render/BuildingView.js';
 import { pickVisibleTile, pickReachableAlongRay } from './render/TilePicking.js';
 import { footprint } from '../../shared/battle/IntelOps.js';
@@ -103,7 +103,7 @@ function canSelectFromMap(game, unit, current) {
         && (unit.side === 'player' || game.controllable(unit));
 }
 
-const WHEEL_FLOOR = 0.4;
+const WHEEL_FLOOR = 0.4, WHEEL_STOP = 0.24, FLOOR_PAUSE = 240, AROUND = [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]];
 
 const QUIET = new Set(['inventoryMove', 'equipCargo', 'setFireMode', 'switchWeapon', 'mark', 'formation_plan', 'formation_swap']);
 const PLAIN = plainView();
@@ -204,7 +204,8 @@ export class Game {
         await progress?.('art');
         await this.libraryReady;
         await progress?.('world');
-        this.scene.setBounds(store.width, store.depth, store.height);
+        this.scene.setBounds(store.width, store.depth, store.height); this.scene.rig.lastGround = null;
+        this.scene.rig.ground = (x, z) => { if (!this.voxelView?.groundTop || this.buildingView?.under) return null; let n = 0, sum = 0; for (const [dx, dz] of AROUND) { const h = this.voxelView.groundTop(x + dx, z + dz); if (h != null) { sum += h; n++; } } return n ? sum / n : null; };
         this.scene.rig.resetTactical(); this.scene.syncPassCamera();
         this._baseTurnCamera = this.scene.rig.saveView?.() || null;
         this.scene.setMission(this.battle.mission);
@@ -771,7 +772,7 @@ export class Game {
     viaOf(u) { const v = this.via; return v && v.unitId === u.id && v.key === `${u.x},${u.y},${u.z}` && v.cells.length ? v.cells : null; }
     addVia(u, c) { const cells = [...(this.viaOf(u) || []), { x: c.x, y: c.y, z: c.z }]; if (cells.length > 6) return; if (!this.battle.preview({ type: 'move', unitId: u.id, to: c, by: '*', via: cells.slice(0, -1) }).ok) { this.hud.toast?.('Too far for this soldier', 'warn'); return; } this.via = { unitId: u.id, key: `${u.x},${u.y},${u.z}`, cells }; this.overlays.showPath(this.battle.route(u, c, cells.slice(0, -1)).path, false, null, { store: this.battle.store, via: cells }); }
     groundPoint(cine = false) {
-        const rig = this.scene.rig, t = rig?.target; if (!t || cine || this.mode?.kind === 'shoot' || this.helmet?.on || this.opening || this.options.buildingView === 'exterior' || this.hud?.equipment?.open || rig.distance >= ROOF_CUT_DIST || !Number.isFinite(this.cutLevel)) return null;
+        const rig = this.scene.rig, t = rig?.target; if (!t || cine || this.mode?.kind === 'shoot' || this.helmet?.on || this.opening || this.options.buildingView === 'exterior' || this.hud?.equipment?.open || !Number.isFinite(this.cutLevel)) return null;
         const view = this.buildingView, under = view?.under, b = under ? view.byId.get(under.id) : view?.buildingAt?.(t.x, t.z), level = b && (under ? under.level : view.levels?.get(b.id)); if (b && level === undefined) return null;
         const s = b ? null : this.battle.store.surfaces(Math.floor(t.x), Math.floor(t.z)).filter(q => q.headroom >= 2 && q.z + 1 <= t.y + 0.8 && q.z + 1 > (this.voxelView?.groundTop?.(t.x, t.z) ?? -Infinity) - 1).at(-1);
         if (b) this.groundH = b.floors[level]; else if (s) this.groundH = s.z + 1; else if (!(Math.abs((this.groundH ?? Infinity) - t.y) < 4)) return null;
@@ -896,13 +897,14 @@ export class Game {
         if(!this.battle)return;
         this.levelLocked=false;this.levelSource=null;
         const mission = this.battle.mission;
-        const next = this.options.buildingView === 'exterior' ? Infinity : mission.meta?.lab && this.selectedUnit()
+        const tops = mission.meta?.build && !mission.meta.lab ? floorCutLevels(mission).filter(Number.isFinite) : null; this.floorHeld = false;
+        const next = this.options.buildingView === 'exterior' ? Infinity : tops?.length ? sameStop(mission, Number.isFinite(this.cutLevel) ? this.cutLevel : tops.at(-1), this.buildingsInView()) : mission.meta?.lab && this.selectedUnit()
             ? unitCutLevel(mission, this.selectedUnit()) : sameStop(mission, zoomCutLevel(mission, this.scene.rig.distanceTarget), mission.meta?.build ? this.buildingsInView() : []);
         this.setLevel(next);
         const rig=this.scene?.rig,store=this.battle.store;
         if(rig?.target){
             const datum=this.battle.mission.meta?.streetDatum??1;
-            const tx=Math.floor(rig.target.x),ty=Math.floor(rig.target.z);
+            const at=mission.meta?.build&&rig.glide?.to||rig.target,tx=Math.floor(at.x),ty=Math.floor(at.z);
             const surfZ=store?.inBounds?.(tx,ty,0)?(store.surfaces(tx,ty).filter(s=>s.z<next).at(-1)?.z??datum):datum;
             const nextY=Math.max(rig.minLayerHeight??0,surfZ+1);
             if(rig.glideYTo)rig.glideYTo(nextY);else rig.target.y=nextY;
@@ -910,12 +912,29 @@ export class Game {
     }
 
     zoomMap(factor, anchor = null) {
-        this.scene.zoom(factor, anchor);
-        if (this.options.buildingView === 'exterior' || this.battle?.mission?.meta?.lab) return;
-        if (factor > 1 && this.battle?.mission?.meta?.build && this.scene.rig.distanceTarget >= ROOF_CUT_DIST) { this._zoomRun = 0; if (Number.isFinite(this.cutLevel)) this.chooseFloor(Infinity, { glide: true }); return; }
-        const turn = Math.log(factor), run = Math.sign(turn) === Math.sign(this._zoomRun || 0) ? this._zoomRun + turn : turn, steps = Math.trunc(run / WHEEL_FLOOR);
-        this._zoomRun = run - steps * WHEEL_FLOOR;
-        for (let i = 0; i < Math.abs(steps); i++) this.changeLevel(steps < 0 ? -1 : 1, { glide: true });
+        const build = !!this.battle?.mission?.meta?.build, still = this.options.buildingView === 'exterior' || this.battle?.mission?.meta?.lab;
+        if (build && !still) { this.zoomFloors(factor, anchor); return; }
+        this.scene.zoom(factor, anchor); if (still) return;
+        for (let n = Math.abs(this.wheelSteps(factor)); n > 0; n--) this.changeLevel(factor < 1 ? -1 : 1, { glide: true });
+    }
+    wheelSteps(factor, size = WHEEL_FLOOR) {
+        const turn = Math.log(factor), run = Math.sign(turn) === Math.sign(this._zoomRun || 0) ? this._zoomRun + turn : turn, steps = Math.trunc(run / size); this._zoomRun = run - steps * size; return steps;
+    }
+    zoomFloors(factor, anchor) {
+        const rig = this.scene.rig, inward = factor < 1, at = rig.distanceTarget, fit = this.floorDistance(), near = this.buildingsInView(), now = performance.now(); if (factor === 1) return; if (now - (this._floorAt || 0) < FLOOR_PAUSE) { this._zoomRun = 0; return; }
+        if (inward ? at > fit * 1.02 : at < fit * 0.98) { this._zoomRun = 0; this.scene.zoom(inward ? Math.max(factor, fit / at) : Math.min(factor, fit / at), anchor); return; }
+        const mission = this.battle.mission, next = near.length && !(inward && (this.floorHeld || this.levelSource === 'unit' || at < fit * 0.98)) ? nextStop(mission, this.cutLevel, inward ? -1 : 1, near) : null;
+        if (next && !(inward && next.deep)) {
+            if (!this.wheelSteps(factor, WHEEL_STOP)) return;
+            this._floorAt = now; this._zoomRun = 0; this.chooseFloor(next.cut, { wheel: true }); return;
+        }
+        this._zoomRun = 0; this.scene.zoom(factor, anchor); if (!inward && rig.distanceTarget >= rig.farthest() - 0.5 && Number.isFinite(this.cutLevel)) this.chooseFloor(Infinity, { wheel: true });
+    }
+    floorBuilding() { const b = this.buildingsInView(6)[0]; return b && !b.buried ? b : null; }
+    floorDistance() { const rig = this.scene.rig, b = this.floorBuilding(), high = b && !Number.isFinite(this.cutLevel) ? Math.max(0, b.floors.at(-1) - (rig.glide?.to || rig.target).y) * 1.1 : 0; return Math.min(rig.farthest() - 2, rig.fitDistance(b) + high); }
+    floorHeight(stop) {
+        const t = this.scene.rig.glide?.to || this.scene.rig.target, view = this.buildingView, under = view?.under && view.byId?.get(view.under.id), b = under || this.floorBuilding(), level = under ? view.under.level : b && view?.levels?.get(b.id);
+        if (b && level !== undefined) return b.floors[level]; return stop?.floor ?? this.voxelView?.groundTop?.(t.x, t.z) ?? null;
     }
     lookedUnder(units) {
         const store = this.battle.store; this.underDecks = []; if (!store.overhead?.length || !Number.isFinite(this.cutLevel) || this.options.buildingView === 'exterior') return '';
@@ -948,22 +967,32 @@ export class Game {
         const at = this.scene.rig.glide?.to || this.scene.rig.target, gap = b => Math.hypot(Math.max(b.x0 - at.x, 0, at.x - b.x0 - b.w), Math.max(b.y0 - at.z, 0, at.z - b.y0 - b.d));
         return this.battle.mission.buildings.filter(b => !b.within && b.floors && gap(b) <= reach).sort((a, b) => gap(a) - gap(b));
     }
-    chooseFloor(top, { glide = false } = {}) {
+    chooseFloor(top, { glide = false, wheel = false } = {}) {
         if (!floorCutLevels(this.battle.mission).includes(top)) return;
-        this.levelLocked=true;this.levelSource='manual';
+        this.levelLocked=true;this.levelSource='manual';this.floorHeld = !wheel && Number.isFinite(top);
         if(this.options.buildingView==='exterior')this.options.buildingView='auto';
         const meta = this.battle.mission.meta;
-        const stop = meta?.build ? floorStops(this.battle.mission).find(q => q.cut === top) : null;
-        const height = stop?.floor != null ? Math.max(1, stop.floor + 0.6) : Number.isFinite(top) ? Math.max(1, top - 2) : meta?.lab ? meta.cutLevels.at(-2) + 1 : null;
-        if (height != null) {
-            const rig = this.scene.rig;
-            if (!glide) rig.glide = null;
-            const target = top < this.cutLevel ? Math.min(height, rig.target.y) : height;
-            if (rig.glideYTo) rig.glideYTo(target);
-            else rig.target.y = target;
+        if (meta?.build) { this.setLevel(top); this.frameFloor(top); }
+        else {
+            const height = Number.isFinite(top) ? Math.max(1, top - 2) : meta?.lab ? meta.cutLevels.at(-2) + 1 : null;
+            if (height != null) {
+                const rig = this.scene.rig;
+                if (!glide) rig.glide = null;
+                const target = top < this.cutLevel ? Math.min(height, rig.target.y) : height;
+                if (rig.glideYTo) rig.glideYTo(target);
+                else rig.target.y = target;
+            }
+            this.setLevel(top);
         }
-        this.setLevel(top);this.refreshRange();this.hoverPick=null;this.hoverCell=null;
+        this.refreshRange();this.hoverPick=null;this.hoverCell=null;
         this.hud?.tutorial?.onUiAction?.('changeFloor', top);
+    }
+    frameFloor(top) {
+        const rig = this.scene.rig, stop = floorStops(this.battle.mission).find(q => q.cut === top), y = this.floorHeight(stop), b = this.floorBuilding(), fit = this.floorDistance();
+        if (rig.distanceTarget < fit) rig.distanceTarget = fit;
+        const to = (rig.glide?.to || rig.target).clone(); if (y != null) to.y = Math.max(1, y + 0.6);
+        if (b && Number.isFinite(top) && fit < rig.farthest() - 2.5 && to.x > b.x0 - 1 && to.x < b.x0 + b.w + 1 && to.z > b.y0 - 1 && to.z < b.y0 + b.d + 1) { to.x = b.x0 + b.w / 2; to.z = b.y0 + b.d / 2; }
+        rig.targetYTarget = null; rig.glideTo(to, 9);
     }
 
     defaultAimPoint(u) {
@@ -1643,7 +1672,7 @@ export class Game {
                 return;
             }
             if (['w', 's', 'arrowup', 'arrowdown'].includes(key)) { e.preventDefault(); return; }
-            if (['pageup', 'pagedown', 'v'].includes(key)) { e.preventDefault(); return; }
+            if (['pageup', 'pagedown', 'x', 'z', 'v'].includes(key)) { e.preventDefault(); return; }
             if (key === 'q' || key === 'e') { e.preventDefault(); if (this.canAct()) this.turnAimCamera(key === 'q' ? -90 : 90); return; }
             if (key === 'tab') { e.preventDefault(); this.cycleTarget(e.shiftKey ? -1 : 1); return; }
         }
@@ -1652,8 +1681,8 @@ export class Game {
         switch (key) {
             case 'q': this.scene.rotate(-1); this.hud?.tutorial?.onUiAction?.('rotateCamera'); break;
             case 'e': this.scene.rotate(1); this.hud?.tutorial?.onUiAction?.('rotateCamera'); break;
-            case 'pageup': this.changeLevel(1); break;
-            case 'pagedown': this.changeLevel(-1); break;
+            case 'x': case 'pageup': this.changeLevel(1); break;
+            case 'z': case 'pagedown': this.changeLevel(-1); break;
             case 'tab': e.preventDefault(); this.cycleUnit(e.shiftKey ? -1 : 1); this.hud?.tutorial?.onUiAction?.('nextReady'); break;
             case 'enter': case ' ': e.preventDefault(); if (this.mode.kind === 'shoot') this.confirmFire(); else if (key === ' ') { if (u && this.canAct() && this.controllable(u)) this.intent({ type: 'wait' }); } else this.endTurn(); break;
             case 'backspace': case 'escape': this.cancel(); break;

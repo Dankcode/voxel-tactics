@@ -13,9 +13,11 @@ The bar at the bottom is gone. A thin circle surrounds the selected soldier. Lin
 | Skills, below | Waist | Keeps the menu open | Skills, scan, strike, formation, skip action |
 
 - Doors, breaching, picking up and extracting take the top of the inner ring, only when they can be used.
-- Pointing at Bag or Skills folds out its items. The circle has a radius of 108 to 188 pixels, depending on zoom (`rings`). Fire mode is changed in the aim view. Keys 1 to 9 work as before. The circle follows the zoom, fades when the pointer is far away and disappears while a soldier walks or aims.
+- Pointing at Bag or Skills folds out its items. The circle has a radius of 156 to 248 pixels, depending on zoom (`rings`). Fire mode is changed in the aim view. Keys 1 to 9 work as before. The circle follows the zoom.
+- The big ring sits on the soldier only while he is in focus: for 2 seconds after choosing him, and while the pointer is on him or inside the ring. When the pointer leaves, or the camera moves away from him, the lines go, the ring shrinks and slides to its corner, where it stays put.
+- While you place overwatch, a throw or a skill, and while a soldier walks, the ring is in its corner too. The crosshair in its middle brings the camera back to the soldier.
+- Settings > "Soldier menu, when away from the soldier" sets the corner: bottom left (standard), bottom centre, bottom right, top left, top right. It is remembered.
 - The ground inside the circle and between the segments stays clickable.
-- While you choose a target, only the menu you came from stays.
 - `Finish Turn` is a circle at the bottom right. Settings, speed, manual and menu are small circles at the top right.
 - No boxes any more behind the soldier line, the aim panel, tips, messages and the formation and breach lists.
 

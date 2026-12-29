@@ -4,11 +4,11 @@ const DEG = Math.PI / 180;
 export const FOV = 38;
 const TACTICAL_PITCH = 45 * DEG;
 const ORTHO_PITCH = TACTICAL_PITCH;
-export const MIN_DIST = 8, MAX_DIST = 32, DEFAULT_DIST = 27;
+export const MIN_DIST = 8, MAX_DIST = 38, EDGE_DIST = 32, DEFAULT_DIST = 27;
 const PITCH_MIN = 14 * DEG, PITCH_MAX = 85 * DEG;
 const VH_PER_DIST = 22 / 36;
 const STEP = Math.PI / 2, BASE = Math.PI / 4;
-const MARGIN = 0;
+const MARGIN = 0, FIT_MIN = 18, FIT_ROOM = 1.14, FIT_ANY = 22;
 export const edgePad = n => Math.min(6, Math.max(0, n * 0.12));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -39,6 +39,13 @@ export class CameraRig {
     toggleMode() { this.setMode(this.isOrtho ? 'perspective' : 'ortho'); return this.mode; }
     setAspect(a) { this.aspect = a; this.apply(); }
     setBounds(w, d) { this.bounds = { w, d }; this.clamp(); }
+
+    farthest({ x, z } = this.glide?.to || this.target) { const b = this.bounds; if (!b) return MAX_DIST; const rim = Math.min(x, z, b.w - x, b.d - z); return EDGE_DIST + (MAX_DIST - EDGE_DIST) * clampN((rim - 14) / 12, 0, 1); }
+    fitDistance(b) {
+        if (!b) return FIT_ANY; const c = Math.abs(Math.cos(this.yawTarget)), s = Math.abs(Math.sin(this.yawTarget)), across = b.w * c + b.d * s, along = b.w * s + b.d * c, tall = 2 * Math.tan(FOV * DEG / 2);
+        return clampN(Math.max(across / (tall * Math.max(0.6, this.aspect)), along * Math.sin(this.pitch()) / tall) * FIT_ROOM + along * Math.cos(this.pitch()) * 0.18, FIT_MIN, this.farthest() - 2);
+    }
+    rideGround(x, z) { const from = this.ground?.(x, z) ?? this.lastGround, to = this.ground?.(this.target.x, this.target.z); if (to != null) this.lastGround = to; if (from == null || to == null) return; this.target.y += to - from; if (this.targetYTarget != null) this.targetYTarget += to - from; }
 
     get viewHeight() { return this.distance * VH_PER_DIST; }
     set viewHeight(h) { this.distance = this.distanceTarget = clampN(h / VH_PER_DIST, MIN_DIST, MAX_DIST); }
@@ -117,12 +124,13 @@ export class CameraRig {
 
     zoom(f, anchor = null) {
         const prev = this.distanceTarget;
-        this.distanceTarget = clampN(prev * f, MIN_DIST, MAX_DIST);
+        this.distanceTarget = clampN(prev * f, MIN_DIST, this.farthest());
         if (anchor && this.distanceTarget < prev) {
             const k = 1 - this.distanceTarget / prev;
             const dest = this.glide ? this.glide.to.clone() : this.target.clone();
             dest.x += (anchor.x - dest.x) * k;
             dest.z += (anchor.z - dest.z) * k;
+            if (this.targetYTarget != null) dest.y = this.targetYTarget;
             if (this.bounds) {
                 dest.x = clampN(dest.x, edgePad(this.bounds.w) - MARGIN, this.bounds.w - edgePad(this.bounds.w) + MARGIN);
                 dest.z = clampN(dest.z, edgePad(this.bounds.d) - MARGIN, this.bounds.d - edgePad(this.bounds.d) + MARGIN);
@@ -146,9 +154,10 @@ export class CameraRig {
     }
     moveBy(right, forward) {
         const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+        const { x, z } = this.target;
         this.target.x += cy * right - sy * forward;
         this.target.z += -sy * right - cy * forward;
-        this.clamp();
+        this.clamp(); this.rideGround(x, z);
     }
     glideTo(v, speed = 6) { this.glide = { to: v.clone(), speed }; }
     clamp() {
@@ -182,7 +191,7 @@ export class CameraRig {
         const ix = this.panIntent.x, iz = this.panIntent.y, n = Math.hypot(ix, iz) > 1 ? Math.hypot(ix, iz) : 1;
         const want = this._tmp.set((cy * ix - sy * iz) / n, 0, (-sy * ix - cy * iz) / n).multiplyScalar(speed);
         this.panVel.lerp(want, ease(ix || iz ? 10 : 14, dt));
-        if (this.panVel.lengthSq() > 1e-6) { this.target.addScaledVector(this.panVel, dt); this.clamp(); }
+        if (this.panVel.lengthSq() > 1e-6) { this.distanceTarget = Math.min(this.distanceTarget, this.farthest(this.target)); const { x, z } = this.target; this.target.addScaledVector(this.panVel, dt); this.clamp(); this.rideGround(x, z); }
         else this.panVel.set(0, 0, 0);
         if (this.glide) {
             this.target.lerp(this.glide.to, ease(this.glide.speed, dt));

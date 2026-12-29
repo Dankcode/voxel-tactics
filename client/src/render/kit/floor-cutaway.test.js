@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {floorCutLevels,zoomCutLevel} from '../FloorCutaway.js';
-import {CameraRig} from '../CameraRig.js';
+import { CameraRig, MAX_DIST } from '../CameraRig.js';
 import {Game} from '../../Game.js';
 import {VoxelStore} from '../../../../shared/voxel/VoxelStore.js';
 test('zoom depth traverses roof, third, second and first floors on an elevated datum',()=>{
@@ -137,4 +137,19 @@ test('descending from an automatic upper cut cancels a rising camera without lif
     rig.target.y = 11;
     game.changeLevel(-1);
     assert.equal(rig.targetYTarget,8);
+});
+
+test('the wheel keeps a whole floor in view while floors change, and only then moves closer', () => {
+    const house = { id: 'h', x0: 10, y0: 10, w: 14, d: 10, storeys: 3, floors: [1.2, 4.4, 7.6, 10.8] }, mission = { meta: { build: true, streetDatum: 0 }, buildings: [house] }, rig = new CameraRig(16 / 9), levels = new Map();
+    rig.target.set(17, 1.2, 15); rig.distance = rig.distanceTarget = MAX_DIST; let clock = 0;
+    const g = Object.assign(Object.create(Game.prototype), { battle: { mission, store: {} }, options: { buildingView: 'auto' }, cutLevel: Infinity, scene: { rig, zoom: (f, a) => rig.zoom(f, a) }, buildingView: { levels }, voxelView: { groundTop: () => 1.2 }, refreshRange() {},
+        setLevel(top) { this.cutLevel = top; levels.clear(); if (Number.isFinite(top)) levels.set('h', house.floors.findLastIndex(f => f < top - 0.5)); } });
+    const now = performance.now; performance.now = () => clock; const seen = [], turn = f => { clock += 400; g.zoomMap(f, null); rig.update(0); rig.glide = null; seen.push([levels.get('h') ?? 'roof', Math.round(rig.distanceTarget)]); };
+    try {
+        for (let i = 0; i < 14; i++) turn(0.77);
+        const floors = seen.filter(([l]) => l !== 'roof'), first = floors.findIndex(([l]) => l === 0), fit = Math.round(rig.fitDistance(house));
+        assert.deepEqual([...new Set(floors.map(([l]) => l))], [2, 1, 0]); assert.ok(floors.slice(0, first + 1).every(([, d]) => d >= fit), 'every floor is first shown from far enough'); assert.equal(rig.distanceTarget, 8);
+        g.changeLevel(1); assert.equal(levels.get('h'), 1); assert.ok(rig.distanceTarget >= fit - 1, 'a floor key moves the camera back'); clock += 400; g.zoomMap(0.77, null); assert.equal(levels.get('h'), 1, 'after a floor key the wheel stays on that floor');
+        for (let i = 0; i < 14; i++) turn(1.3); assert.equal(g.cutLevel, Infinity); assert.equal(rig.distanceTarget, MAX_DIST);
+    } finally { performance.now = now; }
 });

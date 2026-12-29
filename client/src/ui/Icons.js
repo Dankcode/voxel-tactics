@@ -14,6 +14,7 @@ export const ICONS = {
     melee: svg('<path d="M14.5 3.5l6 0 0 6-10 10-6-6z"/><path d="M4 20l3-3M7 14l3 3"/>'),
     grenade: svg('<circle cx="11" cy="14" r="6"/><path d="M11 8V5h3l2 2"/><path d="M17 4l2-1M18 7h2"/>'),
     overwatch: svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+    aim: svg('<circle cx="12" cy="12" r="6"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>'),
     reload: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
     ability: svg('<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z"/>'),
     formation: svg('<path d="M4 17l4-4 4 4 4-4 4 4"/><path d="M4 11l4-4 4 4 4-4 4 4"/>'),

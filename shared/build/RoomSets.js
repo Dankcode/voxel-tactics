@@ -78,6 +78,10 @@ const turn = { n: 0, e: 90, s: 180, w: -90 };
 const sizeOf = kind => PROPS[kind].size;
 const box = (x, y, kind, yaw) => { const [w, d] = sizeOf(kind), t = yaw * Math.PI / 180, c = Math.abs(Math.cos(t)), n = Math.abs(Math.sin(t)), a = (w * c + d * n) / 2, b = (w * n + d * c) / 2; return [x - a, y - b, x + a, y + b]; };
 
+export const GRID = [-0.42, 0, 0.42].flatMap(u => [-0.42, 0, 0.42].map(v => [u, v]));
+export function overGap({ kind, x, y, yaw = 0 }, gap, wide = 1) {
+    const [w, d] = PROPS[kind]?.size || [0.6, 0.6], a = yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return GRID.map(([u, v]) => [u * wide, v * wide]).filter(([u, v]) => gap(x + u * w * c - v * d * s, y + u * w * s + v * d * c)).length;
+}
 function blockers(b, level, floors, areaAt, anchorOf) {
     const f = floors[level], doors = [], panes = [], solid = [], walls = [];
     for (const o of b.openings || []) if ((o.level || 0) === level) {
@@ -100,11 +104,11 @@ function blockers(b, level, floors, areaAt, anchorOf) {
     return { ways: zones(b, level), doors, panes, solid, walls, area: areaAt(level) };
 }
 
-export function layoutRoom(b, room, floors, areaAt, anchorOf, taken = []) {
+export function layoutRoom(b, room, floors, areaAt, anchorOf, taken = [], gap = () => false) {
     const set = ROOM_SETS[room.set]; if (!set) return [];
     const level = room.level || 0, k = blockers(b, level, floors, areaAt, anchorOf), out = [], { x, y, w, d } = room, own = [...taken];
     const inside = (px, py) => G.pointInArea(k.area, px, py), backed = (px, py, n) => !inside(px + n[0] * 0.45, py + n[1] * 0.45) || k.walls.some(([a, e]) => { const L = G.dist(a, e), t = ((px - a[0]) * (e[0] - a[0]) + (py - a[1]) * (e[1] - a[1])) / L / L; return t > -0.02 && t < 1.02 && G.dist(G.lerp(a, e, t), [px, py]) < 0.4; });
-    const free = (q, tall, gap = 0.05) => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]], [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2]].every(p => inside(...p)) && !k.solid.some(s => hit(q, s)) && !own.some(s => hit(q, s, gap)) && !k.ways.some(o => hit(q, o)) && !(tall && k.panes.some(o => hit(q, [o.p[0] - o.w / 2, o.p[1] - o.w / 2, o.p[0] + o.w / 2, o.p[1] + o.w / 2]) && Math.min(Math.abs(q[0] - o.p[0]), Math.abs(q[2] - o.p[0]), Math.abs(q[1] - o.p[1]), Math.abs(q[3] - o.p[1])) < 0.5));
+    const free = (q, tall, near = 0.05) => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]], [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2]].every(p => inside(...p)) && GRID.every(([u, v]) => !gap((q[0] + q[2]) / 2 + u * (q[2] - q[0]), (q[1] + q[3]) / 2 + v * (q[3] - q[1]))) && !k.solid.some(s => hit(q, s)) && !own.some(s => hit(q, s, near)) && !k.ways.some(o => hit(q, o)) && !(tall && k.panes.some(o => hit(q, [o.p[0] - o.w / 2, o.p[1] - o.w / 2, o.p[0] + o.w / 2, o.p[1] + o.w / 2]) && Math.min(Math.abs(q[0] - o.p[0]), Math.abs(q[2] - o.p[0]), Math.abs(q[1] - o.p[1]), Math.abs(q[3] - o.p[1])) < 0.5));
     const sides = { n: { from: [x, y], u: [1, 0], n: [0, -1], L: w }, s: { from: [x, y + d], u: [1, 0], n: [0, 1], L: w }, w: { from: [x, y], u: [0, 1], n: [-1, 0], L: d }, e: { from: [x + w, y], u: [0, 1], n: [1, 0], L: d } };
     const cells = []; for (let cy = Math.floor(y); cy < y + d; cy++) for (let cx = Math.floor(x); cx < x + w; cx++) if (inside(cx + 0.5, cy + 0.5)) cells.push([cx, cy]);
     const cut = extra => {
@@ -143,7 +147,7 @@ export function layoutRoom(b, room, floors, areaAt, anchorOf, taken = []) {
             const face = item.faces && placed.get(item.faces); let yaw = item.yaw, px = x + w * item.spot[0] + (item.shift?.[0] || 0), py = y + d * item.spot[1] + (item.shift?.[1] || 0);
             if (face) { const a = (face.yaw - 180) * Math.PI / 180, back = 2.5; px = face.x + Math.sin(a) * back * 1; py = face.y - Math.cos(a) * back; yaw = face.yaw + 180; }
             const [iw, id] = sizeOf(item.kind), flat = Math.round(yaw / 90) % 2 === 0; if (PROPS[item.kind].mat) { px = snap(px, flat ? iw : id); py = snap(py, flat ? id : iw); }
-            if (!PROPS[item.kind].mat) { if (inside(px, py) && (/rug|papers|debris|cracks|cordon/.test(item.kind) || !own.some(q => px > q[0] - 0.2 && px < q[2] + 0.2 && py > q[1] - 0.2 && py < q[3] + 0.2))) drop(item, item.id, px, py, yaw); continue; }
+            if (!PROPS[item.kind].mat) { const to = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]].find(([dx, dy]) => inside(px + dx, py + dy) && !overGap({ kind: item.kind, x: px + dx, y: py + dy, yaw }, gap, 1.35)); if (!to) continue; px += to[0]; py += to[1]; if (inside(px, py) && (/rug|papers|debris|cracks|cordon/.test(item.kind) || !own.some(q => px > q[0] - 0.2 && px < q[2] + 0.2 && py > q[1] - 0.2 && py < q[3] + 0.2))) drop(item, item.id, px, py, yaw); continue; }
             for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0]]) if (free(box(px + dx, py + dy, item.kind, yaw), sizeOf(item.kind)[2] > 1.2) && roomy(box(px + dx, py + dy, item.kind, yaw))) { drop(item, item.id, px + dx, py + dy, yaw); break; }
         }
     }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyEdits, emptyMap } from './Edit.js';
+import { compileMap } from './Compile.js';
 import { missionFromMap, reviewMap } from './Mission.js';
 import { makeMap, MAP_THEMES } from './MapMaker.js';
 import { existsSync } from 'node:fs';
@@ -203,5 +204,15 @@ test('large facilities: big halls, several ways in, stairs, roof access and noth
     for (const [id, make] of Object.entries(FACILITIES)) for (const seed of [7, 91]) {
         const b = make(c(seed)), [w, d] = b.size, doc = Object.assign(plain(b), { id: 'f', x: 6, y: 8, rot: 0 }), map = emptyMap({ id: 'f', name: id, width: 64, depth: 48, surface: 'concrete', buildings: [doc] }); map.spawns = { player: [[3, 45]], enemy: [], squads: 0 };
         assert.ok(w >= 40 && w * d >= 800, `${id} ${w} x ${d}`); assert.deepEqual(errors(map), [], id); const doors = b.openings.filter(o => !(o.level > 0) && /door|roller/.test(o.kind)).length; assert.ok(doors >= 5, `${id} has ${doors} doors`); assert.ok(b.stairs.length >= 3, id); assert.ok(b.ladders.length >= 1, id);
+    }
+});
+
+test('nothing stands over a hatch, a stairwell or a roof edge', () => {
+    const building = { id: 'b', x: 2, y: 2, rot: 0, h: 0.2, levels: [{ height: 3.2 }, { height: 3.2 }], blocks: [{ id: 'a', shape: 'box', x: 0, y: 0, w: 16, d: 11 }], hatches: [{ id: 'hole', shape: 'box', x: 6, y: 3.5, w: 5, d: 3.5, level: 1 }], stairs: [], openings: [], walls: [], props: [{ id: 'over', kind: 'sandbags', x: 8.5, y: 5.2, yaw: 0, level: 1 }, { id: 'edge', kind: 'sandbags', x: 8.5, y: 6.8, yaw: 0, level: 1 }], roof: { kind: 'flat' } };
+    for (const set of ['meeting', 'canteen', 'store']) {
+        const map = { ...emptyMap({ id: 'hole', name: 'Hole' }), width: 22, depth: 18, buildings: [{ ...building, rooms: [{ id: 'r', set, x: 0, y: 0, w: 16, d: 11, level: 1 }] }] }, done = compileMap(map), low = done.buildings[0].floors[1];
+        const over = [...done.decor.filter(d => !d.ceiling && !d.hang), ...done.parts.filter(p => p.kind === 'prop')].filter(d => Math.abs(d.model.at[2] - low) < 0.2 && d.model.at[0] > 8 && d.model.at[0] < 13 && d.model.at[1] > 5.5 && d.model.at[1] < 9);
+        assert.deepEqual(over.map(d => d.ref), []); assert.ok(done.warnings.some(w => /props\/over/.test(w.ref) && /left out/.test(w.text)));
+        assert.ok(done.parts.some(p => /props\/edge/.test(p.ref)), 'what stands at the edge steps back instead');
     }
 });
