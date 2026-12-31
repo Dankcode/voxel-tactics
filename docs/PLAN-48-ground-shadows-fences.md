@@ -25,13 +25,28 @@ costing performance. Later the same day: rails go through other objects; edges s
 | Rail or board fence runs into a wall, door, window, roof, stair or thick post | Ends there and goes on behind it; stretches under 0.3 m are left out |
 | Two rails on the same line | One stays |
 | Furniture more than 0.12 m inside a wall, post, stair or other furniture | Moves out by up to 0.5 m, with what stands on it; if that is not enough it is left out. The smaller piece gives way, large pieces and landmarks always stay |
-| Furniture in a guard rail | Left out |
+| A rail or fence that runs through a house below or above its ground | Ends at the house |
 | Slim porch posts in the line of a rail, fallen rubble | Stay |
 
 Before and after on 102 maps: rails 741 to 211, of which 196 are slim porch posts; furniture 114 to 9, 6 of them touching fallen rubble.
 
 The edge stones of pools, terraces and kerbs now meet in a mitre at the corners (`edges` in `PartMesh.js`). Before, each side ended
 square and left a hole of 0.3 m in the corner.
+
+## Objects and rails
+
+`shared/build/RailRoom.js`, right after the step above. It covers every object, with or without cover, against every rail: terraces,
+balconies, roofs, fences, stair handrails and stone stair sides.
+
+- `Footprints.js` holds the true outline of all 222 model pieces in steps of 0.5 m height, taken from the models in all random sizes. So a
+  tree whose crown reaches a balcony counts, a trunk beside a wall does not. A new object without an entry uses its size in the catalogue.
+- An object in a rail steps aside to the nearest free spot: up to 1.6 m, trees 2.8 m. It must stand on the same floor, not block a door and
+  not touch anything else. Things on top of it and its light come along. Trees and rugs may also shrink to 70 %.
+- No free spot: it is left out. Sandbags, barriers, barricades and rubble stay, they are blockades that tell a story. Large story pieces
+  (roots, buttresses, tracks, portals) stay and open the rail.
+
+Measured with the real models on 102 maps: 74 contacts before, 1 after (the portal in the metro, on purpose). 2 of about 24,000 objects had
+no room and were left out.
 
 ## Shadows at the ground
 
@@ -46,4 +61,4 @@ square and left a hole of 0.3 m in the corner.
 
 Measured on three maps with software rendering: 2 to 4 % per frame, 1 to 2 % more triangles.
 
-Tests: `fences.test.js`, `overlaps.test.js`, `contact-shade.test.js`.
+Tests: `fences.test.js`, `overlaps.test.js`, `railroom.test.js`, `contact-shade.test.js`.

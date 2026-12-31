@@ -1,1 +1,1 @@
-export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: 'f259f8664f1a7c35409571ebb71e4fd7d470f065504fec4a3e967edd132dd326' });
+export const CONTENT_CONTRACT = Object.freeze({ protocol: 2, content: 'b8068ab2eefc21864a1ad9971bedbe2f09e64b540ea306535bebec3f9ee71c2f' });
