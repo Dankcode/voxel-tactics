@@ -118,6 +118,7 @@ export function litByGrid(m) {
     return m;
 }
 
+const AROUND = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.41], [1, -1, 1.41], [-1, 1, 1.41], [-1, -1, 1.41]], REACH = 5, CLOSED = 0.62;
 export class LightGrid {
     constructor(w, h, d) {
         this.size = [w, h, d]; this.data = new Uint8Array(w * h * d * 4);
@@ -130,9 +131,17 @@ export class LightGrid {
         for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) { let sky = 1; for (let z = h - 1; z >= 0; z--) { raw[at(x, y, z)] = sky; if (sky && solid(x, y, z)) sky = 0; } }
         for (let y = 0; y < d; y++) for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) { if (raw[at(x, y, z)]) { open[at(x, y, z)] = 255; continue; } let n = 0; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + i >= 0 && y + j >= 0 && x + i < w && y + j < d && raw[at(x + i, y + j, z)] && !solid(x, y, z)) n++; open[at(x, y, z)] = Math.min(150, n * 75); }
     }
+    enclose(solid) {
+        const [w, h, d] = this.size, first = !this.tops, was = this.tops, tops = new Uint8Array(w * d); this.shut ||= new Uint8Array(w * h * d); const full = new Uint8Array(w * d * h); let x0 = w, y0 = d, x1 = -1, y1 = -1;
+        for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) { let z = 0; for (let k = h - 1; k >= 0; k--) if (solid(x, y, k)) { full[(k * d + y) * w + x] = 1; if (!z) z = k + 1; } tops[y * w + x] = z; if (first || was[y * w + x] !== z) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
+        this.tops = tops; for (let y = Math.max(0, y0 - REACH); y <= Math.min(d - 1, y1 + REACH); y++) for (let x = Math.max(0, x0 - REACH); x <= Math.min(w - 1, x1 + REACH); x++) {
+            let peak = tops[y * w + x]; for (const [dx, dy] of AROUND) for (let s = 1; s <= REACH; s++) { const px = x + dx * s, py = y + dy * s; if (px >= 0 && py >= 0 && px < w && py < d && tops[py * w + px] > peak) peak = tops[py * w + px]; }
+            for (let z = 0; z < h; z++) { if (z >= peak) { this.shut[(y * h + z) * w + x] = 0; continue; } const i = (y * h + z) * w + x, under = z < tops[y * w + x]; let sum = 0; for (const [dx, dy, len] of AROUND) { let most = 0; for (let s = 1; s <= (under ? 2 : REACH); s++) { const px = x + dx * s, py = y + dy * s; if (px < 0 || py < 0 || px >= w || py >= d) break; const up = under ? (full[(z * d + py) * w + px] ? 1.6 : 0) : tops[py * w + px] - z; if (up > 0) { const t = up / (s * len); most = Math.max(most, t / Math.sqrt(1 + t * t)); if (under) break; } } sum += most; } this.shut[i] = Math.min(255, sum / AROUND.length * (under ? 170 : 320)); }
+        }
+    }
     fill(at) {
-        const [w, h, d] = this.size, a = this.data, open = this.open; let i = 0;
-        for (let y = 0; y < d; y++) for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) { const c = at(x, y, z); a[i++] = Math.min(255, c[0] * 127.5); a[i++] = Math.min(255, c[1] * 127.5); a[i++] = Math.min(255, c[2] * 127.5); a[i] = open ? open[i >> 2] : 255; i++; }
+        const [w, h, d] = this.size, a = this.data, open = this.open, shut = this.shut; let i = 0;
+        for (let y = 0; y < d; y++) for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) { const v = at(x, y, z), n = shut?.[i >> 2] || 0, k = n ? 1 - n / 255 * CLOSED * (1 - Math.max(0, Math.min(1, (Math.max(v[0], v[1], v[2]) - 0.66) * 2.5))) : 1, c = n ? [v[0] * k, v[1] * k, v[2] * k] : v; a[i++] = Math.min(255, c[0] * 127.5); a[i++] = Math.min(255, c[1] * 127.5); a[i++] = Math.min(255, c[2] * 127.5); a[i] = open ? open[i >> 2] : 255; i++; }
         this.texture.needsUpdate = true;
     }
     use() { uniforms.uLight.value = this.texture; uniforms.uLightSize.value.set(...this.size); uniforms.uLightOn.value = 1; }

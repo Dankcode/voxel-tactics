@@ -48,6 +48,16 @@ balconies, roofs, fences, stair handrails and stone stair sides.
 Measured with the real models on 102 maps: 74 contacts before, 1 after (the portal in the metro, on purpose). 2 of about 24,000 objects had
 no room and were left out.
 
+## Underground walls showing at the surface
+
+Three causes, all in how walls and ground edges are drawn (`PartMesh.js`), so the fix holds for every map:
+
+- The top of an outer wall lay exactly level with the floor above it, both flickered. It now ends 3 cm lower, and below the ground outside
+  if that is lower (`UNDER`, `sunk`).
+- The trim and base band of an underground wall stuck out through the pavement. Walls whose top is in the ground have none.
+- Every pit in the ground got edge stones, even when a floor closes it. They are only drawn at a real drop or beside a house wall
+  (`lidded` in `BuildView.js`).
+
 ## Shadows at the ground
 
 `client/src/build/Contact.js`. Nothing is computed per frame: the shadows are built into the meshes when a map loads.

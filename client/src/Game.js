@@ -1,3 +1,5 @@
+import { contactUniform } from './build/Contact.js';
+import { skyAt } from '../../shared/build/Hours.js';
 import { plainView } from './ui/GraphicsStop.js';
 import { applyScheme, TINT } from './ui/Palette.js';
 import { Pace } from './render/Pace.js';
@@ -249,10 +251,11 @@ export class Game {
         this.cameraDirector.store = store;
 
         const meta = this.battle.mission.meta || {}, profile = themeProfile(meta.plot?.family, meta.theme);
-        const timeOfDay = meta.timeOfDay || meta.lighting || 'day', lightTweaks = { ...themeLighting(profile, timeOfDay), ...(meta.sky || {}) }, gloom = WEATHERS[meta.hazards?.weather]?.dark;
+        const timeOfDay = meta.timeOfDay || meta.lighting || 'day', lightTweaks = { ...themeLighting(profile, timeOfDay), ...skyAt(meta.sky, timeOfDay) }, gloom = WEATHERS[meta.hazards?.weather]?.dark;
         if (gloom && lightTweaks.sunI) lightTweaks.sunI *= gloom ** 3;
         if (!this.options.lighting) this.scene.setLighting(timeOfDay, Object.keys(lightTweaks).length ? lightTweaks : null);
         if (meta.build || meta.kind === 'build') { const bright = Math.min(1.1, 0.35 + (lightTweaks.sunI ?? 1.2) * 0.32); this.scene.setHaze?.(WEATHERS[meta.hazards?.weather]?.haze || null, meta.brief ? meta.sky?.fog ?? null : null, bright); const out = this.battle.mission.map?.outside; this.scene.setHorizon?.(!['void', 'dark', 'roofs'].includes(out), out === 'dark' ? null : lightTweaks, { seed: meta.seed || 0, weather: meta.hazards?.weather || null }); }
+        contactUniform.value = ['night', 'night-ops', 'noir', 'dusk', 'dawn'].includes(timeOfDay) ? 1.2 : 1;
         this.atmosphere.setPlace(meta.hazards?.weather || null, WEATHERS[meta.hazards?.weather]?.haze || null, (meta.streetDatum ?? store.datum ?? 0) + 1);
         this.lanterns.setMode(meta.lightMode || profile.lightMode);
         if (this.voxelView.solids) await Promise.race([this.voxelView.solids, new Promise(r => setTimeout(r, 6000))]);

@@ -23,3 +23,12 @@ test('edge stones meet in a mitre at every corner of a pool and end square where
     const all = top(() => 0), has = (l, x, y) => l.filter(p => p[0] === x && p[1] === y).length; assert.equal(all.length, 16); for (const [x, y] of [[1.7, 1.7], [1.7, 4.3], [4.3, 4.3], [4.3, 1.7]]) assert.equal(has(all, x, y), 2);
     const part = top((x) => (x > 3.9 ? 2 : 0)); assert.ok(has(part, 4, 1.7) && has(part, 4, 4.3) && !has(part, 4.3, 1.7));
 });
+test('an underground wall ends below the ground and floor over it, and a covered pit has no edge stones', () => {
+    const looks = () => new Proxy({}, { get: () => ({}) }), line = [[[0, 0], [2, 0], [2, 0.2], [0, 0.2]]], tops = ground => { const bufs = new Buffers(); new PartPainter(looks, { size: [10, 10], map: {}, groundTop: () => ground, footing: () => 0, wallEnd: () => 'joined', roomStyle: () => null }).paint(bufs, { kind: 'wall', look: 'wall', outer: true, hp: 1, maxHp: 1, level: 0, h0: 1, h1: 5.2, line }); return Math.max(...[...bufs.map.values()].flatMap(b => b.pos.filter((_, i) => i % 3 === 1))); };
+    assert.ok(tops(5.12) < 5.1); assert.ok(tops(1) > 5.1 && tops(1) < 5.2);
+    const ring = [[2, 2], [2, 4], [4, 4], [4, 2]], edge = lid => { const bufs = new Buffers(); new PartPainter(looks, { size: [10, 10], map: {}, groundTop: () => 0, footing: () => 0, lidded: () => lid }).paint(bufs, { kind: 'ground', look: 'paving', top: 2, solids: [], outline: [[ring]] }); return bufs.map.has('coping'); }; assert.ok(edge(false)); assert.ok(!edge(true));
+});
+test('shadow strips on a curved wall meet without a gap', () => {
+    const at = a => [Math.cos(a) * 5, Math.sin(a) * 5], inn = a => [Math.cos(a) * 4.8, Math.sin(a) * 4.8], line = [0, 1, 2].map(i => [at(i * 0.1), at((i + 1) * 0.1), inn((i + 1) * 0.1), inn(i * 0.1)]), r = recorder(), view = { storeys: new Map(), meets: () => [], support: () => 0 }; contact(view, { kind: 'wall', id: 1, building: 'b', outer: true, h0: 0, h1: 3, line }, r);
+    const outer = r.calls.filter((_, i) => i % 2 === 0).map(c => c.pos), ends = p => { const n = p.length / 3, l = []; for (let i = 1; i < n; i += 2) l.push([p[i * 3], p[i * 3 + 2]]); return l; }, all = outer.map(ends), near = (a, b) => Math.min(...a.flatMap(p => b.map(q => Math.hypot(p[0] - q[0], p[1] - q[1])))); assert.ok(near(all[0], all[1]) < 0.01 && near(all[1], all[2]) < 0.01);
+});

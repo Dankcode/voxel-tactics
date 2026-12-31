@@ -7,6 +7,7 @@ export class Buffers {
 }
 const hash = (a, b = 0, c = 0) => { let h = (Math.round(a * 97) * 374761393 + Math.round(b * 97) * 668265263 + Math.round(c * 97) * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
+const UNDER = 0.03;
 export const NEVER = [300, 0], ANYHOW = [0, 0];
 export const fromFloor = h => [200, Math.round(h * 100)];
 const half = deg => ((Math.round(deg) % 180) + 180) % 180 || 180;
@@ -64,14 +65,15 @@ export class PartPainter {
         }); return out;
     }
     edges(p, ring) {
-        const list = this.stretches(p, ring).map(([a, b]) => { const len = dist(a, b), n = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], m = lerp(a, b, 0.5), [W, D] = this.index.size, rim = m[0] < 0.01 || m[1] < 0.01 || m[0] > W - 0.01 || m[1] > D - 0.01, low = rim ? null : this.index.footing(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05), high = q => p.top ?? p.solids.find(s => s.ring.some(r => dist(r, q) < 1e-3))?.topAt(...q) ?? 0, drop = low == null ? -1 : Math.max(high(a), high(b)) - low; return { a, b, n, edge: drop < 0.01 ? null : drop < 0.4 ? 'kerb' : 'bank' }; });
-        return list.map((s, i) => { const meet = o => { if (o === s || o.edge !== s.edge || !s.edge) return s.n; const m = [s.n[0] + o.n[0], s.n[1] + o.n[1]], k = 2 / (m[0] * m[0] + m[1] * m[1] || 1); return k > 4 ? s.n : [m[0] * k, m[1] * k]; }, va = meet(list[(i + list.length - 1) % list.length]), vb = meet(list[(i + 1) % list.length]); return { a: s.a, b: s.b, mitre: (q, k) => { const v = q === s.a ? va : vb; return [q[0] + v[0] * k, q[1] + v[1] * k]; } }; });
+        const list = this.stretches(p, ring).map(([a, b]) => { const len = dist(a, b), n = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], m = lerp(a, b, 0.5), [W, D] = this.index.size, rim = m[0] < 0.01 || m[1] < 0.01 || m[0] > W - 0.01 || m[1] > D - 0.01, low = rim ? null : this.index.footing(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05), shut = !rim && this.index.lidded?.(m[0] + n[0] * 0.3, m[1] + n[1] * 0.3, p.top), high = q => p.top ?? p.solids.find(s => s.ring.some(r => dist(r, q) < 1e-3))?.topAt(...q) ?? 0, drop = low == null || shut ? -1 : Math.max(high(a), high(b)) - low; return { a, b, n, shut, edge: drop < 0.01 ? null : drop < 0.4 ? 'kerb' : 'bank' }; });
+        return list.map((s, i) => { const meet = o => { if (o === s || o.edge !== s.edge || !s.edge) return s.n; const m = [s.n[0] + o.n[0], s.n[1] + o.n[1]], k = 2 / (m[0] * m[0] + m[1] * m[1] || 1); return k > 4 ? s.n : [m[0] * k, m[1] * k]; }, va = meet(list[(i + list.length - 1) % list.length]), vb = meet(list[(i + 1) % list.length]); return { a: s.a, b: s.b, shut: s.shut, mitre: (q, k) => { const v = q === s.a ? va : vb; return [q[0] + v[0] * k, q[1] + v[1] * k]; } }; });
     }
     draw_ground(bufs, p, L) {
         const lift = L[p.look]?.liquid ? 0.14 : 0;
         for (const s of p.solids) for (const f of s.faces) if (f.kind === 'top') this.out(bufs, p.look, L, f.n, lift ? f.pts.map(q => [q[0], q[1], q[2] + lift]) : f.pts, flatUv);
         if (lift) for (const poly of p.outline) for (const ring of poly) ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], len = dist(a, b), n = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], m = lerp(a, b, 0.5), other = this.index.groundTop(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05); if (len > 1e-3 && other != null && other < (p.top ?? 0) + lift - 0.01) this.out(bufs, p.look, L, [...n, 0], [[...a, other], [...b, other], [...b, p.top + lift], [...a, p.top + lift]]); });
-        for (const poly of p.outline) for (const ring of poly) for (const { a, b, mitre } of this.edges(p, ring)) {
+        for (const poly of p.outline) for (const ring of poly) for (const { a, b, mitre, shut } of this.edges(p, ring)) {
+            if (shut) continue;
             const len = dist(a, b), n = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len], m = lerp(a, b, 0.5);
             const [W, D] = this.index.size;
             if (m[0] < 0.01 || m[1] < 0.01 || m[0] > W - 0.01 || m[1] > D - 0.01) continue;
@@ -116,10 +118,10 @@ export class PartPainter {
         if (p.mat === 'privacy_fence') return this.fence(bufs, p, L, hurt);
         if (p.shut) return this.slats(bufs, p, L, hurt);
         if (p.plain) { for (const s of p.solids) for (const f of s.faces) this.out(bufs, 'wall', L, f.n, f.pts, null, () => hurt); return; }
-        const inner = p.outer && !p.parapet ? 'wall_inner' : p.look, foot = p.h0;
+        const inner = p.outer && !p.parapet ? 'wall_inner' : p.look, foot = p.h0, earth = p.outer && !p.parapet ? this.sunk(p) : null, high = p.outer && !p.parapet ? Math.min(p.h1, earth ?? p.h1) - UNDER : p.h1;
         const shade = q => hurt * (0.84 + 0.16 * Math.min(1, (q[2] - foot) / 0.7));
         const n = p.line.length, o = p.opening;
-        const slabs = o ? [...(o.h0 - p.h0 > 0.02 ? [[p.h0, o.h0]] : []), ...(p.h1 - o.h1 > 0.02 ? [[o.h1, p.h1]] : [])] : [[p.h0, p.h1]];
+        const slabs = o ? [...(o.h0 - p.h0 > 0.02 ? [[p.h0, o.h0]] : []), ...(high - o.h1 > 0.02 ? [[o.h1, high]] : [])] : [[p.h0, high]];
         const flat = !p.parapet;
         p.line.forEach((q, i) => {
             const u = (p.s0 || 0) + (p.line.slice(0, i).reduce((s, r) => s + dist(r[0], r[1]), 0));
@@ -129,7 +131,7 @@ export class PartPainter {
                     const style = flat && own === 'wall_inner' ? this.index.roomStyle?.(p, (a[0] + b[0]) / 2 + nn[0] * 0.3, (a[1] + b[1]) / 2 + nn[1] * 0.3) : null, rail = p.h0 + 1.05, split = style?.dado && z0 < rail && z1 > rail, bands = style?.bands || (style?.band ? [[1.5, 1.9, style.band]] : null), cuts = bands ? [z0, ...[...(style.dado ? [rail] : []), ...bands.flatMap(c => [p.h0 + c[0], p.h0 + c[1]])].filter(v => v > z0 + 0.01 && v < z1 - 0.01).sort((c, d) => c - d), z1] : null, on = v => bands.find(c => v > p.h0 + c[0] && v < p.h0 + c[1])?.[2] || (style.dado && v < rail ? style.dado : style.wall);
                     for (const [y0, y1, slot] of cuts ? cuts.slice(1).map((v, k) => [cuts[k], v, on((cuts[k] + v) / 2)]) : style ? (split ? [[z0, rail, style.dado], [rail, z1, style.wall]] : [[z0, z1, style.dado && z1 <= rail ? style.dado : style.wall]]) : [[z0, z1, own]]) this.out(bufs, slot, L, nn, [[...a, y0], [...b, y0], [...b, y1], [...a, y1]], (pt, k) => [k === 0 || k === 3 ? a0 : a0 + dir * len, pt[2]], shade, bend(q, e, nn));
                 }
-                if (z1 === p.h1 && !p.parapet) this.out(bufs, p.low ? 'trim' : 'cap', L, [0, 0, 1], q.map(r => [...r, z1]));
+                if (z1 === high && !p.parapet) this.out(bufs, p.low ? 'trim' : 'cap', L, [0, 0, 1], q.map(r => [...r, z1]));
                 else if (o && z1 === o.h0) this.out(bufs, 'trim', L, [0, 0, 1], q.map(r => [...r, z1]));
                 if (o && z0 === o.h1) this.out(bufs, inner, L, [0, 0, -1], [...q].reverse().map(r => [...r, z0]));
             }
@@ -147,7 +149,7 @@ export class PartPainter {
             void first; void last;
         }
         if (p.parapet) { this.band(bufs, 'trim', L, p.line, 0.05, -0.29, p.h1 - 0.02, p.h1 + 0.07); return; }
-        if (p.outer) {
+        if (p.outer && earth == null) {
             const doorway = o && o.sill < 0.1;
             if (p.level === 0 && !doorway) this.band(bufs, L.plinth ? 'plinth' : 'trim', L, p.line, 0.035, -0.02, p.h0 - 0.1, p.h0 + Math.min(0.38, o ? Math.max(0.05, o.sill) : 0.38), { bottom: false });
             this.band(bufs, 'trim', L, p.line, 0.045, -0.02, p.h1 - 0.26, p.h1 - 0.02);
@@ -157,6 +159,9 @@ export class PartPainter {
             if (!(o && o.sill < 0.12)) for (const q of p.line) this.prism(bufs, 'trim', L, shiftIn(q, 0.018), p.h0, p.h0 + 0.1);
         }
         if (o) this.frame(bufs, p, o, L);
+    }
+    sunk(p) {
+        const q = p.line[Math.floor(p.line.length / 2)], L = dist(q[0], q[1]) || 1, m = lerp(q[0], q[1], 0.5), top = this.index.groundTop?.(m[0] + (q[1][1] - q[0][1]) / L * 0.2, m[1] - (q[1][0] - q[0][0]) / L * 0.2); return top != null && top > p.h1 - 0.45 ? top : null;
     }
     slats(bufs, p, L, hurt) {
         const n = Math.max(3, Math.round((p.h1 - p.h0) / 0.13)), high = (p.h1 - p.h0) / n;

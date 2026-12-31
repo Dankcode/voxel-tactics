@@ -20,10 +20,10 @@ export function softMaterial() {
     material.customProgramCacheKey = () => 'contact-soft'; return material;
 }
 
-export function strip(bake, a, b, n, ha, hb, reach, strength, caps = [false, false]) {
-    const L = dist(a, b); if (L < 0.05) return; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], slope = (hb - ha) / L, at = (s, o) => [a[0] + u[0] * s + n[0] * o, ha + slope * s + LIFT, a[1] + u[1] * s + n[1] * o];
-    const cols = [...(caps[0] ? [[-reach, 1]] : []), [0, 0], [L, 0], ...(caps[1] ? [[L + reach, 1]] : [])], pos = [], soft = [], idx = [], up = u[0] * n[1] - u[1] * n[0] > 0;
-    for (const [s, k] of cols) { pos.push(...at(s, 0), ...at(s, reach)); soft.push(k, 0, strength, k, 1, strength); }
+export function strip(bake, a, b, n, ha, hb, reach, strength, caps = [false, false], na = n, nb = n) {
+    const L = dist(a, b); if (L < 0.05) return; const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], slope = (hb - ha) / L, at = (s, o, v = n) => [a[0] + u[0] * s + v[0] * o, ha + slope * s + LIFT, a[1] + u[1] * s + v[1] * o];
+    const cols = [...(caps[0] ? [[-reach, 1]] : []), [0, 0, na], [L, 0, nb], ...(caps[1] ? [[L + reach, 1]] : [])], pos = [], soft = [], idx = [], up = u[0] * n[1] - u[1] * n[0] > 0;
+    for (const [s, k, v] of cols) { pos.push(...at(s, 0), ...at(s, reach, v)); soft.push(k, 0, strength, k, 1, strength); }
     for (let i = 0; i + 1 < cols.length; i++) { const p = i * 2, q = p + 2; if (up) idx.push(p, q + 1, q, p, p + 1, q + 1); else idx.push(p, q, q + 1, p, q + 1, p + 1); }
     bake.soft(pos, soft, idx);
 }
@@ -50,6 +50,7 @@ export function softUnder(view, bake, parts, at, turn, scale) {
 }
 
 const sideOf = (a, b) => { const L = dist(a, b) || 1; return [(b[1] - a[1]) / L, -(b[0] - a[0]) / L]; };
+const lean = (o, c, n) => { const v = [o[0] - c[0], o[1] - c[1]], k = v[0] * n[0] + v[1] * n[1]; return k > 1e-4 && Math.hypot(...v) / k < 1.07 ? [v[0] / k, v[1] / k] : n; };
 const still = p => ({ dir: sideOf(p.line[0][0], p.line.at(-1)[1]), mid: lerp(p.line[0][0], p.line.at(-1)[2], 0.5) });
 function capped(view, p, end, n, room) {
     const q = end ? p.line.at(-1) : p.line[0], m = end ? lerp(q[1], q[2], 0.5) : lerp(q[0], q[3], 0.5), own = sideOf(q[0], q[1]), others = view.meets(p, m).filter(o => !o.broken);
@@ -66,7 +67,7 @@ export function contact(view, p, bake) {
     p.line.forEach((q, i) => { for (const [k, e] of [[0, 0], [1, 2]]) {
         const a = q[e], b = q[e + 1], L = dist(a, b); if (L < 0.05) continue; const n = sideOf(a, b), room = !!p.building && (p.outer ? k === 1 : !fence && view.storeys?.get(p.building) > 0), t = L > 0.6 ? 0.2 / L : 0.5, far = v => { const m = lerp(a, b, v); return view.support(m[0] + n[0] * 0.3, m[1] + n[1] * 0.3, p.h0 + 0.12); }, h0 = far(t), h1 = L > 0.6 ? far(1 - t) : h0; if (h0 == null || h1 == null) continue;
         foot[k] = foot[k] == null ? Math.min(h0, h1) : Math.min(foot[k], h0, h1); if (open || p.shut || Math.abs(h1 - h0) > 0.5) continue; const slope = L > 0.6 ? (h1 - h0) / (1 - 2 * t) : 0, ends = k ? [i === last && 1, i === 0 && 0] : [i === 0 && 0, i === last && 1];
-        strip(bake, a, b, n, h0 - slope * t, h1 + slope * t, fence ? 0.55 : room ? 0.6 : 1.05, fence ? 0.5 : room ? 0.58 : 0.7, ends.map(v => v !== false && capped(view, p, v, n, room)));
+        strip(bake, a, b, n, h0 - slope * t, h1 + slope * t, fence ? 0.55 : room ? 0.6 : 1.05, fence ? 0.5 : room ? 0.58 : 0.7, ends.map(v => v !== false && capped(view, p, v, n, room)), ...(k ? [[q[2], q[1]], [q[3], q[0]]] : [[q[0], q[3]], [q[1], q[2]]]).map(([o, c]) => lean(o, c, n)));
     } });
     return (pt, n) => { if (Math.abs(n[2]) > 0.5) return null; const s = n[0] * front[0] + n[1] * front[1], known = foot.filter(v => v != null); return s > 0.4 ? foot[0] : s < -0.4 ? foot[1] : known.length ? Math.max(...known) : null; };
 }

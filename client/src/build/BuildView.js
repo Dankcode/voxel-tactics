@@ -150,6 +150,7 @@ export class BuildView {
     footing(x, y) { const top = this.groundTop(x, y); if (top != null || x < 0 || y < 0 || x >= this.size[0] || y >= this.size[1]) return top; for (const { p } of this.store.bucket(x, y)) if (p.kind === 'stair' && p.flight?.solid) return p.flight.h0; return null; }
     groundTop(x, y) { if (x < 0 || y < 0 || x >= this.size[0] || y >= this.size[1]) return null; let top = null; for (const { p, s } of this.store.bucket(x, y)) if (p.kind === 'ground' && planGap(s, x, y) < 1e-3) top = Math.max(top ?? -9, s.topAt(x, y)); return top; }
     support(x, y, h) { if (x < 0 || y < 0 || x >= this.size[0] || y >= this.size[1]) return null; let best = null; for (const { p, s } of this.store.bucket(x, y)) if (p.walk && !p.broken && planGap(s, x, y) < 1e-3) { const t = s.topAt(x, y); if (t <= h + 0.2 && (best == null || t > best)) best = t; } return best != null && h - best < 0.9 ? best : null; }
+    lidded(x, y, h) { if (h == null) return false; let lid = false; for (const { p, s } of this.store.bucket(x, y)) { if (planGap(s, x, y) > 0.12 || p.broken) continue; if (p.kind === 'floor' && planGap(s, x, y) < 1e-3 && Math.abs(s.z1 - h) < 0.3) lid = true; if (['wall', 'window', 'door'].includes(p.kind) && s.z1 > h + 0.4) return false; } return lid; }
     standsOn(p) { const q = p.line[0]; return this.support((q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2, p.h0) != null; }
     inward(p, a, b) { const m = lerp(a, b, 0.5), L = dist(a, b), n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], h = p.h0 - this.compiled.base; void h; const room = (k) => this.store.roomAt(m[0] + n[0] * k, m[1] + n[1] * k, p.h0 - 0.5) >= 0; return room(0.9) ? 1 : room(-0.9) ? -1 : 1; }
 
@@ -351,8 +352,8 @@ export class BuildView {
         this.lightStamp = stamp;
         this.grid ||= new LightGrid(this.store.width, this.store.height, this.store.depth);
         const dim = this.interiorVisibility, hall = this.map?.outside === 'dark';
-        if (this.coverStamp !== this.store.version) { this.coverStamp = this.store.version; this.grid.cover((x, y, z) => this.store.isOpaque(x, y, z)); }
-        this.grid.fill((x, y, z) => { const c = this.lightAt(x, y, z); return dim?.hiddenAt(x, y, z) ? hall ? [c[0] * 0.62, c[1] * 0.64, c[2] * 0.7] : [c[0] * 0.3, c[1] * 0.33, c[2] * 0.42] : c; });
+        if (this.coverStamp !== this.store.version) { this.coverStamp = this.store.version; const solid = (x, y, z) => this.store.isOpaque(x, y, z); this.grid.cover(solid); this.grid.enclose(solid); }
+        this.grid.fill((x, y, z) => { const c = this.lightAt(x, y, z); return dim?.hiddenAt(x, y, z) ? hall ? [c[0] * 0.62, c[1] * 0.64, c[2] * 0.7] : [c[0] * 0.62, c[1] * 0.69, c[2] * 0.86] : c; });
         this.grid.use();
     }
     addImpact(at, id) {
