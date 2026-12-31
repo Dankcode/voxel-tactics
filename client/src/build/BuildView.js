@@ -8,6 +8,7 @@ import { ANYHOW, Buffers, cutOf, fromFloor, ladderCut, NEVER, PartPainter } from
 import { modelMaterial, linear, surfaces } from './Sheets.js';
 import { Batch, SHOW } from './Batch.js';
 import { Clutter } from './Clutter.js';
+import { contact, softUnder, strip } from './Contact.js';
 import { isWonder, wonderParts } from './Wonders.js';
 import { buildWeather, shelter } from './Weather.js';
 import { liquidTime } from './Liquids.js';
@@ -184,7 +185,7 @@ export class BuildView {
             if (this.paint && !(this.paint.mixed && p.kind === 'prop' && !this.paint.of(p))) { if (p.kind !== 'prop' || !p.broken) bakePaint(this, this.paint, p, bake, { cast: !key.startsWith('|0|') || p.kind === 'prop' }); continue; }
             if (p.kind === 'prop') { if (!p.broken) (this.blank && this.indoors(p) ? plain : models).push(p); continue; }
             const sk = JSON.stringify(p.skin || null); if (!bySkin.has(sk)) bySkin.set(sk, { bufs: new Buffers(), looks: this.looksOf(p) });
-            this.painter.paint(bySkin.get(sk).bufs, p);
+            this.painter.foot = contact(this, p, bake); this.painter.soft = p.kind === 'ground' ? (a, b, n, h) => strip(bake, a, b, n, h, h, 1.1, 0.66) : null; this.painter.paint(bySkin.get(sk).bufs, p); this.painter.foot = this.painter.soft = null;
         }
         for (const { bufs, looks } of bySkin.values()) this.shells(bufs, looks, { cast: !key.startsWith('|0|') }, bake);
         this.bakeModels(models.map(p => ({ model: p.model, skin: p.skin, hurt: p.hp / p.maxHp, self: materialById(p.material).key, building: p.building, level: p.level || 0 })), bake);
@@ -222,7 +223,8 @@ export class BuildView {
         });
     }
     scrap(piece) { this.group.remove(piece); piece.traverse(o => o.geometry?.dispose()); }
-    pieces(list, emit) {
+    meets(p, m) { return (this.ends.get(`${at2(m)}|${Math.round(p.h0 * 10)}`) || []).map(e => e.p).filter(o => o !== p); }
+    pieces(list, emit, ground = null) {
         const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), v = new THREE.Vector3();
         for (const { model, skin, hurt = 1, self = 'metal', building = null, level = 0, hung = null } of list) {
             const wash = new THREE.Color(this.looksOf({ skin }).props.color), tint = wash.clone().multiply(new THREE.Color(model.tint || '#ffffff')).multiplyScalar(0.7 + 0.3 * hurt), set = building ? this.themeAt(building, level, model.at[0], model.at[1])?.set : null;
@@ -230,13 +232,13 @@ export class BuildView {
             for (const [id, dx, dy, dh, size = 1, dress = null] of made ? [[solid.key, 0, 0, 0, solid.scale]] : model.pieces) {
                 const seed = Math.abs(Math.round(model.at[0] * 7 + model.at[1] * 13)), tree = !made && isTree(id), parts = made || (tree ? treeParts(id, seed % VARIANTS, !EVERGREEN.test(id) && (this.foliage === 'bare' || this.foliage === 'hollow')) : isWonder(id) ? wonderParts(id, seed % VARIANTS, !!model.far) : this.kit?.piece(id)); if (!parts) continue;
                 const a = model.rot * DEG, k = model.scale || 1, ox = (dx * Math.cos(a) - dy * Math.sin(a)) * k, oy = (dx * Math.sin(a) + dy * Math.cos(a)) * k;
-                q.setFromAxisAngle(up, -a); s.setScalar(k * size * (tree ? 0.9 + (seed % 7) * 0.035 : 1)); v.set(model.at[0] + ox, model.at[2] + dh * k, model.at[1] + oy); m4.compose(v, q, s); const cut = hung || this.cutFor(parts, v, s.y);
+                q.setFromAxisAngle(up, -a); s.setScalar(k * size * (tree ? 0.9 + (seed % 7) * 0.035 : 1)); v.set(model.at[0] + ox, model.at[2] + dh * k, model.at[1] + oy); m4.compose(v, q, s); const cut = hung || this.cutFor(parts, v, s.y), foot = ground && !hung && dh * k < 0.06 ? v.y : null; if (foot != null) ground(parts, v, a, s.y);
                 parts.forEach((part, i) => {
                     if (this.bare && part.crown) return;
                     const again = part.mean ? repaintLook(part.slot, self, set || {}, { tint: model.tint, art: model.art, palette: this.map?.palette }) : null, coat = again && !again.glow ? repaint(part.mean, again.colors[0]) : null;
                     const own = SELF[id] || self, look = made ? null : modelLook(part.slot, own, set || {}, { foliage: EVERGREEN.test(id) && this.foliage !== 'hollow' && this.foliage !== 'dark' ? this.map?.surface === 'snow' ? '#3a5546/#aebcc2/#2a3f33' : '#3f5f3c/#557548/#2f4a30' : this.foliage, tint: model.tint, palette: this.map?.palette, art: dress || model.art });
                     const burnt = id === 'abandoned_car' || made && this.hollow ? 0.42 : 1, base = made ? wash.clone().multiplyScalar(0.7 + 0.3 * hurt) : tint, lit = !!again?.glow;
-                    emit({ key: `${id}|${i}|${look?.sheet || ''}${look?.glow || ''}|${tree || isWonder(id) ? seed % VARIANTS : ''}${lit ? 'lit' : ''}`, part, look, lit, self: own, matrix: m4, cut, twoSided: /^w|canvas|cloth|leaves|needles/.test(part.slot), cast: !/glass|glow|lamp|rug/.test(part.slot), hurt: 0.6 + 0.4 * hurt,
+                    emit({ foot, key: `${id}|${i}|${look?.sheet || ''}${look?.glow || ''}|${tree || isWonder(id) ? seed % VARIANTS : ''}${lit ? 'lit' : ''}`, part, look, lit, self: own, matrix: m4, cut, twoSided: /^w|canvas|cloth|leaves|needles/.test(part.slot), cast: !/glass|glow|lamp|rug/.test(part.slot), hurt: 0.6 + 0.4 * hurt,
                         color: [base.r * burnt * (coat?.[0] ?? 1), base.g * burnt * (coat?.[1] ?? 1) * (burnt < 1 || !made ? 0.92 : 1), base.b * burnt * (coat?.[2] ?? 1) * (burnt < 1 || !made ? 0.86 : 1)], colors: look?.colors.map(c => { const l = linear(c); return [l.x * wash.r, l.y * wash.g, l.z * wash.b]; }) });
                 });
             }
@@ -247,10 +249,10 @@ export class BuildView {
         if (high - low > 3 && Math.min(wide[2] - wide[0], wide[3] - wide[1]) * scale < POLE) return NEVER; const floor = this.support(at.x, at.z, low); return floor == null ? ANYHOW : high - floor < LOW_OBJECT ? NEVER : fromFloor(floor);
     }
     bakeModels(list, bake) {
-        this.pieces(list, ({ part, look, lit, self, matrix, cut, twoSided, cast, hurt, color, colors }) => {
+        this.pieces(list, ({ part, look, lit, self, matrix, cut, foot, twoSided, cast, hurt, color, colors }) => {
             if (this.bare && !/glass/.test(part.slot)) { bake.model({ geometry: part.geometry, matrix, look: null, colors: null, hurt, twoSided, cast, cut, crown: false, tint: [1, 1, 1], material: this.plain.material }); return; }
-            bake.model({ geometry: part.geometry, matrix, look, colors, hurt, twoSided, cast, cut, crown: !!part.crown, tint: color, material: look ? null : (lit && part.lamp || part.material) || this.kitMaterial(part.slot, self) });
-        });
+            bake.model({ geometry: part.geometry, matrix, look, colors, hurt, twoSided, cast, cut, foot, crown: !!part.crown, tint: color, material: look ? null : (lit && part.lamp || part.material) || this.kitMaterial(part.slot, self) });
+        }, this.bare ? null : (parts, at, turn, scale) => softUnder(this, bake, parts, at, turn, scale));
         return bake;
     }
     instances(list) {

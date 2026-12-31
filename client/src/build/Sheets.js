@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { litByGrid } from './Looks.js';
+import { CONTACT, contactUniform } from './Contact.js';
 
 const HOME = '/assets/surfaces/', cache = new Map(), waiting = new Set();
 const grey = () => { const t = new THREE.DataTexture(new Uint8Array([200, 0, 0, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
@@ -83,9 +84,9 @@ export function surfaceMaterial({ twoSided = false, open = true } = {}) {
     if (!surfaces.uniform.value) surfaces.uniform.value = surfaces.make(surfaces.room);
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: twoSided ? THREE.DoubleSide : THREE.FrontSide });
     m.onBeforeCompile = shader => {
-        shader.uniforms.uSheets = surfaces.uniform;
-        shader.vertexShader = `attribute vec3 aAt; attribute vec4 aN0, aA, aB, aC; varying vec3 vA, vB, vC, vAt, vN0; flat varying vec4 vKind;\n${DECODE}\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = unpackInk(aA); vB = unpackInk(aB); vC = unpackInk(aC); vAt = aAt; vN0 = aN0.xyz; vKind = vec4(floor(aA.w * 255.0 + 0.5), aN0.w, aB.w, aC.w * 2.0);')}`;
-        shader.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uSheets; varying vec3 vA, vB, vC, vAt, vN0; flat varying vec4 vKind;\n${MIX}\n${shader.fragmentShader
+        shader.uniforms.uSheets = surfaces.uniform; shader.uniforms.uContact = contactUniform;
+        shader.vertexShader = `attribute vec3 aAt; attribute vec4 aN0, aA, aB, aC; varying vec3 vA, vB, vC, vAt, vN0; flat varying vec4 vKind; varying float vFoot;\n${DECODE}\n${shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = unpackInk(aA); vB = unpackInk(aB); vC = unpackInk(aC); vAt = aAt; vN0 = aN0.xyz; vKind = vec4(floor(aA.w * 255.0 + 0.5), aN0.w, aB.w, aC.w * 2.0); vFoot = aN0.w > 0.25 && aN0.w < 0.75 ? (aN0.w * 127.0 - 34.0) * 0.02 : aN0.x * 4.0;')}`;
+        shader.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uSheets; varying vec3 vA, vB, vC, vAt, vN0; flat varying vec4 vKind; varying float vFoot; uniform float uContact;\n${CONTACT}\n${MIX}\n${shader.fragmentShader
             .replace('#include <color_fragment>', `#include <color_fragment>
             vec3 ink = vA, atX = dFdx(vAt), atY = dFdy(vAt); float page = vKind.x; vec3 sh = texture(uSheets, vec3(vAt.xy, page)).rgb;
             if (vKind.y > 0.75) { ink = layered(sh, vA, vB, vC) * (0.94 + 0.16 * (textureGrad(uSheets, vec3(vAt.xy * 0.137 + 0.31, page), atX.xy * 0.137, atY.xy * 0.137).b + textureGrad(uSheets, vec3(vAt.xy * 0.071, page), atX.xy * 0.071, atY.xy * 0.071).r - 0.72)); }
@@ -95,7 +96,7 @@ export function surfaceMaterial({ twoSided = false, open = true } = {}) {
                 if (w.y > 0.01) sh += textureGrad(uSheets, vec3(vAt.xz, page), atX.xz, atY.xz).rgb * w.y;
                 ink = layered(sh, vA, vB, vC);
             }
-            diffuseColor.rgb *= ink;`)
+            diffuseColor.rgb *= ink * contactShade(vFoot);`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vKind.z;')
             .replace('#include <emissivemap_fragment>', 'if (vKind.w > 0.0) totalEmissiveRadiance += vKind.w > 1.9 ? vA * 1.35 : ink * vKind.w;')
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

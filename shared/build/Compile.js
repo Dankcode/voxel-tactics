@@ -4,6 +4,7 @@ import { OPENINGS, PROPS, ROOM_STYLES, SURFACES, WALL_MATERIALS } from './Catalo
 import { layoutRoom, overGap, ROOM_SETS } from './RoomSets.js';
 import { materialByKey } from '../voxel/Materials.js';
 import { ruin } from './Ruin.js';
+import { untangle } from './Overlaps.js';
 
 export const WALL = 0.24, INNER = 0.14, SLAB = 0.24;
 export const SECTION = 1.6;
@@ -441,9 +442,9 @@ export function compileMap(doc, memo = null) {
     for (const l of doc.lights || []) lamps.push({ kind: 'glow', x: l.x - 0.5, y: l.y - 0.5, z: H(num(l.h, 3)), yaw: 0, hang: true, level: Math.min(15, Math.round(num(l.range, 8) * 1.5)), range: num(l.range, 8), color: parseInt((l.color || '#ffd9a0').slice(1), 16) });
     for (const l of doc.lights || []) lights.push({ x: l.x, y: l.y, h: H(num(l.h, 3)), color: l.color || '#ffd9a0', range: l.range, power: l.power });
 
-    const top = Math.max(base + 6, ...parts.map(p => Math.max(...p.solids.map(s => s.z1))));
+    const whole = untangle({ parts, decor, warn }), top = Math.max(base + 6, ...whole.map(p => Math.max(...p.solids.map(s => s.z1))));
     const topAt = (x, y) => { for (let i = layers.length - 1; i >= 0; i--) if (layers[i].a.length && G.pointInArea(layers[i].a, x, y)) return { h: layers[i].heightAt ? layers[i].heightAt([x, y]) : layers[i].h, look: layers[i].look.look, surface: layers[i].surface, way: !!layers[i].way }; return { h: 0.12, look: 'paving', surface: 'paving', way: false }; };
-    const done = { width: doc.width, depth: doc.depth, height: Math.ceil(top) + 2, base, parts, buildings, warnings, lights, lamps, decor, paint, marks, roadArea, topAt };
+    const done = { width: doc.width, depth: doc.depth, height: Math.ceil(top) + 2, base, parts: whole, buildings, warnings, lights, lamps, decor, paint, marks, roadArea, topAt };
     const scars = (doc.buildings || []).flatMap(b => (b.scars || []).map(s => { const [x, y] = G.place([[s.x, s.y]], { x: b.x || 0, y: b.y || 0, rot: b.rot || 0 })[0]; return { x, y, h: H(num(s.h, levelHeights(b)[num(s.level, 0)] + 1.6)), r: num(s.r, 3), building: b.id }; }));
     return scars.length ? ruin(done, scars) : done;
 }

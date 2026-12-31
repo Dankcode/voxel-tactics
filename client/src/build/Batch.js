@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { merged } from './Looks.js';
 import { ANYHOW, NEVER } from './PartMesh.js';
 import { surfaceLayer, surfaceMaterial } from './Sheets.js';
+import { contactAt, modelCode, shellCode, softMaterial } from './Contact.js';
 import { crownShadow, mergedCrown } from './Trees.js';
 
 const F = Float32Array, I8 = Int8Array, U8 = Uint8Array, I16 = Int16Array, plainly = T => T !== F && T !== I16;
 export const SCHEMAS = Object.freeze({
     surface: { position: [F, 3], normal: [I8, 4], aAt: [F, 3], aN0: [I8, 4], aA: [U8, 4], aB: [U8, 4], aC: [U8, 4], aCut: [I16, 2] },
     plain: { position: [F, 3], normal: [I8, 4], uv: [F, 2], color: [F, 3], aCut: [I16, 2] },
+    soft: { position: [F, 3], aSoft: [U8, 4] },
     crown: { position: [F, 3], normal: [I8, 4], uv: [F, 2], aA: [U8, 4], aB: [U8, 4], aCut: [I16, 2] }
 });
 const HIDDEN = 0, WHOLE = 1, OPEN = 2;
@@ -123,7 +125,7 @@ class Bake {
         c0.set(look.color || '#ffffff'); const page = look.sheet ? surfaceLayer(look.sheet) : 0, rough = Math.round((damp ? Math.max(0.22, (look.rough ?? 0.88) - 0.55 * damp) : look.rough ?? 0.88) * 255), kind = look.sheet ? 127 : 0;
         for (let i = 0; i < verts; i++) {
             const j = at + i, s = Math.sqrt(b.col[i * 3]), x = b.pos[i * 3], y = b.pos[i * 3 + 1], z = b.pos[i * 3 + 2]; P[j * 3] = x; P[j * 3 + 1] = y; P[j * 3 + 2] = z; for (let q = 0; q < 3; q++) { N[j * 4 + q] = b.nor[i * 3 + q] * 127; A[j * 4 + q] = Math.min(255, inks[0][q] * s); B[j * 4 + q] = Math.min(255, inks[1][q] * s); C[j * 4 + q] = Math.min(255, inks[2][q] * s); }
-            T[j * 3] = b.uv[i * 2]; T[j * 3 + 1] = b.uv[i * 2 + 1]; N0[j * 4 + 2] = 127; N0[j * 4 + 3] = kind; A[j * 4 + 3] = page; B[j * 4 + 3] = rough; this.seen(c, x, y, z);
+            T[j * 3] = b.uv[i * 2]; T[j * 3 + 1] = b.uv[i * 2 + 1]; N0[j * 4] = b.foot ? shellCode(b.foot[i]) : 127; N0[j * 4 + 2] = 127; N0[j * 4 + 3] = kind; A[j * 4 + 3] = page; B[j * 4 + 3] = rough; this.seen(c, x, y, z);
         }
         cuts(c, at); this.finish(c, at, verts, b.idx);
     }
@@ -131,13 +133,17 @@ class Bake {
         for (let i = 0; i < idx.length; i++) c.idx[c.m + i] = idx[i] + at; c.m += idx.length; c.n += verts;
     }
 
+    soft(pos, soft, idx) {
+        const verts = pos.length / 3, c = this.chunk('soft', () => ({ schema: 'soft', cast: false, order: 1, material: softMaterial })), at = c.n; c.grow(verts, idx.length); c.data.position.set(pos, at * 3);
+        for (let i = 0; i < verts; i++) { for (let k = 0; k < 3; k++) c.data.aSoft[(at + i) * 4 + k] = Math.round(soft[i * 3 + k] * 255); if (pos[i * 3 + 1] < c.low) c.low = pos[i * 3 + 1]; } this.finish(c, at, verts, idx);
+    }
     painted({ pos, nor, uv, tone, cut, cast, material }) {
         const verts = pos.length / 3, c = this.chunk(`paint|${material.uuid}|${cast}`, () => ({ schema: 'plain', cast, material: open => merged(material, open) })), at = c.n; c.grow(verts, verts); const { position: P, normal: N, uv: U, color: C } = c.data;
         for (let i = 0; i < verts; i++) { const j = at + i; for (let k = 0; k < 3; k++) { P[j * 3 + k] = pos[i * 3 + k]; N[j * 4 + k] = nor[i * 3 + k] * 127; C[j * 3 + k] = tone[i]; } c.data.aCut[j * 2] = cut[i * 2]; c.data.aCut[j * 2 + 1] = cut[i * 2 + 1]; U[j * 2] = uv[i * 2]; U[j * 2 + 1] = uv[i * 2 + 1]; c.idx[c.m + i] = j; this.seen(c, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); }
         c.m += verts; c.n += verts;
     }
 
-    model({ geometry, matrix, look = null, colors = null, hurt = 1, twoSided = false, material = null, tint = null, cast = true, crown = false, cut = ANYHOW, order = 0 }) {
+    model({ geometry, matrix, look = null, colors = null, hurt = 1, twoSided = false, material = null, tint = null, cast = true, crown = false, cut = ANYHOW, order = 0, foot = null }) {
         const g = flat(geometry), verts = g.position.count, index = g.index, count = index ? index.length : verts, e = matrix.elements, schema = look ? crown ? 'crown' : 'surface' : 'plain';
         const c = this.chunk(look ? `${schema}|${crown ? '' : twoSided}|${cast}` : `mat|${material.uuid}|${cast}`, () => ({ schema, cast, order, material: open => (crown ? mergedCrown(open) : look ? this.batch.surface(twoSided, open) : merged(material, open)) })), at = c.n;
         c.grow(verts, count); nm.setFromMatrix4(matrix); const n = nm.elements, len = Math.hypot(n[0], n[1], n[2]) || 1, P = c.data.position, N = c.data.normal, pos = g.position.array, nor = g.normal.array;
@@ -150,11 +156,11 @@ class Bake {
             if (crown) { const U = c.data.uv, uv = g.uv.array, tone = g.color.array; for (let i = 0; i < verts; i++) { const j = at + i, s = Math.sqrt(tone[i * 3]); U[j * 2] = uv[i * 2]; U[j * 2 + 1] = uv[i * 2 + 1]; for (let q = 0; q < 3; q++) { A[j * 4 + q] = Math.min(255, inks[0][q] * s); B[j * 4 + q] = Math.min(255, inks[1][q] * s); } } }
             else {
                 const T = c.data.aAt, N0 = c.data.aN0, page = look.sheet ? surfaceLayer(look.sheet) : 0, rough = Math.round((look.rough ?? 0.88) * 255), k = 1 / (look.scale || 1), ox = e[12] * 0.37, oz = e[14] * 0.61, glow = look.glow === true ? 255 : look.glow ? Math.round(look.glow * 127.5) : 0;
-                for (let i = 0; i < verts; i++) { const j = at + i; T[j * 3] = (pos[i * 3] + ox) * k; T[j * 3 + 1] = pos[i * 3 + 1] * k; T[j * 3 + 2] = (pos[i * 3 + 2] + oz) * k; for (let q = 0; q < 3; q++) { N0[j * 4 + q] = nor[i * 3 + q] * 127; A[j * 4 + q] = inks[0][q]; B[j * 4 + q] = inks[1][q]; C[j * 4 + q] = inks[2][q]; } N0[j * 4 + 3] = 64; A[j * 4 + 3] = page; B[j * 4 + 3] = rough; C[j * 4 + 3] = glow; }
+                for (let i = 0; i < verts; i++) { const j = at + i; T[j * 3] = (pos[i * 3] + ox) * k; T[j * 3 + 1] = pos[i * 3 + 1] * k; T[j * 3 + 2] = (pos[i * 3 + 2] + oz) * k; for (let q = 0; q < 3; q++) { N0[j * 4 + q] = nor[i * 3 + q] * 127; A[j * 4 + q] = inks[0][q]; B[j * 4 + q] = inks[1][q]; C[j * 4 + q] = inks[2][q]; } N0[j * 4 + 3] = foot == null ? 94 : modelCode(P[j * 3 + 1] - foot); A[j * 4 + 3] = page; B[j * 4 + 3] = rough; C[j * 4 + 3] = glow; }
             }
         } else {
             const U = c.data.uv, C = c.data.color, uv = g.uv?.array, own = material.vertexColors && g.color, size = own ? g.color.itemSize : 0;
-            for (let i = 0; i < verts; i++) { const j = at + i; if (uv) { U[j * 2] = uv[i * 2]; U[j * 2 + 1] = uv[i * 2 + 1]; } for (let q = 0; q < 3; q++) C[j * 3 + q] = tint[q] * (own ? g.color.array[i * size + q] : 1); }
+            for (let i = 0; i < verts; i++) { const j = at + i; if (uv) { U[j * 2] = uv[i * 2]; U[j * 2 + 1] = uv[i * 2 + 1]; } const dim = foot == null ? 1 : contactAt(Math.max(0, P[j * 3 + 1] - foot)); for (let q = 0; q < 3; q++) C[j * 3 + q] = dim * tint[q] * (own ? g.color.array[i * size + q] : 1); }
         }
         if (index) for (let i = 0; i < count; i++) c.idx[c.m + i] = index[i] + at; else for (let i = 0; i < count; i++) c.idx[c.m + i] = i + at;
         c.m += count; c.n += verts;
