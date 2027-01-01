@@ -2,6 +2,7 @@ import { sightCut } from '../build/Looks.js';
 import * as THREE from 'three';
 import { QUALITY } from './Quality.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { BLEND } from './Fan.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
@@ -26,7 +27,7 @@ export const LIGHTING = {
 export class Scene {
     constructor(canvas) {
         this.edgeColor = new THREE.Color(EDGE_DARK); this.haze = null;
-        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
         this.renderer.setPixelRatio(Math.min(QUALITY.pixelRatio, window.devicePixelRatio || 1));
         this.renderer.localClippingEnabled = true;
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -212,7 +213,7 @@ export class Scene {
     setAO(on) { this.ao = on; if (on && !this.composer) this.makeComposer(); }
     makeComposer() {
         const w = window.innerWidth, h = window.innerHeight;
-        this.composer = new EffectComposer(this.renderer);
+        this.composer = new EffectComposer(this.renderer, stencilled(this.renderer));
         this.renderPass = new RenderPass(this.scene, this.camera);
         this.composer.addPass(this.renderPass);
         const gtao = new GTAOPass(this.scene, this.camera, w, h, undefined, { radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
@@ -235,7 +236,7 @@ export class Scene {
         this.syncPassCamera();
     }
     makePlain() {
-        this.plain = new EffectComposer(this.renderer); this.plainPass = new RenderPass(this.scene, this.camera); this.plain.addPass(this.plainPass); this.plain.addPass(new OutputPass());
+        this.plain = new EffectComposer(this.renderer, stencilled(this.renderer)); this.plainPass = new RenderPass(this.scene, this.camera); this.plain.addPass(this.plainPass); this.plain.addPass(new OutputPass());
         this.plainLens = lensPass(); this.plain.addPass(this.plainLens); this.plain.setPixelRatio(this.renderer.getPixelRatio()); this.plain.setSize(window.innerWidth, window.innerHeight);
     }
     resize() {
@@ -284,6 +285,7 @@ export class Scene {
         this.updateCamera(dt);
         const lens = this.lens > 0; if (this.ao && !this.composer) this.makeComposer(); if (lens && !this.ao && !this.plain) this.makePlain();
         const over = this.ao ? this.lensOver : this.plainLens; if (over) { over.enabled = lens; over.uniforms.uTime.value = performance.now() / 1000; over.uniforms.uAspect.value = this.aspect || 1.6; }
+        BLEND.value = this.ao || lens ? 0.42 : 1;
         if (this.ao) this.composer.render(dt);
         else if (lens) { this.plainPass.camera = this.camera; this.plain.render(dt); }
         else this.renderer.render(this.scene, this.camera);
@@ -301,6 +303,7 @@ export class Scene {
     }
 }
 
+function stencilled(renderer) { const s = renderer.getDrawingBufferSize(new THREE.Vector2()); return new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, stencilBuffer: true }); }
 function gradientTexture(top, bottom) {
     const c = document.createElement('canvas'); c.width = 4; c.height = 256;
     const g = c.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 256);

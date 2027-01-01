@@ -43,14 +43,14 @@ test('away from the soldier the ring shrinks into the chosen corner and always f
     }
     assert.deepEqual(dockAt('nowhere', 1280, 720), dockAt('bl', 1280, 720)); assert.deepEqual(shrunk(rings(50), 0), rings(50)); assert.ok(shrunk(rings(50), 1).r0 < 60);
 });
-test('the ring sits on the soldier only while he is in focus', () => {
+test('the ring stays in its corner until the soldier is clicked', () => {
     const q = rings(50); assert.ok(inFocus({ x: 720, y: 430 }, q, 1440, 860)); for (const p of [{ x: 60, y: 430 }, { x: 1400, y: 430 }, { x: 720, y: 20 }, { x: 720, y: 850 }]) assert.ok(!inFocus(p, q, 1440, 860));
     const clock = performance.now; let now = 1000; performance.now = () => now;
     try {
-        const m = Object.assign(Object.create(RoundMenu.prototype), { pointer: { x: 720, y: 430 }, hotUntil: 0 }), u = { id: 'p0' }, at = { x: 720, y: 430, tall: 50 }, go = (clear = true) => m.wants(u, at, q, clear);
-        assert.equal(go(), true, 'shown on the soldier right after choosing him'); now += 3000; assert.equal(go(), true, 'and while the pointer is on him');
-        m.pointer = { x: 1200, y: 200 }; go(); now += 400; assert.equal(go(), false, 'gone once the pointer has left');
-        m.pointer = { x: 715, y: 425 }; assert.equal(go(), false, 'passing over him is not enough'); now += 200; assert.equal(go(), true);
-        assert.equal(go(false), false, 'moving the camera away docks it at once');
+        const m = Object.assign(Object.create(RoundMenu.prototype), { pointer: { x: 720, y: 430 } }), at = { x: 720, y: 430, tall: 50 }, go = (clear = true, id = 'p0') => m.wants({ id }, at, q, clear);
+        assert.equal(go(), false, 'choosing a soldier does not cover the ground around him'); now += 3000; assert.equal(go(), false, 'neither does pointing at him');
+        m.call(); assert.equal(go(), true, 'a click on him opens it'); m.call(); assert.equal(go(), false, 'a second click closes it');
+        m.call(); go(); m.pointer = { x: 1200, y: 200 }; go(); now += 400; assert.equal(go(), false, 'gone once the pointer has left'); m.pointer = { x: 715, y: 425 }; now += 900; assert.equal(go(), false, 'and it does not come back by itself');
+        m.call(); assert.equal(go(), true); assert.equal(go(false), false, 'moving the camera away docks it at once'); m.call(); assert.equal(go(true, 'p1'), false, 'the next soldier starts with a free view');
     } finally { performance.now = clock; }
 });

@@ -17,7 +17,7 @@ export function groupOf(slot) {
     return slot.group === 'tactical' ? 'near' : 'waist';
 }
 export const PLACES = { bl: 'Bottom left', bc: 'Bottom centre', br: 'Bottom right', tl: 'Top left', tr: 'Top right' };
-const DOCKED = { r0: 54, r1: 96, r2: 100, r3: 172 }, HOT = 2200, LEAVE = 300, ENTER = 160, GLIDE = 280;
+const DOCKED = { r0: 54, r1: 96, r2: 100, r3: 172 }, LEAVE = 300, GLIDE = 280;
 export function rings(tall) { const r0 = Math.round(Math.max(156, Math.min(248, tall * 0.95 + 112)) / 4) * 4; return { r0, r1: r0 + THICK, r2: r0 + THICK + 5, r3: r0 + THICK + 5 + DEEP }; }
 export function shrunk(q, t) { const k = n => Math.round(q[n] + (DOCKED[n] - q[n]) * t); return { r0: k('r0'), r1: k('r1'), r2: k('r2'), r3: k('r3') }; }
 export function dockAt(place, W, H) {
@@ -35,7 +35,7 @@ export class RoundMenu {
     constructor(el, game, hud) {
         this.el = el; this.game = game; this.hud = hud; this.open = null; this.pinned = null; this.at = new Map();
         this.svg = el.querySelector('.round-lines'); this.slots = el.querySelector('.slots'); this.items = el.querySelector('.round-items');
-        this.bag = el.querySelector('.round-bag'); this.more = el.querySelector('.round-more'); this.home = el.querySelector('.round-home'); this.t = 1; this.hotUntil = 0; this.place(game.options?.ringPlace);
+        this.bag = el.querySelector('.round-bag'); this.more = el.querySelector('.round-more'); this.home = el.querySelector('.round-home'); this.t = 1; this.asked = false; this.place(game.options?.ringPlace);
         this.lines = {};
         this.ring = document.createElementNS(NS, 'g'); this.circle = document.createElementNS(NS, 'circle'); this.circle.setAttribute('class', 'round-circle'); this.ring.append(this.circle); this.svg.append(this.ring); this.edges = new Map();
         for (const k of Object.keys(HUBS)) { const line = document.createElementNS(NS, 'path'), dot = document.createElementNS(NS, 'circle'); dot.setAttribute('r', 3.5); dot.setAttribute('class', 'round-dot'); line.setAttribute('class', 'round-link'); this.svg.append(line, dot); this.lines[k] = { line, dot }; }
@@ -82,16 +82,13 @@ export class RoundMenu {
         this.at.set(node, { x, y, half, shown }); node.style.transform = `translate(${x - half}px,${y - half}px)${shown ? '' : ' scale(.86)'}`; node.classList.toggle('away', !shown);
         const e = this.edges.get(node); if (e) e.style.opacity = shown ? (node.disabled ? 0.35 : 1) : 0;
     }
+    call(show = !this.full) { this.asked = show; if (!show) this.close(); }
     wants(u, at, q, clear) {
         const now = performance.now(), d = Math.hypot(this.pointer.x - at.x, this.pointer.y - at.y);
-        if (this.who !== u.id) { this.who = u.id; this.hotUntil = now + HOT; this.from = { ...this.pointer }; }
-        if (!clear) { this.full = false; this.hotUntil = 0; this.enter = this.leave = 0; return false; }
-        const rim = (this.open || this.pinned ? q.r3 : q.r1) + 36;
-        if (now < this.hotUntil && d > rim && Math.hypot(this.pointer.x - this.from.x, this.pointer.y - this.from.y) > 40) this.hotUntil = 0;
-        if (this.full) { if (d < rim || now < this.hotUntil) this.leave = 0; else { this.leave ||= now; if (now - this.leave > LEAVE) { this.full = false; this.enter = this.leave = 0; } } }
-        else if (now < this.hotUntil) this.full = true;
-        else if (d < Math.max(46, at.tall * 0.8 + 16)) { this.enter ||= now; if (now - this.enter > ENTER) { this.full = true; this.leave = 0; } } else this.enter = 0;
-        return this.full;
+        if (this.who !== u.id) { this.who = u.id; this.asked = false; }
+        if (!clear) this.asked = false;
+        if (this.asked && d > (this.open || this.pinned ? q.r3 : q.r1) + 36) { this.leave ||= now; if (now - this.leave > LEAVE) this.asked = false; } else this.leave = 0;
+        return this.full = !!this.asked;
     }
     update() {
         const g = this.game, u = g.selectedUnit?.(), v = u && g.views.get(u.id), mode = g.mode?.kind || 'move', tut = this.el.querySelector('.tut-highlight');

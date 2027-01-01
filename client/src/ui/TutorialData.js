@@ -235,7 +235,7 @@ export const TUTORIAL_STEPS = Object.freeze([
         num: 16,
         title: 'Inventory',
         summary: 'Check limb health, armour, ammo and gear.',
-        action: 'Click Bag in the ring around the soldier.',
+        action: 'Click Bag in the ring at the edge of the screen.',
         arrowLabel: 'BAG',
         focusCell: { x: 16, y: 26, z: 1, phrase: 'Squad', estimated: false, radius: 3 },
         allowEquipment: true,

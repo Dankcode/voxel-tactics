@@ -14,7 +14,8 @@ The bar at the bottom is gone. A thin circle surrounds the selected soldier. Lin
 
 - Doors, breaching, picking up and extracting take the top of the inner ring, only when they can be used.
 - Pointing at Bag or Skills folds out its items. The circle has a radius of 156 to 248 pixels, depending on zoom (`rings`). Fire mode is changed in the aim view. Keys 1 to 9 work as before. The circle follows the zoom.
-- The big ring sits on the soldier only while he is in focus: for 2 seconds after choosing him, and while the pointer is on him or inside the ring. When the pointer leaves, or the camera moves away from him, the lines go, the ring shrinks and slides to its corner, where it stays put.
+- The ring stays in its corner, so the ground around the soldier is free to click. A click on the selected soldier opens the big ring on him; a second click, Esc, choosing an action, moving the pointer out of the ring or moving the camera away closes it. It never opens by itself.
+- Only real buttons catch the mouse. The empty parts of the top bar, the squad column, the camera keys and the feed let clicks through to the ground (`styles/round.css`).
 - While you place overwatch, a throw or a skill, and while a soldier walks, the ring is in its corner too. The crosshair in its middle brings the camera back to the soldier.
 - Settings > "Soldier menu, when away from the soldier" sets the corner: bottom left (standard), bottom centre, bottom right, top left, top right. It is remembered.
 - The ground inside the circle and between the segments stays clickable.
@@ -42,7 +43,11 @@ Green, teal, amber and orange are gone from the battle interface and the ground 
 
 ## Overwatch and blasts
 
-- Overwatch is one wide wedge on the ground. It stops at walls and leaves out what the soldier cannot see. Violet for the squad, red for enemies (`render/Fan.js`). Range and width follow the gun as before.
+- Overwatch is one wide wedge, always drawn to its full range. The watched part has a solid colour on everything inside it: ground, cars, crates, wall feet and people. What the soldier cannot see stays faint and hatched instead of disappearing. The wedge also shows through buildings in front of it. A place counts as watched when the soldier sees the chest or the head of someone standing there, as in the fight itself. Violet for the squad, red for enemies (`render/Fan.js`, `watchSheet` for the ground and `watchBlock` for the volume, coloured with the stencil buffer). Range and width follow the gun as before.
+- The wedge has height (1 January 2027), because in the fight overwatch has no height limit: anyone inside the angle and range whom the soldier can see triggers it. Walls of light rise from both sides and the far edge, start low at the soldier and grow with distance, and fade upward. While aiming, thin lines mark each storey (3 m); posts mark the far corners. Placed overwatch is weaker and has no storey lines. They are built from real sight lines, so they stop where a wall blocks the view and continue above it (`watchCurtain`).
+- Every other level he can cover is marked too: roofs, balconies, upper floors, terraces, the street below (`watchLevels`). A level he cannot see stays dark, a level hidden by the floor view is not drawn.
+- To try out, all in `render/Fan.js`: `RISE` 5 m (lowest height of the walls of light), `STOREY` 3 m, and the 0.2 in `curtainSkin` and 0.15 in `watchWedge` (strength).
+- The full glow is only drawn while aiming overwatch, for the selected soldier, and for a watcher the mouse points at (friend or enemy). Everyone else on overwatch has a small eye above his head and a very faint outline on the ground, without height or stripes (`watchHint`, `watchEye`; `focus` in `Overlays.showOverwatch`). The full glow is also about a third weaker than at first.
 - The estimated hit chance per square is no longer drawn.
 - A blast is a plain red disc with one edge. Sphere, rings, spokes and the pillar are removed. The throwing arc stays, the strike area lost its posts and arrow.
 

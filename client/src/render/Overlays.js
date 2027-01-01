@@ -1,5 +1,5 @@
 import { watcherEyes } from '../../../shared/battle/WatchPreview.js';
-import { watchWedge, blastDisc, lookout } from './Fan.js';
+import { watchWedge, watchHint, blastDisc, lookout } from './Fan.js';
 
 import * as THREE from 'three';
 import { overlayDropAt as dropAt, overlayHeightAt, onShapes } from './Ground.js';
@@ -352,7 +352,7 @@ export class Overlays {
         if(dark){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:this.shieldTex.dark,depthTest:false,transparent:true,toneMapped:false}));s.scale.set(.55,.6,1);s.position.set(px,cell.z+2.2,py);s.renderOrder=31;this.shields.add(s);}
         Overlays.flag(this.shields);
     }
-    clearAim() { const owned=new Set();for (const c of [...this.aim.children]) { this.aim.remove(c); c.geometry?.dispose?.();if(c.userData.watch || c.userData.ownedMaterial)owned.add(c.material); }for(const m of owned){m.map?.dispose?.();m.dispose();}}
+    clearAim() { const owned=new Set();for (const c of [...this.aim.children]) { this.aim.remove(c); if (c.free) { c.free(); continue; } c.geometry?.dispose?.();if(c.userData.watch || c.userData.ownedMaterial)owned.add(c.material); }for(const m of owned){m.map?.dispose?.();m.dispose();}}
 
     showLaser(from, to, { dim = 1 } = {}) {
         if (!this.laser) { this.laser = new LaserBeam(); this.group.add(this.laser.group); }
@@ -479,24 +479,21 @@ export class Overlays {
         this.aim.add(mesh); Overlays.flag(this.aim);
         return mesh;
     }
-    wedgeOf(battle, unit, sector, { cut = Infinity, strong = 1 } = {}) {
+    wedgeOf(battle, unit, sector, { cut = Infinity, strong = 1, quiet = false } = {}) {
         const eyes = watcherEyes(battle, unit, sector), key = `${unit.id}:${battle.seq}:${eyes.map(e => `${e.x.toFixed(2)},${e.y.toFixed(2)},${e.h.toFixed(2)}`)}`;
         if (this.watchBattle !== battle || !this.looks || this.looks.size > 24) { this.watchBattle = battle; this.looks = new Map(); }
         if (!this.looks.has(key)) this.looks.set(key, lookout(battle, eyes, unit.z));
-        const mesh = watchWedge(battle, unit, sector, { seen: this.looks.get(key), cut, strong, clipping: this.scene.clipping }); mesh.userData.watch = true; return mesh;
+        const mesh = (quiet ? watchHint : watchWedge)(battle, unit, sector, { seen: this.looks.get(key), cut, strong, clipping: this.scene.clipping }); mesh.userData.watch = true; return mesh;
     }
 
     showOverwatch(battle, units, options = {}) {
-        const materials = new Set();
-        for (const c of [...this.debug.children].filter(c => c.userData.ow)) {
-            this.debug.remove(c); c.geometry.dispose(); materials.add(c.material);
-        }
-        for (const material of materials) material.dispose();
+        const old = new Map(this.debug.children.filter(c => c.userData.ow).map(c => [c.userData.ow, c])), cut = options.cutZ ?? Infinity;
         for (const u of units) {
-            if (!u.overwatch) continue;
-            const mesh = this.wedgeOf(battle, u, u.overwatch, { cut: options.cutZ ?? Infinity, strong: 0.6 });
-            mesh.userData.ow = true; this.debug.add(mesh);
+            const o = u.overwatch; if (!o) continue; const quiet = !options.focus?.has(u.id), key = [u.id, quiet, battle.seq, u.x, u.y, u.z, o.dx, o.dy, o.range, o.halfAngle, cut].join();
+            if (old.delete(key)) continue;
+            const mesh = this.wedgeOf(battle, u, o, { cut, strong: 0.6, quiet }); mesh.userData.ow = key; this.debug.add(mesh);
         }
+        for (const c of old.values()) { this.debug.remove(c); c.free(); }
         Overlays.flag(this.debug);
     }
 

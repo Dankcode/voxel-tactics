@@ -142,3 +142,6 @@
 @media(max-width:820px){#hud>.endturn{width:64px;height:64px;font-size:12px;right:12px}#hud>.unitcard{left:12px;bottom:12px}}
 @media(prefers-reduced-motion:reduce){#hud .actionbar *{transition:none!important}#hud>.endturn.pulse{animation:none}}
 #hud .options .swatch{display:inline-block;width:20px;height:10px;margin-right:6px;border-radius:5px;vertical-align:-1px}
+#hud>:is(.topbar,.camera-nav),#hud>.topbar>*,#hud:not(.shooter-mode)>.squad{pointer-events:none}
+#hud>:is(.topbar,.camera-nav,.squad) :is(button:not(:disabled),a,input,select,[data-act],[title]){pointer-events:auto}
+#hud .feed-line,#hud .feed{pointer-events:none}#hud .feed-line button{pointer-events:auto}

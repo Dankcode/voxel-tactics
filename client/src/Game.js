@@ -497,7 +497,7 @@ export class Game {
         this.overlays.showOverwatch(
             this.battle,
             this.battle.units.filter(u => alive(u) && (u.side === 'player' || this.isVisible(u))),
-            { hidden: (x, y, z) => this.voxelView.interiorVisibility.hiddenAt(x, y, z) || !!this.buildingView?.hiddenAt(x, y, z), cutZ: this.renderCut ? this.renderCut() : this.cutLevel }
+            { hidden: (x, y, z) => this.voxelView.interiorVisibility.hiddenAt(x, y, z) || !!this.buildingView?.hiddenAt(x, y, z), cutZ: this.renderCut ? this.renderCut() : this.cutLevel, focus: new Set([this.selected, this.watchHover]) }
         );
     }
     refreshHazards() {
@@ -545,7 +545,7 @@ export class Game {
         this.views.get(id)?.setSelected(true);
         this.focusFloor(u, { force: true });
         this.setMode({ kind: 'move' });
-        this.focusUnit(u, !snap);
+        this.focusUnit(u, !snap); this.refreshOverwatch?.();
         this.views.get(id)?.flashStatus?.();
 
         if (u.side === 'player' && this.lastAnnounced !== id) { this.lastAnnounced = id; this.hud.announceUnit?.(u); }
@@ -1611,6 +1611,7 @@ export class Game {
         if(this.cancelAutoEnd())return;
         if(this.aimPointer.locked){this.aimPointer.release();return;}
         if(this.hud.equipment.open){this.hud.equipment.toggle();return;}
+        if (this.hud.round?.full) { this.hud.round.call(false); return; }
         if (this.debug.tool) { this.debug.setTool(null); return; }
         if (this.mode.kind !== 'move') this.setMode({ kind: 'move' });
         this.hud.hidePanel();
@@ -1792,7 +1793,7 @@ export class Game {
                 let nearest = 0.42 ** 2;
                 for (const v of visibleViews) {
                     const u = v.unit;
-                    if (u.side !== 'player' || u.drone || WALKERS[u.type]) continue;
+                    if (u.side !== 'player' || u.drone || WALKERS[u.type] || u.id === this.selected) continue;
                     const feet = v.pos || new THREE.Vector3(u.x + 0.5, u.z + 1, u.y + 0.5);
                     const lower = feet.clone();
                     lower.y += 0.28;
@@ -1836,6 +1837,7 @@ export class Game {
         if (ab && (ab.support || ab.commander)) this.hoverCell = this.strikeCell(e.clientX, e.clientY) || this.hoverCell;
         this.hoverPick = p;
         this.hoverUnit = unit;
+        const watched = unit?.overwatch && !this.debug.tool ? unit.id : null; if ((this.watchHover ?? null) !== watched) { this.watchHover = watched; this.refreshOverwatch?.(); }
         const u = this.selectedUnit();
         const selecting = !this.debug.tool && canSelectFromMap(this, unit, u);
         if (selecting) this.hoverCell = null;
@@ -1845,6 +1847,7 @@ export class Game {
         this.overlays.setHover(this.mode.kind === 'move' && !hoverZone ? null : this.hoverCell, hoverCol, this.hoverSpot);
         this.debug.onHover(p, unit);
         if (this.debug.tool) { this.hud.cursorTip(null); return; }
+        if (this.onOwnBody(unit, u)) { this.overlays.setHover(null); this.overlays.clearPath(); this.overlays.showCover(this.battle.store, null); this.hud.cursorTip(this.hud.round?.full ? null : e.clientX, e.clientY, 'Click for his menu'); return; }
         const hoverId = selecting && unit.id !== u?.id ? unit.id : null;
         if (this._hoverAllyId !== hoverId) {
             this.views?.get(this._hoverAllyId)?.setHovered?.(false);
@@ -2170,6 +2173,7 @@ export class Game {
         return this.peekInfo;
     }
     captureAim(){if(this.mode.kind==='shoot'&&!this.hud.equipment.open)this.aimPointer.request();}
+    onOwnBody(unit, u) { return !!u && unit === u && this.mode.kind === 'move' && !this.debug?.tool && this.canAct() && this.controllable(u) && !this.viaOf?.(u); }
     onClick(e) {
         if (this.helmet?.on) { this.helmet.skipped = true; this.helmet.leave(); return; }
         if (this._suppressClickUntil && performance.now() < this._suppressClickUntil) { this._suppressClickUntil = 0; return; }
@@ -2208,6 +2212,7 @@ export class Game {
         }
         const spot = this.mode.kind === 'move' && u ? this.spotAt(u, p) : null, c = spot?.cell || p?.cell;
         const canMoveHere = !!(this.mode.kind === 'move' && u && this.canAct() && this.controllable(u) && c && this.zones?.has(nodeKey(c)));
+        if (this.onOwnBody(unit, u)) { this.hud.round?.call(); return; }
         if (canSelectFromMap(this, unit, u)) { this.select(unit.id); return; }
         if (!u || !this.canAct() || !this.controllable(u)) return;
         switch (this.mode.kind) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { zoneGlowMesh, glowRampTexture, Overlays } from '../Overlays.js';
-import { blastDisc, watchWedge } from '../Fan.js';
+import { blastDisc, watchHint, watchWedge } from '../Fan.js';
 import { buildWorldRing, ringRoadAt } from '../WorldRing.js';
 import { roundPileMask } from '../DamageDecals.js';
 import { MODERN_PIECES } from './ModernPieces.js';
@@ -36,13 +36,35 @@ test('explosives draw one plain disc with the real blast radius', () => {
     assert.equal(d.material.depthWrite, false);
 });
 
-test('overwatch is one wedge that stops where the sight does', () => {
-    const battle = { store: flat(), eye: u => ({ x: u.x + 0.5, y: u.y + 0.5, h: u.z + 2.55 }) };
-    const w = watchWedge(battle, { x: 10, y: 20, z: 0, side: 'player' }, { dx: 1, dy: 0, halfAngle: 0.7, range: 12 }, { seen: x => x < 16 });
-    assert.equal(w.userData.watchWedge, 12);
-    const p = w.geometry.getAttribute('position'), used = new Set(w.geometry.index.array); let far = 0;
-    for (const i of used) { const x = p.getX(i) - 10.5, z = p.getZ(i) - 20.5; assert.ok(Math.abs(Math.atan2(z, x)) < 0.701 || Math.hypot(x, z) < 1e-6); far = Math.max(far, x); }
-    assert.ok(far > 5 && far < 7.5, `drawn up to the wall, not behind it (${far})`);
+const watched = { store: flat(), eye: u => ({ x: u.x + 0.5, y: u.y + 0.5, h: u.z + 2.55 }) }, guard = { x: 10, y: 20, z: 0, side: 'player' }, cone = { dx: 1, dy: 0, halfAngle: 0.7, range: 12 };
+test('overwatch shows its whole wedge and marks what the wall takes away', () => {
+    const w = watchWedge(watched, guard, cone, { seen: x => x < 16 }); assert.equal(w.userData.watchWedge, 12);
+    const g = w.getObjectByName('sheet').geometry, p = g.getAttribute('position'), a = g.getAttribute('aAt'); let far = 0, open = 0, shut = Infinity;
+    for (const i of new Set(g.index.array)) { const x = p.getX(i) - 10.5, z = p.getZ(i) - 20.5, r = Math.hypot(x, z); assert.ok(Math.abs(Math.atan2(z, x)) < 0.701 || r < 1e-6); far = Math.max(far, r); if (Math.abs(z) < 0.4 && r > 1) { if (a.getY(i) > 0.5) open = Math.max(open, x); else shut = Math.min(shut, x); } }
+    assert.ok(far > 11.5, `the outline reaches the full range (${far})`); assert.ok(open > 5 && open < 7.5 && shut > 4.5, `watched up to the wall (${open}), marked as blocked behind it (${shut})`);
+    w.free();
+});
+test('the watched part is a closed volume, so every object inside it takes the colour', () => {
+    const w = watchWedge(watched, guard, cone, { seen: x => x < 16 }), g = w.children[0].geometry, ix = g.index.array, p = g.getAttribute('position'), id = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(3)).join(), edges = new Map();
+    for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const a = id(ix[i + k]), b = id(ix[i + (k + 1) % 3]); if (a === b) continue; edges.set(`${a}|${b}`, (edges.get(`${a}|${b}`) || 0) + 1); }
+    let loose = 0; for (const [k, n] of edges) { const [a, b] = k.split('|'); if (edges.get(`${b}|${a}`) !== n) loose++; } assert.equal(loose, 0, 'no open edge');
+    g.computeBoundingBox(); assert.ok(g.boundingBox.max.y - g.boundingBox.min.y > 2, 'tall enough for a car or a person'); assert.ok(w.children[0].material.stencilWrite); w.free();
+});
+
+test('the glow has height and lights every level the soldier can cover', () => {
+    const roof = (x, y) => [{ x, y, z: 0, headroom: 9 }, ...(x >= 15 && x < 19 && y > 16 && y < 24 ? [{ x, y, z: 4, headroom: 9 }] : [])], tall = { ...watched, store: { ...flat(), surfaces: roof } };
+    const w = watchWedge(tall, guard, cone, { seen: () => true }), box = n => { const g = w.getObjectByName(n).geometry; g.computeBoundingBox(); return g.boundingBox; };
+    assert.deepEqual(w.userData.levels, [4], 'the roof counts as a second level'); assert.ok(box('sheet').max.y > 4.5, 'the roof itself is marked'); assert.ok(box('back').max.y > 6.5, 'and people on it take the colour'); assert.ok(box('curtain').max.y > 6 && box('curtain').min.y < 1.5, 'walls of light from the ground to above the roof'); w.free();
+    const cut = watchWedge(tall, guard, cone, { seen: () => true, cut: 3 }); assert.deepEqual(cut.userData.levels, [4]); cut.getObjectByName('sheet').geometry.computeBoundingBox(); assert.ok(cut.getObjectByName('sheet').geometry.boundingBox.max.y < 2, 'a hidden floor is not drawn in the air'); cut.free();
+    const blind = watchWedge(tall, guard, cone, { seen: (x, y, z) => z < 1 }); assert.deepEqual(blind.userData.levels, [], 'a roof he cannot see stays dark'); blind.free();
+});
+
+test('placed overwatch is an eye and a faint outline until its soldier is chosen', () => {
+    const units = ['a', 'b'].map((id, i) => ({ ...guard, id, y: 12 + i * 12, overwatch: { ...cone } })), o = Object.assign(Object.create(Overlays.prototype), { debug: new THREE.Group(), scene: {}, looks: new Map(units.map(u => [u.id, () => true])) });
+    o.wedgeOf = (b, u, s, q) => (q.quiet ? watchHint : watchWedge)(b, u, s, { seen: () => true }); const battle = { ...watched, seq: 1 }, kinds = () => o.debug.children.map(c => c.userData.watchWedge ? 'full' : 'hint').sort().join();
+    o.showOverwatch(battle, units); assert.equal(kinds(), 'hint,hint'); assert.ok(o.debug.children.every(c => c.getObjectByName('eye') && !c.getObjectByName('curtain')));
+    const kept = o.debug.children[1]; o.showOverwatch(battle, units, { focus: new Set(['a']) }); assert.equal(kinds(), 'full,hint'); assert.ok(o.debug.children.includes(kept), 'the other one is not built again');
+    units[0].overwatch = null; o.showOverwatch(battle, units, { focus: new Set(['a']) }); assert.equal(kinds(), 'hint', 'gone when the watch ends');
 });
 
 test('the camera cannot be orbited or tilted by input (fixed angles)', () => {
